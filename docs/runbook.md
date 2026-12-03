@@ -137,8 +137,9 @@ CREATE ROLE lakehouse_ro WITH LOGIN PASSWORD '<strong password, 24+ random chara
 Then put `lakehouse_ro` and its password in that branch's Databricks secret scope
 (`databricks secrets put-secret neon-dev user --string-value lakehouse_ro`, and
 `... put-secret neon-dev password` at the prompt), and run `migrate`: migration V003 grants
-`lakehouse_ro` read access. The old console role `lakehouse_reader` (V002) is not used and is
-deleted in the console (**Branches → branch → Roles & Databases**).
+`lakehouse_ro` read access. The old console role `lakehouse_reader` (V002) is not used: delete
+it in the console (**Branches → branch → Roles & Databases**) **after** `migrate` has run on that
+branch, because V002 still grants to it.
 
 **Schema** (`sql/V001__pos_schema.sql`): `pos.stores`, `pos.products` (soft delete:
 `is_deleted`, `deleted_at`), `pos.store_traffic`, `pos.transactions`,
