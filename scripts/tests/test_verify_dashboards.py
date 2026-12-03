@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
-from verify_dashboards import widget_statements
+from verify_dashboards import bind_parameters, widget_statements
 
 TEMPLATE = (
     Path(__file__).resolve().parents[2]
@@ -93,6 +93,26 @@ def test_unknown_dataset_is_an_error():
 def test_every_sales_widget_produces_a_statement():
     dashboard = json.loads(TEMPLATE.read_text(encoding="utf-8"))
     statements = widget_statements(dashboard)
-    widgets = sum(len(p["layout"]) for p in dashboard["pages"])
+    widgets = sum(
+        1 for p in dashboard["pages"] for i in p["layout"] if "multilineTextboxSpec" not in i["widget"]
+    )
     assert len(statements) >= widgets
-    assert all("__CATALOG__.__GOLD_SCHEMA__." in sql for _, sql in statements)
+    asset_sql = [sql for _, sql in statements if " FROM (" not in sql]  # metric-view datasets
+    assert asset_sql and all("__CATALOG__.__GOLD_SCHEMA__." in sql for sql in asset_sql)
+    assert not any(":period" in sql or ":store_type" in sql for _, sql in statements)
+
+
+def test_parameters_are_bound_to_their_widest_values():
+    sql = (
+        "SELECT * FROM t WHERE d BETWEEN :period.min AND :period.max "
+        "AND (size(:store_type) = 0 OR array_contains(:store_type, s))"
+    )
+    params = [
+        {"keyword": "period", "dataType": "DATE", "complexType": "RANGE"},
+        {"keyword": "store_type", "dataType": "STRING", "complexType": "MULTI"},
+    ]
+    assert bind_parameters(sql, params) == (
+        "SELECT * FROM t WHERE d BETWEEN DATE'1900-01-01' AND DATE'9999-12-31' "
+        "AND (size(CAST(array() AS ARRAY<STRING>)) = 0 "
+        "OR array_contains(CAST(array() AS ARRAY<STRING>), s))"
+    )

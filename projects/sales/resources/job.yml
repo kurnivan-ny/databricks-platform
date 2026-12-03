@@ -3,7 +3,7 @@
 resources:
   jobs:
     sales_daily:
-      name: "[${bundle.target}] sales_daily"
+      name: "${var.name_prefix}sales_daily"
       description: >-
         Generates synthetic POS data, builds bronze/silver/gold Delta tables from the
         SQL table registry, publishes the KPI metric views and runs quality checks.

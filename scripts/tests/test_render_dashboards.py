@@ -48,7 +48,7 @@ def test_render_capture_roundtrip_on_sales_project(tmp_path, target):
 
     (rendered,) = cmd_render(project, target)
     data = json.loads(rendered.read_text(encoding="utf-8"))
-    assert {d["asset_name"].split(".")[0] for d in data["datasets"]} == {target}
+    assert {d["asset_name"].split(".")[0] for d in data["datasets"] if "asset_name" in d} == {target}
 
     original = json.loads((project / "dashboards" / rendered.name).read_text(encoding="utf-8"))
     cmd_capture(project, target)

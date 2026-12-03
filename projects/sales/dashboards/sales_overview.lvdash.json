@@ -6,9 +6,322 @@
       "asset_name": "__CATALOG__.__GOLD_SCHEMA__.sales_store_metrics"
     },
     {
+      "name": "store_trend",
+      "displayName": "Store metrics, all months (trend charts)",
+      "asset_name": "__CATALOG__.__GOLD_SCHEMA__.sales_store_metrics"
+    },
+    {
       "name": "category_metrics",
       "displayName": "Category metrics (metric view)",
       "asset_name": "__CATALOG__.__GOLD_SCHEMA__.sales_category_metrics"
+    },
+    {
+      "name": "data_freshness",
+      "displayName": "Data freshness",
+      "queryLines": [
+        "SELECT\n",
+        "  MAX(last_altered) AS refreshed_at,\n",
+        "  concat(date_format(MAX(last_altered), 'd MMM yyyy, HH:mm'), ' UTC') AS refreshed_label,\n",
+        "  ROUND((unix_timestamp(current_timestamp()) - unix_timestamp(MAX(last_altered))) / 3600, 1) AS hours_since_refresh\n",
+        "FROM information_schema.tables\n",
+        "WHERE table_schema = current_schema()\n",
+        "  AND table_name IN ('sales_store_daily', 'sales_store_monthly', 'sales_category_monthly')\n"
+      ]
+    },
+    {
+      "name": "data_status",
+      "displayName": "Data status",
+      "queryLines": [
+        "WITH refresh AS (\n",
+        "  SELECT MAX(last_altered) AS refreshed_at\n",
+        "  FROM information_schema.tables\n",
+        "  WHERE table_schema = current_schema() AND table_name IN ('sales_store_daily', 'sales_store_monthly', 'sales_category_monthly')\n",
+        "),\n",
+        "coverage AS (\n",
+        "  SELECT MIN(business_date) AS data_from, MAX(business_date) AS data_through,\n",
+        "         COUNT(DISTINCT store_id) AS stores\n",
+        "  FROM sales_store_daily\n",
+        "),\n",
+        "latest AS (\n",
+        "  SELECT COUNT(DISTINCT store_id) AS stores_reporting\n",
+        "  FROM sales_store_daily\n",
+        "  WHERE business_date = (SELECT MAX(business_date) FROM sales_store_daily)\n",
+        ")\n",
+        "SELECT 1 AS sort_order, 'Last refresh (UTC)' AS item, date_format(refreshed_at, 'yyyy-MM-dd HH:mm') AS detail FROM refresh\n",
+        "UNION ALL\n",
+        "SELECT 2, 'Refresh status',\n",
+        "       CASE WHEN timestampdiff(HOUR, refreshed_at, current_timestamp()) <= 26 THEN 'On schedule'\n",
+        "            ELSE concat('Late: last refresh ', CAST(timestampdiff(HOUR, refreshed_at, current_timestamp()) AS STRING), ' h ago. Check the sales_daily job.') END\n",
+        "FROM refresh\n",
+        "UNION ALL\n",
+        "SELECT 3, 'Data from', CAST(data_from AS STRING) FROM coverage\n",
+        "UNION ALL\n",
+        "SELECT 4, 'Data through', CAST(data_through AS STRING) FROM coverage\n",
+        "UNION ALL\n",
+        "SELECT 5, 'Stores reporting on the latest day', concat(CAST(stores_reporting AS STRING), ' of ', CAST(stores AS STRING)) FROM latest CROSS JOIN coverage\n",
+        "UNION ALL\n",
+        "SELECT 6, 'Refresh schedule', 'Daily at 06:00 UTC (job sales_daily)'\n",
+        "UNION ALL\n",
+        "SELECT 7, 'Source', concat(current_catalog(), '.', current_schema(), '.sales_store_metrics and .sales_category_metrics (metric views)')\n",
+        "ORDER BY sort_order\n"
+      ]
+    },
+    {
+      "name": "scorecard_sales",
+      "displayName": "Store sales scorecard",
+      "queryLines": [
+        "WITH per_store AS (\n",
+        "  SELECT\n",
+        "    store_name,\n",
+        "    region,\n",
+        "    MEASURE(net_sales) AS net_sales,\n",
+        "    MEASURE(net_sales_yoy) AS net_sales_yoy,\n",
+        "    MEASURE(same_store_sales_growth) AS same_store_sales_growth,\n",
+        "    MEASURE(gross_margin) AS gross_margin,\n",
+        "    MEASURE(gross_margin_pct) AS gross_margin_pct,\n",
+        "    MEASURE(gross_margin_pct_yoy_pts) AS gross_margin_pct_yoy_pts,\n",
+        "    MEASURE(sales_per_m2) AS sales_per_m2,\n",
+        "    MEASURE(sales_per_m2_yoy) AS sales_per_m2_yoy,\n",
+        "    MEASURE(return_rate) AS return_rate,\n",
+        "    MEASURE(discount_rate) AS discount_rate\n",
+        "  FROM sales_store_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:store_type) = 0 OR array_contains(:store_type, comparable_status))\n",
+        "  GROUP BY store_name, region\n",
+        ")\n",
+        "SELECT\n",
+        "  store_name,\n",
+        "  region,\n",
+        "  net_sales,\n",
+        "  CASE WHEN net_sales_yoy IS NULL THEN '—' ELSE format_string('%+.1f%%', ROUND(CAST(net_sales_yoy AS DOUBLE) * 100, 1) + 0.0) END AS net_sales_yoy,\n",
+        "  CASE WHEN same_store_sales_growth IS NULL THEN '—' ELSE format_string('%+.1f%%', ROUND(CAST(same_store_sales_growth AS DOUBLE) * 100, 1) + 0.0) END AS same_store_sales_growth,\n",
+        "  gross_margin,\n",
+        "  gross_margin_pct,\n",
+        "  CASE WHEN gross_margin_pct_yoy_pts IS NULL THEN '—' ELSE format_string('%+.1f pts', ROUND(CAST(gross_margin_pct_yoy_pts AS DOUBLE) * 100, 1) + 0.0) END AS gross_margin_pct_yoy_pts,\n",
+        "  sales_per_m2,\n",
+        "  CASE WHEN sales_per_m2_yoy IS NULL THEN '—' ELSE format_string('%+.1f%%', ROUND(CAST(sales_per_m2_yoy AS DOUBLE) * 100, 1) + 0.0) END AS sales_per_m2_yoy,\n",
+        "  return_rate,\n",
+        "  discount_rate\n",
+        "FROM per_store\n",
+        "ORDER BY net_sales DESC\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "store_type",
+          "keyword": "store_type",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "scorecard_store",
+      "displayName": "Store performance scorecard",
+      "queryLines": [
+        "WITH per_store AS (\n",
+        "  SELECT\n",
+        "    store_name,\n",
+        "    region,\n",
+        "    MEASURE(traffic) AS traffic,\n",
+        "    MEASURE(traffic_yoy) AS traffic_yoy,\n",
+        "    MEASURE(conversion_rate) AS conversion_rate,\n",
+        "    MEASURE(conversion_rate_yoy_pts) AS conversion_rate_yoy_pts,\n",
+        "    MEASURE(atv) AS atv,\n",
+        "    MEASURE(atv_yoy) AS atv_yoy,\n",
+        "    MEASURE(upt) AS upt,\n",
+        "    MEASURE(upt_yoy) AS upt_yoy,\n",
+        "    MEASURE(asp) AS asp,\n",
+        "    MEASURE(asp_yoy) AS asp_yoy\n",
+        "  FROM sales_store_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:store_type) = 0 OR array_contains(:store_type, comparable_status))\n",
+        "  GROUP BY store_name, region\n",
+        ")\n",
+        "SELECT\n",
+        "  store_name,\n",
+        "  region,\n",
+        "  traffic,\n",
+        "  CASE WHEN traffic_yoy IS NULL THEN '—' ELSE format_string('%+.1f%%', ROUND(CAST(traffic_yoy AS DOUBLE) * 100, 1) + 0.0) END AS traffic_yoy,\n",
+        "  conversion_rate,\n",
+        "  CASE WHEN conversion_rate_yoy_pts IS NULL THEN '—' ELSE format_string('%+.1f pts', ROUND(CAST(conversion_rate_yoy_pts AS DOUBLE) * 100, 1) + 0.0) END AS conversion_rate_yoy_pts,\n",
+        "  atv,\n",
+        "  CASE WHEN atv_yoy IS NULL THEN '—' ELSE format_string('%+.1f%%', ROUND(CAST(atv_yoy AS DOUBLE) * 100, 1) + 0.0) END AS atv_yoy,\n",
+        "  upt,\n",
+        "  CASE WHEN upt_yoy IS NULL THEN '—' ELSE format_string('%+.1f%%', ROUND(CAST(upt_yoy AS DOUBLE) * 100, 1) + 0.0) END AS upt_yoy,\n",
+        "  asp,\n",
+        "  CASE WHEN asp_yoy IS NULL THEN '—' ELSE format_string('%+.1f%%', ROUND(CAST(asp_yoy AS DOUBLE) * 100, 1) + 0.0) END AS asp_yoy\n",
+        "FROM per_store\n",
+        "ORDER BY traffic DESC\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "store_type",
+          "keyword": "store_type",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "movers_store",
+      "displayName": "Biggest movers by store",
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "store_type",
+          "keyword": "store_type",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ],
+      "queryLines": [
+        "WITH per_store AS (\n",
+        "  SELECT store_name, region, CAST(MEASURE(net_sales_yoy) AS DOUBLE) AS net_sales_yoy\n",
+        "  FROM sales_store_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:store_type) = 0 OR array_contains(:store_type, comparable_status))\n",
+        "  GROUP BY store_name, region\n",
+        ")\n",
+        "SELECT store_name, region, net_sales_yoy, CASE WHEN net_sales_yoy >= 0 THEN 'Growing' ELSE 'Declining' END AS direction\n",
+        "FROM per_store\n",
+        "WHERE net_sales_yoy IS NOT NULL\n"
+      ]
+    },
+    {
+      "name": "movers_category",
+      "displayName": "Biggest movers by category",
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "region",
+          "keyword": "region",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "store",
+          "keyword": "store",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ],
+      "queryLines": [
+        "WITH cells AS (\n",
+        "  SELECT category, store_name,\n",
+        "         CAST(MEASURE(net_sales) AS DOUBLE) AS net_sales,\n",
+        "         CAST(MEASURE(net_sales_py) AS DOUBLE) AS net_sales_py\n",
+        "  FROM sales_category_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:region) = 0 OR array_contains(:region, region))\n",
+        "    AND (size(:store) = 0 OR array_contains(:store, store_name))\n",
+        "  GROUP BY category, store_name\n",
+        "),\n",
+        "per_category AS (\n",
+        "  SELECT category, SUM(net_sales) / NULLIF(SUM(net_sales_py), 0) - 1 AS net_sales_yoy\n",
+        "  FROM cells\n",
+        "  WHERE net_sales_py IS NOT NULL\n",
+        "  GROUP BY category\n",
+        ")\n",
+        "SELECT category, net_sales_yoy, CASE WHEN net_sales_yoy >= 0 THEN 'Growing' ELSE 'Declining' END AS direction\n",
+        "FROM per_category\n",
+        "WHERE net_sales_yoy IS NOT NULL\n"
+      ]
     }
   ],
   "pages": [
@@ -16,187 +329,77 @@
       "name": "sales",
       "displayName": "Sales",
       "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
       "layout": [
         {
           "widget": {
-            "name": "sales_filter_month",
-            "queries": [
-              {
-                "name": "filter_month_store_metrics",
-                "query": {
-                  "datasetName": "store_metrics",
-                  "fields": [
-                    {
-                      "name": "month",
-                      "expression": "`month`"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              },
-              {
-                "name": "filter_month_category_metrics",
-                "query": {
-                  "datasetName": "category_metrics",
-                  "fields": [
-                    {
-                      "name": "month",
-                      "expression": "`month`"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "filter-date-range-picker",
-              "encodings": {
-                "fields": [
-                  {
-                    "fieldName": "month",
-                    "displayName": "Month",
-                    "queryName": "filter_month_store_metrics"
-                  },
-                  {
-                    "fieldName": "month",
-                    "displayName": "Month",
-                    "queryName": "filter_month_category_metrics"
-                  }
-                ]
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Month"
-              }
+            "name": "sales_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Sales performance\n",
+                "\n",
+                "Net sales, like-for-like growth and margin. Every comparison is against the same months last year. Use the filter panel to narrow by month, region or store."
+              ]
             }
           },
           "position": {
             "x": 0,
             "y": 0,
-            "width": 2,
+            "width": 9,
             "height": 2
           }
         },
         {
           "widget": {
-            "name": "sales_filter_region",
+            "name": "sales_freshness",
             "queries": [
               {
-                "name": "filter_region_store_metrics",
+                "name": "main_query",
                 "query": {
-                  "datasetName": "store_metrics",
+                  "datasetName": "data_freshness",
+                  "disaggregated": true,
                   "fields": [
                     {
-                      "name": "region",
-                      "expression": "`region`"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              },
-              {
-                "name": "filter_region_category_metrics",
-                "query": {
-                  "datasetName": "category_metrics",
-                  "fields": [
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
                     {
-                      "name": "region",
-                      "expression": "`region`"
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
                     }
-                  ],
-                  "disaggregated": false
+                  ]
                 }
               }
             ],
             "spec": {
               "version": 2,
-              "widgetType": "filter-multi-select",
+              "widgetType": "counter",
               "encodings": {
-                "fields": [
-                  {
-                    "fieldName": "region",
-                    "displayName": "Region",
-                    "queryName": "filter_region_store_metrics"
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
                   },
-                  {
-                    "fieldName": "region",
-                    "displayName": "Region",
-                    "queryName": "filter_region_category_metrics"
-                  }
-                ]
+                  "formatTemplate": "{{refreshed_label}}"
+                }
               },
               "frame": {
                 "showTitle": true,
-                "title": "Region"
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Daily 06:00 UTC · status on About"
               }
             }
           },
           "position": {
-            "x": 2,
+            "x": 9,
             "y": 0,
-            "width": 2,
-            "height": 2
-          }
-        },
-        {
-          "widget": {
-            "name": "sales_filter_store",
-            "queries": [
-              {
-                "name": "filter_store_name_store_metrics",
-                "query": {
-                  "datasetName": "store_metrics",
-                  "fields": [
-                    {
-                      "name": "store_name",
-                      "expression": "`store_name`"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              },
-              {
-                "name": "filter_store_name_category_metrics",
-                "query": {
-                  "datasetName": "category_metrics",
-                  "fields": [
-                    {
-                      "name": "store_name",
-                      "expression": "`store_name`"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "filter-multi-select",
-              "encodings": {
-                "fields": [
-                  {
-                    "fieldName": "store_name",
-                    "displayName": "Store",
-                    "queryName": "filter_store_name_store_metrics"
-                  },
-                  {
-                    "fieldName": "store_name",
-                    "displayName": "Store",
-                    "queryName": "filter_store_name_category_metrics"
-                  }
-                ]
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Store"
-              }
-            }
-          },
-          "position": {
-            "x": 4,
-            "y": 0,
-            "width": 2,
+            "width": 3,
             "height": 2
           }
         },
@@ -241,7 +444,7 @@
                 },
                 "target": {
                   "fieldName": "net_sales_py",
-                  "displayName": "Last year",
+                  "displayName": "LY",
                   "format": {
                     "type": "number-currency",
                     "currencyCode": "USD",
@@ -250,20 +453,41 @@
                       "type": "max",
                       "places": 1
                     }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
                   }
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "Net sales"
+                "title": "Net sales",
+                "showDescription": true,
+                "description": "Excl. VAT"
               }
             }
           },
           "position": {
             "x": 0,
             "y": 2,
-            "width": 1,
-            "height": 3
+            "width": 2,
+            "height": 4
           }
         },
         {
@@ -276,8 +500,12 @@
                   "datasetName": "store_metrics",
                   "fields": [
                     {
-                      "name": "same_store_sales_growth",
-                      "expression": "MEASURE(`same_store_sales_growth`)"
+                      "name": "comp_net_sales",
+                      "expression": "MEASURE(`comp_net_sales`)"
+                    },
+                    {
+                      "name": "comp_net_sales_py",
+                      "expression": "MEASURE(`comp_net_sales_py`)"
                     }
                   ],
                   "disaggregated": false
@@ -289,28 +517,64 @@
               "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "same_store_sales_growth",
-                  "displayName": "Same-store sales growth",
+                  "fieldName": "comp_net_sales",
+                  "displayName": "Same-store sales",
                   "format": {
-                    "type": "number-percent",
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
                     "decimalPlaces": {
                       "type": "max",
                       "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "comp_net_sales_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
                     }
                   }
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "Same-store sales growth"
+                "title": "Same-store sales",
+                "showDescription": true,
+                "description": "Comparable stores · change % = SSSG"
               }
             }
           },
           "position": {
-            "x": 1,
+            "x": 2,
             "y": 2,
-            "width": 1,
-            "height": 3
+            "width": 2,
+            "height": 4
           }
         },
         {
@@ -352,27 +616,48 @@
                 },
                 "target": {
                   "fieldName": "gross_margin_pct_py",
-                  "displayName": "Last year",
+                  "displayName": "LY",
                   "format": {
                     "type": "number-percent",
                     "decimalPlaces": {
                       "type": "max",
                       "places": 1
                     }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
                   }
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "Gross margin %"
+                "title": "Gross margin %",
+                "showDescription": true,
+                "description": "Margin ÷ net sales"
               }
             }
           },
           "position": {
-            "x": 2,
+            "x": 4,
             "y": 2,
-            "width": 1,
-            "height": 3
+            "width": 2,
+            "height": 4
           }
         },
         {
@@ -416,7 +701,7 @@
                 },
                 "target": {
                   "fieldName": "sales_per_m2_py",
-                  "displayName": "Last year",
+                  "displayName": "LY",
                   "format": {
                     "type": "number-currency",
                     "currencyCode": "USD",
@@ -425,20 +710,41 @@
                       "type": "max",
                       "places": 1
                     }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
                   }
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "Sales per m²"
+                "title": "Sales per m²",
+                "showDescription": true,
+                "description": "Monthly, not annualised"
               }
             }
           },
           "position": {
-            "x": 3,
+            "x": 6,
             "y": 2,
-            "width": 1,
-            "height": 3
+            "width": 2,
+            "height": 4
           }
         },
         {
@@ -480,27 +786,48 @@
                 },
                 "target": {
                   "fieldName": "return_rate_py",
-                  "displayName": "Last year",
+                  "displayName": "LY",
                   "format": {
                     "type": "number-percent",
                     "decimalPlaces": {
                       "type": "max",
                       "places": 1
                     }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
                   }
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "Return rate"
+                "title": "Return rate",
+                "showDescription": true,
+                "description": "Lower is better"
               }
             }
           },
           "position": {
-            "x": 4,
+            "x": 8,
             "y": 2,
-            "width": 1,
-            "height": 3
+            "width": 2,
+            "height": 4
           }
         },
         {
@@ -542,27 +869,48 @@
                 },
                 "target": {
                   "fieldName": "discount_rate_py",
-                  "displayName": "Last year",
+                  "displayName": "LY",
                   "format": {
                     "type": "number-percent",
                     "decimalPlaces": {
                       "type": "max",
                       "places": 1
                     }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
                   }
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "Discount rate"
+                "title": "Discount rate",
+                "showDescription": true,
+                "description": "Lower is better"
               }
             }
           },
           "position": {
-            "x": 5,
+            "x": 10,
             "y": 2,
-            "width": 1,
-            "height": 3
+            "width": 2,
+            "height": 4
           }
         },
         {
@@ -572,7 +920,7 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "store_metrics",
+                  "datasetName": "store_trend",
                   "fields": [
                     {
                       "name": "month",
@@ -600,6 +948,9 @@
                   "displayName": "Month",
                   "scale": {
                     "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
                   }
                 },
                 "y": {
@@ -624,19 +975,30 @@
                       "fieldName": "net_sales_py",
                       "displayName": "Net sales LY"
                     }
-                  ]
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "Net sales vs last year"
+                "title": "Net sales vs last year",
+                "showDescription": true,
+                "description": "All months · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 5,
-            "width": 3,
+            "y": 6,
+            "width": 8,
             "height": 6
           }
         },
@@ -647,7 +1009,7 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "store_metrics",
+                  "datasetName": "store_trend",
                   "fields": [
                     {
                       "name": "month",
@@ -671,6 +1033,9 @@
                   "displayName": "Month",
                   "scale": {
                     "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
                   }
                 },
                 "y": {
@@ -685,38 +1050,52 @@
                       "type": "max",
                       "places": 1
                     }
+                  },
+                  "axis": {
+                    "hideTitle": true
                   }
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "Same-store sales growth by month"
+                "title": "Same-store sales growth by month",
+                "showDescription": true,
+                "description": "All months · comparable stores only"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
               }
             }
           },
           "position": {
-            "x": 3,
-            "y": 5,
-            "width": 3,
+            "x": 8,
+            "y": 6,
+            "width": 4,
             "height": 6
           }
         },
         {
           "widget": {
-            "name": "margin_by_category",
+            "name": "net_sales_by_region",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "category_metrics",
+                  "datasetName": "store_trend",
                   "fields": [
                     {
-                      "name": "category",
-                      "expression": "`category`"
+                      "name": "month",
+                      "expression": "`month`"
                     },
                     {
-                      "name": "gross_margin_pct",
-                      "expression": "MEASURE(`gross_margin_pct`)"
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "net_sales",
+                      "expression": "MEASURE(`net_sales`)"
                     }
                   ],
                   "disaggregated": false
@@ -725,18 +1104,180 @@
             ],
             "spec": {
               "version": 3,
-              "widgetType": "bar",
+              "widgetType": "area",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "net_sales",
+                  "displayName": "Net sales",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "region",
+                  "displayName": "Region",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Net sales by region",
+                "showDescription": true,
+                "description": "All months · stacked, top edge = total"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "growth_store_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "category_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "net_sales_yoy",
+                      "expression": "MEASURE(`net_sales_yoy`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "heatmap",
               "encodings": {
                 "x": {
                   "fieldName": "category",
                   "displayName": "Category",
                   "scale": {
                     "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
                   }
                 },
                 "y": {
-                  "fieldName": "gross_margin_pct",
-                  "displayName": "Gross margin %",
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "net_sales_yoy",
+                  "displayName": "Net sales YoY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "scale": {
+                    "type": "quantitative",
+                    "colorRamp": {
+                      "mode": "custom-sequential",
+                      "colors": {
+                        "start": "#DBEAFE",
+                        "end": "#1E40AF"
+                      }
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Growth by store × category",
+                "showDescription": true,
+                "description": "Net sales YoY · darker = faster · grey = no LY"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "movers_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "movers_store",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "net_sales_yoy",
+                      "expression": "`net_sales_yoy`"
+                    },
+                    {
+                      "name": "direction",
+                      "expression": "`direction`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "net_sales_yoy",
+                  "displayName": "Net sales YoY",
                   "scale": {
                     "type": "quantitative"
                   },
@@ -746,19 +1287,153 @@
                       "type": "max",
                       "places": 1
                     }
+                  },
+                  "axis": {
+                    "hideTitle": true
                   }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "direction",
+                  "displayName": "Direction",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Growing",
+                        "color": "#00A972"
+                      },
+                      {
+                        "value": "Declining",
+                        "color": "#E5484D"
+                      }
+                    ]
+                  }
+                },
+                "label": {
+                  "show": true
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "Gross margin % by category"
+                "title": "Biggest movers: stores",
+                "showDescription": true,
+                "description": "Net sales YoY · stores without LY hidden"
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 11,
-            "width": 3,
+            "y": 18,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "movers_by_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "movers_category",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "net_sales_yoy",
+                      "expression": "`net_sales_yoy`"
+                    },
+                    {
+                      "name": "direction",
+                      "expression": "`direction`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "net_sales_yoy",
+                  "displayName": "Net sales YoY",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "direction",
+                  "displayName": "Direction",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Growing",
+                        "color": "#00A972"
+                      },
+                      {
+                        "value": "Declining",
+                        "color": "#E5484D"
+                      }
+                    ]
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Biggest movers: categories",
+                "showDescription": true,
+                "description": "Net sales YoY · like-for-like stores"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 18,
+            "width": 6,
             "height": 6
           }
         },
@@ -793,13 +1468,6 @@
               "widgetType": "bar",
               "encodings": {
                 "x": {
-                  "fieldName": "category",
-                  "displayName": "Category",
-                  "scale": {
-                    "type": "categorical"
-                  }
-                },
-                "y": {
                   "scale": {
                     "type": "quantitative"
                   },
@@ -821,19 +1489,124 @@
                       "fieldName": "net_sales_py",
                       "displayName": "Net sales LY"
                     }
-                  ]
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "Net sales by category"
+                "title": "Net sales by category",
+                "showDescription": true,
+                "description": "Largest first · blue CY, grey LY"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ],
+                "layout": "group"
               }
             }
           },
           "position": {
-            "x": 3,
-            "y": 11,
-            "width": 3,
+            "x": 0,
+            "y": 24,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "margin_by_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "category_metrics",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "gross_margin_pct",
+                      "expression": "MEASURE(`gross_margin_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "gross_margin_pct",
+                  "displayName": "Gross margin %",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Gross margin % by category",
+                "showDescription": true,
+                "description": "Highest first"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 24,
+            "width": 6,
             "height": 6
           }
         },
@@ -844,7 +1617,8 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "store_metrics",
+                  "datasetName": "scorecard_sales",
+                  "disaggregated": true,
                   "fields": [
                     {
                       "name": "store_name",
@@ -855,51 +1629,46 @@
                       "expression": "`region`"
                     },
                     {
-                      "name": "comparable_status",
-                      "expression": "`comparable_status`"
-                    },
-                    {
                       "name": "net_sales",
-                      "expression": "MEASURE(`net_sales`)"
+                      "expression": "`net_sales`"
                     },
                     {
                       "name": "net_sales_yoy",
-                      "expression": "MEASURE(`net_sales_yoy`)"
+                      "expression": "`net_sales_yoy`"
                     },
                     {
                       "name": "same_store_sales_growth",
-                      "expression": "MEASURE(`same_store_sales_growth`)"
+                      "expression": "`same_store_sales_growth`"
                     },
                     {
                       "name": "gross_margin",
-                      "expression": "MEASURE(`gross_margin`)"
+                      "expression": "`gross_margin`"
                     },
                     {
                       "name": "gross_margin_pct",
-                      "expression": "MEASURE(`gross_margin_pct`)"
+                      "expression": "`gross_margin_pct`"
                     },
                     {
                       "name": "gross_margin_pct_yoy_pts",
-                      "expression": "MEASURE(`gross_margin_pct_yoy_pts`)"
+                      "expression": "`gross_margin_pct_yoy_pts`"
                     },
                     {
                       "name": "sales_per_m2",
-                      "expression": "MEASURE(`sales_per_m2`)"
+                      "expression": "`sales_per_m2`"
                     },
                     {
                       "name": "sales_per_m2_yoy",
-                      "expression": "MEASURE(`sales_per_m2_yoy`)"
+                      "expression": "`sales_per_m2_yoy`"
                     },
                     {
                       "name": "return_rate",
-                      "expression": "MEASURE(`return_rate`)"
+                      "expression": "`return_rate`"
                     },
                     {
                       "name": "discount_rate",
-                      "expression": "MEASURE(`discount_rate`)"
+                      "expression": "`discount_rate`"
                     }
-                  ],
-                  "disaggregated": false
+                  ]
                 }
               }
             ],
@@ -917,10 +1686,6 @@
                     "displayName": "Region"
                   },
                   {
-                    "fieldName": "comparable_status",
-                    "displayName": "Comparable"
-                  },
-                  {
                     "fieldName": "net_sales",
                     "displayName": "Net sales",
                     "format": {
@@ -935,25 +1700,11 @@
                   },
                   {
                     "fieldName": "net_sales_yoy",
-                    "displayName": "Net sales YoY",
-                    "format": {
-                      "type": "number-percent",
-                      "decimalPlaces": {
-                        "type": "max",
-                        "places": 1
-                      }
-                    }
+                    "displayName": "Net sales YoY"
                   },
                   {
                     "fieldName": "same_store_sales_growth",
-                    "displayName": "SSSG",
-                    "format": {
-                      "type": "number-percent",
-                      "decimalPlaces": {
-                        "type": "max",
-                        "places": 1
-                      }
-                    }
+                    "displayName": "SSSG"
                   },
                   {
                     "fieldName": "gross_margin",
@@ -981,14 +1732,7 @@
                   },
                   {
                     "fieldName": "gross_margin_pct_yoy_pts",
-                    "displayName": "GM % YoY (pts)",
-                    "format": {
-                      "type": "number-percent",
-                      "decimalPlaces": {
-                        "type": "max",
-                        "places": 1
-                      }
-                    }
+                    "displayName": "GM % YoY"
                   },
                   {
                     "fieldName": "sales_per_m2",
@@ -1005,14 +1749,7 @@
                   },
                   {
                     "fieldName": "sales_per_m2_yoy",
-                    "displayName": "Sales / m² YoY",
-                    "format": {
-                      "type": "number-percent",
-                      "decimalPlaces": {
-                        "type": "max",
-                        "places": 1
-                      }
-                    }
+                    "displayName": "Sales / m² YoY"
                   },
                   {
                     "fieldName": "return_rate",
@@ -1040,15 +1777,17 @@
               },
               "frame": {
                 "showTitle": true,
-                "title": "Store sales scorecard"
+                "title": "Store sales scorecard",
+                "showDescription": true,
+                "description": "Filtered months · — = no data for the same months last year"
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 17,
-            "width": 6,
-            "height": 7
+            "y": 30,
+            "width": 12,
+            "height": 5
           }
         }
       ]
@@ -1057,133 +1796,77 @@
       "name": "store_performance",
       "displayName": "Store performance",
       "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
       "layout": [
         {
           "widget": {
-            "name": "store_filter_month",
-            "queries": [
-              {
-                "name": "filter_month_store_metrics",
-                "query": {
-                  "datasetName": "store_metrics",
-                  "fields": [
-                    {
-                      "name": "month",
-                      "expression": "`month`"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "filter-date-range-picker",
-              "encodings": {
-                "fields": [
-                  {
-                    "fieldName": "month",
-                    "displayName": "Month",
-                    "queryName": "filter_month_store_metrics"
-                  }
-                ]
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Month"
-              }
+            "name": "store_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Store performance\n",
+                "\n",
+                "Footfall, conversion and basket size per store, against the same months last year. ATV = UPT × ASP."
+              ]
             }
           },
           "position": {
             "x": 0,
             "y": 0,
-            "width": 2,
+            "width": 9,
             "height": 2
           }
         },
         {
           "widget": {
-            "name": "store_filter_region",
+            "name": "store_freshness",
             "queries": [
               {
-                "name": "filter_region_store_metrics",
+                "name": "main_query",
                 "query": {
-                  "datasetName": "store_metrics",
+                  "datasetName": "data_freshness",
+                  "disaggregated": true,
                   "fields": [
                     {
-                      "name": "region",
-                      "expression": "`region`"
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
+                    {
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
                     }
-                  ],
-                  "disaggregated": false
+                  ]
                 }
               }
             ],
             "spec": {
               "version": 2,
-              "widgetType": "filter-multi-select",
+              "widgetType": "counter",
               "encodings": {
-                "fields": [
-                  {
-                    "fieldName": "region",
-                    "displayName": "Region",
-                    "queryName": "filter_region_store_metrics"
-                  }
-                ]
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Region"
-              }
-            }
-          },
-          "position": {
-            "x": 2,
-            "y": 0,
-            "width": 2,
-            "height": 2
-          }
-        },
-        {
-          "widget": {
-            "name": "store_filter_store",
-            "queries": [
-              {
-                "name": "filter_store_name_store_metrics",
-                "query": {
-                  "datasetName": "store_metrics",
-                  "fields": [
-                    {
-                      "name": "store_name",
-                      "expression": "`store_name`"
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
                     }
-                  ],
-                  "disaggregated": false
+                  },
+                  "formatTemplate": "{{refreshed_label}}"
                 }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "filter-multi-select",
-              "encodings": {
-                "fields": [
-                  {
-                    "fieldName": "store_name",
-                    "displayName": "Store",
-                    "queryName": "filter_store_name_store_metrics"
-                  }
-                ]
               },
               "frame": {
                 "showTitle": true,
-                "title": "Store"
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Daily 06:00 UTC · status on About"
               }
             }
           },
           "position": {
-            "x": 4,
+            "x": 9,
             "y": 0,
-            "width": 2,
+            "width": 3,
             "height": 2
           }
         },
@@ -1227,7 +1910,7 @@
                 },
                 "target": {
                   "fieldName": "traffic_py",
-                  "displayName": "Last year",
+                  "displayName": "LY",
                   "format": {
                     "type": "number-plain",
                     "abbreviation": "compact",
@@ -1235,20 +1918,41 @@
                       "type": "max",
                       "places": 2
                     }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
                   }
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "Traffic"
+                "title": "Traffic",
+                "showDescription": true,
+                "description": "Door-counter visitors"
               }
             }
           },
           "position": {
             "x": 0,
             "y": 2,
-            "width": 1,
-            "height": 3
+            "width": 2,
+            "height": 4
           }
         },
         {
@@ -1291,7 +1995,7 @@
                 },
                 "target": {
                   "fieldName": "transactions_py",
-                  "displayName": "Last year",
+                  "displayName": "LY",
                   "format": {
                     "type": "number-plain",
                     "abbreviation": "compact",
@@ -1299,20 +2003,41 @@
                       "type": "max",
                       "places": 2
                     }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
                   }
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "Transactions"
+                "title": "Transactions",
+                "showDescription": true,
+                "description": "Sales receipts"
               }
             }
           },
           "position": {
-            "x": 1,
+            "x": 2,
             "y": 2,
-            "width": 1,
-            "height": 3
+            "width": 2,
+            "height": 4
           }
         },
         {
@@ -1354,27 +2079,48 @@
                 },
                 "target": {
                   "fieldName": "conversion_rate_py",
-                  "displayName": "Last year",
+                  "displayName": "LY",
                   "format": {
                     "type": "number-percent",
                     "decimalPlaces": {
                       "type": "max",
                       "places": 1
                     }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
                   }
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "Conversion rate"
+                "title": "Conversion rate",
+                "showDescription": true,
+                "description": "Transactions ÷ traffic"
               }
             }
           },
           "position": {
-            "x": 2,
+            "x": 4,
             "y": 2,
-            "width": 1,
-            "height": 3
+            "width": 2,
+            "height": 4
           }
         },
         {
@@ -1418,7 +2164,7 @@
                 },
                 "target": {
                   "fieldName": "atv_py",
-                  "displayName": "Last year",
+                  "displayName": "LY",
                   "format": {
                     "type": "number-currency",
                     "currencyCode": "USD",
@@ -1427,20 +2173,41 @@
                       "type": "max",
                       "places": 1
                     }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
                   }
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "ATV"
+                "title": "ATV",
+                "showDescription": true,
+                "description": "Avg transaction value"
               }
             }
           },
           "position": {
-            "x": 3,
+            "x": 6,
             "y": 2,
-            "width": 1,
-            "height": 3
+            "width": 2,
+            "height": 4
           }
         },
         {
@@ -1483,7 +2250,7 @@
                 },
                 "target": {
                   "fieldName": "upt_py",
-                  "displayName": "Last year",
+                  "displayName": "LY",
                   "format": {
                     "type": "number-plain",
                     "abbreviation": "compact",
@@ -1491,20 +2258,41 @@
                       "type": "max",
                       "places": 2
                     }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
                   }
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "UPT"
+                "title": "UPT",
+                "showDescription": true,
+                "description": "Units per transaction"
               }
             }
           },
           "position": {
-            "x": 4,
+            "x": 8,
             "y": 2,
-            "width": 1,
-            "height": 3
+            "width": 2,
+            "height": 4
           }
         },
         {
@@ -1548,7 +2336,7 @@
                 },
                 "target": {
                   "fieldName": "asp_py",
-                  "displayName": "Last year",
+                  "displayName": "LY",
                   "format": {
                     "type": "number-currency",
                     "currencyCode": "USD",
@@ -1557,20 +2345,41 @@
                       "type": "max",
                       "places": 1
                     }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
                   }
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "ASP"
+                "title": "ASP",
+                "showDescription": true,
+                "description": "Avg selling price"
               }
             }
           },
           "position": {
-            "x": 5,
+            "x": 10,
             "y": 2,
-            "width": 1,
-            "height": 3
+            "width": 2,
+            "height": 4
           }
         },
         {
@@ -1580,7 +2389,7 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "store_metrics",
+                  "datasetName": "store_trend",
                   "fields": [
                     {
                       "name": "month",
@@ -1608,6 +2417,9 @@
                   "displayName": "Month",
                   "scale": {
                     "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
                   }
                 },
                 "y": {
@@ -1631,19 +2443,30 @@
                       "fieldName": "traffic_py",
                       "displayName": "Traffic LY"
                     }
-                  ]
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "Traffic vs last year"
+                "title": "Traffic vs last year",
+                "showDescription": true,
+                "description": "All months · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 5,
-            "width": 3,
+            "y": 6,
+            "width": 6,
             "height": 6
           }
         },
@@ -1654,7 +2477,7 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "store_metrics",
+                  "datasetName": "store_trend",
                   "fields": [
                     {
                       "name": "month",
@@ -1682,6 +2505,9 @@
                   "displayName": "Month",
                   "scale": {
                     "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
                   }
                 },
                 "y": {
@@ -1704,121 +2530,66 @@
                       "fieldName": "conversion_rate_py",
                       "displayName": "Conversion LY"
                     }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Conversion rate vs last year",
+                "showDescription": true,
+                "description": "All months · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "store_matrix",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "store_metrics",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "traffic",
+                      "expression": "MEASURE(`traffic`)"
+                    },
+                    {
+                      "name": "conversion_rate",
+                      "expression": "MEASURE(`conversion_rate`)"
+                    }
                   ]
                 }
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Conversion rate vs last year"
-              }
-            }
-          },
-          "position": {
-            "x": 3,
-            "y": 5,
-            "width": 3,
-            "height": 6
-          }
-        },
-        {
-          "widget": {
-            "name": "atv_by_store",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "store_metrics",
-                  "fields": [
-                    {
-                      "name": "store_name",
-                      "expression": "`store_name`"
-                    },
-                    {
-                      "name": "atv",
-                      "expression": "MEASURE(`atv`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
               }
             ],
             "spec": {
               "version": 3,
-              "widgetType": "bar",
+              "widgetType": "scatter",
               "encodings": {
                 "x": {
-                  "fieldName": "store_name",
-                  "displayName": "Store Name",
-                  "scale": {
-                    "type": "categorical"
-                  }
-                },
-                "y": {
-                  "fieldName": "atv",
-                  "displayName": "ATV",
-                  "scale": {
-                    "type": "quantitative"
-                  },
-                  "format": {
-                    "type": "number-currency",
-                    "currencyCode": "USD",
-                    "abbreviation": "compact",
-                    "decimalPlaces": {
-                      "type": "max",
-                      "places": 1
-                    }
-                  }
-                }
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "ATV by store"
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 11,
-            "width": 2,
-            "height": 6
-          }
-        },
-        {
-          "widget": {
-            "name": "upt_by_store",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "store_metrics",
-                  "fields": [
-                    {
-                      "name": "store_name",
-                      "expression": "`store_name`"
-                    },
-                    {
-                      "name": "upt",
-                      "expression": "MEASURE(`upt`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "version": 3,
-              "widgetType": "bar",
-              "encodings": {
-                "x": {
-                  "fieldName": "store_name",
-                  "displayName": "Store Name",
-                  "scale": {
-                    "type": "categorical"
-                  }
-                },
-                "y": {
-                  "fieldName": "upt",
-                  "displayName": "UPT",
+                  "fieldName": "traffic",
+                  "displayName": "Traffic",
                   "scale": {
                     "type": "quantitative"
                   },
@@ -1827,43 +2598,69 @@
                     "abbreviation": "compact",
                     "decimalPlaces": {
                       "type": "max",
-                      "places": 2
+                      "places": 1
                     }
+                  }
+                },
+                "y": {
+                  "fieldName": "conversion_rate",
+                  "displayName": "Conversion rate",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical"
                   }
                 }
               },
+              "mark": {
+                "opacity": 0.85
+              },
               "frame": {
                 "showTitle": true,
-                "title": "UPT by store"
+                "title": "Footfall vs conversion",
+                "showDescription": true,
+                "description": "Busy but low conversion = opportunity"
               }
             }
           },
           "position": {
-            "x": 2,
-            "y": 11,
-            "width": 2,
-            "height": 6
+            "x": 0,
+            "y": 12,
+            "width": 6,
+            "height": 7
           }
         },
         {
           "widget": {
-            "name": "asp_by_store",
+            "name": "conversion_by_store",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
                   "datasetName": "store_metrics",
+                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "store_name",
                       "expression": "`store_name`"
                     },
                     {
-                      "name": "asp",
-                      "expression": "MEASURE(`asp`)"
+                      "name": "conversion_rate",
+                      "expression": "MEASURE(`conversion_rate`)"
                     }
-                  ],
-                  "disaggregated": false
+                  ]
                 }
               }
             ],
@@ -1872,15 +2669,169 @@
               "widgetType": "bar",
               "encodings": {
                 "x": {
-                  "fieldName": "store_name",
-                  "displayName": "Store Name",
+                  "fieldName": "conversion_rate",
+                  "displayName": "Conversion rate",
                   "scale": {
-                    "type": "categorical"
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
                   }
                 },
                 "y": {
-                  "fieldName": "asp",
-                  "displayName": "ASP",
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Conversion rate by store",
+                "showDescription": true,
+                "description": "Highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 12,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "traffic_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "store_metrics",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "traffic",
+                      "expression": "MEASURE(`traffic`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "traffic",
+                  "displayName": "Traffic",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Traffic by store",
+                "showDescription": true,
+                "description": "Highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "net_sales_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "store_metrics",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "net_sales",
+                      "expression": "MEASURE(`net_sales`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "net_sales",
+                  "displayName": "Net sales",
                   "scale": {
                     "type": "quantitative"
                   },
@@ -1892,19 +2843,45 @@
                       "type": "max",
                       "places": 1
                     }
+                  },
+                  "axis": {
+                    "hideTitle": true
                   }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
                 }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
               },
               "frame": {
                 "showTitle": true,
-                "title": "ASP by store"
+                "title": "Net sales by store",
+                "showDescription": true,
+                "description": "Highest first"
               }
             }
           },
           "position": {
-            "x": 4,
-            "y": 11,
-            "width": 2,
+            "x": 6,
+            "y": 19,
+            "width": 6,
             "height": 6
           }
         },
@@ -1915,7 +2892,8 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "store_metrics",
+                  "datasetName": "scorecard_store",
+                  "disaggregated": true,
                   "fields": [
                     {
                       "name": "store_name",
@@ -1927,46 +2905,45 @@
                     },
                     {
                       "name": "traffic",
-                      "expression": "MEASURE(`traffic`)"
+                      "expression": "`traffic`"
                     },
                     {
                       "name": "traffic_yoy",
-                      "expression": "MEASURE(`traffic_yoy`)"
+                      "expression": "`traffic_yoy`"
                     },
                     {
                       "name": "conversion_rate",
-                      "expression": "MEASURE(`conversion_rate`)"
+                      "expression": "`conversion_rate`"
                     },
                     {
                       "name": "conversion_rate_yoy_pts",
-                      "expression": "MEASURE(`conversion_rate_yoy_pts`)"
+                      "expression": "`conversion_rate_yoy_pts`"
                     },
                     {
                       "name": "atv",
-                      "expression": "MEASURE(`atv`)"
+                      "expression": "`atv`"
                     },
                     {
                       "name": "atv_yoy",
-                      "expression": "MEASURE(`atv_yoy`)"
+                      "expression": "`atv_yoy`"
                     },
                     {
                       "name": "upt",
-                      "expression": "MEASURE(`upt`)"
+                      "expression": "`upt`"
                     },
                     {
                       "name": "upt_yoy",
-                      "expression": "MEASURE(`upt_yoy`)"
+                      "expression": "`upt_yoy`"
                     },
                     {
                       "name": "asp",
-                      "expression": "MEASURE(`asp`)"
+                      "expression": "`asp`"
                     },
                     {
                       "name": "asp_yoy",
-                      "expression": "MEASURE(`asp_yoy`)"
+                      "expression": "`asp_yoy`"
                     }
-                  ],
-                  "disaggregated": false
+                  ]
                 }
               }
             ],
@@ -1997,14 +2974,7 @@
                   },
                   {
                     "fieldName": "traffic_yoy",
-                    "displayName": "Traffic YoY",
-                    "format": {
-                      "type": "number-percent",
-                      "decimalPlaces": {
-                        "type": "max",
-                        "places": 1
-                      }
-                    }
+                    "displayName": "Traffic YoY"
                   },
                   {
                     "fieldName": "conversion_rate",
@@ -2019,14 +2989,7 @@
                   },
                   {
                     "fieldName": "conversion_rate_yoy_pts",
-                    "displayName": "Conversion YoY (pts)",
-                    "format": {
-                      "type": "number-percent",
-                      "decimalPlaces": {
-                        "type": "max",
-                        "places": 1
-                      }
-                    }
+                    "displayName": "Conversion YoY"
                   },
                   {
                     "fieldName": "atv",
@@ -2043,14 +3006,7 @@
                   },
                   {
                     "fieldName": "atv_yoy",
-                    "displayName": "ATV YoY",
-                    "format": {
-                      "type": "number-percent",
-                      "decimalPlaces": {
-                        "type": "max",
-                        "places": 1
-                      }
-                    }
+                    "displayName": "ATV YoY"
                   },
                   {
                     "fieldName": "upt",
@@ -2066,14 +3022,7 @@
                   },
                   {
                     "fieldName": "upt_yoy",
-                    "displayName": "UPT YoY",
-                    "format": {
-                      "type": "number-percent",
-                      "decimalPlaces": {
-                        "type": "max",
-                        "places": 1
-                      }
-                    }
+                    "displayName": "UPT YoY"
                   },
                   {
                     "fieldName": "asp",
@@ -2090,31 +3039,868 @@
                   },
                   {
                     "fieldName": "asp_yoy",
-                    "displayName": "ASP YoY",
-                    "format": {
-                      "type": "number-percent",
-                      "decimalPlaces": {
-                        "type": "max",
-                        "places": 1
-                      }
-                    }
+                    "displayName": "ASP YoY"
                   }
                 ]
               },
               "frame": {
                 "showTitle": true,
-                "title": "Store performance scorecard"
+                "title": "Store performance scorecard",
+                "showDescription": true,
+                "description": "Filtered months · — = no data for the same months last year"
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 17,
+            "y": 25,
+            "width": 12,
+            "height": 5
+          }
+        }
+      ]
+    },
+    {
+      "name": "about",
+      "displayName": "About",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "about_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## About this dashboard\n",
+                "\n",
+                "What the dashboard shows, where the numbers come from, and how fresh they are. All data is synthetic, generated by the sales_daily job."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "about_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_freshness",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
+                    {
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{refreshed_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Daily 06:00 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "data_status_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_status",
+                  "fields": [
+                    {
+                      "name": "item",
+                      "expression": "`item`"
+                    },
+                    {
+                      "name": "detail",
+                      "expression": "`detail`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "item",
+                    "displayName": "Item"
+                  },
+                  {
+                    "fieldName": "detail",
+                    "displayName": "Status"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Data status",
+                "showDescription": true,
+                "description": "Full dataset; filters don't apply"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
             "width": 6,
-            "height": 7
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "about_how_to_read",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### How to read it\n",
+                "\n",
+                "- **Filters** (month, region, store, store type) sit in the filter panel and apply to every page.\n",
+                "- **Period:** KPI cards, the heatmap, category charts and scorecards follow the month filter (default: the last 3 complete months). Trend charts always show every month.\n",
+                "- **LY gaps:** growth is only meaningful for months that have data one year earlier. Selecting months without LY inflates growth; SSSG already excludes them.\n",
+                "- **CY vs LY:** every KPI card shows the current value, last year (**LY**) and the change %. LY means the same stores and the same calendar days one year earlier.\n",
+                "- **Charts:** blue is this year, grey is last year.\n",
+                "- **Comparable stores** have traded 12 full calendar months; only they count towards SSSG.\n",
+                "- **Money** is in USD, net of VAT.\n",
+                "- **Ratios** are ratios of sums at the level you filter to, never averages of per-store ratios.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "about_kpis_sales",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### KPI definitions: sales\n",
+                "\n",
+                "- **Net sales:** gross sales − discounts − returns, excl. VAT.\n",
+                "- **Same-store sales growth (SSSG):** net sales of comparable stores ÷ their net sales on the same days last year − 1.\n",
+                "- **Gross margin %:** (net sales − COGS) ÷ net sales.\n",
+                "- **Sales per m²:** monthly net sales ÷ selling area (not annualised).\n",
+                "- **Return rate:** returns ÷ gross sales.\n",
+                "- **Discount rate:** discounts ÷ gross sales.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 6,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "about_kpis_store",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### KPI definitions: store performance\n",
+                "\n",
+                "- **Traffic:** visitors counted by the door counter.\n",
+                "- **Transactions:** sales receipts (returns excluded).\n",
+                "- **Conversion rate:** transactions ÷ traffic.\n",
+                "- **ATV:** net sales ÷ transactions.\n",
+                "- **UPT:** units sold ÷ transactions.\n",
+                "- **ASP:** net sales ÷ units sold, so ATV = UPT × ASP.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 8,
+            "width": 6,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "about_lineage",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Where the data comes from\n",
+                "\n",
+                "POS receipts and door-counter files → **bronze** (raw) → **silver** (cleaned, invalid rows quarantined) → **gold** (daily and monthly store tables) → **metric views** (`sales_store_metrics`, `sales_category_metrics`) → this dashboard.\n",
+                "\n",
+                "Every KPI is defined once, in the metric views, so this dashboard, SQL and Genie return the same numbers. Full definitions: `docs/kpi-definitions.md` in the [databricks-platform repository](https://github.com/kurnivan-ny/databricks-platform).\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "about_owner",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Owner & support\n",
+                "\n",
+                "- **Owner:** kurnivan-ny\n",
+                "- **Code, change history and issues:** [github.com/kurnivan-ny/databricks-platform](https://github.com/kurnivan-ny/databricks-platform)\n",
+                "- **Questions or a number looks wrong?** [Open a GitHub issue](https://github.com/kurnivan-ny/databricks-platform/issues/new) and include the page, the filters you used and a screenshot.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 13,
+            "width": 12,
+            "height": 2
+          }
+        }
+      ]
+    },
+    {
+      "name": "filters",
+      "displayName": "Filters",
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "filter_month",
+            "queries": [
+              {
+                "name": "filter_month_store_metrics",
+                "query": {
+                  "datasetName": "store_metrics",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_category_metrics",
+                "query": {
+                  "datasetName": "category_metrics",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_scorecard_sales",
+                "query": {
+                  "datasetName": "scorecard_sales",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_scorecard_store",
+                "query": {
+                  "datasetName": "scorecard_store",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_movers_store",
+                "query": {
+                  "datasetName": "movers_store",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_movers_category",
+                "query": {
+                  "datasetName": "movers_category",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_store_metrics"
+                  },
+                  {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_category_metrics"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_sales"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_store"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_movers_store"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_movers_category"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Month"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "range": {
+                    "dataType": "DATE",
+                    "min": {
+                      "value": "now-3M/M"
+                    },
+                    "max": {
+                      "value": "now-1M/M"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_region",
+            "queries": [
+              {
+                "name": "filter_region_store_metrics",
+                "query": {
+                  "datasetName": "store_metrics",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_category_metrics",
+                "query": {
+                  "datasetName": "category_metrics",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_store_trend",
+                "query": {
+                  "datasetName": "store_trend",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_scorecard_sales",
+                "query": {
+                  "datasetName": "scorecard_sales",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_scorecard_store",
+                "query": {
+                  "datasetName": "scorecard_store",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_movers_store",
+                "query": {
+                  "datasetName": "movers_store",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_movers_category",
+                "query": {
+                  "datasetName": "movers_category",
+                  "parameters": [
+                    {
+                      "name": "region",
+                      "keyword": "region"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_store_metrics"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_category_metrics"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_store_trend"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_scorecard_sales"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_scorecard_store"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_movers_store"
+                  },
+                  {
+                    "parameterName": "region",
+                    "queryName": "filter_region_movers_category"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Region"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_store",
+            "queries": [
+              {
+                "name": "filter_store_name_store_metrics",
+                "query": {
+                  "datasetName": "store_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_name_category_metrics",
+                "query": {
+                  "datasetName": "category_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_name_store_trend",
+                "query": {
+                  "datasetName": "store_trend",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_scorecard_sales",
+                "query": {
+                  "datasetName": "scorecard_sales",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_scorecard_store",
+                "query": {
+                  "datasetName": "scorecard_store",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_movers_store",
+                "query": {
+                  "datasetName": "movers_store",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_movers_category",
+                "query": {
+                  "datasetName": "movers_category",
+                  "parameters": [
+                    {
+                      "name": "store",
+                      "keyword": "store"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_name_store_metrics"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_name_category_metrics"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_name_store_trend"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_scorecard_sales"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_scorecard_store"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_movers_store"
+                  },
+                  {
+                    "parameterName": "store",
+                    "queryName": "filter_store_movers_category"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Store"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_comparable",
+            "queries": [
+              {
+                "name": "filter_comparable_store_metrics",
+                "query": {
+                  "datasetName": "store_metrics",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "comparable_status",
+                      "expression": "`comparable_status`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "filter_comparable_store_trend",
+                "query": {
+                  "datasetName": "store_trend",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "comparable_status",
+                      "expression": "`comparable_status`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "filter_comparable_scorecard_sales",
+                "query": {
+                  "datasetName": "scorecard_sales",
+                  "parameters": [
+                    {
+                      "name": "store_type",
+                      "keyword": "store_type"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_comparable_scorecard_store",
+                "query": {
+                  "datasetName": "scorecard_store",
+                  "parameters": [
+                    {
+                      "name": "store_type",
+                      "keyword": "store_type"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_comparable_movers_store",
+                "query": {
+                  "datasetName": "movers_store",
+                  "parameters": [
+                    {
+                      "name": "store_type",
+                      "keyword": "store_type"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "comparable_status",
+                    "displayName": "Store type",
+                    "queryName": "filter_comparable_store_metrics"
+                  },
+                  {
+                    "fieldName": "comparable_status",
+                    "displayName": "Store type",
+                    "queryName": "filter_comparable_store_trend"
+                  },
+                  {
+                    "parameterName": "store_type",
+                    "queryName": "filter_comparable_scorecard_sales"
+                  },
+                  {
+                    "parameterName": "store_type",
+                    "queryName": "filter_comparable_scorecard_store"
+                  },
+                  {
+                    "parameterName": "store_type",
+                    "queryName": "filter_comparable_movers_store"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Store type"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
           }
         }
       ]
     }
-  ]
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#EEF2F7",
+        "dark": "#0B1220"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#111A2E"
+      },
+      "widgetBorderColor": {
+        "light": "#FFFFFF",
+        "dark": "#111A2E"
+      },
+      "fontColor": {
+        "light": "#0F172A",
+        "dark": "#E2E8F0"
+      },
+      "selectionColor": {
+        "light": "#2563EB",
+        "dark": "#60A5FA"
+      },
+      "visualizationColors": [
+        "#2563EB",
+        "#F47230",
+        "#00B894",
+        "#F2A600",
+        "#EE7FAC",
+        "#008A17",
+        "#6A4CE2",
+        "#EC4647"
+      ],
+      "widgetHeaderAlignment": "LEFT",
+      "fontFamily": "Inter",
+      "widgetCornerRadius": 12
+    }
+  }
 }

@@ -5,7 +5,7 @@ Retail sales and store-performance analytics on synthetic POS and door-counter d
 * **Bundle:** `sales`, with targets `dev` (catalog `dev`, folder
   `/Workspace/databricks-platform/dev/sales`) and `prod` (catalog `prod`, folder
   `/Workspace/databricks-platform/prod/sales`).
-* **Job `[<target>] sales_daily`:** serverless, daily at 06:00 UTC, paused in dev. It runs
+* **Job `sales_daily`** (`[dev] sales_daily` in dev): serverless, daily at 06:00 UTC, paused in dev. It runs
   these tasks in order:
   1. `generate_data`
   2. `build_bronze`
@@ -13,8 +13,11 @@ Retail sales and store-performance analytics on synthetic POS and door-counter d
   4. `build_gold`
   5. `publish_metric_views`
   6. `quality_checks`
-* **Dashboard `[<target>] Sales & Store Performance`:** two pages, *Sales* and *Store
-  performance*, built on the metric views.
+* **Dashboard `Sales & Store Performance`** (`[dev] …` in dev): pages *Sales*, *Store
+  performance* and *About*, built on the metric views. Each KPI card shows CY, LY and change %
+  (green/red by direction, inverted for return and discount rate). One global filter panel
+  (month, region, store, store type) applies to every page; the month filter defaults to the
+  last 3 complete months. See [how the dashboard is built](../../docs/how-it-works.md#how-the-dashboard-is-built).
 
 | Layer | Tables | Write mode |
 |---|---|---|
