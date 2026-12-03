@@ -19,6 +19,12 @@ Retail sales and store-performance analytics on synthetic POS and door-counter d
   (month, region, store, store type) applies to every page; the month filter defaults to the
   last 3 complete months. See [how the dashboard is built](../../docs/how-it-works.md#how-the-dashboard-is-built).
 
+**Source system (in progress).** A simulated point-of-sale database in Neon
+(`src/sales/oltp/`, workflow `oltp-simulator.yml`) is replacing the synthetic landing files:
+schema `pos` with stores, products (soft delete), store traffic, transactions and lines. Until
+JDBC ingestion lands, the job still reads the landing files. See
+[the runbook](../../docs/runbook.md#neon-oltp-source-sales).
+
 | Layer | Tables | Write mode |
 |---|---|---|
 | bronze | `sales_transactions_raw`, `sales_store_traffic_raw` | append new landing files |

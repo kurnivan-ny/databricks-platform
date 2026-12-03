@@ -79,13 +79,15 @@ def _pick_line_count(rng: random.Random) -> int:
     return rng.choices(counts, weights=weights)[0]
 
 
-def _sale(rng: random.Random, store: Store, day: date, seq: int) -> dict:
+def _sale(
+    rng: random.Random, store: Store, day: date, seq: int, products: Sequence[Product]
+) -> dict:
     opened = datetime.combine(day, time(OPEN_HOUR))
     ts = opened + timedelta(seconds=rng.randrange((CLOSE_HOUR - OPEN_HOUR) * 3600))
-    weights = [p.popularity for p in PRODUCTS]
+    weights = [p.popularity for p in products]
     lines = []
     for line_no in range(1, _pick_line_count(rng) + 1):
-        product: Product = rng.choices(PRODUCTS, weights=weights)[0]
+        product: Product = rng.choices(products, weights=weights)[0]
         quantity = 2 if rng.random() < MULTI_UNIT_SHARE else 1
         gross = round(product.unit_price * quantity, 2)
         discount = (
@@ -132,12 +134,18 @@ def _return(rng: random.Random, sale: dict, seq: int) -> dict:
 
 
 def generate_transactions(
-    store: Store, day: date, visitors: int, config: GeneratorConfig
+    store: Store,
+    day: date,
+    visitors: int,
+    config: GeneratorConfig,
+    products: Sequence[Product] = PRODUCTS,
 ) -> list[dict]:
+    """Receipts of one store-day. ``products`` defaults to the reference catalogue; the OLTP
+    simulator passes the live catalogue (current prices, discontinued items removed)."""
     rng = _rng(config.seed, "transactions", store.store_id, day.isoformat())
     conversion = min(0.6, max(0.05, rng.gauss(store.base_conversion, CONVERSION_NOISE)))
     buyers = sum(1 for _ in range(visitors) if rng.random() < conversion)
-    sales = [_sale(rng, store, day, seq) for seq in range(1, buyers + 1)]
+    sales = [_sale(rng, store, day, seq, products) for seq in range(1, buyers + 1)]
 
     returns = []
     for sale in sales:
