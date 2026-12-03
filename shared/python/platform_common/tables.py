@@ -29,7 +29,8 @@ Write modes
   append_new_files  load only files not yet recorded in ``_source_file`` (idempotent)
   replace           CREATE OR REPLACE TABLE ... AS SELECT
   merge             MERGE on ``keys``; rows missing from the source are deleted unless
-                    ``delete_missing: false``
+                    ``delete_missing: false``. Columns added to the SELECT are added to
+                    the table (MERGE WITH SCHEMA EVOLUTION)
 
 Expectations (SQL boolean expressions; NULL counts as a violation)
   expect            count and report violations, keep the rows
@@ -230,7 +231,7 @@ def failed_rules_expr(rules: Mapping[str, str]) -> str:
 def merge_sql(target: str, source_view: str, keys: Iterable[str], delete_missing: bool) -> str:
     condition = " AND ".join(f"t.`{k}` <=> s.`{k}`" for k in keys)
     statement = (
-        f"MERGE INTO {target} AS t USING {source_view} AS s ON {condition} "
+        f"MERGE WITH SCHEMA EVOLUTION INTO {target} AS t USING {source_view} AS s ON {condition} "
         "WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *"
     )
     if delete_missing:

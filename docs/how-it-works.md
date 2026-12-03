@@ -72,10 +72,10 @@ Example: you change the formula for **net sales**.
 
 ## 4. What happens inside Databricks
 
-The job `sales_daily` runs six steps, one after another:
+The job `sales_daily` runs five steps, one after another:
 
 ```text
-generate data → BRONZE → SILVER → GOLD → METRIC VIEWS → QUALITY CHECKS
+Neon (pos) ─JDBC─▶ BRONZE → SILVER → GOLD → METRIC VIEWS → QUALITY CHECKS
                                               │
                                               ▼
                                           DASHBOARD
@@ -83,8 +83,7 @@ generate data → BRONZE → SILVER → GOLD → METRIC VIEWS → QUALITY CHECKS
 
 | Step | What it is | In restaurant terms |
 |---|---|---|
-| **Generate data** | writes synthetic till receipts and door-counter files into the landing volume | the delivery truck arrives |
-| **Bronze** | raw data, copied as-is | the groceries as delivered |
+| **Ingest (bronze)** | copies the shop's till database (Neon) into bronze over JDBC: only new or changed rows, logged in `ops` | the delivery truck arrives, and the delivery note is filed |
 | **Silver** | cleaned data; bad rows go to a `_quarantine` table | washed and cut; rotten pieces set aside |
 | **Gold** | totals per store per day and month | cooked dishes |
 | **Metric views** | every KPI formula, written once (net sales, SSSG, ATV, UPT, YoY, …) | the official recipe book |
@@ -106,8 +105,8 @@ Databricks, written as files in Git:
 projects/sales/                 ← one bundle
 ├── databricks.yml              ← the "main settings" file
 ├── resources/                  ← what to create in Databricks
-│   ├── storage.yml             │   a volume (folder for landing files)
-│   ├── job.yml                 │   the daily job with its 6 tasks
+│   ├── storage.yml             │   a volume (legacy landing folder, unused)
+│   ├── job.yml                 │   the daily job with its 5 tasks
 │   └── dashboard.yml           │   the dashboard
 ├── src/                        ← the code the job runs (SQL, YAML, Python)
 └── dashboards/                 ← dashboard template
@@ -177,7 +176,8 @@ variables:
   warehouse_id:
     lookup:
       warehouse: Serverless Starter Warehouse   # name → ID, looked up at deploy time
-  sample_start_date: {default: "2025-08-01"}
+  ops_schema:    {default: ops}                 # ingestion run log, watermarks
+  neon_secret_scope:                            # dev: neon-dev, prod: neon-prod
 ```
 
 Variables are like blanks in a form. Resource files use them as `${var.catalog}`, and the
@@ -250,8 +250,9 @@ volumes:
 ```
 
 Creates a Unity Catalog **volume**, a folder for files, at
-`/Volumes/<catalog>/bronze/sales_landing`. The generator writes raw files here, and bronze
-reads them.
+`/Volumes/<catalog>/bronze/sales_landing`. The old file generator wrote here; since bronze is
+loaded from Neon nothing uses it. It stays until it is retired on purpose, because removing
+a volume makes `bundle deploy` ask for a confirmation that CI cannot give.
 
 ### `resources/job.yml`: the daily job
 
@@ -267,17 +268,17 @@ jobs:
       - environment_key: default
         spec: {environment_version: "4"}     # serverless Python environment
     tasks:
-      - task_key: generate_data
+      - task_key: ingest_neon
         spark_python_task:
           python_file: ../src/jobs/entrypoint.py
-          parameters: [generate-data, --catalog=${var.catalog}, ...]
-      - task_key: build_bronze
-        depends_on: [{task_key: generate_data}]   # waits for the step before
+          parameters: [ingest, --catalog=${var.catalog}, --secret-scope=${var.neon_secret_scope}, ...]
+      - task_key: build_silver
+        depends_on: [{task_key: ingest_neon}]     # waits for the step before
         ...
 ```
 
-* All six tasks run **the same Python file**, `entrypoint.py`. The first parameter says
-  which step to do (`generate-data`, `build-tables`, `publish-metric-views`,
+* All five tasks run **the same Python file**, `entrypoint.py`. The first parameter says
+  which step to do (`ingest`, `build-tables`, `publish-metric-views`,
   `quality-checks`).
 * `depends_on` chains the tasks, so they run in order and the job stops at the first
   failure.

@@ -31,6 +31,11 @@ variables:
   gold_schema:
     description: Schema for base-measure tables and metric views.
     default: gold
+  ops_schema:
+    description: Schema for the ingestion ops tables (runs, watermarks, schema changes).
+    default: ops
+  neon_secret_scope:
+    description: Secret scope with the read-only Neon login (host, database, user, password).
   warehouse_id:
     description: SQL warehouse used by the dashboard (Free Edition has exactly one).
     lookup:
@@ -40,9 +45,6 @@ variables:
       Prefix for job and dashboard names. Empty in prod (resources keep their plain names;
       the environment is carried by the `environment` tag and the workspace folder).
     default: ""
-  sample_start_date:
-    description: First business day of the synthetic dataset (>= 13 months of history for YoY/SSSG).
-    default: "2025-08-01"
 
 targets:
   # Deployed code lives in one platform folder (not a user's home, not /Shared):
@@ -62,6 +64,7 @@ targets:
         environment: dev
     variables:
       catalog: dev
+      neon_secret_scope: neon-dev
       name_prefix: "[dev] "
 
   prod:
@@ -74,6 +77,7 @@ targets:
         environment: prod
     variables:
       catalog: prod
+      neon_secret_scope: neon-prod
     # Free Edition PoC deploys with a personal access token, so the deploying user is
     # the run-as identity. Swap for a service principal when one is available.
     run_as:

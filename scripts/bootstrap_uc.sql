@@ -6,10 +6,12 @@
 CREATE SCHEMA IF NOT EXISTS dev.bronze COMMENT 'Raw landing data (all projects).';
 CREATE SCHEMA IF NOT EXISTS dev.silver COMMENT 'Cleaned, conformed data (all projects).';
 CREATE SCHEMA IF NOT EXISTS dev.gold   COMMENT 'Business measures and metric views (all projects).';
+CREATE SCHEMA IF NOT EXISTS dev.ops    COMMENT 'Platform operations: ingestion runs, watermarks, schema changes.';
 
 CREATE SCHEMA IF NOT EXISTS prod.bronze COMMENT 'Raw landing data (all projects).';
 CREATE SCHEMA IF NOT EXISTS prod.silver COMMENT 'Cleaned, conformed data (all projects).';
 CREATE SCHEMA IF NOT EXISTS prod.gold   COMMENT 'Business measures and metric views (all projects).';
+CREATE SCHEMA IF NOT EXISTS prod.ops    COMMENT 'Platform operations: ingestion runs, watermarks, schema changes.';
 
 -- Check:
 SHOW SCHEMAS IN dev;

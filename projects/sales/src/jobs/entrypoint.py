@@ -3,8 +3,8 @@
     python entrypoint.py <command> --catalog dev [options]
 
 Commands
-  generate-data         write missing days of synthetic POS/footfall files to the volume
-  build-tables          build bronze/silver/gold Delta tables from src/tables/tables.yml
+  ingest                copy the Neon POS tables into bronze over JDBC (src/ingestion/sources.yml)
+  build-tables          build silver/gold Delta tables from src/tables/tables.yml
   publish-metric-views  CREATE OR REPLACE the metric views in src/metric_views/
   quality-checks        run integration checks (KPIs vs Python reference, reconciliations)
 
@@ -15,9 +15,7 @@ syncs ``projects/sales`` and ``shared/python`` under ``${workspace.file_path}``.
 from __future__ import annotations
 
 import argparse
-import os
 import sys
-from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 PROJECT_REL = Path("projects") / "sales"
@@ -52,48 +50,52 @@ def _values(args: argparse.Namespace) -> dict[str, str]:
         "bronze_schema": args.bronze_schema,
         "silver_schema": args.silver_schema,
         "gold_schema": args.gold_schema,
+        "ops_schema": args.ops_schema,
     }
 
 
-def _landing_path(args: argparse.Namespace) -> str:
-    from platform_common.identifiers import validate_identifier
+def _secret_reader(scope: str):
+    """``key -> value`` from a Databricks secret scope (values are redacted in job logs)."""
+    try:
+        from databricks.sdk.runtime import dbutils
+    except ImportError:  # pragma: no cover - older runtimes
+        from pyspark.dbutils import DBUtils
 
-    parts = (args.catalog, args.bronze_schema, args.landing_volume)
-    return "/Volumes/" + "/".join(validate_identifier(p) for p in parts)
-
-
-def _atomic_write(path: Path, text: str) -> None:
-    """Write via a hidden temp file so readers never see a half-written file."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f"_tmp_{path.name}")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+        dbutils = DBUtils(_spark())
+    return lambda key: dbutils.secrets.get(scope, key)
 
 
-def cmd_generate_data(args: argparse.Namespace, project: Path) -> None:
-    from sales import generator
-
-    landing = Path(_landing_path(args))
-    start = date.fromisoformat(args.start_date)
-    end = (
-        date.fromisoformat(args.end_date)
-        if args.end_date
-        else datetime.now(UTC).date() - timedelta(days=1)
+def cmd_ingest(args: argparse.Namespace, project: Path, secret=None) -> None:
+    from platform_common.ingestion import (
+        RunContext,
+        ingest_sources,
+        jdbc_reader,
+        jdbc_url,
+        load_sources,
     )
-    config = generator.GeneratorConfig(seed=args.seed, bad_record_rate=args.bad_record_rate)
 
-    for dataset, text in generator.reference_files().items():
-        _atomic_write(landing / dataset / f"{dataset}.json", text)
-
-    marker_dir = landing / generator.COMPLETION_MARKER
-    existing = os.listdir(marker_dir) if marker_dir.is_dir() else []
-    days = generator.missing_dates(existing, start, end)[: args.max_days]
-    for day in days:
-        files = generator.build_day_files(day, config)
-        # Traffic first, transactions last: the transactions file marks the day complete.
-        for dataset in generator.DATASETS:
-            _atomic_write(landing / dataset / generator.day_filename(dataset, day), files[dataset])
-    print(f"generated {len(days)} day(s) into {landing} (window {start}..{end})")
+    if not args.secret_scope:
+        raise ValueError("ingest needs --secret-scope (e.g. neon-dev)")
+    config_path = project / "src" / "ingestion" / "sources.yml"
+    secret = secret or _secret_reader(args.secret_scope)
+    spark = _spark()
+    url = jdbc_url(
+        "postgresql",
+        f"{secret('host')}:5432",
+        secret("database"),
+        {"sslmode": "require", "connectTimeout": 30},
+    )
+    fetch_size = load_sources(config_path).fetch_size
+    tables = [t.strip() for t in args.tables.split(",")] if args.tables else None
+    results = ingest_sources(
+        spark,
+        config_path,
+        _values(args),
+        jdbc_reader(spark, url, secret("user"), secret("password"), fetch_size),
+        RunContext(job_run_id=args.job_run_id, project="sales", full_refresh=args.full_refresh),
+        tables=tables,
+    )
+    print(f"ingested {len(results)} table(s)")
 
 
 def cmd_build_tables(args: argparse.Namespace, project: Path) -> None:
@@ -104,7 +106,6 @@ def cmd_build_tables(args: argparse.Namespace, project: Path) -> None:
         _spark(),
         project / "src" / "tables" / "tables.yml",
         _values(args),
-        landing_path=_landing_path(args),
         layers=layers,
     )
     print(f"built {len(results)} table(s)")
@@ -134,7 +135,7 @@ def cmd_quality_checks(args: argparse.Namespace, project: Path) -> None:
 
 
 COMMANDS = {
-    "generate-data": cmd_generate_data,
+    "ingest": cmd_ingest,
     "build-tables": cmd_build_tables,
     "publish-metric-views": cmd_publish_metric_views,
     "quality-checks": cmd_quality_checks,
@@ -148,14 +149,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--bronze-schema", default="bronze")
     parser.add_argument("--silver-schema", default="silver")
     parser.add_argument("--gold-schema", default="gold")
-    parser.add_argument("--landing-volume", default="sales_landing")
+    parser.add_argument("--ops-schema", default="ops")
     parser.add_argument("--files-root", help="bundle file path (${workspace.file_path})")
     parser.add_argument("--layers", help="build-tables: comma-separated layers (default all)")
-    parser.add_argument("--start-date", default="2025-08-01")
-    parser.add_argument("--end-date", help="generate-data: last day (default yesterday UTC)")
-    parser.add_argument("--max-days", type=int, default=730)
-    parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--bad-record-rate", type=float, default=0.001)
+    parser.add_argument("--secret-scope", help="ingest: secret scope with the source login")
+    parser.add_argument("--tables", help="ingest: comma-separated source tables (default all)")
+    parser.add_argument("--job-run-id", help="ingest: Databricks job run id, for the ops log")
+    parser.add_argument(
+        "--full-refresh", action="store_true", help="ingest: ignore watermarks, reload all"
+    )
     return parser.parse_args(argv)
 
 

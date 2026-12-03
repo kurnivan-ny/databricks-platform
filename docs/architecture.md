@@ -33,7 +33,7 @@ Secrets hold the workspace URL and tokens.*
 | 5 concurrent job tasks per account | Tasks run in sequence; CI deploys one project at a time |
 | One active pipeline per type | Not relevant: no Lakeflow pipeline, only plain Delta tables |
 | No account console or account APIs | No service principals or GitHub OIDC, so CI uses **personal access tokens** |
-| Daily fair-use compute quota | Small synthetic dataset; data generation is incremental |
+| Daily fair-use compute quota | Small synthetic dataset; ingestion reads only new or changed rows |
 | Not for commercial use | PoC with synthetic data only |
 
 On the GitHub **free plan**, environment required reviewers work only in **public**
@@ -47,7 +47,7 @@ repositories, so the repository is public. Secrets never appear in the code.
 | Workflow | `deploy-dev.yml`, automatic | `deploy-prod.yml`, after approval |
 | Bundle target | `dev` (job schedule paused) | `prod` (`mode: production`, schedule active) |
 | Catalog | `dev` | `prod` |
-| Schemas | `bronze`, `silver`, `gold` | `bronze`, `silver`, `gold` |
+| Schemas | `bronze`, `silver`, `gold`, `ops` | `bronze`, `silver`, `gold`, `ops` |
 | Workspace folder | `/Workspace/databricks-platform/dev/<project>` | `/Workspace/databricks-platform/prod/<project>` |
 | Folder, job and dashboard permissions | all users: manage | deployer: manage · all users: view |
 | Token | repo secret `DATABRICKS_TOKEN` | `prod` environment secret `DATABRICKS_TOKEN` |
@@ -77,7 +77,8 @@ quarantines rejected rows, gold aggregates, and the metric views hold every KPI 
 |---|---|
 | **SQL holds the logic; a config-driven Python wrapper runs it.** Each table is one `SELECT` file plus an entry in `src/tables/tables.yml`. | Adding a table needs no Python. The wrapper (`shared/python/platform_common/tables.py`) is shared by all projects. |
 | **Plain managed Delta tables.** No streaming tables, no Lakeflow pipeline, no materialized views. | The data is small and full gold rebuilds are cheap. This also avoids the one-active-pipeline limit. |
-| **Write modes:** bronze `append_new_files`, silver `merge`, gold `replace`. | Bronze is idempotent per file; silver upserts by business key; gold is always consistent. |
+| **Bronze from Neon over JDBC**, config-driven (`sources.yml`): load types `append` / `update` / `overwrite`, timestamp watermarks, audit columns, run log in `ops`. | Incremental and re-runnable; every load is traceable to a run; schema drift is recorded, not silent. |
+| **Write modes:** silver `merge`, gold `replace`. | Silver upserts by business key; gold is always consistent. |
 | **Expectations:** `expect` (warn), `expect_or_drop` (rows go to `<table>_quarantine`), `expect_or_fail` (stop the build). | Bad data is visible, not silent. |
 | **Unity Catalog metric views are the semantic layer.** Gold tables hold only additive measures; every ratio, prior-year and YoY measure is defined once. | Ratios stay correct at any filter or grouping. The dashboard, SQL and Genie share one definition. |
 | **The job publishes the metric views.** It runs `CREATE OR REPLACE VIEW … WITH METRICS`. | Metric views are not yet a bundle resource type. Redeploying an old release and re-running the job also rolls them back. |

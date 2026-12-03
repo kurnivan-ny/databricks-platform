@@ -1,0 +1,61 @@
+# JDBC ingestion of the Neon POS database (schema pos) into bronze Delta tables.
+# Executed by platform_common.ingestion (entrypoint command: ingest).
+#
+# * Credentials come from the Databricks secret scope passed as --secret-scope
+#   (neon-dev / neon-prod: host, database, user, password). Nothing secret lives here.
+# * Runs, watermarks and schema changes are logged in <catalog>.<ops_schema>.
+# * Adding a table = one entry here (+ silver SQL that reads it). Removing an entry does
+#   NOT drop the bronze table.
+#
+# Load types: append (insert-only, watermark), update (merge changed rows on keys,
+# watermark), overwrite (full snapshot). See shared/python/platform_common/ingestion.py.
+
+source:
+  system: neon_pos
+  schema: pos
+  # The simulator writes each batch in one transaction stamped with its start time;
+  # rows younger than this are picked up by the next run instead of being missed.
+  watermark_lag_minutes: 10
+  fetch_size: 10000
+  on_schema_change: add_columns
+
+target:
+  catalog: catalog
+  schema: bronze_schema
+  ops_schema: ops_schema
+
+tables:
+  # Master data -------------------------------------------------------------
+  - source: stores
+    target: sales_pos_stores
+    load: overwrite
+    comment: POS store master data from Neon (full snapshot each run, soft-deleted rows included).
+
+  - source: products
+    target: sales_pos_products
+    load: update
+    keys: [product_id]
+    watermark: updated_at
+    comment: POS product master data from Neon (changed rows merged by product_id; soft deletes via is_deleted).
+
+  # Facts -------------------------------------------------------------------
+  - source: store_traffic
+    target: sales_pos_store_traffic
+    load: update
+    keys: [store_id, business_date]
+    watermark: updated_at
+    comment: Daily door-counter visitors from Neon (the current day row is updated during the day, merged by store and date).
+
+  - source: transactions
+    target: sales_pos_transactions
+    load: append
+    keys: [txn_id]
+    watermark: created_at
+    comment: POS receipt headers from Neon (insert-only, appended by created_at).
+
+  - source: transaction_lines
+    target: sales_pos_transaction_lines
+    load: append
+    keys: [txn_id, line_no]
+    watermark: created_at
+    comment: POS receipt lines from Neon (insert-only, appended by created_at).

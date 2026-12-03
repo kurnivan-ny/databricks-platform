@@ -91,6 +91,7 @@ Data is not rolled back. To restore a table, use Delta time travel, e.g.
 
 | Change | Steps |
 |---|---|
+| **Source table** | Add an entry to `src/ingestion/sources.yml` (source, target, `load`, `keys`, `watermark`), then a silver `SELECT` that reads it. |
 | **Table** | Add or edit a `SELECT` file under `src/tables/<layer>/`, then add or edit its entry in `src/tables/tables.yml`. Tables build top to bottom. |
 | **KPI** | Edit the measure in `src/metric_views/*.yaml`, the matching function in `src/sales/kpis.py` with its test, and `docs/kpi-definitions.md`. |
 | **Dashboard** | Edit the DEV dashboard in the UI, run `bash scripts/bundle.sh sales dev capture-dashboard sales_overview`, review the diff and commit. |
@@ -185,6 +186,41 @@ python -m sales.oltp tick --now 2026-12-03T15:00   # simulate a moment in time
 `spark.read.format("jdbc")` and the `neon-dev` secret scope.
 `has_table_privilege(current_user, 'pos.transactions', 'INSERT')` must return `false`.
 
+## JDBC ingestion (sales)
+
+The `ingest_neon` task copies the Neon `pos` tables into `<catalog>.bronze.sales_pos_*`
+(config: `projects/sales/src/ingestion/sources.yml`). Each run is logged in `<catalog>.ops`:
+
+| Table | One row per | Use it to |
+|---|---|---|
+| `ingestion_runs` | table per run | see status, rows read/inserted/updated, watermark range, duration, error |
+| `ingestion_watermarks` | source table | see how far each incremental table has loaded |
+| `schema_changes` | detected column change | see what changed in the source and what was done |
+
+```sql
+SELECT source_table, status, rows_read, rows_inserted, rows_updated, watermark_to, error_message
+FROM dev.ops.ingestion_runs ORDER BY started_at DESC LIMIT 20;
+```
+
+* **Rows appear with a delay of about 10 minutes.** Incremental reads skip rows younger
+  than `watermark_lag_minutes`, so a source transaction that is still committing is not
+  missed. The next run picks them up.
+* **A failed run is safe to re-run.** The watermark only moves after the bronze write
+  succeeds, appends skip keys already loaded, and updates are merges.
+* **One table failing does not stop the others.** The task fails at the end and names the
+  failed tables; `error_message` has the cause.
+* **Reload everything:** run the job's `ingest_neon` task with the extra parameter
+  `--full-refresh` (ignores watermarks), or only some tables with `--tables=products,stores`.
+  To start a table from scratch, drop its bronze table and delete its row in
+  `ops.ingestion_watermarks`.
+* **Schema changes:** a new source column is added to bronze automatically (set
+  `on_schema_change: fail` to stop instead); a removed column stays in bronze and is NULL for
+  new rows; a changed type fails that table. Fix a type change by dropping the bronze table
+  and its watermark row, then run a full refresh.
+* The Databricks job log shows `[REDACTED]` wherever a secret value appears. The Neon
+  database is called `sales`, so table names like `sales_pos_stores` print as
+  `[REDACTED]_pos_stores`. Only the log display is affected.
+
 ## Rotate tokens
 
 Tokens expire (90 days is recommended). Before that:
@@ -207,6 +243,8 @@ Tokens expire (90 days is recommended). Before that:
 | `verify` fails on a widget | The printed SQL is exactly what the widget runs. A missing measure or dimension means the dashboard and the metric view are out of sync. |
 | Compute stopped for the day | The Free Edition fair-use quota is used up. Wait until the next day. |
 | `prod is deployed by CI only` | Intentional. Use the *Deploy PROD* workflow. |
+| `ingest_neon`: `SchemaDriftError … TYPE_CHANGED` | A source column changed type. Drop that bronze table and its `ops.ingestion_watermarks` row, then run with `--full-refresh --tables=<table>`. |
+| `ingest_neon`: `connection attempt failed` / timeout | Neon compute waking up or the secret scope points at a wrong host. Re-run; check `databricks secrets list-secrets neon-<env>`. |
 | Simulator: `role "lakehouse_reader" does not exist` | The console role was deleted before `migrate`. Run `CREATE ROLE lakehouse_reader NOLOGIN;` on that Neon branch, then `migrate` again. |
 | Databricks: `permission denied for schema pos` | Migration V003 has not run on that branch (it grants `lakehouse_ro`). Run `migrate` for that target. |
 | `relation "pos.…" does not exist` from the simulator | The schema is missing on that Neon branch. Run the workflow with `migrate`, then `seed`. |

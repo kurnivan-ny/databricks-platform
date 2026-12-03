@@ -141,7 +141,7 @@ def test_merge_into_existing_table_with_quarantine(registry_dir):
     result = build_table(spark, registry, spec_named(registry, "lines"), VALUES, log=lambda m: None)
     quarantine = spark.executed("CREATE OR REPLACE TABLE `dev`.`silver`.`lines_quarantine`")[0]
     assert "'positive_quantity'" in quarantine and "_failed_rules" in quarantine
-    (merge,) = spark.executed("MERGE INTO")
+    (merge,) = spark.executed("MERGE WITH SCHEMA EVOLUTION INTO")
     assert "USING _stage_lines_valid AS s" in merge
     assert "t.`txn_id` <=> s.`txn_id` AND t.`line_no` <=> s.`line_no`" in merge
     assert merge.endswith("WHEN NOT MATCHED BY SOURCE THEN DELETE")
@@ -152,7 +152,7 @@ def test_merge_creates_table_on_first_run(registry_dir):
     registry = load_registry(registry_dir / "tables.yml")
     spark = FakeSpark()
     build_table(spark, registry, spec_named(registry, "lines"), VALUES, log=lambda m: None)
-    assert not spark.executed("MERGE INTO")
+    assert not spark.executed("MERGE WITH SCHEMA EVOLUTION INTO")
     assert spark.executed(
         "CREATE OR REPLACE TABLE `dev`.`silver`.`lines` AS SELECT * FROM _stage_lines_valid"
     )

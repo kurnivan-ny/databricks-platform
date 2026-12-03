@@ -1,19 +1,20 @@
--- Flatten receipts into one row per line and derive line amounts.
+-- One row per receipt line: POS lines joined to their receipt header, with line amounts.
 -- Amounts are positive for both SALE and RETURN lines; txn_type distinguishes them.
 SELECT
-  r.txn_id,
-  r.store_id,
-  r.business_date,
-  r.txn_ts,
-  r.txn_type,
-  r.original_txn_id,
-  line.line_no AS line_no,
-  line.product_id AS product_id,
-  line.quantity AS quantity,
-  line.unit_price AS unit_price,
-  CAST(line.quantity * line.unit_price AS DECIMAL(12, 2)) AS gross_amount,
-  line.discount_amount AS discount_amount,
-  CAST(line.quantity * line.unit_price - line.discount_amount AS DECIMAL(12, 2)) AS net_amount,
-  CAST(line.quantity * line.unit_cost AS DECIMAL(12, 2)) AS cost_amount
-FROM ${catalog}.${bronze_schema}.sales_transactions_raw AS r
-LATERAL VIEW explode(r.lines) exploded AS line
+  h.txn_id,
+  h.store_id,
+  h.business_date,
+  h.txn_ts,
+  h.txn_type,
+  h.original_txn_id,
+  l.line_no,
+  l.product_id,
+  l.quantity,
+  l.unit_price,
+  CAST(l.quantity * l.unit_price AS DECIMAL(12, 2)) AS gross_amount,
+  l.discount_amount,
+  CAST(l.quantity * l.unit_price - l.discount_amount AS DECIMAL(12, 2)) AS net_amount,
+  CAST(l.quantity * l.unit_cost AS DECIMAL(12, 2)) AS cost_amount
+FROM ${catalog}.${bronze_schema}.sales_pos_transaction_lines AS l
+JOIN ${catalog}.${bronze_schema}.sales_pos_transactions AS h
+  ON h.txn_id = l.txn_id

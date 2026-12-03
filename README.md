@@ -33,14 +33,15 @@ platform, `databricks.yml` and the bundle resources.
 ```text
 .github/workflows/    ci.yml · deploy-dev.yml · deploy-prod.yml · _deploy.yml (reusable)
 projects/<project>/   one Databricks Asset Bundle per project (databricks.yml)
-  resources/          job, landing volume, dashboard
+  resources/          job, dashboard (and a legacy landing volume)
+  src/ingestion/      sources.yml: JDBC source tables and their load types
   src/tables/         tables.yml registry + SQL SELECT files
   src/metric_views/   Unity Catalog metric views (KPI formulas)
-  src/<package>/      project Python (data generator, KPI reference, checks)
+  src/<package>/      project Python (OLTP simulator, KPI reference, checks)
   src/jobs/           entrypoint.py: the Python entry point for every job task
   dashboards/         AI/BI dashboard templates
   tests/              unit tests
-shared/python/        platform_common: table builder, metric views, quality checks
+shared/python/        platform_common: JDBC ingestion + ops log, table builder, metric views, quality checks
 scripts/              CI-agnostic tooling (bundle.sh, changed_projects.py, ...)
 docs/                 documentation and SVG diagrams
 ```
