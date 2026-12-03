@@ -107,6 +107,74 @@ field exists in the metric views and that every table reads only tables built be
 4. Open a pull request. CI detects the new project automatically, and it deploys only when
    its own files change.
 
+## Neon OLTP source (sales)
+
+The sales source system is a simulated point-of-sale database in **Neon** (serverless
+PostgreSQL, AWS us-east-2). Code: `projects/sales/src/sales/oltp/`; workflow:
+`.github/workflows/oltp-simulator.yml`.
+
+| Neon branch | Used by | GitHub Environment | Databricks secret scope |
+|---|---|---|---|
+| `main` | PROD | `neon-prod` | `neon-prod` |
+| `dev` (child of `main`) | DEV | `neon-dev` | `neon-dev` |
+
+**Roles.** `app_writer` owns database `sales` and is used only by the simulator
+(`NEON_DATABASE_URL` in the GitHub Environments). `lakehouse_ro` is read-only on schema `pos`
+and is used only by Databricks (secret scope keys `host`, `database`, `user`, `password`).
+Always copy the **direct** endpoint (connection pooling off); JDBC and DDL do not work reliably
+through the `-pooler` endpoint.
+
+> **Create the read-only role with SQL, never in the Neon console.** Neon makes every
+> console-created role a member of `neon_superuser`, which can write to all data and create
+> roles. A role created with `CREATE ROLE` has only what the migrations grant it.
+
+Once per Neon branch (`dev` and `main`), in the Neon **SQL Editor** (database `sales`):
+
+```sql
+CREATE ROLE lakehouse_ro WITH LOGIN PASSWORD '<strong password, 24+ random characters>';
+```
+
+Then put `lakehouse_ro` and its password in that branch's Databricks secret scope
+(`databricks secrets put-secret neon-dev user --string-value lakehouse_ro`, and
+`... put-secret neon-dev password` at the prompt), and run `migrate`: migration V003 grants
+`lakehouse_ro` read access. The old console role `lakehouse_reader` (V002) is not used: delete
+it in the console (**Branches → branch → Roles & Databases**) **after** `migrate` has run on that
+branch, because V002 still grants to it.
+
+**Schema** (`sql/V001__pos_schema.sql`): `pos.stores`, `pos.products` (soft delete:
+`is_deleted`, `deleted_at`), `pos.store_traffic`, `pos.transactions`,
+`pos.transaction_lines`. Every table has `created_at` and a trigger-maintained `updated_at`
+for watermark loads. Migrations are applied once, in order, and recorded in
+`public.schema_migrations` with a checksum. Never edit an applied migration; add a new file.
+
+**First run, per Neon branch** (Actions → *OLTP simulator* → Run workflow):
+
+0. Create `lakehouse_ro` with SQL on that branch (see Roles above).
+1. `migrate`, target `dev`: creates the schema and grants.
+2. `seed`, target `dev`: master data and every business day since `start_date` (a few
+   minutes).
+3. Repeat 1-2 with target `prod`.
+
+After that the schedule runs `tick` on both branches every 2 hours, 09-21 UTC: new receipts up
+to now, today's door-counter totals, and occasional master-data changes (price change, product
+discontinued or relaunched).
+
+**Run it locally** (same code, against the dev branch). Set the secret in your own terminal,
+never in a shared log:
+
+```powershell
+pip install -r projects/sales/src/sales/oltp/requirements.txt
+$env:PYTHONPATH = "projects/sales/src"
+$env:NEON_DATABASE_URL = "<app_writer connection string of the dev branch>"
+python -m sales.oltp migrate
+python -m sales.oltp seed
+python -m sales.oltp tick --now 2026-12-03T15:00   # simulate a moment in time
+```
+
+**Check from Databricks:** the `lakehouse_ro` login can be tested with
+`spark.read.format("jdbc")` and the `neon-dev` secret scope.
+`has_table_privilege(current_user, 'pos.transactions', 'INSERT')` must return `false`.
+
 ## Rotate tokens
 
 Tokens expire (90 days is recommended). Before that:
@@ -129,3 +197,7 @@ Tokens expire (90 days is recommended). Before that:
 | `verify` fails on a widget | The printed SQL is exactly what the widget runs. A missing measure or dimension means the dashboard and the metric view are out of sync. |
 | Compute stopped for the day | The Free Edition fair-use quota is used up. Wait until the next day. |
 | `prod is deployed by CI only` | Intentional. Use the *Deploy PROD* workflow. |
+| `relation "pos.…" does not exist` from the simulator | The schema is missing on that Neon branch. Run the workflow with `migrate`, then `seed`. |
+| `pos.transactions is empty; run seed first` | `tick` needs history. Run `seed` once for that branch. |
+| `migration V… was edited after it was applied` | An applied SQL file changed. Revert it and add a new `V<NNN>__*.sql` instead. |
+| Simulator: `connection timeout` | The Neon compute was waking from scale-to-zero or the URL points at `-pooler`. Retry; use the direct endpoint. |
