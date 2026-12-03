@@ -119,10 +119,26 @@ PostgreSQL, AWS us-east-2). Code: `projects/sales/src/sales/oltp/`; workflow:
 | `dev` (child of `main`) | DEV | `neon-dev` | `neon-dev` |
 
 **Roles.** `app_writer` owns database `sales` and is used only by the simulator
-(`NEON_DATABASE_URL` in the GitHub Environments). `lakehouse_reader` is read-only on schema
-`pos` and is used only by Databricks (secret scope keys `host`, `database`, `user`,
-`password`). Always copy the **direct** endpoint (connection pooling off); JDBC and DDL do not
-work reliably through the `-pooler` endpoint.
+(`NEON_DATABASE_URL` in the GitHub Environments). `lakehouse_ro` is read-only on schema `pos`
+and is used only by Databricks (secret scope keys `host`, `database`, `user`, `password`).
+Always copy the **direct** endpoint (connection pooling off); JDBC and DDL do not work reliably
+through the `-pooler` endpoint.
+
+> **Create the read-only role with SQL, never in the Neon console.** Neon makes every
+> console-created role a member of `neon_superuser`, which can write to all data and create
+> roles. A role created with `CREATE ROLE` has only what the migrations grant it.
+
+Once per Neon branch (`dev` and `main`), in the Neon **SQL Editor** (database `sales`):
+
+```sql
+CREATE ROLE lakehouse_ro WITH LOGIN PASSWORD '<strong password, 24+ random characters>';
+```
+
+Then put `lakehouse_ro` and its password in that branch's Databricks secret scope
+(`databricks secrets put-secret neon-dev user --string-value lakehouse_ro`, and
+`... put-secret neon-dev password` at the prompt), and run `migrate`: migration V003 grants
+`lakehouse_ro` read access. The old console role `lakehouse_reader` (V002) is not used and is
+deleted in the console (**Branches → branch → Roles & Databases**).
 
 **Schema** (`sql/V001__pos_schema.sql`): `pos.stores`, `pos.products` (soft delete:
 `is_deleted`, `deleted_at`), `pos.store_traffic`, `pos.transactions`,
@@ -132,6 +148,7 @@ for watermark loads. Migrations are applied once, in order, and recorded in
 
 **First run, per Neon branch** (Actions → *OLTP simulator* → Run workflow):
 
+0. Create `lakehouse_ro` with SQL on that branch (see Roles above).
 1. `migrate`, target `dev`: creates the schema and grants.
 2. `seed`, target `dev`: master data and every business day since `start_date` (a few
    minutes).
@@ -153,8 +170,9 @@ python -m sales.oltp seed
 python -m sales.oltp tick --now 2026-12-03T15:00   # simulate a moment in time
 ```
 
-**Check from Databricks:** the `lakehouse_reader` login can be tested with
+**Check from Databricks:** the `lakehouse_ro` login can be tested with
 `spark.read.format("jdbc")` and the `neon-dev` secret scope.
+`has_table_privilege(current_user, 'pos.transactions', 'INSERT')` must return `false`.
 
 ## Rotate tokens
 

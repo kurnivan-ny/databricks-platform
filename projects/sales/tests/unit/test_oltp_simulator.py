@@ -86,13 +86,20 @@ def test_schema_has_audit_columns_triggers_and_soft_delete():
         assert soft_delete == (table in ("stores", "products")), table
 
 
-def test_reader_role_is_read_only_on_pos():
-    sql = (MIGRATIONS_DIR / "V002__lakehouse_reader_grants.sql").read_text(encoding="utf-8")
-    assert "GRANT SELECT ON ALL TABLES IN SCHEMA pos TO lakehouse_reader" in sql
-    assert (
-        "ALTER DEFAULT PRIVILEGES IN SCHEMA pos GRANT SELECT ON TABLES TO lakehouse_reader" in sql
-    )
-    assert not re.search(r"GRANT\s+(INSERT|UPDATE|DELETE|ALL)", sql)
+def test_lakehouse_role_is_read_only_on_pos():
+    sql = (MIGRATIONS_DIR / "V003__lakehouse_ro_grants.sql").read_text(encoding="utf-8")
+    assert "GRANT SELECT ON ALL TABLES IN SCHEMA pos TO lakehouse_ro" in sql
+    assert "ALTER DEFAULT PRIVILEGES IN SCHEMA pos GRANT SELECT ON TABLES TO lakehouse_ro" in sql
+
+
+def test_migrations_never_grant_write_access_or_roles():
+    for migration in discover():
+        sql = "\n".join(
+            line for line in migration.sql.splitlines() if not line.lstrip().startswith("--")
+        )
+        assert not re.search(r"GRANT\s+(INSERT|UPDATE|DELETE|TRUNCATE|ALL)\b", sql), migration.name
+        assert not re.search(r"\bGRANT\s+\w+\s+TO\b", sql), migration.name  # role membership
+        assert "neon_superuser" not in sql, migration.name
 
 
 def test_pending_skips_applied_and_rejects_edited_or_unknown():
@@ -168,7 +175,11 @@ def test_seed_is_idempotent_and_tick_adds_the_new_hours():
     db = FakePos()
     start, first = date(2026, 6, 1), datetime(2026, 6, 13, 12)
     summary = simulator.seed(db, start, first, CONFIG)
-    assert summary.migrations == ["V001__pos_schema", "V002__lakehouse_reader_grants"]
+    assert summary.migrations == [
+        "V001__pos_schema",
+        "V002__lakehouse_reader_grants",
+        "V003__lakehouse_ro_grants",
+    ]
     assert summary.days == 13 and summary.transactions > 0 and summary.lines > 0
 
     again = simulator.seed(db, start, first, CONFIG)
