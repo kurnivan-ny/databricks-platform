@@ -322,3 +322,22 @@ def test_scorecards_show_dash_for_missing_last_year_and_follow_all_filters(dashb
         assert bindings[("filter_comparable", f"filter_comparable_{name}")]["parameterName"] == "store_type"
         assert bindings[("filter_region", f"filter_region_{name}")]["fieldName"] == "region"
         assert bindings[("filter_store", f"filter_store_{name}")]["fieldName"] == "store_name"
+
+
+def test_scorecard_yoy_text_is_coloured_by_sign(dashboard):
+    """Font conditions in the shape Lakeview honours (verified in a render): text starting with
+    "-" is red, with "+" green; the dash for "no LY" keeps the default ink."""
+    for page in dashboard["pages"]:
+        for item in page["layout"]:
+            widget = item["widget"]
+            if widget["name"] not in ("store_sales_scorecard", "store_performance_scorecard"):
+                continue
+            coloured = [c for c in widget["spec"]["encodings"]["columns"] if "style" in c]
+            assert len(coloured) >= 4, widget["name"]
+            for column in coloured:
+                rules = {
+                    r["condition"]["operand"]["value"]: r["foregroundColor"]
+                    for r in column["style"]["rules"]
+                    if r["condition"]["operator"] == "startswith"
+                }
+                assert rules == {"-": "#E5484D", "+": "#00A972"}, column["fieldName"]
