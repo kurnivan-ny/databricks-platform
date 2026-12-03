@@ -13,6 +13,7 @@ from typing import Any
 from sales.oltp.migrations import Migration
 from sales.oltp.simulator import DayRows, Mutation
 
+TRAFFIC_COLUMNS = "store_id, business_date, visitors"
 TXN_COLUMNS = "txn_id, store_id, business_date, txn_ts, txn_type, original_txn_id"
 LINE_COLUMNS = "txn_id, line_no, product_id, quantity, unit_price, discount_amount, unit_cost"
 
@@ -108,18 +109,18 @@ class PostgresPos:
     # -------------------------------------------------------------- daily rows
 
     def write_day(self, rows: DayRows) -> tuple[int, int, int]:
-        """Upsert traffic, insert missing receipts and lines. Returns rows changed per table."""
+        """Upsert traffic, insert missing receipts and lines in one transaction (any number of
+        days). Returns rows changed per table. Each table costs ~3 round trips, not one per row."""
         with self.conn.transaction(), self.conn.cursor() as cur:
-            traffic = 0
-            for store_id, business_date, visitors in rows.traffic:
-                cur.execute(
-                    "INSERT INTO pos.store_traffic (store_id, business_date, visitors)"
-                    " VALUES (%s, %s, %s) ON CONFLICT (store_id, business_date) DO UPDATE"
-                    " SET visitors = EXCLUDED.visitors"
-                    " WHERE pos.store_traffic.visitors <> EXCLUDED.visitors",
-                    (store_id, business_date, visitors),
-                )
-                traffic += cur.rowcount
+            traffic = self._copy_insert(
+                cur,
+                "store_traffic",
+                TRAFFIC_COLUMNS,
+                "store_id, business_date",
+                rows.traffic,
+                on_conflict="DO UPDATE SET visitors = EXCLUDED.visitors"
+                " WHERE pos.store_traffic.visitors <> EXCLUDED.visitors",
+            )
             transactions = self._copy_insert(
                 cur, "transactions", TXN_COLUMNS, "txn_id", rows.transactions
             )
@@ -129,7 +130,14 @@ class PostgresPos:
         return traffic, transactions, lines
 
     @staticmethod
-    def _copy_insert(cur: Any, table: str, columns: str, key: str, rows: list[tuple]) -> int:
+    def _copy_insert(
+        cur: Any,
+        table: str,
+        columns: str,
+        key: str,
+        rows: list[tuple],
+        on_conflict: str = "DO NOTHING",
+    ) -> int:
         if not rows:
             return 0
         staging = f"staging_{table}"
@@ -141,6 +149,6 @@ class PostgresPos:
                 copy.write_row(row)
         cur.execute(
             f"INSERT INTO pos.{table} ({columns}) SELECT {columns} FROM {staging}"
-            f" ON CONFLICT ({key}) DO NOTHING"
+            f" ON CONFLICT ({key}) {on_conflict}"
         )
         return cur.rowcount

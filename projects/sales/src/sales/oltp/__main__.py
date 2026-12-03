@@ -43,14 +43,18 @@ def main(argv: list[str] | None = None) -> int:
     now = args.now or datetime.now(UTC).replace(tzinfo=None)
     config = GeneratorConfig(seed=args.seed)
 
+    def progress(message: str) -> None:
+        print(message, flush=True)
+
+    print(f"{args.command}: connecting to Neon...", flush=True)
     db = PostgresPos.connect(url)
     try:
         if args.command == "migrate":
             summary = simulator.Summary(migrations=simulator.migrate(db))
         elif args.command == "seed":
-            summary = simulator.seed(db, args.start_date, now, config)
+            summary = simulator.seed(db, args.start_date, now, config, progress)
         else:
-            summary = simulator.tick(db, now, config)
+            summary = simulator.tick(db, now, config, progress)
     finally:
         db.close()
 

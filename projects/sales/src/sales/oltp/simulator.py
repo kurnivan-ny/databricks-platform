@@ -18,7 +18,7 @@ Times are naive UTC, matching the generator.
 from __future__ import annotations
 
 import random
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from decimal import Decimal
@@ -40,6 +40,7 @@ DISCONTINUE_CHANCE = 0.03
 RELAUNCH_CHANCE = 0.03
 MIN_ACTIVE_PRODUCTS = 15  # never discontinue below this
 PRICE_STEP = (0.03, 0.08)  # relative size of a price change
+BATCH_DAYS = 31  # days written per database transaction
 
 
 @dataclass
@@ -192,27 +193,57 @@ def migrate(db: PosDatabase) -> list[str]:
 
 
 def sync(
-    db: PosDatabase, start: date, now: datetime, config: GeneratorConfig, summary: Summary
+    db: PosDatabase,
+    start: date,
+    now: datetime,
+    config: GeneratorConfig,
+    summary: Summary,
+    progress: Callable[[str], None] = lambda _: None,
 ) -> None:
+    """Write days in batches: one transaction per BATCH_DAYS days keeps network round trips
+    low (Neon is remote), while a failure still only rolls back one batch."""
     products = catalogue(db.products())
     if not products:
         raise RuntimeError("no active products in pos.products; run seed first")
-    for day in date_range(start, now.date()):
-        traffic, transactions, lines = db.write_day(plan_day(day, now, products, config))
-        summary.days += 1
+    days = date_range(start, now.date())
+    for i in range(0, len(days), BATCH_DAYS):
+        batch = days[i : i + BATCH_DAYS]
+        rows = DayRows()
+        for day in batch:
+            planned = plan_day(day, now, products, config)
+            rows.traffic += planned.traffic
+            rows.transactions += planned.transactions
+            rows.lines += planned.lines
+        traffic, transactions, lines = db.write_day(rows)
+        summary.days += len(batch)
         summary.traffic_rows += traffic
         summary.transactions += transactions
         summary.lines += lines
+        progress(
+            f"  {batch[0]} .. {batch[-1]}: +{transactions} transactions, +{lines} lines "
+            f"({summary.days}/{len(days)} days)"
+        )
 
 
-def seed(db: PosDatabase, start: date, now: datetime, config: GeneratorConfig) -> Summary:
+def seed(
+    db: PosDatabase,
+    start: date,
+    now: datetime,
+    config: GeneratorConfig,
+    progress: Callable[[str], None] = lambda _: None,
+) -> Summary:
     summary = Summary(migrations=migrate(db))
     db.insert_reference([s.to_record() for s in STORES], [p.to_record() for p in PRODUCTS])
-    sync(db, start, now, config, summary)
+    sync(db, start, now, config, summary, progress)
     return summary
 
 
-def tick(db: PosDatabase, now: datetime, config: GeneratorConfig) -> Summary:
+def tick(
+    db: PosDatabase,
+    now: datetime,
+    config: GeneratorConfig,
+    progress: Callable[[str], None] = lambda _: None,
+) -> Summary:
     summary = Summary(migrations=migrate(db))
     last = db.last_business_date()
     if last is None:
@@ -221,5 +252,5 @@ def tick(db: PosDatabase, now: datetime, config: GeneratorConfig) -> Summary:
     for mutation in summary.mutations:
         db.apply_mutation(mutation)
     # Re-run the last day too: it may have been written part-way through trading hours.
-    sync(db, min(last, now.date()), now, config, summary)
+    sync(db, min(last, now.date()), now, config, summary, progress)
     return summary

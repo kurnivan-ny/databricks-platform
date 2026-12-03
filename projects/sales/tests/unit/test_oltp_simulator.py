@@ -197,3 +197,20 @@ def test_cli_defaults():
     args = parse_args(["tick"])
     assert (args.command, args.start_date, args.now) == ("tick", date(2025, 8, 1), None)
     assert parse_args(["seed", "--now", "2026-06-13T15:00"]).now == datetime(2026, 6, 13, 15)
+
+
+def test_backfill_writes_one_transaction_per_batch_of_days_and_reports_progress():
+    class CountingPos(FakePos):
+        writes = 0
+
+        def write_day(self, rows):
+            CountingPos.writes += 1
+            return super().write_day(rows)
+
+    db, messages = CountingPos(), []
+    summary = simulator.seed(
+        db, date(2026, 1, 1), datetime(2026, 4, 30, 22), CONFIG, progress=messages.append
+    )
+    assert summary.days == 120
+    assert CountingPos.writes == 4 == len(messages)  # ceil(120 / 31): remote round trips stay low
+    assert messages[-1].endswith("(120/120 days)")
