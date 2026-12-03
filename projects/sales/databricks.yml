@@ -35,6 +35,11 @@ variables:
     description: SQL warehouse used by the dashboard (Free Edition has exactly one).
     lookup:
       warehouse: Serverless Starter Warehouse
+  name_prefix:
+    description: >-
+      Prefix for job and dashboard names. Empty in prod (resources keep their plain names;
+      the environment is carried by the `environment` tag and the workspace folder).
+    default: ""
   sample_start_date:
     description: First business day of the synthetic dataset (>= 13 months of history for YoY/SSSG).
     default: "2025-08-01"
@@ -57,6 +62,7 @@ targets:
         environment: dev
     variables:
       catalog: dev
+      name_prefix: "[dev] "
 
   prod:
     mode: production

@@ -204,13 +204,15 @@ targets:
       tags: {project: sales, environment: dev}
     variables:
       catalog: dev                                         # fills in ${var.catalog}
+      name_prefix: "[dev] "                                # "[dev] sales_daily"
 
   prod:
     mode: production                                       # extra safety checks
     workspace:
       root_path: /Workspace/databricks-platform/prod/${bundle.name}
     presets:
-      tags: {project: sales, environment: prod}
+      tags: {project: sales, environment: prod}            # PROD names have no prefix;
+                                                           # filter on this tag instead
     variables:
       catalog: prod
     run_as:
@@ -256,7 +258,7 @@ reads them.
 ```yaml
 jobs:
   sales_daily:
-    name: "[${bundle.target}] sales_daily"   # "[dev] sales_daily" / "[prod] sales_daily"
+    name: "${var.name_prefix}sales_daily"    # "[dev] sales_daily" / "sales_daily" in prod
     max_concurrent_runs: 1                    # never two runs at once
     schedule:
       quartz_cron_expression: "0 0 6 * * ?"   # 06:00 every day
@@ -288,7 +290,7 @@ jobs:
 ```yaml
 dashboards:
   sales_overview:
-    display_name: "[${bundle.target}] Sales & Store Performance"
+    display_name: "${var.name_prefix}Sales & Store Performance"
     file_path: ../.build/dashboards/sales_overview.lvdash.json
     warehouse_id: ${var.warehouse_id}
     dataset_catalog: ${var.catalog}
@@ -303,6 +305,35 @@ dashboards:
   filled-in copy.
 * The placeholders are needed because metric-view datasets require full names, and bundle
   variables cannot reach inside the JSON file.
+
+### How the dashboard is built
+
+| Page | What it shows |
+|---|---|
+| **Sales** | KPI cards, net sales and SSSG trends, net sales by region, growth heatmap (store × category), biggest movers, category mix, store sales scorecard |
+| **Store performance** | KPI cards, traffic and conversion trends, footfall vs conversion, store rankings, store performance scorecard |
+| **About** | Data freshness and status, how to read the dashboard, KPI definitions, lineage, owner |
+| **Global filters** | Month, region, store, store type; they apply to every page |
+
+Design rules that are easy to break when editing:
+
+* **KPI card = CY, LY and change %.** The change is coloured by direction; for return rate and
+  discount rate, where lower is better, the colours are inverted.
+* **The month filter defaults to the last 3 complete months** (`now-3M/M` to `now-1M/M`). A
+  period without last-year data inflates growth (history starts Aug 2025), so the default
+  always has LY.
+* **Trend charts ignore the month filter.** They read `store_trend`, a second dataset on the
+  same metric view that the month filter is not bound to, so they always show every month.
+* **Scorecards and movers use small SQL datasets over the metric views.** Lakeview tables
+  cannot restyle NULL and charts cannot colour by sign, so these datasets format YoY as text
+  (`+6.6 %`, `+0.3 pts`, `—` when there is no LY) or add a `direction` column. Because they
+  aggregate per store or category, the month and store-type filters reach them through
+  dataset parameters (`:period`, `:store_type`, `:region`, `:store`). No KPI formula lives
+  here; they only call `MEASURE()` on the metric views.
+* **Freshness** comes from `information_schema.tables.last_altered` of the gold tables, using
+  bare names so each target reads its own catalog.
+* **`scripts/verify_dashboards.py`** runs every widget query after each deploy, binding
+  parameters to their widest values, so a broken chart fails the deploy.
 
 ### What the bundle does *not* create
 

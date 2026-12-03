@@ -32,6 +32,26 @@ def cli(*args: str, cwd: Path | None = None) -> Any:
     return json.loads(result.stdout or "{}")
 
 
+_WIDEST = {"DATE": ("DATE'1900-01-01'", "DATE'9999-12-31'")}
+
+
+def bind_parameters(sql: str, parameters: list[dict[str, Any]]) -> str:
+    """Replace dashboard parameters with their widest values so the query runs unfiltered:
+    a RANGE becomes the full range, a MULTI becomes an empty array ("all")."""
+    for param in sorted(parameters, key=lambda p: -len(p["keyword"])):
+        keyword, data_type = param["keyword"], param.get("dataType", "STRING")
+        if param.get("complexType") == "RANGE":
+            low, high = _WIDEST.get(data_type, ("NULL", "NULL"))
+            sql = sql.replace(f":{keyword}.min", low).replace(f":{keyword}.max", high)
+        elif param.get("complexType") == "MULTI":
+            sql = sql.replace(f":{keyword}", f"CAST(array() AS ARRAY<{data_type}>)")
+        else:
+            raise ValueError(
+                f"parameter {keyword!r}: unsupported complexType {param.get('complexType')!r}"
+            )
+    return sql
+
+
 def widget_statements(dashboard: dict[str, Any]) -> list[tuple[str, str]]:
     """Return (label, SQL) for every widget query in a serialized dashboard."""
     datasets = {d["name"]: d for d in dashboard.get("datasets", [])}
@@ -49,7 +69,10 @@ def widget_statements(dashboard: dict[str, Any]) -> list[tuple[str, str]]:
                 if "asset_name" in dataset:
                     source = dataset["asset_name"]
                 else:
-                    source = "(" + "".join(dataset.get("queryLines", [])) + ") AS q"
+                    sql = bind_parameters(
+                        "".join(dataset.get("queryLines", [])), dataset.get("parameters", [])
+                    )
+                    source = "(" + sql + ") AS q"
                 group = "" if spec.get("disaggregated") else " GROUP BY ALL"
                 label = f"{page.get('name')}/{widget.get('name')}/{q.get('name')}"
                 statements.append((label, f"SELECT {select} FROM {source}{group} LIMIT 10"))
