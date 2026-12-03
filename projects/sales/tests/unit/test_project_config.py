@@ -174,17 +174,23 @@ def test_month_filter_defaults_to_recent_months_and_skips_trend_dataset(dashboar
     filters = next(p for p in dashboard["pages"] if p["pageType"] == "PAGE_TYPE_GLOBAL_FILTERS")
     widgets = {i["widget"]["name"]: i["widget"] for i in filters["layout"]}
     month = widgets.pop("filter_month")
-    assert month["spec"]["selection"]["defaultSelection"]["range"]["min"]["value"].startswith("now-")
+    assert month["spec"]["selection"]["defaultSelection"]["range"]["min"]["value"].startswith(
+        "now-"
+    )
     assert "store_trend" not in {q["query"]["datasetName"] for q in month["queries"]}
     for widget in widgets.values():
-        assert "store_trend" in {q["query"]["datasetName"] for q in widget["queries"]}, widget["name"]
+        assert "store_trend" in {q["query"]["datasetName"] for q in widget["queries"]}, widget[
+            "name"
+        ]
     trend_widgets = [
         i["widget"]["name"]
         for p in dashboard["pages"]
         for i in p["layout"]
         if any(q["query"]["datasetName"] == "store_trend" for q in i["widget"].get("queries", []))
     ]
-    assert {"net_sales_trend", "sssg_trend", "traffic_trend", "conversion_trend"} <= set(trend_widgets)
+    assert {"net_sales_trend", "sssg_trend", "traffic_trend", "conversion_trend"} <= set(
+        trend_widgets
+    )
 
 
 def test_dashboard_sql_datasets_use_bare_names(dashboard):
@@ -193,13 +199,17 @@ def test_dashboard_sql_datasets_use_bare_names(dashboard):
     for dataset in dashboard["datasets"]:
         if "queryLines" in dataset:
             sql = "".join(dataset["queryLines"])
-            assert "__CATALOG__" not in sql and not re.search(r"\b(dev|prod)\.", sql), dataset["name"]
+            assert "__CATALOG__" not in sql and not re.search(r"\b(dev|prod)\.", sql), dataset[
+                "name"
+            ]
             assert all(line.endswith("\n") for line in dataset["queryLines"]), dataset["name"]
 
 
 def test_dashboard_fields_exist_in_metric_views(dashboard, metric_views):
     view_of = {
-        d["name"]: d["asset_name"].rsplit(".", 1)[1] for d in dashboard["datasets"] if "asset_name" in d
+        d["name"]: d["asset_name"].rsplit(".", 1)[1]
+        for d in dashboard["datasets"]
+        if "asset_name" in d
     }
     names = []
     for page in dashboard["pages"]:
@@ -253,11 +263,17 @@ def test_dashboard_has_one_global_filter_page_covering_both_datasets(dashboard):
     assert all(w["spec"]["widgetType"].startswith("filter-") for w in widgets)
     month = next(w for w in widgets if w["name"] == "filter_month")
     assert {q["query"]["datasetName"] for q in month["queries"]} == {
-        "store_metrics", "category_metrics", "scorecard_sales", "scorecard_store",
-        "movers_store", "movers_category",
+        "store_metrics",
+        "category_metrics",
+        "scorecard_sales",
+        "scorecard_store",
+        "movers_store",
+        "movers_category",
     }  # every dataset except store_trend (trends keep all months) and the freshness ones
     for widget in widgets:  # every filter reaches the movers charts too
-        assert {"movers_store"} <= {q["query"]["datasetName"] for q in widget["queries"]}, widget["name"]
+        assert {"movers_store"} <= {q["query"]["datasetName"] for q in widget["queries"]}, widget[
+            "name"
+        ]
     canvas = [p for p in dashboard["pages"] if p["pageType"] == "PAGE_TYPE_CANVAS"]
     for page in canvas:  # no leftover page-level filters
         for item in page["layout"]:
@@ -291,7 +307,9 @@ def test_every_content_page_shows_data_freshness(dashboard):
         if page["pageType"] != "PAGE_TYPE_CANVAS":
             continue
         datasets = {
-            q["query"]["datasetName"] for i in page["layout"] for q in i["widget"].get("queries", [])
+            q["query"]["datasetName"]
+            for i in page["layout"]
+            for q in i["widget"].get("queries", [])
         }
         assert "data_freshness" in datasets, page["name"]
 
@@ -319,7 +337,10 @@ def test_scorecards_show_dash_for_missing_last_year_and_follow_all_filters(dashb
         assert ":period.min" in sql and "array_contains(:store_type" in sql
         assert {p["keyword"] for p in datasets[name]["parameters"]} == {"period", "store_type"}
         assert bindings[("filter_month", f"filter_month_{name}")]["parameterName"] == "period"
-        assert bindings[("filter_comparable", f"filter_comparable_{name}")]["parameterName"] == "store_type"
+        assert (
+            bindings[("filter_comparable", f"filter_comparable_{name}")]["parameterName"]
+            == "store_type"
+        )
         assert bindings[("filter_region", f"filter_region_{name}")]["fieldName"] == "region"
         assert bindings[("filter_store", f"filter_store_{name}")]["fieldName"] == "store_name"
 

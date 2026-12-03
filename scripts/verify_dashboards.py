@@ -46,7 +46,9 @@ def bind_parameters(sql: str, parameters: list[dict[str, Any]]) -> str:
         elif param.get("complexType") == "MULTI":
             sql = sql.replace(f":{keyword}", f"CAST(array() AS ARRAY<{data_type}>)")
         else:
-            raise ValueError(f"parameter {keyword!r}: unsupported complexType {param.get('complexType')!r}")
+            raise ValueError(
+                f"parameter {keyword!r}: unsupported complexType {param.get('complexType')!r}"
+            )
     return sql
 
 

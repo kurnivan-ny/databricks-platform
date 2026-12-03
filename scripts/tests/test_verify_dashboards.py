@@ -94,7 +94,10 @@ def test_every_sales_widget_produces_a_statement():
     dashboard = json.loads(TEMPLATE.read_text(encoding="utf-8"))
     statements = widget_statements(dashboard)
     widgets = sum(
-        1 for p in dashboard["pages"] for i in p["layout"] if "multilineTextboxSpec" not in i["widget"]
+        1
+        for p in dashboard["pages"]
+        for i in p["layout"]
+        if "multilineTextboxSpec" not in i["widget"]
     )
     assert len(statements) >= widgets
     asset_sql = [sql for _, sql in statements if " FROM (" not in sql]  # metric-view datasets
