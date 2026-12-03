@@ -137,9 +137,19 @@ CREATE ROLE lakehouse_ro WITH LOGIN PASSWORD '<strong password, 24+ random chara
 Then put `lakehouse_ro` and its password in that branch's Databricks secret scope
 (`databricks secrets put-secret neon-dev user --string-value lakehouse_ro`, and
 `... put-secret neon-dev password` at the prompt), and run `migrate`: migration V003 grants
-`lakehouse_ro` read access. The old console role `lakehouse_reader` (V002) is not used: delete
-it in the console (**Branches → branch → Roles & Databases**) **after** `migrate` has run on that
-branch, because V002 still grants to it.
+`lakehouse_ro` read access.
+
+The old console role `lakehouse_reader` is not used for logins, but migration V002 grants to it,
+so it must **exist** whenever `migrate` runs. Replace the console role (which inherits
+`neon_superuser`) with a harmless SQL role that cannot log in, and keep it:
+
+```sql
+-- after deleting the console role lakehouse_reader, or on a brand-new database
+CREATE ROLE lakehouse_reader NOLOGIN;
+```
+
+If `migrate` fails with `role "lakehouse_reader" does not exist`, run that statement on the
+branch and re-run `migrate`.
 
 **Schema** (`sql/V001__pos_schema.sql`): `pos.stores`, `pos.products` (soft delete:
 `is_deleted`, `deleted_at`), `pos.store_traffic`, `pos.transactions`,
@@ -197,6 +207,8 @@ Tokens expire (90 days is recommended). Before that:
 | `verify` fails on a widget | The printed SQL is exactly what the widget runs. A missing measure or dimension means the dashboard and the metric view are out of sync. |
 | Compute stopped for the day | The Free Edition fair-use quota is used up. Wait until the next day. |
 | `prod is deployed by CI only` | Intentional. Use the *Deploy PROD* workflow. |
+| Simulator: `role "lakehouse_reader" does not exist` | The console role was deleted before `migrate`. Run `CREATE ROLE lakehouse_reader NOLOGIN;` on that Neon branch, then `migrate` again. |
+| Databricks: `permission denied for schema pos` | Migration V003 has not run on that branch (it grants `lakehouse_ro`). Run `migrate` for that target. |
 | `relation "pos.…" does not exist` from the simulator | The schema is missing on that Neon branch. Run the workflow with `migrate`, then `seed`. |
 | `pos.transactions is empty; run seed first` | `tick` needs history. Run `seed` once for that branch. |
 | `migration V… was edited after it was applied` | An applied SQL file changed. Revert it and add a new `V<NNN>__*.sql` instead. |
