@@ -15,51 +15,14 @@ settings:
     gold: gold_schema
 
 tables:
-  # ------------------------------------------------------------------ bronze (raw)
-  - name: sales_transactions_raw
-    layer: bronze
-    comment: Raw POS receipts (sales and returns) with nested lines, loaded file by file from the landing volume.
-    files: transactions
-    format: json
-    schema: >-
-      txn_id STRING, store_id STRING, business_date DATE, txn_ts TIMESTAMP,
-      txn_type STRING, original_txn_id STRING,
-      lines ARRAY<STRUCT<line_no: INT, product_id: STRING, quantity: INT,
-      unit_price: DECIMAL(12,2), discount_amount: DECIMAL(12,2), unit_cost: DECIMAL(12,2)>>
-    write: append_new_files
-
-  - name: sales_store_traffic_raw
-    layer: bronze
-    comment: Raw daily door-counter visitor counts per store.
-    files: traffic
-    format: json
-    schema: store_id STRING, business_date DATE, visitors INT
-    write: append_new_files
-
-  - name: sales_stores_raw
-    layer: bronze
-    comment: Raw store master data (full reload each run).
-    files: stores
-    format: json
-    schema: >-
-      store_id STRING, store_name STRING, region STRING, city STRING,
-      selling_area_m2 INT, open_date DATE
-    write: replace
-
-  - name: sales_products_raw
-    layer: bronze
-    comment: Raw product master data (full reload each run).
-    files: products
-    format: json
-    schema: >-
-      product_id STRING, product_name STRING, category STRING,
-      unit_price DECIMAL(12,2), unit_cost DECIMAL(12,2)
-    write: replace
+  # Bronze is loaded from Neon over JDBC by the ingest task (src/ingestion/sources.yml),
+  # not by this registry: sales_pos_stores, _products, _store_traffic, _transactions,
+  # _transaction_lines.
 
   # ------------------------------------------------------------------ silver (clean)
   - name: sales_stores
     layer: silver
-    comment: Store master data, one row per store, with selling area (m2) and open date.
+    comment: Store master data, one row per store, with selling area (m2), open date and soft-delete flag.
     sql: silver/sales_stores.sql
     write: merge
     keys: [store_id]
@@ -70,7 +33,7 @@ tables:
 
   - name: sales_products
     layer: silver
-    comment: Product master data, one row per product, with category, list price and unit cost.
+    comment: Product master data, one row per product, with category, list price, unit cost and soft-delete flag.
     sql: silver/sales_products.sql
     write: merge
     keys: [product_id]

@@ -7,6 +7,7 @@ import sys
 
 import pytest
 import yaml
+from platform_common.ingestion import load_sources, validate_sources
 from platform_common.metric_views import (
     dimension_names,
     load_definitions,
@@ -113,14 +114,34 @@ def test_table_registry_is_valid(project_dir):
 
 
 def test_registry_order_respects_dependencies(project_dir):
+    """Every table read is built earlier in the registry or loaded by the ingest task."""
     registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
-    built: set[str] = set()
+    sources = load_sources(project_dir / "src" / "ingestion" / "sources.yml")
+    built: set[str] = {t.target for t in sources.tables}
     for spec in registry.tables:
         if spec.sql:
             sql = (registry.base_dir / spec.sql).read_text(encoding="utf-8")
             for referenced in re.findall(r"\$\{\w+\}\.\$\{\w+\}\.(\w+)", sql):
                 assert referenced in built, f"{spec.name} reads {referenced} before it is built"
         built.add(spec.name)
+
+
+def test_ingestion_config_is_valid_and_job_ingests_before_silver(project_dir):
+    sources = load_sources(project_dir / "src" / "ingestion" / "sources.yml")
+    assert validate_sources(sources) == []
+    job = yaml.safe_load((project_dir / "resources" / "job.yml").read_text())["resources"]["jobs"][
+        "sales_daily"
+    ]
+    tasks = {t["task_key"]: t for t in job["tasks"]}
+    params = tasks["ingest_neon"]["spark_python_task"]["parameters"]
+    assert params[0] == "ingest"
+    assert "--secret-scope=${var.neon_secret_scope}" in params
+    assert tasks["build_silver"]["depends_on"] == [{"task_key": "ingest_neon"}]
+
+
+def test_targets_use_their_own_neon_branch(bundle):
+    for target in ("dev", "prod"):
+        assert bundle["targets"][target]["variables"]["neon_secret_scope"] == f"neon-{target}"
 
 
 def test_sql_has_no_hardcoded_catalogs(project_dir):

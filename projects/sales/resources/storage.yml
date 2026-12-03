@@ -1,3 +1,7 @@
+# LEGACY: landing zone of the old JSON-file generator. Since the Neon/JDBC ingestion
+# nothing writes or reads it. It stays in the bundle only because removing a volume makes
+# `bundle deploy` ask for confirmation (CI cannot answer). Retire it deliberately:
+# remove this file and deploy once with --auto-approve, which deletes its files.
 resources:
   volumes:
     sales_landing:
