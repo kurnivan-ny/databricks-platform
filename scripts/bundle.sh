@@ -8,7 +8,8 @@
 #   validate                 render dashboards, then `bundle validate`
 #   deploy                   render dashboards, then `bundle deploy` (no auto-approve:
 #                            destructive changes stop the deploy for a human to review)
-#   run                      run the project's main job (default <project>_daily; RUN_JOB overrides)
+#   run                      run the project's main job (default <project>_daily; RUN_JOB overrides;
+#                            skipped when the bundle has no such job, e.g. platform_ops)
 #   verify                   execute every deployed dashboard widget query
 #   summary                  `bundle summary`
 #   capture-dashboard <key>  pull a dashboard edited in the UI back into its template (dev only)
@@ -52,7 +53,12 @@ case "$command" in
     databricks bundle deploy -t "$target"
     ;;
   run)
-    databricks bundle run -t "$target" "${RUN_JOB:-${project}_daily}"
+    job="${RUN_JOB:-${project}_daily}"
+    if ! grep -qs "^    ${job}:" resources/*.yml; then
+      echo "no job '${job}' in this bundle; nothing to run"
+      exit 0
+    fi
+    databricks bundle run -t "$target" "$job"
     ;;
   verify)
     "$PY" "$ROOT/scripts/verify_dashboards.py" --project-dir "$project_dir" --target "$target"

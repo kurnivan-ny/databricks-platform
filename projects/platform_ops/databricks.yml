@@ -1,0 +1,60 @@
+# Databricks Asset Bundle for "platform_ops": the Platform Ops dashboard over the shared
+# ops schema (ingestion runs, watermarks, schema changes; later data quality).
+# Deployed independently of other projects: scripts/bundle.sh platform_ops <dev|prod> <command>
+#
+# No job: the ops tables are written by the projects' own ingestion tasks.
+bundle:
+  name: platform_ops
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Unity Catalog catalog for this environment (dev or prod).
+  ops_schema:
+    description: Schema with the ops tables written by platform_common.ingestion.
+    default: ops
+  warehouse_id:
+    description: SQL warehouse used by the dashboard (Free Edition has exactly one).
+    lookup:
+      warehouse: Serverless Starter Warehouse
+  name_prefix:
+    description: >-
+      Prefix for dashboard names. Empty in prod (the environment is carried by the
+      `environment` tag and the workspace folder).
+    default: ""
+
+targets:
+  dev:
+    default: true
+    workspace:
+      root_path: /Workspace/databricks-platform/dev/${bundle.name}
+    permissions:
+      - level: CAN_MANAGE
+        group_name: users
+    presets:
+      tags:
+        project: platform_ops
+        environment: dev
+    variables:
+      catalog: dev
+      name_prefix: "[dev] "
+
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/databricks-platform/prod/${bundle.name}
+    presets:
+      tags:
+        project: platform_ops
+        environment: prod
+    variables:
+      catalog: prod
+    run_as:
+      user_name: ${workspace.current_user.userName}
+    permissions:
+      - level: CAN_MANAGE
+        user_name: ${workspace.current_user.userName}
+      - level: CAN_VIEW
+        group_name: users

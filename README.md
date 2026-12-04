@@ -27,6 +27,7 @@ platform, `databricks.yml` and the bundle resources.
 | [GitHub setup](docs/github-setup.md) | One-time setup: secrets, environments, approval, branch rules |
 | [KPI definitions](docs/kpi-definitions.md) | Formulas for net sales, SSSG, gross margin, sales/m², traffic, conversion, ATV, UPT, ASP, … |
 | [Sales project](projects/sales/README.md) | What the `sales` bundle contains |
+| [Platform Ops project](projects/platform_ops/README.md) | The Platform Ops dashboard: ingestion runs, freshness, failures, schema changes |
 
 ## Repository layout
 

@@ -19,8 +19,12 @@ def test_target_values():
     assert target_values(BUNDLE, "prod") == {"__CATALOG__": "prod", "__GOLD_SCHEMA__": "gold"}
     with pytest.raises(SystemExit):
         target_values(BUNDLE, "qa")
+    # a variable the bundle does not define is skipped; a template using it fails to render
+    assert target_values({"targets": {"dev": {}}}, "dev") == {}
+    with pytest.raises(ValueError, match="unrendered"):
+        render_text("__CATALOG__.t", {})
     with pytest.raises(SystemExit):
-        target_values({"targets": {"dev": {}}}, "dev")  # catalog unresolved
+        target_values({"targets": {"dev": {"variables": {"catalog": "a-b"}}}}, "dev")
 
 
 def test_render_text_and_leftover_detection():

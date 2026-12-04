@@ -8,6 +8,9 @@ variables cannot reach inside the .lvdash.json file. Templates in
     __CATALOG__      -> the target's ``catalog`` variable
     __GOLD_SCHEMA__  -> the target's ``gold_schema`` variable
 
+A bundle may leave out a variable whose token its templates do not use (platform_ops
+reads its tables by bare name); a template that uses it then fails as unrendered.
+
 Usage
   python scripts/render_dashboards.py render  --project-dir projects/sales --target dev
   python scripts/render_dashboards.py capture --project-dir projects/sales --target dev
@@ -31,7 +34,8 @@ PATTERN = "*.lvdash.json"
 
 
 def target_values(bundle: dict[str, Any], target: str) -> dict[str, str]:
-    """Resolve the variables used by the tokens: defaults, then target overrides."""
+    """Resolve the variables used by the tokens: defaults, then target overrides.
+    Variables the bundle does not define are skipped (their tokens stay unrendered)."""
     targets = bundle.get("targets") or {}
     if target not in targets:
         raise SystemExit(f"target {target!r} not found (available: {sorted(targets)})")
@@ -42,7 +46,9 @@ def target_values(bundle: dict[str, Any], target: str) -> dict[str, str]:
     values.update((targets[target] or {}).get("variables") or {})
     resolved = {}
     for token, variable in TOKENS.items():
-        value = values.get(variable)
+        if variable not in values:
+            continue
+        value = values[variable]
         if not isinstance(value, str) or not _IDENTIFIER.fullmatch(value):
             raise SystemExit(f"variable {variable!r} for target {target!r} must be an identifier")
         resolved[token] = value
@@ -60,6 +66,8 @@ def render_text(text: str, values: dict[str, str]) -> str:
 
 def capture(dashboard: dict[str, Any], values: dict[str, str]) -> dict[str, Any]:
     """Replace this target's catalog.schema prefix with tokens in dataset references."""
+    if "__CATALOG__" not in values or "__GOLD_SCHEMA__" not in values:
+        return dashboard  # this bundle's templates use no tokens
     concrete = f"{values['__CATALOG__']}.{values['__GOLD_SCHEMA__']}."
     tokenised = "__CATALOG__.__GOLD_SCHEMA__."
     for dataset in dashboard.get("datasets", []):
