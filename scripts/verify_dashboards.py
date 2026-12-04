@@ -24,13 +24,22 @@ POLL_SECONDS, TIMEOUT_SECONDS = 3, 300
 
 
 def cli(*args: str, cwd: Path | None = None) -> Any:
+    # The CLI writes UTF-8 JSON; decode it as such (Windows would default to cp1252).
     result = subprocess.run(
-        ["databricks", *args, "-o", "json"], cwd=cwd, capture_output=True, text=True
+        ["databricks", *args, "-o", "json"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
     )
     if result.returncode != 0:
         raise RuntimeError(f"databricks {' '.join(args)} failed:\n{result.stderr.strip()}")
     return json.loads(result.stdout or "{}")
 
+
+# A dataset whose SQL contains this comment may legitimately return no rows (for example
+# "failed loads"); every other widget query must return at least one row.
+MAY_BE_EMPTY = "-- verify: may be empty"
 
 _WIDEST = {"DATE": ("DATE'1900-01-01'", "DATE'9999-12-31'")}
 
@@ -125,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
                 rows = run_statement(
                     sql, warehouse, resource.get("dataset_catalog"), resource.get("dataset_schema")
                 )
-                if rows == 0:
+                if rows == 0 and MAY_BE_EMPTY not in sql:
                     raise RuntimeError("query returned no rows")
                 print(f"[PASS] {key}: {label} ({rows} rows)")
             except Exception as exc:

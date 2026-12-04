@@ -47,7 +47,7 @@ people and for CI.
 |---|---|
 | `validate` | renders dashboard templates, then `databricks bundle validate` |
 | `deploy` | renders, then `databricks bundle deploy` (stops on destructive changes) |
-| `run` | runs the project job `<project>_daily` and waits for it |
+| `run` | runs the project job `<project>_daily` and waits for it (skipped for a bundle without one, such as `platform_ops`) |
 | `verify` | runs every widget query of the deployed dashboard |
 | `summary` | shows deployed resources and their URLs |
 | `capture-dashboard <key>` | pulls UI edits of a DEV dashboard back into the template |
@@ -187,6 +187,9 @@ python -m sales.oltp tick --now 2026-12-03T15:00   # simulate a moment in time
 `has_table_privilege(current_user, 'pos.transactions', 'INSERT')` must return `false`.
 
 ## JDBC ingestion (sales)
+
+The **Platform Ops** dashboard (`projects/platform_ops`) shows these tables: status and
+freshness per table, volumes, run durations, failures and schema changes.
 
 The `ingest_neon` task copies the Neon `pos` tables into `<catalog>.bronze.sales_pos_*`
 (config: `projects/sales/src/ingestion/sources.yml`). Each run is logged in `<catalog>.ops`:

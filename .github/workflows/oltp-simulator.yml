@@ -1,6 +1,8 @@
 # Simulated point-of-sale system writing into Neon (the OLTP source the lakehouse ingests).
 #
-#   schedule          tick on both Neon branches every 2 h during trading hours (09-21 UTC)
+#   schedule          tick on both Neon branches every 2 h during trading hours (09-21 UTC).
+#                     GitHub runs schedules best-effort from the default branch; if ticks
+#                     stop, check Actions for scheduled runs and re-save this file on main.
 #   workflow_dispatch migrate | seed | tick on dev, prod or both
 #
 # Secrets: NEON_DATABASE_URL (app_writer role, direct endpoint, not -pooler) in the GitHub
@@ -49,8 +51,8 @@ jobs:
       NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
       PYTHONPATH: projects/sales/src
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip

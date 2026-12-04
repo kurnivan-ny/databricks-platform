@@ -83,6 +83,7 @@ quarantines rejected rows, gold aggregates, and the metric views hold every KPI 
 | **Unity Catalog metric views are the semantic layer.** Gold tables hold only additive measures; every ratio, prior-year and YoY measure is defined once. | Ratios stay correct at any filter or grouping. The dashboard, SQL and Genie share one definition. |
 | **The job publishes the metric views.** It runs `CREATE OR REPLACE VIEW … WITH METRICS`. | Metric views are not yet a bundle resource type. Redeploying an old release and re-running the job also rolls them back. |
 | **The dashboard reads the metric views directly.** Templates use `__CATALOG__` tokens, rendered per target. | Metric-view datasets need fully qualified names, which bundle variables cannot reach inside the JSON file. |
+| **Platform Ops is its own bundle** (`projects/platform_ops`, dashboard only, no job), reading the shared `ops` schema by bare table name. | Operational monitoring for every project in one place; it deploys independently and needs no tokens. |
 
 ## CI/CD design
 
