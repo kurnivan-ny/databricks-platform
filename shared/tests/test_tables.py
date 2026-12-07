@@ -41,11 +41,6 @@ def registry_dir(tmp_path):
               catalog: catalog
               schemas: {bronze: bronze_schema, silver: silver_schema, gold: gold_schema}
             tables:
-              - name: raw
-                layer: bronze
-                files: transactions
-                schema: "id STRING"
-                write: append_new_files
               - name: lines
                 layer: silver
                 sql: silver/lines.sql
@@ -70,7 +65,7 @@ def spec_named(registry, name):
 def test_registry_loads_and_validates(registry_dir):
     registry = load_registry(registry_dir / "tables.yml")
     assert validate_registry(registry) == []
-    assert [t.name for t in registry.tables] == ["raw", "lines", "daily"]
+    assert [t.name for t in registry.tables] == ["lines", "daily"]
     assert spec_named(registry, "lines").keys == ("txn_id", "line_no")
 
 
@@ -79,16 +74,12 @@ def test_registry_loads_and_validates(registry_dir):
     [
         ({"name": "t", "layer": "platinum", "write": "replace", "sql": "x.sql"}, "unknown layer"),
         ({"name": "t", "layer": "gold", "write": "upsert", "sql": "x.sql"}, "unknown write mode"),
-        ({"name": "t", "layer": "gold", "write": "replace"}, "exactly one of"),
+        ({"name": "t", "layer": "gold", "write": "replace"}, "'sql' is required"),
         ({"name": "t", "layer": "gold", "write": "merge", "sql": "x.sql"}, "merge needs 'keys'"),
         ({"name": "t", "layer": "gold", "write": "replace", "sql": "missing.sql"}, "not found"),
         (
-            {"name": "t", "layer": "bronze", "write": "append_new_files", "files": "f"},
-            "need a 'schema'",
-        ),
-        (
             {"name": "t", "layer": "gold", "write": "append_new_files", "sql": "x.sql"},
-            "needs a 'files'",
+            "unknown write mode",
         ),
         (
             {"name": "t-1", "layer": "gold", "write": "replace", "sql": "x.sql"},
@@ -179,40 +170,6 @@ def test_expect_or_fail_aborts_before_writing(tmp_path):
     with pytest.raises(ExpectationFailed, match="3 row"):
         build_table(spark, registry, registry.tables[0], VALUES, log=lambda m: None)
     assert not spark.executed("CREATE OR REPLACE TABLE")
-
-
-def test_append_new_files_loads_only_unseen_files(registry_dir):
-    registry = load_registry(registry_dir / "tables.yml")
-    spark = FakeSpark(existing={"dev.bronze.raw"}, loaded_files=["t_2026-01-01.json"])
-    files = ["t_2026-01-01.json", "t_2026-01-02.json", "_tmp_t_2026-01-03.json", "notes.txt"]
-    build_table(
-        spark,
-        registry,
-        spec_named(registry, "raw"),
-        VALUES,
-        landing_path="/Volumes/dev/bronze/landing",
-        list_files=lambda folder: files,
-        log=lambda m: None,
-    )
-    loads = [r[1] for r in spark.reads if r[0] == "load"]
-    assert loads == ["/Volumes/dev/bronze/landing/transactions/t_2026-01-02.json"]
-    assert spark.executed("INSERT INTO `dev`.`bronze`.`raw` SELECT * FROM _stage_raw")
-
-
-def test_append_new_files_noop_when_nothing_new(registry_dir):
-    registry = load_registry(registry_dir / "tables.yml")
-    spark = FakeSpark(existing={"dev.bronze.raw"}, loaded_files=["a.json"])
-    result = build_table(
-        spark,
-        registry,
-        spec_named(registry, "raw"),
-        VALUES,
-        landing_path="/Volumes/x",
-        list_files=lambda folder: ["a.json"],
-        log=lambda m: None,
-    )
-    assert result.rows_written == 0
-    assert not spark.executed("INSERT") and not spark.executed("CREATE OR REPLACE TABLE")
 
 
 def test_build_tables_filters_layers_and_checks_values(registry_dir):

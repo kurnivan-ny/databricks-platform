@@ -1,34 +1,46 @@
-import json
-from datetime import date
+from datetime import date, timedelta
 
 from sales import generator
-from sales.generator import GeneratorConfig, build_day_files, missing_dates
+from sales.generator import (
+    GeneratorConfig,
+    date_range,
+    generate_traffic,
+    generate_transactions,
+)
 from sales.reference_data import PRODUCTS, STORES
 
 DAY = date(2026, 6, 13)  # a Saturday
 CONFIG = GeneratorConfig()
 
 
-def records(text):
-    return [json.loads(line) for line in text.splitlines()]
+def build_day(day, config):
+    """Traffic and receipts of every store for one day, as the simulator generates them."""
+    traffic, transactions = [], []
+    for store in STORES:
+        record = generate_traffic(store, day, config)
+        if record is None:
+            continue
+        traffic.append(record)
+        transactions.extend(generate_transactions(store, day, record["visitors"], config))
+    return {"traffic": traffic, "transactions": transactions}
 
 
 def test_generation_is_deterministic():
-    assert build_day_files(DAY, CONFIG) == build_day_files(DAY, CONFIG)
-    assert build_day_files(DAY, GeneratorConfig(seed=7)) != build_day_files(DAY, CONFIG)
+    assert build_day(DAY, CONFIG) == build_day(DAY, CONFIG)
+    assert build_day(DAY, GeneratorConfig(seed=7)) != build_day(DAY, CONFIG)
 
 
 def test_stores_trade_only_after_opening():
-    before = records(build_day_files(date(2026, 2, 28), CONFIG)["traffic"])
-    after = records(build_day_files(date(2026, 3, 1), CONFIG)["traffic"])
+    before = build_day(date(2026, 2, 28), CONFIG)["traffic"]
+    after = build_day(date(2026, 3, 1), CONFIG)["traffic"]
     assert "S006" not in {r["store_id"] for r in before}
     assert "S006" in {r["store_id"] for r in after}
 
 
 def test_transactions_are_consistent():
-    files = build_day_files(DAY, CONFIG)
-    traffic = {r["store_id"]: r["visitors"] for r in records(files["traffic"])}
-    txns = records(files["transactions"])
+    files = build_day(DAY, CONFIG)
+    traffic = {r["store_id"]: r["visitors"] for r in files["traffic"]}
+    txns = files["transactions"]
     ids = [t["txn_id"] for t in txns]
     assert len(ids) == len(set(ids)), "transaction ids must be unique"
 
@@ -50,10 +62,10 @@ def test_transactions_are_consistent():
 
 
 def test_invalid_records_are_flagged_for_quarantine():
-    txns = records(build_day_files(DAY, GeneratorConfig(bad_record_rate=0.05))["transactions"])
+    txns = build_day(DAY, GeneratorConfig(bad_record_rate=0.05))["transactions"]
     invalid = [t for t in txns if t["store_id"] is None]
     assert invalid and all("-X" in t["txn_id"] for t in invalid)
-    clean = records(build_day_files(DAY, GeneratorConfig(bad_record_rate=0.0))["transactions"])
+    clean = build_day(DAY, GeneratorConfig(bad_record_rate=0.0))["transactions"]
     assert all(t["store_id"] for t in clean)
 
 
@@ -64,11 +76,9 @@ def test_seasonality_weekend_busier_than_weekday():
     )
 
 
-def test_reference_files_hide_generator_knobs():
-    ref = generator.reference_files()
-    stores = records(ref["stores"])
-    assert len(stores) == len(STORES)
-    assert set(stores[0]) == {
+def test_reference_records_hide_generator_knobs():
+    store = STORES[0].to_record()
+    assert set(store) == {
         "store_id",
         "store_name",
         "region",
@@ -76,15 +86,10 @@ def test_reference_files_hide_generator_knobs():
         "selling_area_m2",
         "open_date",
     }
-    products = records(ref["products"])
-    assert len(products) == len(PRODUCTS)
-    assert all(p["unit_cost"] < p["unit_price"] for p in products)
+    assert all(p.to_record()["unit_cost"] < p.to_record()["unit_price"] for p in PRODUCTS)
 
 
-def test_missing_dates_uses_completion_marker():
-    existing = ["transactions_2026-01-01.json", "traffic_2026-01-02.json"]
-    assert missing_dates(existing, date(2026, 1, 1), date(2026, 1, 3)) == [
-        date(2026, 1, 2),
-        date(2026, 1, 3),
-    ]
-    assert missing_dates([], date(2026, 1, 2), date(2026, 1, 1)) == []
+def test_date_range_is_inclusive():
+    start = date(2026, 1, 1)
+    assert date_range(start, start + timedelta(days=2))[-1] == date(2026, 1, 3)
+    assert date_range(date(2026, 1, 2), date(2026, 1, 1)) == []

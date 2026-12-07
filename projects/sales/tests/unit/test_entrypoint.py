@@ -32,7 +32,7 @@ def test_ingest_flags_parse():
         [
             "ingest",
             "--catalog=dev",
-            "--secret-scope=neon-dev",
+            "--secret-scope=neon-prod",
             "--tables=stores, products",
             "--full-refresh",
             "--job-run-id=123",

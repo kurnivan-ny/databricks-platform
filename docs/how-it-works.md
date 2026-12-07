@@ -90,7 +90,7 @@ Neon (pos) ─JDBC─▶ BRONZE → SILVER → GOLD → METRIC VIEWS → QUALITY
 | **Metric views** | every KPI formula, written once (net sales, SSSG, ATV, UPT, YoY, …) | the official recipe book |
 | **Data quality (DQX)** | measures rules on bronze, silver and gold; results on the Platform Ops dashboard | the hygiene inspector's report |
 | **Quality checks** | 10 automatic tests on the results | taste test before serving |
-| **Dashboard** | two pages, *Sales* and *Store performance* | the plate the customer sees |
+| **Dashboard** | *Sales*, *Store performance* and *About*; the *Platform Ops* dashboard shows ingestion and data quality | the plate the customer sees |
 
 * **Why metric views?** A KPI such as *conversion rate* is defined in one place only. The
   dashboard, SQL and Genie all use that same formula, so the numbers always agree.
@@ -107,7 +107,6 @@ Databricks, written as files in Git:
 projects/sales/                 ← one bundle
 ├── databricks.yml              ← the "main settings" file
 ├── resources/                  ← what to create in Databricks
-│   ├── storage.yml             │   a volume (legacy landing folder, unused)
 │   ├── job.yml                 │   the daily job with its 6 tasks
 │   └── dashboard.yml           │   the dashboard
 ├── src/                        ← the code the job runs (SQL, YAML, Python)
@@ -240,22 +239,6 @@ targets:
 
 These are the **artefacts** the bundle creates in Databricks.
 
-### `resources/storage.yml`: the landing volume
-
-```yaml
-volumes:
-  sales_landing:
-    catalog_name: ${var.catalog}
-    schema_name: ${var.bronze_schema}
-    name: sales_landing
-    volume_type: MANAGED
-```
-
-Creates a Unity Catalog **volume**, a folder for files, at
-`/Volumes/<catalog>/bronze/sales_landing`. The old file generator wrote here; since bronze is
-loaded from Neon nothing uses it. It stays until it is retired on purpose, because removing
-a volume makes `bundle deploy` ask for a confirmation that CI cannot give.
-
 ### `resources/job.yml`: the daily job
 
 ```yaml
@@ -342,13 +325,14 @@ Design rules that are easy to break when editing:
 
 | Object | Created by | Why |
 |---|---|---|
-| Catalogs `dev`, `prod` and schemas `bronze`, `silver`, `gold` | you, once, with `scripts/bootstrap_uc.sql` | Several projects share them, so destroying one project must never delete them. |
-| Tables (bronze, silver, gold, quarantine) | the job, every run | They are data, built from the SQL files. |
+| Catalogs `dev`, `prod` and schemas `bronze`, `silver`, `gold`, `ops` | you, once, with `scripts/bootstrap_uc.sql` | Several projects share them, so destroying one project must never delete them. |
+| Tables (bronze, silver, gold, quarantine) and ops tables | the job, every run | They are data, built from the source and the SQL files. |
+| Secret scope `neon-prod` | you, once, with the CLI ([secrets.md](secrets.md)) | Secrets must never be in Git. |
 | Metric views | the job's `publish_metric_views` step | Metric views are not yet a bundle resource type. |
 
 ## 8. What else a bundle can deploy
 
-The `sales` bundle uses only three resource types: `jobs`, `volumes` and `dashboards`.
+The `sales` bundle uses only two resource types: `jobs` and `dashboards`.
 The bundle schema of Databricks CLI 1.23.0 (`databricks bundle schema`) lists **39**. In
 this CLI version, bundles are also called *Declarative Automation Bundles*.
 
@@ -359,7 +343,7 @@ this CLI version, bundles are also called *Declarative Automation Bundles*.
 | Purpose | Resource keys | Example use |
 |---|---|---|
 | **Orchestration and ETL** | `jobs` ✅, `pipelines`, `job_runs` | Scheduled jobs; Lakeflow pipelines (streaming tables, materialized views) |
-| **Unity Catalog** | `catalogs`, `schemas`, `volumes` ✅, `external_locations` | Catalogs, schemas, file volumes, links to cloud storage |
+| **Unity Catalog** | `catalogs`, `schemas`, `volumes`, `external_locations` | Catalogs, schemas, file volumes, links to cloud storage |
 | **BI and analytics** | `dashboards` ✅, `alerts`, `genie_spaces`, `sql_warehouses` | AI/BI dashboards, SQL alerts, Genie spaces for questions in plain language |
 | **Data quality** | `quality_monitors` | Quality and drift monitoring on a table |
 | **Machine learning** | `experiments`, `models`, `registered_models`, `features` | MLflow experiments, models registered in Unity Catalog, features |
@@ -413,7 +397,7 @@ When you run `bash scripts/bundle.sh sales dev deploy`:
 2. read        databricks.yml + resources/*.yml, pick target "dev", fill in ${...}
 3. upload      sync.paths files                         → <root_path>/files/
 4. compare     what is in Git  vs  what was deployed last time (<root_path>/state/)
-5. apply       create / update / delete the volume, job and dashboard to match
+5. apply       create / update / delete the job and dashboard to match
 6. save        write the new state                      → <root_path>/state/
 ```
 
@@ -456,7 +440,8 @@ bash scripts/bundle.sh sales dev verify
 
 ## 11. Safety features
 
-* **No passwords in the code.** Secrets live only in GitHub Secrets.
+* **No passwords in the code.** Secrets live only in GitHub Secrets and a Databricks secret
+  scope ([secrets.md](secrets.md)).
 * **PROD needs a human approval** in GitHub.
 * **PROD cannot be deployed from a laptop** by accident; `bundle.sh` refuses unless
   `ALLOW_LOCAL_PROD=1` is set.
@@ -473,10 +458,11 @@ bash scripts/bundle.sh sales dev verify
 |---|---|
 | **Bundle** | A project folder with `databricks.yml` that describes its Databricks resources. |
 | **Target** | One place a bundle can be deployed to: here `dev` or `prod`. |
-| **Resource** | Something the bundle creates in Databricks: a job, a dashboard, a volume. |
+| **Resource** | Something the bundle creates in Databricks: a job or a dashboard. |
 | **Variable** | A blank such as `${var.catalog}`, filled in per target. |
 | **Catalog / schema** | Unity Catalog's folders for tables: `dev.gold.sales_store_monthly`. |
-| **Volume** | A Unity Catalog folder for files instead of tables. |
+| **Secret scope** | A Databricks store for passwords; jobs read it, logs show `[REDACTED]`. |
+| **Watermark** | The newest change time already loaded; the next load reads only newer rows. |
 | **Metric view** | A view that stores KPI formulas, queried with `MEASURE(...)`. |
 | **State** | The bundle's record of what it deployed last time. |
 | **CI** | Automatic checks on every pull request. |

@@ -23,7 +23,7 @@ variables:
   catalog:
     description: Unity Catalog catalog for this environment (dev or prod).
   bronze_schema:
-    description: Schema for raw landing tables.
+    description: Schema for bronze tables (raw copies of the source systems).
     default: bronze
   silver_schema:
     description: Schema for cleaned tables.
@@ -79,7 +79,7 @@ targets:
     variables:
       catalog: prod
       neon_secret_scope: neon-prod
-    # Free Edition PoC deploys with a personal access token, so the deploying user is
+    # Free Edition deploys with a personal access token, so the deploying user is
     # the run-as identity. Swap for a service principal when one is available.
     run_as:
       user_name: ${workspace.current_user.userName}

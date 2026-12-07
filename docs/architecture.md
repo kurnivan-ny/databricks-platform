@@ -22,7 +22,8 @@
 ![Platform architecture](diagrams/architecture.svg)
 
 *Laptop → GitHub → Databricks. Actions deploys and runs bundles. Environments gate PROD.
-Secrets hold the workspace URL and tokens.*
+Secrets hold the workspace URL and tokens; the Neon logins are in GitHub and a Databricks
+secret scope (see [secrets.md](secrets.md)).*
 
 ## Free Edition constraints
 
@@ -34,10 +35,10 @@ Secrets hold the workspace URL and tokens.*
 | One active pipeline per type | Not relevant: no Lakeflow pipeline, only plain Delta tables |
 | No account console or account APIs | No service principals or GitHub OIDC, so CI uses **personal access tokens** |
 | Daily fair-use compute quota | Small synthetic dataset; ingestion reads only new or changed rows |
-| Not for commercial use | PoC with synthetic data only |
+| Not for commercial use | Synthetic data only |
 
-On the GitHub **free plan**, environment required reviewers work only in **public**
-repositories, so the repository is public. Secrets never appear in the code.
+On the GitHub **free plan**, environment secrets and required reviewers work only in
+**public** repositories, so the repository is public. Secrets never appear in the code.
 
 ## Environments and workspace layout
 
@@ -51,6 +52,7 @@ repositories, so the repository is public. Secrets never appear in the code.
 | Workspace folder | `/Workspace/databricks-platform/dev/<project>` | `/Workspace/databricks-platform/prod/<project>` |
 | Folder, job and dashboard permissions | all users: manage | deployer: manage · all users: view |
 | Token | repo secret `DATABRICKS_TOKEN` | `prod` environment secret `DATABRICKS_TOKEN` |
+| Neon source | branch `main`, read-only login, scope `neon-prod` | same |
 
 ```text
 /Workspace/databricks-platform/
@@ -70,8 +72,10 @@ repositories, so the repository is public. Secrets never appear in the code.
 
 ![Sales data flow](diagrams/data-flow.svg)
 
-*Each arrow is one job task step. Bronze loads only new files, silver merges on keys and
-quarantines rejected rows, gold aggregates, and the metric views hold every KPI formula.*
+*Each arrow is one job task step. Ingestion copies the Neon POS tables into bronze over JDBC
+(incremental by watermark) and logs every load in `ops`; silver merges on keys and
+quarantines rejected rows, gold aggregates, the metric views hold every KPI formula, and DQX
+measures bronze, silver and gold into `ops` (report-only).*
 
 | Decision | Why |
 |---|---|
@@ -117,8 +121,10 @@ approval.*
 
 ## Security
 
-* No hosts, tokens or workspace IDs are in the repository. A unit test fails if a token
-  pattern is committed.
+* No hosts, tokens, passwords or workspace IDs are in the repository. A unit test fails if a
+  token pattern is committed. Every credential is listed in [secrets.md](secrets.md).
+* Databricks reads Neon with a read-only login (`lakehouse_ro`, created with SQL so it is
+  not a `neon_superuser`); only the simulator holds the writer login.
 * Pull requests from forks never receive secrets; bundle validation runs only for
   same-repository PRs.
 * `bundle.sh` refuses a local `prod` deploy unless `ALLOW_LOCAL_PROD=1` is set, and refuses
@@ -131,14 +137,14 @@ approval.*
 
 | Item | Status |
 |---|---|
-| Unit tests (109) and ruff | ✅ passing locally |
+| Unit tests and ruff | ✅ passing locally and in CI |
 | Bundle schema keys used in YAML | ✅ match CLI 1.23.0 `bundle schema` |
 | `bundle validate` for `dev` and `prod` | ✅ against the workspace |
-| Shared code layout after `sync.paths` (`files/projects/...`, `files/shared/python/...`) | ✅ confirmed after the first DEV deploy |
-| Warehouse name *Serverless Starter Warehouse* | ✅ confirmed |
-| Top-level folder `/Workspace/databricks-platform` allowed | ✅ confirmed |
-| Serverless `environment_version: "4"`, metric-view DDL from a job, dashboard JSON for metric-view datasets | ⏳ confirmed by the first full job run and `verify` |
-| CI workflows on GitHub | ⏳ after GitHub secrets and environments are set up |
+| Shared code layout after `sync.paths` (`files/projects/...`, `files/shared/python/...`) | ✅ confirmed |
+| Serverless `environment_version: "4"`, metric-view DDL from a job, dashboard JSON for metric-view datasets | ✅ full job runs and `verify` in DEV and PROD |
+| JDBC from serverless to Neon (direct endpoint, `sslmode=require`) | ✅ DEV and PROD |
+| DQX 0.17.0 in a serverless environment | ✅ DEV and PROD |
+| CI, Deploy DEV, Deploy PROD and OLTP simulator workflows | ✅ running on GitHub |
 
 ## Limitations
 
@@ -148,6 +154,8 @@ approval.*
   `prod`.
 * **Shared compute.** DEV and PROD share one workspace, one warehouse and one daily
   compute quota.
+* **Shared source.** DEV and PROD read the same Neon branch (`main`); DEV is safe only
+  because its login is read-only.
 * **Rollback restores code, not data.**
 * **Dashboard UI edits are not saved automatically.** Capture them back into the template
   (see the runbook).
