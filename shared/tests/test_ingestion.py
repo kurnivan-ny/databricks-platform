@@ -378,14 +378,24 @@ def test_each_run_registers_how_tables_load(config_path):
 def test_dev_snapshot_copies_missing_tables_and_keeps_existing_ones_frozen(config_path):
     from fakes import FakeSpark
 
-    spark = FakeSpark(existing={"dev.bronze.pos_stores"})
     names = [t.target for t in load_sources(config_path).tables]
-    copied = snapshot_sources(spark, config_path, VALUES, "prod", log=lambda _: None)
-    assert "`dev`.`bronze`.`pos_stores`" not in copied
-    assert len(copied) == len(names) - ("pos_stores" in names)
+    prod = {f"prod.bronze.{n}" for n in names}
+    spark = FakeSpark(existing={"dev.bronze.pos_stores", *prod})
+    copied, missing = snapshot_sources(spark, config_path, VALUES, "prod", log=lambda _: None)
+    assert "`dev`.`bronze`.`pos_stores`" not in copied and missing == []
+    assert len(copied) == len(names) - 1
     assert all("DEEP CLONE `prod`.`bronze`." in s for s in spark.statements)
 
-    refreshed = snapshot_sources(spark, config_path, VALUES, "prod", refresh=True, log=print)
+    refreshed, _ = snapshot_sources(spark, config_path, VALUES, "prod", refresh=True, log=print)
     assert len(refreshed) == len(names)
     with pytest.raises(ValueError, match="itself"):
         snapshot_sources(spark, config_path, VALUES, "dev")
+
+
+def test_dev_snapshot_reports_tables_prod_does_not_have_yet(config_path):
+    from fakes import FakeSpark
+
+    spark = FakeSpark(existing={"prod.bronze.pos_stores"})
+    copied, missing = snapshot_sources(spark, config_path, VALUES, "prod", log=lambda _: None)
+    assert copied == ["`dev`.`bronze`.`pos_stores`"]
+    assert missing == ["products", "transactions"]

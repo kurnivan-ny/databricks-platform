@@ -1,0 +1,120 @@
+# Daily run of the __PROJECT__ project: source (JDBC; DEV: frozen copy of PROD bronze) ->
+# bronze -> silver -> DQ gate -> gold -> DQ + metric views. CI runs it after every deploy.
+# TODO(new-project): set the schedule after the projects whose tables this one reads.
+resources:
+  jobs:
+    __PROJECT___daily:
+      name: "${var.name_prefix}__PROJECT___daily"
+      description: >-
+        TODO(new-project): what this job produces, in one or two sentences.
+      max_concurrent_runs: 1
+      # DEV only: true re-copies the frozen bronze snapshot from PROD
+      # (databricks bundle run -t dev __PROJECT___daily --params refresh_bronze_snapshot=true).
+      parameters:
+        - name: refresh_bronze_snapshot
+          default: "false"
+      schedule:
+        quartz_cron_expression: "0 0 6 * * ?"
+        timezone_id: UTC
+        # dev: paused via presets; prod: active.
+
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "4"
+        # Only the data_quality task needs DQX; the other tasks start without the install.
+        - environment_key: dqx
+          spec:
+            environment_version: "4"
+            dependencies:
+              - databricks-labs-dqx==0.17.0
+
+      tasks:
+        - task_key: ingest_neon
+          environment_key: default
+          spark_python_task:
+            python_file: ../src/jobs/entrypoint.py
+            parameters:
+              - ingest
+              - --catalog=${var.catalog}
+              - --bronze-schema=${var.bronze_schema}
+              - --ops-schema=${var.ops_schema}
+              - --secret-scope=${var.neon_secret_scope}
+              - --snapshot-from=${var.bronze_snapshot_from}
+              - --refresh-snapshot={{job.parameters.refresh_bronze_snapshot}}
+              - --job-run-id={{job.run_id}}
+              - --files-root=${workspace.file_path}
+
+        - task_key: build_silver
+          depends_on: [{task_key: ingest_neon}]
+          environment_key: default
+          spark_python_task:
+            python_file: ../src/jobs/entrypoint.py
+            parameters:
+              - build-tables
+              - --layers=silver
+              - --catalog=${var.catalog}
+              - --bronze-schema=${var.bronze_schema}
+              - --silver-schema=${var.silver_schema}
+              - --gold-schema=${var.gold_schema}
+              - --files-root=${workspace.file_path}
+
+        # Quality gate: bronze (report-only) and silver rules; an enforced silver rule
+        # that fails stops the job here, before gold is rebuilt.
+        - task_key: dq_silver
+          depends_on: [{task_key: build_silver}]
+          environment_key: dqx
+          spark_python_task:
+            python_file: ../src/jobs/entrypoint.py
+            parameters:
+              - data-quality
+              - --layers=bronze,silver
+              - --catalog=${var.catalog}
+              - --bronze-schema=${var.bronze_schema}
+              - --silver-schema=${var.silver_schema}
+              - --gold-schema=${var.gold_schema}
+              - --ops-schema=${var.ops_schema}
+              - --job-run-id={{job.run_id}}
+              - --files-root=${workspace.file_path}
+
+        - task_key: build_gold
+          depends_on: [{task_key: dq_silver}]
+          environment_key: default
+          spark_python_task:
+            python_file: ../src/jobs/entrypoint.py
+            parameters:
+              - build-tables
+              - --layers=gold
+              - --catalog=${var.catalog}
+              - --bronze-schema=${var.bronze_schema}
+              - --silver-schema=${var.silver_schema}
+              - --gold-schema=${var.gold_schema}
+              - --files-root=${workspace.file_path}
+
+        # Gold rules (enforced ones fail the job); runs beside the metric views.
+        - task_key: data_quality
+          depends_on: [{task_key: build_gold}]
+          environment_key: dqx
+          spark_python_task:
+            python_file: ../src/jobs/entrypoint.py
+            parameters:
+              - data-quality
+              - --layers=gold
+              - --catalog=${var.catalog}
+              - --bronze-schema=${var.bronze_schema}
+              - --silver-schema=${var.silver_schema}
+              - --gold-schema=${var.gold_schema}
+              - --ops-schema=${var.ops_schema}
+              - --job-run-id={{job.run_id}}
+              - --files-root=${workspace.file_path}
+
+        - task_key: publish_metric_views
+          depends_on: [{task_key: build_gold}]
+          environment_key: default
+          spark_python_task:
+            python_file: ../src/jobs/entrypoint.py
+            parameters:
+              - publish-metric-views
+              - --catalog=${var.catalog}
+              - --gold-schema=${var.gold_schema}
+              - --files-root=${workspace.file_path}

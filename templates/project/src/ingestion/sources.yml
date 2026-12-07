@@ -1,0 +1,26 @@
+# JDBC ingestion of the __PROJECT__ source tables into bronze (platform_common.ingestion).
+# Credentials come from the secret scope passed as --secret-scope; nothing secret here.
+# Load types: append (insert-only, watermark), update (merge changed rows on keys,
+# watermark), overwrite (full snapshot). See shared/python/platform_common/ingestion.py.
+
+source:
+  system: neon_pos
+  schema: TODO_source_schema  # TODO(new-project): the Postgres schema to read
+  watermark_lag_minutes: 10
+  fetch_size: 10000
+  on_schema_change: add_columns
+
+target:
+  catalog: catalog
+  schema: bronze_schema
+  ops_schema: ops_schema
+
+tables:
+  # TODO(new-project): one entry per source table. Bronze tables are named
+  # <project>_<source schema>_<table> so projects never collide in the shared schema.
+  - source: TODO_table
+    target: __PROJECT___todo_table
+    load: update
+    keys: [id]
+    watermark: updated_at
+    comment: TODO(new-project) what the table holds.

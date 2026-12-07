@@ -1,0 +1,15 @@
+# Unity Catalog metric view of the __PROJECT__ project, published by publish_metric_views.
+# TODO(new-project): the KPIs, defined once here (ratios as MEASURE() / MEASURE()).
+version: 1.1
+comment: TODO(new-project) what these KPIs describe.
+source: ${catalog}.${gold_schema}.__PROJECT___todo_daily
+
+dimensions:
+  - name: business_date
+    expr: business_date
+    display_name: Day
+
+measures:
+  - name: rows_changed
+    expr: SUM(rows_changed)
+    display_name: Rows changed

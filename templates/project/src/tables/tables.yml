@@ -1,0 +1,30 @@
+# Table registry for the __PROJECT__ project, executed by platform_common.tables.
+# Logic lives in the SQL files (SELECT only); tables build top to bottom.
+# Write modes: merge (silver, on keys), scd2 (history), replace (gold).
+# Gold columns named region or cogs* must carry ABAC column_tags (the governance job
+# refuses to grant otherwise): region: {row_scope: region}, cogs: {sensitivity: confidential}.
+
+settings:
+  catalog: catalog
+  schemas:
+    bronze: bronze_schema
+    silver: silver_schema
+    gold: gold_schema
+
+tables:
+  # ------------------------------------------------------------------ silver (clean)
+  - name: __PROJECT___todo_clean
+    layer: silver
+    comment: TODO(new-project) cleaned rows, one per key.
+    sql: silver/__PROJECT___todo_clean.sql
+    write: merge
+    keys: [id]
+    expect_or_fail:
+      id_present: id IS NOT NULL
+
+  # ------------------------------------------------------------------ gold (measures)
+  - name: __PROJECT___todo_daily
+    layer: gold
+    comment: TODO(new-project) additive measures per day.
+    sql: gold/__PROJECT___todo_daily.sql
+    write: replace
