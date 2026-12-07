@@ -5,6 +5,7 @@
 Commands
   ingest                copy the Neon POS tables into bronze over JDBC (src/ingestion/sources.yml)
   build-tables          build silver/gold Delta tables from src/tables/tables.yml
+  data-quality          measure DQX rules (src/quality/dq_checks.yml) into the ops schema
   publish-metric-views  CREATE OR REPLACE the metric views in src/metric_views/
   quality-checks        run integration checks (KPIs vs Python reference, reconciliations)
 
@@ -75,7 +76,7 @@ def cmd_ingest(args: argparse.Namespace, project: Path, secret=None) -> None:
     )
 
     if not args.secret_scope:
-        raise ValueError("ingest needs --secret-scope (e.g. neon-dev)")
+        raise ValueError("ingest needs --secret-scope (e.g. neon-prod)")
     config_path = project / "src" / "ingestion" / "sources.yml"
     secret = secret or _secret_reader(args.secret_scope)
     spark = _spark()
@@ -96,6 +97,25 @@ def cmd_ingest(args: argparse.Namespace, project: Path, secret=None) -> None:
         tables=tables,
     )
     print(f"ingested {len(results)} table(s)")
+
+
+def cmd_data_quality(args: argparse.Namespace, project: Path, engine=None) -> None:
+    from platform_common.dq import DQContext, run_quality
+
+    if engine is None:  # DQX is installed only in the data_quality task's environment
+        from databricks.labs.dqx.engine import DQEngine
+        from databricks.sdk import WorkspaceClient
+
+        engine = DQEngine(WorkspaceClient())
+    results = run_quality(
+        _spark(),
+        project / "src" / "quality" / "dq_checks.yml",
+        _values(args),
+        engine,
+        DQContext(job_run_id=args.job_run_id, project="sales"),
+        ops_schema=args.ops_schema,
+    )
+    print(f"checked {len(results)} rule(s)")
 
 
 def cmd_build_tables(args: argparse.Namespace, project: Path) -> None:
@@ -136,6 +156,7 @@ def cmd_quality_checks(args: argparse.Namespace, project: Path) -> None:
 
 COMMANDS = {
     "ingest": cmd_ingest,
+    "data-quality": cmd_data_quality,
     "build-tables": cmd_build_tables,
     "publish-metric-views": cmd_publish_metric_views,
     "quality-checks": cmd_quality_checks,
@@ -154,7 +175,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--layers", help="build-tables: comma-separated layers (default all)")
     parser.add_argument("--secret-scope", help="ingest: secret scope with the source login")
     parser.add_argument("--tables", help="ingest: comma-separated source tables (default all)")
-    parser.add_argument("--job-run-id", help="ingest: Databricks job run id, for the ops log")
+    parser.add_argument("--job-run-id", help="ingest / data-quality: job run id, for the ops log")
     parser.add_argument(
         "--full-refresh", action="store_true", help="ingest: ignore watermarks, reload all"
     )

@@ -86,8 +86,8 @@ def test_pages_match_the_sales_design(dashboard):
     pages = [(p["name"], p["pageType"]) for p in dashboard["pages"]]
     assert pages == [
         ("ingestion", "PAGE_TYPE_CANVAS"),
+        ("quality", "PAGE_TYPE_CANVAS"),
         ("about", "PAGE_TYPE_CANVAS"),
-        ("filters", "PAGE_TYPE_GLOBAL_FILTERS"),
     ]
     for page in dashboard["pages"]:
         if page["pageType"] != "PAGE_TYPE_CANVAS":
@@ -124,26 +124,36 @@ def test_about_page_names_owner_and_repo(dashboard):
     assert "github.com/kurnivan-ny/databricks-platform" in text
 
 
-def test_filters_cover_every_dataset_that_has_the_field(dashboard):
+def test_filters_are_per_page_and_bound_to_that_pages_datasets(dashboard):
+    """Page-level filters (no global filter page): each filter only touches its own page."""
     datasets = {d["name"]: "".join(d["queryLines"]) for d in dashboard["datasets"]}
-    expected = {"run_date": "Day", "project": "Project", "source_table": "Source table"}
-    seen = {}
-    for _, item in widgets(dashboard, "PAGE_TYPE_GLOBAL_FILTERS"):
-        for field in item["widget"]["spec"]["encodings"]["fields"]:
-            seen.setdefault(field["fieldName"], set()).add(field["queryName"].rsplit("_", 1)[0])
-    assert set(seen) == set(expected)
-    day = next(i["widget"] for _, i in widgets(dashboard) if i["widget"]["name"] == "filter_day")
-    assert day["spec"]["selection"]["defaultSelection"]["range"]["min"]["value"] == "now-13d/d"
-    for field in expected:
-        bound = {
+    expected = {
+        "ingestion": {"run_date", "project", "source_table"},
+        "quality": {"run_date", "project", "layer", "dimension"},
+        "about": set(),
+    }
+    for page in dashboard["pages"]:
+        items = [i["widget"] for i in page["layout"]]
+        filters = [w for w in items if w.get("spec", {}).get("widgetType", "").startswith("filter")]
+        used = {
             q["query"]["datasetName"]
-            for _, i in widgets(dashboard, "PAGE_TYPE_GLOBAL_FILTERS")
-            for q in i["widget"]["queries"]
-            if q["query"]["fields"][0]["name"] == field
+            for w in items
+            if w not in filters
+            for q in w.get("queries", [])
         }
-        assert bound, field
-        for name in bound:
-            assert re.search(rf"\b{field}\b", datasets[name])
+        fields = set()
+        for widget in filters:
+            for query in widget["queries"]:
+                field = query["query"]["fields"][0]["name"]
+                fields.add(field)
+                assert query["query"]["datasetName"] in used, (page["name"], widget["name"])
+                assert re.search(rf"\b{field}\b", datasets[query["query"]["datasetName"]])
+        assert fields == expected[page["name"]], page["name"]
+        days = [w for w in filters if w["spec"]["widgetType"] == "filter-date-range-picker"]
+        for day in days:
+            assert (
+                day["spec"]["selection"]["defaultSelection"]["range"]["min"]["value"] == "now-13d/d"
+            )
 
 
 def test_status_columns_are_coloured(dashboard):
@@ -169,5 +179,39 @@ def test_only_naturally_empty_datasets_may_be_empty_and_none_fake_rows(dashboard
 
     datasets = {d["name"]: "".join(d["queryLines"]) for d in dashboard["datasets"]}
     marked = {name for name, sql in datasets.items() if MAY_BE_EMPTY in sql}
-    assert marked == {"failures", "schema_changes", "daily_volume"}
+    assert marked == {
+        "failures",
+        "schema_changes",
+        "daily_volume",
+        "volume_check",
+        "dq_samples",
+        "dq_failing_rules",
+        "dq_rule_history",
+        "dq_errors",
+    }
     assert not [name for name, sql in datasets.items() if "NOT EXISTS" in sql]
+
+
+def test_quality_page_colours_rule_status(dashboard):
+    table = next(
+        i["widget"] for _, i in widgets(dashboard) if i["widget"]["name"] == "table_dq_latest"
+    )
+    status = next(c for c in table["spec"]["encodings"]["columns"] if c["fieldName"] == "status")
+    colours = {
+        r["condition"]["operand"]["value"]: r["foregroundColor"] for r in status["style"]["rules"]
+    }
+    assert colours == {"PASS": "#00A972", "WARN": "#F2A600", "FAIL": "#E5484D", "ERROR": "#E5484D"}
+
+
+def test_dimension_scorecard_lists_every_dq_dimension(dashboard):
+    from platform_common.dq import DIMENSIONS
+
+    sql = next(
+        "".join(d["queryLines"]) for d in dashboard["datasets"] if d["name"] == "dq_dimensions"
+    )
+    listed = re.findall(r"\(\d, '(\w+)', '([^']+)'\)", sql)
+    assert [(d.lower(), meaning) for d, meaning in listed] == list(DIMENSIONS.items())
+    latest = next(
+        i["widget"] for _, i in widgets(dashboard) if i["widget"]["name"] == "table_dq_latest"
+    )
+    assert "dimension" in [c["fieldName"] for c in latest["spec"]["encodings"]["columns"]]

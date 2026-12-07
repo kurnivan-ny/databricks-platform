@@ -312,7 +312,8 @@ def test_no_new_rows_keeps_the_watermark(config_path):
     spark = FakeIngestSpark(source(rows=0, latest=None), targets, {"products": wm})
     results = run(spark, config_path)
     assert results[1].rows_read == 0 and results[1].watermark_to == wm
-    assert not spark.executed("MERGE INTO")
+    assert not spark.executed("MERGE INTO `dev`.`bronze`")
+    assert not spark.executed("MERGE INTO `dev`.`ops`.`ingestion_watermarks`")
 
 
 def test_new_source_column_is_added_and_logged(config_path):
@@ -358,3 +359,16 @@ def test_selected_tables_only(config_path):
     assert [r.source_table for r in results] == ["stores"]
     with pytest.raises(ValueError, match="unknown source table"):
         ingest_sources(spark, config_path, VALUES, spark.read_jdbc, ctx, tables=["nope"])
+
+
+def test_each_run_registers_how_tables_load(config_path):
+    spark = FakeIngestSpark(source())
+    run(spark, config_path)
+    (merge,) = spark.executed("MERGE INTO `dev`.`ops`.`ingestion_sources`")
+    assert "'products' AS source_table" in merge and "'product_id' AS merge_keys" in merge
+    assert "'updated_at' AS watermark_column" in merge and "10 AS watermark_lag_minutes" in merge
+    stores = (
+        "'stores' AS source_table, 'pos_stores' AS target_table, 'overwrite' AS load_type, "
+        "NULL AS merge_keys, NULL AS watermark_column, NULL AS watermark_lag_minutes"
+    )
+    assert stores in merge

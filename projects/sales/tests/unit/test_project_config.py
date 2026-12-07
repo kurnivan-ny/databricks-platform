@@ -139,9 +139,10 @@ def test_ingestion_config_is_valid_and_job_ingests_before_silver(project_dir):
     assert tasks["build_silver"]["depends_on"] == [{"task_key": "ingest_neon"}]
 
 
-def test_targets_use_their_own_neon_branch(bundle):
+def test_both_targets_read_the_single_neon_branch(bundle):
+    """Neon has one branch (main); DEV and PROD read it with the read-only login."""
     for target in ("dev", "prod"):
-        assert bundle["targets"][target]["variables"]["neon_secret_scope"] == f"neon-{target}"
+        assert bundle["targets"][target]["variables"]["neon_secret_scope"] == "neon-prod"
 
 
 def test_sql_has_no_hardcoded_catalogs(project_dir):

@@ -76,3 +76,14 @@ def test_github_output(repo, tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("GITHUB_OUTPUT", str(output))
     main(["select", "--projects", "sales", "--repo", str(repo), "--github-output"])
     assert output.read_text() == 'projects=["sales"]\n'
+
+
+def test_consumers_deploy_after_producers():
+    from changed_projects import deploy_order
+
+    assert deploy_order(["sales", "platform_ops", "finance"]) == [
+        "finance",
+        "sales",
+        "platform_ops",
+    ]
+    assert deploy_order(["sales"]) == ["sales"]

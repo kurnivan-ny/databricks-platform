@@ -507,6 +507,23 @@ def ingest_sources(
     spark.conf.set("spark.sql.session.timeZone", "UTC")
     ops = OpsLog(spark, values[config.catalog_key], values[config.ops_schema_key])
     ops.ensure_tables()
+    ops.register_sources(
+        [
+            {
+                "source_system": config.system,
+                "source_table": spec.source,
+                "target_table": spec.target,
+                "load_type": spec.load,
+                "merge_keys": ", ".join(spec.keys) or None,
+                "watermark_column": spec.watermark,
+                "watermark_lag_minutes": config.watermark_lag_minutes if spec.watermark else None,
+                "on_schema_change": config.on_schema_change,
+                "comment": spec.comment or None,
+            }
+            for spec in config.tables
+            if spec.source in wanted
+        ]
+    )
     log(f"ingestion run {ctx.run_id} ({config.system}, full_refresh={ctx.full_refresh})")
     results = [
         ingest_table(spark, config, spec, values, read, ops, ctx, log)
