@@ -1,0 +1,137 @@
+# SQL alerts on the ops tables. Each query returns one number; the alert fires when it is
+# above 0 and emails the deploying user (no address in the repository). They run daily
+# after the 06:00 UTC project jobs; DEV alerts are deployed paused.
+resources:
+  alerts:
+    tables_need_attention:
+      display_name: "${var.name_prefix}Ingestion: tables failed or stale"
+      warehouse_id: ${var.warehouse_id}
+      custom_summary: "{{ALERT_NAME}}: {{QUERY_RESULT_VALUE}} table(s) failed or stale"
+      custom_description: >-
+        A source table's latest load failed, or its last successful load is older than
+        26 hours. Open Platform Ops → Ingestion → Current status per table.
+      query_text: |
+        WITH latest AS (
+          SELECT source_system, source_table, status,
+                 ROW_NUMBER() OVER (PARTITION BY source_system, source_table ORDER BY started_at DESC) AS rn
+          FROM ${var.catalog}.${var.ops_schema}.ingestion_runs
+        ),
+        last_ok AS (
+          SELECT source_system, source_table, MAX(started_at) AS last_success
+          FROM ${var.catalog}.${var.ops_schema}.ingestion_runs
+          WHERE status = 'SUCCESS'
+          GROUP BY source_system, source_table
+        )
+        SELECT COUNT(*) AS tables_needing_attention
+        FROM latest AS l
+        LEFT JOIN last_ok AS o USING (source_system, source_table)
+        WHERE l.rn = 1
+          AND (l.status <> 'SUCCESS' OR o.last_success IS NULL
+               OR o.last_success < current_timestamp() - INTERVAL 26 HOURS)
+      evaluation:
+        source:
+          name: tables_needing_attention
+        comparison_operator: GREATER_THAN
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: OK
+        notification:
+          notify_on_ok: true
+          subscriptions:
+            - user_email: ${workspace.current_user.userName}
+      schedule:
+        quartz_cron_schedule: "0 30 7 * * ?"
+        timezone_id: UTC
+        pause_status: ${var.alert_pause_status}
+
+    data_quality_failing:
+      display_name: "${var.name_prefix}Data quality: rules failing"
+      warehouse_id: ${var.warehouse_id}
+      custom_summary: "{{ALERT_NAME}}: {{QUERY_RESULT_VALUE}} rule(s) failing or not run"
+      custom_description: >-
+        A data-quality rule failed in silver or gold, or a check could not run (ERROR).
+        Bronze failures are expected (the source sends bad rows that silver drops) and
+        are not alerted. Open Platform Ops → Data quality.
+      query_text: |
+        WITH latest AS (
+          SELECT layer, status,
+                 ROW_NUMBER() OVER (PARTITION BY project, layer, table_name, rule ORDER BY checked_at DESC) AS rn
+          FROM ${var.catalog}.${var.ops_schema}.dq_results
+        )
+        SELECT COUNT(*) AS failing_rules
+        FROM latest
+        WHERE rn = 1 AND (status = 'ERROR' OR (status = 'FAIL' AND layer <> 'bronze'))
+      evaluation:
+        source:
+          name: failing_rules
+        comparison_operator: GREATER_THAN
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: OK
+        notification:
+          notify_on_ok: true
+          subscriptions:
+            - user_email: ${workspace.current_user.userName}
+      schedule:
+        quartz_cron_schedule: "0 30 7 * * ?"
+        timezone_id: UTC
+        pause_status: ${var.alert_pause_status}
+
+    unusual_volume:
+      display_name: "${var.name_prefix}Ingestion: unusual volume"
+      warehouse_id: ${var.warehouse_id}
+      custom_summary: "{{ALERT_NAME}}: {{QUERY_RESULT_VALUE}} append table(s) with a spike or no new rows"
+      custom_description: >-
+        An append table (transactions, lines) either got a spike (latest incremental load
+        more than 3× the average of its last 7 loads with rows) or no new rows at all in
+        26 hours (the source stopped writing). A single small or empty load is not alerted:
+        extra runs between simulator ticks load few or no rows. Open Platform Ops →
+        Ingestion → Volume.
+      query_text: |
+        WITH incr AS (
+          SELECT source_system, source_table, started_at,
+                 COALESCE(rows_inserted, 0) + COALESCE(rows_updated, 0) AS rows_loaded,
+                 ROW_NUMBER() OVER (PARTITION BY source_system, source_table ORDER BY started_at DESC) AS rn
+          FROM ${var.catalog}.${var.ops_schema}.ingestion_runs
+          WHERE status = 'SUCCESS' AND load_type = 'append' AND watermark_from IS NOT NULL
+        ),
+        baseline AS (
+          SELECT source_system, source_table, AVG(rows_loaded) AS avg_prior, COUNT(*) AS prior_loads
+          FROM (
+            SELECT *, ROW_NUMBER() OVER (PARTITION BY source_system, source_table ORDER BY rn) AS k
+            FROM incr
+            WHERE rn > 1 AND rows_loaded > 0
+          )
+          WHERE k <= 7
+          GROUP BY source_system, source_table
+        ),
+        recent AS (
+          SELECT source_system, source_table, SUM(rows_loaded) AS rows_26h
+          FROM incr
+          WHERE started_at >= current_timestamp() - INTERVAL 26 HOURS
+          GROUP BY source_system, source_table
+        )
+        SELECT COUNT(*) AS unusual_loads
+        FROM incr AS i
+        JOIN baseline AS b USING (source_system, source_table)
+        LEFT JOIN recent AS r USING (source_system, source_table)
+        WHERE i.rn = 1 AND b.prior_loads >= 3
+          AND (i.rows_loaded > 3 * b.avg_prior OR r.rows_26h = 0)
+      evaluation:
+        source:
+          name: unusual_loads
+        comparison_operator: GREATER_THAN
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: OK
+        notification:
+          notify_on_ok: true
+          subscriptions:
+            - user_email: ${workspace.current_user.userName}
+      schedule:
+        quartz_cron_schedule: "0 30 7 * * ?"
+        timezone_id: UTC
+        pause_status: ${var.alert_pause_status}

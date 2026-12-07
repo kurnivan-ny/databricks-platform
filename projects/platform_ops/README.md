@@ -1,9 +1,10 @@
 # platform_ops project
 
 The **Platform Ops** dashboard (`[dev] Platform Ops` in dev) over the shared `ops` schema of
-each catalog. It has no job: the ops tables are written by every project's ingestion task
-(`platform_common.ingestion`) and data-quality task (`platform_common.dq`). The dashboard
-only reads them; no extra tables or jobs.
+each catalog, its **SQL alerts** and a weekly **retention** job. The ops tables are written
+by every project's ingestion task (`platform_common.ingestion`) and data-quality task
+(`platform_common.dq`); `ops.dashboards` is refreshed by every deploy
+(`scripts/register_dashboards.py`). Admins only: the `ops` schema is not granted to viewers.
 
 ## Pages
 
@@ -34,8 +35,39 @@ show the latest state or full history ignore the day filter and say so in their 
     with the most issues.
   * *Investigation:* rule failure history (most frequent first), checks that could not run
     (ERROR, kept apart from data failures), sample failing rows.
+* **Access & usage**: filters day, dashboard.
+  * KPI cards: users with access, users who see costs, users with all regions, dashboard
+    views, active viewers and dashboards used (last 30 days).
+  * *Access*: the ABAC access table `governance.user_access`, and every INSERT / UPDATE /
+    DELETE on it (who, when, statement) from `system.query.history`.
+  * *Dashboard usage*: published dashboards opened per day and per user, from
+    `system.access.audit` joined to `ops.dashboards` (last 90 days).
+  * *Using the dashboards*: a short guide for business users and the data team.
 * **About**: data status, how to read it, load types, ops tables, DQX, lineage, owner,
   metric definitions and the dimension mapping.
+
+## Alerts
+
+Defined in `resources/alerts.yml`; daily 07:30 UTC (after the 06:00 jobs), PROD only (DEV
+is deployed paused). Each emails the deploying user when its number is above 0, and again
+when it is back to OK.
+
+| Alert | Fires when |
+|---|---|
+| Ingestion: tables failed or stale | a table's latest load failed, or its last success is older than 26 h |
+| Data quality: rules failing | a rule FAILs in silver or gold, or any check could not run (ERROR); bronze failures are expected and not alerted |
+| Ingestion: unusual volume | an append table's latest load is a spike (> 3× its last 7 loads with rows), or it got no rows at all in 26 h |
+
+A single small or empty load is not alerted: extra runs between simulator ticks load few rows.
+
+## Retention
+
+`platform_ops_retention` (Sundays 03:00 UTC; paused in DEV) deletes old ops rows by
+`src/retention.yml`: sample failing rows after 30 days, rule results and ingestion runs after
+365 days, schema changes after 730 days. Watermarks, sources and dashboards hold current
+state and are kept. Predictive Optimization (enabled on the catalogs) compacts and vacuums
+the files, so the job runs no OPTIMIZE or VACUUM. Run it by hand with
+`databricks bundle run -t <target> platform_ops_retention` from this folder.
 
 ## Metric definitions
 
@@ -58,6 +90,8 @@ Measured = written by the jobs. Derived = computed by the dashboard SQL.
 | Rule status | measured | PASS no failing rows, WARN warn rule failing, FAIL error rule failing, ERROR check could not run |
 | Rules passing | derived | rules with status PASS / rules (latest result per rule) |
 | Times failed | derived | checks of a rule with status FAIL or WARN (ERROR counted separately) |
+| Dashboard views | measured | `getPublishedDashboard` events in `system.access.audit` for this environment's dashboards |
+| Access changes | measured | finished INSERT / UPDATE / DELETE / MERGE statements on `<catalog>.governance.user_access` in `system.query.history` |
 
 Times are UTC everywhere.
 
@@ -74,6 +108,10 @@ Times are UTC everywhere.
   has 3 earlier incremental loads that brought rows.
 * **Old `dq_results` rows** (before dimensions) have no dimension; the dashboard shows the
   rule's current dimension instead.
+
+* **Usage counts published views only.** Opening a dashboard in edit mode or through the
+  API is not counted. `system.query.history` keeps a limited window, so old access changes
+  disappear from the page (Delta history of the table keeps them).
 
 CI deploys this project after the others (`scripts/changed_projects.py`), so the dashboard is
 verified after the project jobs have written the ops tables.

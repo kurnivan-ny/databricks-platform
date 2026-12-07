@@ -78,8 +78,9 @@ def test_audit_covers_cost_and_region_columns_of_tables_only():
 def test_not_enforced_only_drops_policies():
     spark = Spark()
     run = apply(spark, Settings(catalog="dev"), enforce=False, log=lambda m: None)
-    assert run == ["DROP POLICY filter_by_region ON CATALOG `dev`"]
-    assert spark.statements[0] == "SHOW POLICIES ON CATALOG `dev`"
+    assert run[0].startswith("CREATE TABLE IF NOT EXISTS `dev`.`governance`.`user_access`")
+    assert run[1:] == ["DROP POLICY filter_by_region ON CATALOG `dev`"]
+    assert not [s for s in run if "GRANT" in s or "FUNCTION" in s]
 
 
 def test_settings_reject_bad_identifiers():

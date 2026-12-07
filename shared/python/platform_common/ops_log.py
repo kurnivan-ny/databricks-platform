@@ -9,6 +9,8 @@ read by the Platform Ops dashboard:
   schema_changes         columns added / removed / retyped in a source, as detected
   dq_results             one row per data-quality rule per table per run (platform_common.dq)
   dq_failures            sample failing rows per rule per run (as JSON)
+  dashboards             deployed dashboards (id -> name), written after each deploy by
+                         scripts/register_dashboards.py (for the usage page)
 
 All values reach SQL through :func:`sql_literal`, so error messages and names cannot break
 or inject into the statements.
@@ -29,6 +31,7 @@ SCHEMA_CHANGES = "schema_changes"
 SOURCES = "ingestion_sources"
 DQ_RESULTS = "dq_results"
 DQ_FAILURES = "dq_failures"
+DASHBOARDS = "dashboards"
 MAX_ERROR_LENGTH = 4000
 
 
@@ -109,6 +112,8 @@ TABLE_COMMENTS = {
     DQ_RESULTS: "One row per data-quality rule per table per run: rows checked, rows "
     "failed and status (PASS / WARN / FAIL / ERROR).",
     DQ_FAILURES: "Sample rows that failed a data-quality rule, per rule per run, as JSON.",
+    DASHBOARDS: "Dashboards deployed by the bundles (id and name), refreshed after every "
+    "deploy; joins dashboard usage from system.access.audit to names.",
 }
 
 
@@ -132,6 +137,10 @@ TABLE_DDL = {
     WATERMARKS: (
         "source_system STRING, source_table STRING, target_table STRING, "
         "watermark_column STRING, watermark_value STRING, run_id STRING, updated_at TIMESTAMP"
+    ),
+    DASHBOARDS: (
+        "dashboard_id STRING, display_name STRING, project STRING, resource_key STRING, "
+        "updated_at TIMESTAMP"
     ),
 }
 

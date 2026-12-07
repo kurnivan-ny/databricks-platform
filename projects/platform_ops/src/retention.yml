@@ -1,0 +1,10 @@
+# Retention of the ops tables (platform_common.retention), applied weekly by the job
+# platform_ops_retention. Predictive Optimization compacts and vacuums the files; this only
+# deletes old rows. Tables not listed are kept: ingestion_watermarks, ingestion_sources and
+# dashboards hold current state, not history.
+schema_key: ops_schema
+tables:
+  dq_failures: {column: checked_at, days: 30}      # sample failing rows (may hold source values)
+  dq_results: {column: checked_at, days: 365}      # one row per rule per run
+  ingestion_runs: {column: started_at, days: 365}  # one row per table per run
+  schema_changes: {column: detected_at, days: 730} # rare, kept two years

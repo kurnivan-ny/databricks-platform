@@ -1,13 +1,23 @@
 # Databricks Asset Bundle for "platform_ops": the Platform Ops dashboard over the shared
-# ops schema (ingestion runs, watermarks, schema changes; later data quality).
+# ops schema (ingestion, data quality, access and usage), its SQL alerts and the weekly
+# retention job.
 # Deployed independently of other projects: scripts/bundle.sh platform_ops <dev|prod> <command>
 #
-# No job: the ops tables are written by the projects' own ingestion tasks.
+# The ops tables are written by the projects' own tasks; this bundle only reads them,
+# alerts on them and trims old rows (platform_ops_retention, weekly).
 bundle:
   name: platform_ops
 
 include:
   - resources/*.yml
+
+sync:
+  # The retention job needs the shared package (same layout as the other projects).
+  paths:
+    - .
+    - ../../shared/python
+  exclude:
+    - tests/**
 
 variables:
   catalog:
@@ -19,6 +29,9 @@ variables:
     description: SQL warehouse used by the dashboard (Free Edition has exactly one).
     lookup:
       warehouse: Serverless Starter Warehouse
+  alert_pause_status:
+    description: SQL alert schedules (UNPAUSED in prod, PAUSED in dev).
+    default: UNPAUSED
   name_prefix:
     description: >-
       Prefix for dashboard names. Empty in prod (the environment is carried by the
@@ -34,11 +47,13 @@ targets:
       - level: CAN_MANAGE
         group_name: users
     presets:
+      trigger_pause_status: PAUSED
       tags:
         project: platform_ops
         environment: dev
     variables:
       catalog: dev
+      alert_pause_status: PAUSED
       name_prefix: "[dev] "
 
   prod:
@@ -53,6 +68,13 @@ targets:
       catalog: prod
     run_as:
       user_name: ${workspace.current_user.userName}
+    # Failures email the deploying user (no address in the public repository).
+    resources:
+      jobs:
+        platform_ops_retention:
+          email_notifications:
+            on_failure:
+              - ${workspace.current_user.userName}
     permissions:
       - level: CAN_MANAGE
         user_name: ${workspace.current_user.userName}

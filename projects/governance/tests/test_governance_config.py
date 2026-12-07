@@ -64,7 +64,7 @@ def test_entrypoint_runs_apply_with_parsed_settings():
             return type("R", (), {"collect": lambda self: rows})()
 
     run = module.main(["--catalog=dev", "--enforce=false"], spark=Spark())
-    assert run == ["DROP POLICY mask_confidential ON CATALOG `dev`"]
+    assert run[-1] == "DROP POLICY mask_confidential ON CATALOG `dev`"
     with pytest.raises(SystemExit):
         module.parse_args(["--catalog=dev", "--enforce=maybe"])
 

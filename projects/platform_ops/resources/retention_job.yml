@@ -1,0 +1,26 @@
+# Weekly retention of the ops tables (Sundays 03:00 UTC; paused in dev). Not run by CI:
+# it only deletes old rows. Run it by hand with
+#   databricks bundle run -t <target> platform_ops_retention
+resources:
+  jobs:
+    platform_ops_retention:
+      name: "${var.name_prefix}platform_ops_retention"
+      description: Deletes ops rows older than their retention (src/retention.yml).
+      max_concurrent_runs: 1
+      schedule:
+        quartz_cron_expression: "0 0 3 ? * SUN"
+        timezone_id: UTC
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "4"
+      tasks:
+        - task_key: retention
+          environment_key: default
+          spark_python_task:
+            python_file: ../src/jobs/entrypoint.py
+            parameters:
+              - retention
+              - --catalog=${var.catalog}
+              - --ops-schema=${var.ops_schema}
+              - --files-root=${workspace.file_path}
