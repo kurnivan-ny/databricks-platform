@@ -2,7 +2,8 @@
 # Executed by platform_common.ingestion (entrypoint command: ingest).
 #
 # * Credentials come from the Databricks secret scope passed as --secret-scope
-#   (neon-dev / neon-prod: host, database, user, password). Nothing secret lives here.
+#   (neon-prod for both targets: host, database, user, password of the read-only
+#   lakehouse_ro login on Neon branch main). Nothing secret lives here.
 # * Runs, watermarks and schema changes are logged in <catalog>.<ops_schema>.
 # * Adding a table = one entry here (+ silver SQL that reads it). Removing an entry does
 #   NOT drop the bronze table.

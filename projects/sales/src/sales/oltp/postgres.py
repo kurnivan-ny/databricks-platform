@@ -7,6 +7,7 @@ then ``INSERT ... ON CONFLICT DO NOTHING``: fast over the network and safe to re
 
 from __future__ import annotations
 
+import socket
 from datetime import date
 from typing import Any
 
@@ -18,6 +19,18 @@ TXN_COLUMNS = "txn_id, store_id, business_date, txn_ts, txn_type, original_txn_i
 LINE_COLUMNS = "txn_id, line_no, product_id, quantity, unit_price, discount_amount, unit_cost"
 
 
+def ipv4_address(host: str | None, port: int = 5432) -> str | None:
+    """First IPv4 address of ``host``, or None. GitHub runners have no IPv6 route; without
+    this libpq may try an IPv6 address last and report "Network is unreachable" instead of
+    the real error (e.g. a failed password) from the IPv4 attempt."""
+    if not host or "," in host or host.startswith("/"):
+        return None
+    try:
+        return socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
+    except (OSError, IndexError):
+        return None
+
+
 class PostgresPos:
     def __init__(self, connection: Any) -> None:
         self.conn = connection
@@ -25,11 +38,20 @@ class PostgresPos:
     @classmethod
     def connect(cls, url: str) -> PostgresPos:
         import psycopg  # only needed where the simulator runs (GitHub Actions)
+        from psycopg.conninfo import conninfo_to_dict
 
+        params = conninfo_to_dict(url)
+        address = ipv4_address(params.get("host"), int(params.get("port") or 5432))
+        # hostaddr pins the IPv4 address; host still drives TLS SNI and certificate checks.
+        extra = {"hostaddr": address} if address and "hostaddr" not in params else {}
         # connect_timeout: a scaled-to-zero Neon compute takes a few seconds to wake up.
         return cls(
             psycopg.connect(
-                url, autocommit=True, connect_timeout=30, application_name="sales-oltp-simulator"
+                url,
+                autocommit=True,
+                connect_timeout=30,
+                application_name="sales-oltp-simulator",
+                **extra,
             )
         )
 

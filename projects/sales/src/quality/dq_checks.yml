@@ -1,0 +1,237 @@
+# Data-quality rules for the sales project, run with Databricks Labs DQX by the
+# data_quality job task (platform_common.dq). Report-only: results land in
+# <catalog>.ops.dq_results / dq_failures and on the Platform Ops "Data quality" page;
+# rows are not removed here (the silver expectations in src/tables/tables.yml still gate).
+#
+# * criticality: error = the row is wrong; warn = suspicious, worth a look.
+# * Every check needs a unique name per table (the rule name on the dashboard) and a
+#   plain-language description (ours, not DQX's: stripped before DQX sees the check).
+# * dimension: the data-quality dimension the rule measures: completeness, uniqueness,
+#   validity, accuracy, consistency, integrity (references exist) or timeliness. Timeliness
+#   is measured by ingestion freshness (Platform Ops "Ingestion" page), not by row rules.
+# * is_in_list reads bare strings as columns: quote string literals ("'SALE'").
+# * ${catalog} / ${bronze_schema} / ... are rendered per target (used by foreign_key).
+
+settings:
+  catalog: catalog
+  schemas:
+    bronze: bronze_schema
+    silver: silver_schema
+    gold: gold_schema
+
+tables:
+  # ------------------------------------------------------------------ bronze: source quality
+  # What the POS system sends, before any cleaning.
+  - table: sales_pos_stores
+    layer: bronze
+    checks:
+      - name: store_id_unique
+        description: Each store appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [store_id]}}
+      - name: selling_area_positive
+        description: Selling area is at least 1 m²
+        dimension: validity
+        criticality: error
+        check: {function: is_not_less_than, arguments: {column: selling_area_m2, limit: 1}}
+      - name: valid_region
+        description: Region is North, South, East or West
+        dimension: validity
+        criticality: error
+        check:
+          function: is_in_list
+          arguments: {column: region, allowed: ["'North'", "'South'", "'East'", "'West'"]}
+      - name: open_date_not_in_future
+        description: Opening date is not in the future
+        dimension: accuracy
+        criticality: warn
+        check: {function: is_not_in_future, arguments: {column: open_date, offset: 0}}
+
+  - table: sales_pos_products
+    layer: bronze
+    checks:
+      - name: product_id_unique
+        description: Each product appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [product_id]}}
+      - name: valid_category
+        description: Category is one of the five known categories
+        dimension: validity
+        criticality: error
+        check:
+          function: is_in_list
+          arguments:
+            column: category
+            allowed: ["'Accessories'", "'Apparel'", "'Beauty'", "'Footwear'", "'Home'"]
+      - name: price_positive
+        description: List price is above zero
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: unit_price > 0, msg: unit_price must be positive}}
+      - name: cost_not_above_price
+        description: Unit cost is not above the list price (no negative margin)
+        dimension: accuracy
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: unit_cost <= unit_price, msg: unit_cost is above unit_price (negative margin)}}
+      - name: deleted_has_timestamp
+        description: A soft-deleted product has a deletion time
+        dimension: consistency
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: NOT is_deleted OR deleted_at IS NOT NULL, msg: soft-deleted product without deleted_at}}
+
+  - table: sales_pos_store_traffic
+    layer: bronze
+    checks:
+      - name: store_day_unique
+        description: One door-count row per store and day
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [store_id, business_date]}}
+      - name: visitors_non_negative
+        description: Visitor count is not negative
+        dimension: validity
+        criticality: error
+        check: {function: is_not_less_than, arguments: {column: visitors, limit: 0}}
+      - name: store_exists
+        description: Door counts belong to a known store
+        dimension: integrity
+        criticality: error
+        check:
+          function: foreign_key
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${bronze_schema}.sales_pos_stores"}
+
+  - table: sales_pos_transactions
+    layer: bronze
+    checks:
+      - name: txn_id_unique
+        description: Each receipt ID appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [txn_id]}}
+      - name: store_id_present
+        description: Every receipt has a store
+        dimension: completeness
+        criticality: error
+        check: {function: is_not_null, arguments: {column: store_id}}
+      - name: store_exists
+        description: The receipt's store exists in the store master
+        dimension: integrity
+        criticality: error
+        check:
+          function: foreign_key
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${bronze_schema}.sales_pos_stores"}
+      - name: valid_txn_type
+        description: Receipt type is SALE or RETURN
+        dimension: validity
+        criticality: error
+        check: {function: is_in_list, arguments: {column: txn_type, allowed: ["'SALE'", "'RETURN'"]}}
+      - name: return_has_original
+        description: A return points to the original sale
+        dimension: completeness
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: txn_type <> 'RETURN' OR original_txn_id IS NOT NULL, msg: RETURN without original_txn_id}}
+      - name: business_date_not_in_future
+        description: Business date is not later than tomorrow
+        dimension: accuracy
+        criticality: warn
+        check: {function: is_not_in_future, arguments: {column: business_date, offset: 86400}}
+
+  - table: sales_pos_transaction_lines
+    layer: bronze
+    checks:
+      - name: line_unique
+        description: One row per receipt line
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [txn_id, line_no]}}
+      - name: receipt_exists
+        description: Every line belongs to a known receipt
+        dimension: integrity
+        criticality: error
+        check:
+          function: foreign_key
+          arguments: {columns: [txn_id], ref_columns: [txn_id], ref_table: "${catalog}.${bronze_schema}.sales_pos_transactions"}
+      - name: product_exists
+        description: Every line sells a known product
+        dimension: integrity
+        criticality: error
+        check:
+          function: foreign_key
+          arguments: {columns: [product_id], ref_columns: [product_id], ref_table: "${catalog}.${bronze_schema}.sales_pos_products"}
+      - name: positive_quantity
+        description: Quantity is at least 1
+        dimension: validity
+        criticality: error
+        check: {function: is_not_less_than, arguments: {column: quantity, limit: 1}}
+      - name: valid_discount
+        description: Discount is between 0 and the line value
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: discount_amount BETWEEN 0 AND quantity * unit_price, msg: discount below 0 or above the line value}}
+      - name: sold_below_cost
+        description: Line is not sold below cost after discount
+        dimension: accuracy
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: quantity * unit_price - discount_amount >= quantity * unit_cost, msg: line sold below cost}}
+
+  # ------------------------------------------------------------------ silver: after cleaning
+  # Should pass: silver expectations already drop or stop on these.
+  - table: sales_transaction_lines
+    layer: silver
+    checks:
+      - name: line_unique
+        description: One row per receipt line after cleaning
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [txn_id, line_no]}}
+      - name: store_id_present
+        description: Every cleaned line has a store
+        dimension: completeness
+        criticality: error
+        check: {function: is_not_null, arguments: {column: store_id}}
+      - name: store_exists
+        description: Every cleaned line belongs to a known store
+        dimension: integrity
+        criticality: error
+        check:
+          function: foreign_key
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${silver_schema}.sales_stores"}
+      - name: product_exists
+        description: Every cleaned line sells a known product
+        dimension: integrity
+        criticality: error
+        check:
+          function: foreign_key
+          arguments: {columns: [product_id], ref_columns: [product_id], ref_table: "${catalog}.${silver_schema}.sales_products"}
+      - name: net_amount_consistent
+        description: Net amount equals gross amount minus discount
+        dimension: consistency
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: net_amount = gross_amount - discount_amount, msg: net_amount is not gross_amount minus discount}}
+
+  # ------------------------------------------------------------------ gold: business sanity
+  - table: sales_store_daily
+    layer: gold
+    checks:
+      - name: store_day_unique
+        description: One row per store and day
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [store_id, business_date]}}
+      - name: net_sales_reconciles
+        description: Net sales = gross sales - discounts - returns
+        dimension: consistency
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: abs(net_sales - (gross_sales - discounts - returns)) < 0.005, msg: net_sales does not reconcile}}
+      - name: conversion_at_most_100pct
+        description: No more receipts than visitors (conversion ≤ 100%)
+        dimension: accuracy
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: traffic = 0 OR transactions <= traffic, msg: more receipts than visitors}}
+      - name: has_traffic_when_trading
+        description: Days with sales have door-counter data
+        dimension: completeness
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: transactions = 0 OR traffic > 0, msg: sales on a day without door-counter data}}

@@ -225,3 +225,14 @@ def test_backfill_writes_one_transaction_per_batch_of_days_and_reports_progress(
     assert summary.days == 120
     assert CountingPos.writes == 4 == len(messages)  # ceil(120 / 31): remote round trips stay low
     assert messages[-1].endswith("(120/120 days)")
+
+
+def test_ipv4_address_resolves_names_and_skips_sockets_and_lists():
+    from sales.oltp.postgres import ipv4_address
+
+    assert ipv4_address("127.0.0.1") == "127.0.0.1"
+    assert ipv4_address("localhost") in ("127.0.0.1", None)
+    assert ipv4_address(None) is None
+    assert ipv4_address("/var/run/postgresql") is None
+    assert ipv4_address("a.example,b.example") is None
+    assert ipv4_address("no-such-host.invalid") is None

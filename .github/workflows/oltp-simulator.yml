@@ -1,13 +1,16 @@
 # Simulated point-of-sale system writing into Neon (the OLTP source the lakehouse ingests).
 #
-#   schedule          tick on both Neon branches every 2 h during trading hours (09-21 UTC).
+#   schedule          tick every 2 h during trading hours (09-21 UTC).
 #                     GitHub runs schedules best-effort from the default branch; if ticks
 #                     stop, check Actions for scheduled runs and re-save this file on main.
-#   workflow_dispatch migrate | seed | tick on dev, prod or both
+#   workflow_dispatch migrate | seed | tick
+
+# One Neon branch, main: the only source database. Databricks DEV and PROD both read it
+# with the read-only lakehouse_ro login, so DEV can never write to it.
 #
-# Secrets: NEON_DATABASE_URL (app_writer role, direct endpoint, not -pooler) in the GitHub
-# Environments neon-dev and neon-prod. These environments have NO required reviewers on
-# purpose: the prod deploy environment's approval gate would block every scheduled tick.
+# Secret: NEON_DATABASE_URL (app_writer role, direct endpoint, not -pooler) in the GitHub
+# Environment neon-prod. It has NO required reviewers on purpose: the prod deploy
+# environment's approval gate would block every scheduled tick.
 name: OLTP simulator
 
 on:
@@ -20,11 +23,6 @@ on:
         type: choice
         options: [tick, seed, migrate]
         default: tick
-      target:
-        description: Neon branch to write to.
-        type: choice
-        options: [dev, prod, both]
-        default: dev
       start_date:
         description: First business day for seed (>= 13 months of history for YoY).
         default: "2025-08-01"
@@ -34,18 +32,14 @@ permissions:
 
 jobs:
   simulate:
-    name: ${{ github.event_name == 'schedule' && 'tick' || inputs.command }} · neon-${{ matrix.target }}
+    name: ${{ github.event_name == 'schedule' && 'tick' || inputs.command }} · neon main
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        target: ${{ fromJSON(github.event_name == 'schedule' && '["dev","prod"]' || (inputs.target == 'both' && '["dev","prod"]' || format('["{0}"]', inputs.target))) }}
     environment:
-      name: neon-${{ matrix.target }}
+      name: neon-prod
     concurrency:
-      # one writer per Neon branch; a queued tick waits instead of racing
-      group: oltp-${{ matrix.target }}
+      # one writer at a time; a queued tick waits instead of racing
+      group: oltp-neon-main
       cancel-in-progress: false
     env:
       NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}

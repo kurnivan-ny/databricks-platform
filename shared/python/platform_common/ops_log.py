@@ -1,11 +1,14 @@
-"""Operational log of the ingestion framework: runs, watermarks and schema changes.
+"""Operational log of the platform: ingestion runs, watermarks, schema changes, data quality.
 
-Three Delta tables in ``<catalog>.<ops schema>`` (default ``ops``), shared by every project
-and read by the Platform Ops dashboard:
+Delta tables in ``<catalog>.<ops schema>`` (default ``ops``), shared by every project and
+read by the Platform Ops dashboard:
 
   ingestion_runs         one row per table per ingestion run (status, row counts, timings)
   ingestion_watermarks   last loaded watermark per source table (one row each, upserted)
+  ingestion_sources      how each source table loads: load type, keys, watermark column
   schema_changes         columns added / removed / retyped in a source, as detected
+  dq_results             one row per data-quality rule per table per run (platform_common.dq)
+  dq_failures            sample failing rows per rule per run (as JSON)
 
 All values reach SQL through :func:`sql_literal`, so error messages and names cannot break
 or inject into the statements.
@@ -23,6 +26,9 @@ from platform_common.identifiers import qualified_name
 RUNS = "ingestion_runs"
 WATERMARKS = "ingestion_watermarks"
 SCHEMA_CHANGES = "schema_changes"
+SOURCES = "ingestion_sources"
+DQ_RESULTS = "dq_results"
+DQ_FAILURES = "dq_failures"
 MAX_ERROR_LENGTH = 4000
 
 
@@ -62,6 +68,27 @@ class SchemaChange:
     detected_at: datetime
 
 
+@dataclass(frozen=True)
+class DQRuleResult:
+    run_id: str
+    job_run_id: str | None
+    project: str
+    layer: str
+    table_name: str
+    rule: str
+    function: str
+    criticality: str  # error | warn
+    columns: str | None
+    rows_checked: int | None
+    rows_failed: int | None
+    status: str  # PASS | WARN | FAIL | ERROR (the check itself could not run)
+    dimension: str | None  # completeness | uniqueness | validity | ... (platform_common.dq)
+    description: str | None
+    definition: str | None
+    checked_at: datetime
+    error_message: str | None = None
+
+
 _SQL_TYPES = {
     "str": "STRING",
     "str | None": "STRING",
@@ -77,6 +104,11 @@ TABLE_COMMENTS = {
     "rows after it.",
     SCHEMA_CHANGES: "Source schema drift detected by the ingestion framework and what was "
     "done about it.",
+    SOURCES: "How each source table is loaded (load type, merge keys, watermark column), "
+    "as configured in the latest ingestion run.",
+    DQ_RESULTS: "One row per data-quality rule per table per run: rows checked, rows "
+    "failed and status (PASS / WARN / FAIL / ERROR).",
+    DQ_FAILURES: "Sample rows that failed a data-quality rule, per rule per run, as JSON.",
 }
 
 
@@ -87,6 +119,16 @@ def _ddl(record_type: type) -> str:
 TABLE_DDL = {
     RUNS: _ddl(RunRecord),
     SCHEMA_CHANGES: _ddl(SchemaChange),
+    SOURCES: (
+        "source_system STRING, source_table STRING, target_table STRING, load_type STRING, "
+        "merge_keys STRING, watermark_column STRING, watermark_lag_minutes INT, "
+        "on_schema_change STRING, comment STRING, updated_at TIMESTAMP"
+    ),
+    DQ_RESULTS: _ddl(DQRuleResult),
+    DQ_FAILURES: (
+        "run_id STRING, project STRING, layer STRING, table_name STRING, rule STRING, "
+        "criticality STRING, message STRING, row_json STRING, checked_at TIMESTAMP"
+    ),
     WATERMARKS: (
         "source_system STRING, source_table STRING, target_table STRING, "
         "watermark_column STRING, watermark_value STRING, run_id STRING, updated_at TIMESTAMP"
@@ -167,6 +209,33 @@ class OpsLog:
             "WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *"
         )
 
+    def register_sources(self, rows: Sequence[dict[str, Any]]) -> None:
+        """Upsert how each source table loads (one row per source table)."""
+        if not rows:
+            return
+        columns = (
+            "source_system",
+            "source_table",
+            "target_table",
+            "load_type",
+            "merge_keys",
+            "watermark_column",
+            "watermark_lag_minutes",
+            "on_schema_change",
+            "comment",
+        )
+        selects = " UNION ALL ".join(
+            "SELECT "
+            + ", ".join(f"{sql_literal(row.get(c))} AS {c}" for c in columns)
+            + ", current_timestamp() AS updated_at"
+            for row in rows
+        )
+        self.spark.sql(
+            f"MERGE INTO {self.table(SOURCES)} AS t USING ({selects}) AS s "
+            "ON t.source_system = s.source_system AND t.source_table = s.source_table "
+            "WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *"
+        )
+
     # ------------------------------------------------------------------ append-only logs
 
     def _insert(self, name: str, record_type: type, records: Sequence[Any]) -> None:
@@ -183,3 +252,12 @@ class OpsLog:
 
     def record_schema_changes(self, changes: Iterable[SchemaChange]) -> None:
         self._insert(SCHEMA_CHANGES, SchemaChange, list(changes))
+
+    def record_dq_results(self, results: Iterable[DQRuleResult]) -> None:
+        trimmed = [
+            replace(r, error_message=r.error_message[:MAX_ERROR_LENGTH])
+            if r.error_message and len(r.error_message) > MAX_ERROR_LENGTH
+            else r
+            for r in results
+        ]
+        self._insert(DQ_RESULTS, DQRuleResult, trimmed)

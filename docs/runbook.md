@@ -114,10 +114,13 @@ The sales source system is a simulated point-of-sale database in **Neon** (serve
 PostgreSQL, AWS us-east-2). Code: `projects/sales/src/sales/oltp/`; workflow:
 `.github/workflows/oltp-simulator.yml`.
 
-| Neon branch | Used by | GitHub Environment | Databricks secret scope |
-|---|---|---|---|
-| `main` | PROD | `neon-prod` | `neon-prod` |
-| `dev` (child of `main`) | DEV | `neon-dev` | `neon-dev` |
+| Neon branch | Written by | Read by | GitHub Environment | Databricks secret scope |
+|---|---|---|---|---|
+| `main` (the only one) | the simulator | Databricks DEV and PROD | `neon-prod` | `neon-prod` |
+
+One branch on purpose: Neon free-plan child branches can expire (the old `dev` branch was
+deleted automatically after a day, which broke its logins). DEV reading the production
+source is safe because `lakehouse_ro` cannot write.
 
 **Roles.** `app_writer` owns database `sales` and is used only by the simulator
 (`NEON_DATABASE_URL` in the GitHub Environments). `lakehouse_ro` is read-only on schema `pos`
@@ -129,15 +132,15 @@ through the `-pooler` endpoint.
 > console-created role a member of `neon_superuser`, which can write to all data and create
 > roles. A role created with `CREATE ROLE` has only what the migrations grant it.
 
-Once per Neon branch (`dev` and `main`), in the Neon **SQL Editor** (database `sales`):
+Once, in the Neon **SQL Editor** on branch `main` (database `sales`):
 
 ```sql
 CREATE ROLE lakehouse_ro WITH LOGIN PASSWORD '<strong password, 24+ random characters>';
 ```
 
-Then put `lakehouse_ro` and its password in that branch's Databricks secret scope
-(`databricks secrets put-secret neon-dev user --string-value lakehouse_ro`, and
-`... put-secret neon-dev password` at the prompt), and run `migrate`: migration V003 grants
+Then put `lakehouse_ro` and its password in the Databricks secret scope
+(`databricks secrets put-secret neon-prod user --string-value lakehouse_ro`, and
+`... put-secret neon-prod password` at the prompt), and run `migrate`: migration V003 grants
 `lakehouse_ro` read access.
 
 The old console role `lakehouse_reader` is not used for logins, but migration V002 grants to it,
@@ -158,32 +161,32 @@ branch and re-run `migrate`.
 for watermark loads. Migrations are applied once, in order, and recorded in
 `public.schema_migrations` with a checksum. Never edit an applied migration; add a new file.
 
-**First run, per Neon branch** (Actions → *OLTP simulator* → Run workflow):
+**First run** (Actions → *OLTP simulator* → Run workflow):
 
-0. Create `lakehouse_ro` with SQL on that branch (see Roles above).
-1. `migrate`, target `dev`: creates the schema and grants.
-2. `seed`, target `dev`: master data and every business day since `start_date` (a few
-   minutes).
-3. Repeat 1-2 with target `prod`.
+0. Create `lakehouse_ro` with SQL (see Roles above).
+1. `migrate`: creates the schema and grants.
+2. `seed`: master data and every business day since `start_date` (a few minutes).
 
-After that the schedule runs `tick` on both branches every 2 hours, 09-21 UTC: new receipts up
+After that the schedule runs `tick` every 2 hours, 09-21 UTC (GitHub runs schedules
+best-effort, so some slots are skipped; each tick catches up to now): new receipts up
 to now, today's door-counter totals, and occasional master-data changes (price change, product
 discontinued or relaunched).
 
-**Run it locally** (same code, against the dev branch). Set the secret in your own terminal,
+**Run it locally** (same code; it writes to the real source, so prefer `tick` or a throwaway
+Neon branch). Set the secret in your own terminal,
 never in a shared log:
 
 ```powershell
 pip install -r projects/sales/src/sales/oltp/requirements.txt
 $env:PYTHONPATH = "projects/sales/src"
-$env:NEON_DATABASE_URL = "<app_writer connection string of the dev branch>"
+$env:NEON_DATABASE_URL = "<app_writer connection string>"
 python -m sales.oltp migrate
 python -m sales.oltp seed
 python -m sales.oltp tick --now 2026-12-03T15:00   # simulate a moment in time
 ```
 
 **Check from Databricks:** the `lakehouse_ro` login can be tested with
-`spark.read.format("jdbc")` and the `neon-dev` secret scope.
+`spark.read.format("jdbc")` and the `neon-prod` secret scope.
 `has_table_privilege(current_user, 'pos.transactions', 'INSERT')` must return `false`.
 
 ## JDBC ingestion (sales)
@@ -198,6 +201,7 @@ The `ingest_neon` task copies the Neon `pos` tables into `<catalog>.bronze.sales
 |---|---|---|
 | `ingestion_runs` | table per run | see status, rows read/inserted/updated, watermark range, duration, error |
 | `ingestion_watermarks` | source table | see how far each incremental table has loaded |
+| `ingestion_sources` | source table | see how it loads: load type, keys, watermark column, lag (from `sources.yml`, refreshed every run) |
 | `schema_changes` | detected column change | see what changed in the source and what was done |
 
 ```sql
@@ -224,6 +228,34 @@ FROM dev.ops.ingestion_runs ORDER BY started_at DESC LIMIT 20;
   database is called `sales`, so table names like `sales_pos_stores` print as
   `[REDACTED]_pos_stores`. Only the log display is affected.
 
+## Data quality (DQX)
+
+The `data_quality` task runs the rules in `projects/sales/src/quality/dq_checks.yml` with
+Databricks Labs DQX (pinned in the job's `dqx` environment) and logs every rule's result:
+
+```sql
+SELECT layer, table_name, rule, criticality, rows_checked, rows_failed, status
+FROM dev.ops.dq_results ORDER BY checked_at DESC LIMIT 50;
+SELECT table_name, rule, message, row_json FROM dev.ops.dq_failures ORDER BY checked_at DESC LIMIT 20;
+```
+
+* **Report-only.** FAIL and WARN never fail the task; they show on the Platform Ops *Data
+  quality* page. The task fails only when checks cannot run (status `ERROR`: bad rule, missing
+  table, DQX error); the other tables are still checked.
+* **Add a rule:** add a check under the table with a unique `name`, a plain-language
+  `description` (shown on the dashboard; not passed to DQX), a `dimension` (`completeness`,
+  `uniqueness`, `validity`, `accuracy`, `consistency`, `integrity` or `timeliness`; see the
+  mapping on the dashboard's About page), `criticality` (`error` or `warn`) and a DQX `check` (`function` + `arguments`, see the
+  [DQX check reference](https://databrickslabs.github.io/dqx/docs/reference/quality_checks/)).
+  `is_in_list` reads bare strings as column names, so quote literals: `"'SALE'"`. The unit
+  tests validate the file's structure; DQX validates the checks again at run time.
+* **Dimension history:** rows logged before dimensions existed have `dimension` NULL; the
+  dashboard shows each rule's current dimension for its whole history. Adding the column to
+  an existing table: `ALTER TABLE <catalog>.ops.dq_results ADD COLUMN dimension STRING`
+  (new tables get it automatically).
+* **Expected today:** `sales_pos_transactions.store_id_present` FAILs on a few hundred receipts.
+  The simulator writes them on purpose; silver drops them, so silver and gold pass.
+
 ## Rotate tokens
 
 Tokens expire (90 days is recommended). Before that:
@@ -242,6 +274,7 @@ Tokens expire (90 days is recommended). Before that:
 | `401` / `invalid access token` in CI | Token expired or revoked. Rotate it (see above). |
 | `Path (C:/Program Files/Git/Workspace/...) doesn't start with '/'` | Git Bash rewrote a workspace path. Prefix the command with `MSYS_NO_PATHCONV=1`. |
 | Deploy stops asking to confirm deleting or recreating resources | A destructive change was detected. Review it locally with `bash scripts/bundle.sh <p> dev deploy`. Only after review, run `databricks bundle deploy --auto-approve`. |
+| `data_quality` fails with `checks could not run for: …` | See `error_message` in `ops.dq_results` (status `ERROR`). Usually a rule DQX rejects or a table that does not exist yet. |
 | Job fails in `quality_checks` | The failing check is printed in the task output. KPI mismatches mean the metric view and `src/sales/kpis.py` disagree. |
 | `verify` fails on a widget | The printed SQL is exactly what the widget runs. A missing measure or dimension means the dashboard and the metric view are out of sync. |
 | Compute stopped for the day | The Free Edition fair-use quota is used up. Wait until the next day. |
@@ -253,4 +286,5 @@ Tokens expire (90 days is recommended). Before that:
 | `relation "pos.…" does not exist` from the simulator | The schema is missing on that Neon branch. Run the workflow with `migrate`, then `seed`. |
 | `pos.transactions is empty; run seed first` | `tick` needs history. Run `seed` once for that branch. |
 | `migration V… was edited after it was applied` | An applied SQL file changed. Revert it and add a new `V<NNN>__*.sql` instead. |
+| `password authentication failed` (simulator or `ingest_neon`) | The Neon branch was deleted, reset or its password changed. Reset the role's password on branch `main`, then update GitHub `neon-prod` → `NEON_DATABASE_URL` (app_writer) or Databricks `neon-prod` → `password` (lakehouse_ro). |
 | Simulator: `connection timeout` | The Neon compute was waking from scale-to-zero or the URL points at `-pooler`. Retry; use the direct endpoint. |

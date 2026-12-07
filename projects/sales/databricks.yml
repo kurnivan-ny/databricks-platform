@@ -64,7 +64,8 @@ targets:
         environment: dev
     variables:
       catalog: dev
-      neon_secret_scope: neon-dev
+      # Neon has one branch (main); DEV reads it with the same read-only login as PROD.
+      neon_secret_scope: neon-prod
       name_prefix: "[dev] "
 
   prod:

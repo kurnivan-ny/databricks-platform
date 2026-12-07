@@ -47,6 +47,15 @@
         "  WHERE status = 'SUCCESS'\n",
         "  GROUP BY source_system, source_table\n",
         "),\n",
+        "streak AS (\n",
+        "  -- failed loads since the table's last success = consecutive failures\n",
+        "  SELECT r.source_system, r.source_table,\n",
+        "         count_if(r.status = 'FAILED' AND (s.last_success_at IS NULL OR r.started_at > s.last_success_at)) AS consecutive_failures\n",
+        "  FROM ingestion_runs AS r\n",
+        "  LEFT JOIN last_success AS s\n",
+        "    ON s.source_system = r.source_system AND s.source_table = r.source_table\n",
+        "  GROUP BY r.source_system, r.source_table\n",
+        "),\n",
         "latest AS (\n",
         "  SELECT\n",
         "    r.project,\n",
@@ -59,12 +68,23 @@
         "    COALESCE(r.rows_inserted, 0) AS rows_inserted,\n",
         "    COALESCE(r.rows_updated, 0) AS rows_updated,\n",
         "    w.watermark_value,\n",
-        "    ROUND((unix_timestamp(current_timestamp()) - unix_timestamp(s.last_success_at)) / 3600, 1) AS hours_since_success\n",
+        "    COALESCE(c.merge_keys, '—') AS merge_keys,\n",
+        "    COALESCE(c.watermark_column, '—') AS watermark_column,\n",
+        "    ROUND((unix_timestamp(current_timestamp()) - unix_timestamp(s.last_success_at)) / 3600, 1) AS hours_since_success,\n",
+        "    s.last_success_at,\n",
+        "    COALESCE(k.consecutive_failures, 0) AS consecutive_failures,\n",
+        "    IF(r.load_type <> 'overwrite' AND w.watermark_value IS NOT NULL,\n",
+        "       ROUND((unix_timestamp(current_timestamp()) - unix_timestamp(CAST(w.watermark_value AS TIMESTAMP))) / 3600, 1),\n",
+        "       NULL) AS data_lag_hours\n",
         "  FROM ranked AS r\n",
+        "  LEFT JOIN ingestion_sources AS c\n",
+        "    ON c.source_system = r.source_system AND c.source_table = r.source_table\n",
         "  LEFT JOIN ingestion_watermarks AS w\n",
         "    ON w.source_system = r.source_system AND w.source_table = r.source_table\n",
         "  LEFT JOIN last_success AS s\n",
         "    ON s.source_system = r.source_system AND s.source_table = r.source_table\n",
+        "  LEFT JOIN streak AS k\n",
+        "    ON k.source_system = r.source_system AND k.source_table = r.source_table\n",
         "  WHERE r.rn = 1\n",
         ")\n",
         "SELECT\n",
@@ -72,6 +92,8 @@
         "  source_table,\n",
         "  target_table,\n",
         "  load_type,\n",
+        "  merge_keys,\n",
+        "  watermark_column,\n",
         "  date_format(started_at, 'yyyy-MM-dd HH:mm') AS last_run,\n",
         "  status,\n",
         "  rows_read,\n",
@@ -79,6 +101,10 @@
         "  rows_updated,\n",
         "  COALESCE(substr(watermark_value, 1, 16), '—') AS loaded_up_to,\n",
         "  hours_since_success,\n",
+        "  consecutive_failures,\n",
+        "  COALESCE(date_format(last_success_at, 'yyyy-MM-dd HH:mm'), 'never') AS last_success,\n",
+        "  COALESCE(date_format(last_success_at + INTERVAL 26 HOURS, 'yyyy-MM-dd HH:mm'), 'now') AS due_by,\n",
+        "  COALESCE(format_number(data_lag_hours, 1), '—') AS data_lag,\n",
         "  CASE\n",
         "    WHEN status = 'FAILED' THEN 'Failed'\n",
         "    WHEN hours_since_success IS NULL OR hours_since_success > 26 THEN 'Stale'\n",
@@ -122,9 +148,11 @@
         "  COUNT(*) AS tables,\n",
         "  count_if(status = 'FAILED') AS failed_tables,\n",
         "  SUM(COALESCE(rows_inserted, 0) + COALESCE(rows_updated, 0)) AS rows_loaded,\n",
-        "  IF(count_if(status = 'FAILED') > 0, 'Failed', 'Succeeded') AS status\n",
+        "  IF(count_if(status = 'FAILED') > 0, 'Failed', 'Succeeded') AS status,\n",
+        "  IF(job_run_id IS NULL, 1, ROW_NUMBER() OVER (PARTITION BY job_run_id ORDER BY MIN(started_at))) AS attempt\n",
         "FROM ingestion_runs\n",
-        "GROUP BY run_id, job_run_id, project\n"
+        "GROUP BY run_id, job_run_id, project\n",
+        "ORDER BY started_at DESC\n"
       ]
     },
     {
@@ -198,7 +226,419 @@
         "UNION ALL\n",
         "SELECT 5, 'Schema changes logged', CAST((SELECT COUNT(*) FROM schema_changes) AS STRING)\n",
         "UNION ALL\n",
-        "SELECT 6, 'Run history since', date_format(first_run_at, 'yyyy-MM-dd') FROM summary\n"
+        "SELECT 6, 'Run history since', date_format(first_run_at, 'yyyy-MM-dd') FROM summary\n",
+        "UNION ALL\n",
+        "SELECT 7, 'Last data-quality run (UTC)', COALESCE(date_format((SELECT MAX(checked_at) FROM dq_results), 'yyyy-MM-dd HH:mm'), 'not run yet')\n",
+        "UNION ALL\n",
+        "SELECT 8, 'Data-quality rules failing (latest)',\n",
+        "       CAST((SELECT COUNT(*) FROM (\n",
+        "               SELECT status, ROW_NUMBER() OVER (PARTITION BY project, layer, table_name, rule ORDER BY checked_at DESC) AS rn\n",
+        "               FROM dq_results) WHERE rn = 1 AND status IN ('FAIL', 'ERROR')) AS STRING)\n"
+      ]
+    },
+    {
+      "name": "dq_freshness",
+      "displayName": "Data-quality freshness",
+      "queryLines": [
+        "SELECT\n",
+        "  concat(date_format(MAX(checked_at), 'd MMM yyyy, HH:mm'), ' UTC') AS last_check_label,\n",
+        "  ROUND((unix_timestamp(current_timestamp()) - unix_timestamp(MAX(checked_at))) / 3600, 1) AS hours_since_check\n",
+        "FROM dq_results\n"
+      ]
+    },
+    {
+      "name": "dq_latest",
+      "displayName": "Latest result per rule",
+      "queryLines": [
+        "WITH ranked AS (\n",
+        "  SELECT *, ROW_NUMBER() OVER (PARTITION BY project, layer, table_name, rule ORDER BY checked_at DESC) AS rn\n",
+        "  FROM dq_results\n",
+        ")\n",
+        "SELECT\n",
+        "  project,\n",
+        "  layer,\n",
+        "  CASE layer WHEN 'bronze' THEN 1 WHEN 'silver' THEN 2 WHEN 'gold' THEN 3 ELSE 4 END AS layer_order,\n",
+        "  table_name,\n",
+        "  rule,\n",
+        "  initcap(COALESCE(dimension, '—')) AS dimension,\n",
+        "  COALESCE(description, '—') AS description,\n",
+        "  COALESCE(definition, '—') AS definition,\n",
+        "  function,\n",
+        "  criticality,\n",
+        "  COALESCE(columns, '—') AS columns,\n",
+        "  rows_checked,\n",
+        "  rows_failed,\n",
+        "  CASE WHEN rows_checked > 0 THEN rows_failed / rows_checked END AS failed_share,\n",
+        "  status,\n",
+        "  IF(status = 'PASS', 1, 0) AS is_pass,\n",
+        "  IF(status IN ('FAIL', 'ERROR'), 1, 0) AS is_fail,\n",
+        "  IF(status = 'WARN', 1, 0) AS is_warn,\n",
+        "  IF(criticality = 'error', rows_failed, 0) AS error_rows,\n",
+        "  date_format(checked_at, 'yyyy-MM-dd HH:mm') AS checked_label,\n",
+        "  concat(table_name, ' · ', rule) AS table_rule\n",
+        "FROM ranked\n",
+        "WHERE rn = 1\n",
+        "ORDER BY CASE status WHEN 'ERROR' THEN 0 WHEN 'FAIL' THEN 1 WHEN 'WARN' THEN 2 ELSE 3 END,\n",
+        "  layer_order, table_name, rule\n"
+      ]
+    },
+    {
+      "name": "dq_history",
+      "displayName": "Rule results per day",
+      "queryLines": [
+        "WITH h AS (\n",
+        "  SELECT *,\n",
+        "         first_value(dimension, true) OVER (\n",
+        "           PARTITION BY project, layer, table_name, rule ORDER BY checked_at DESC\n",
+        "           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS rule_dimension\n",
+        "  FROM dq_results\n",
+        ")\n",
+        "SELECT\n",
+        "  CAST(checked_at AS DATE) AS run_date,\n",
+        "  checked_at,\n",
+        "  project,\n",
+        "  layer,\n",
+        "  table_name,\n",
+        "  rule,\n",
+        "  initcap(COALESCE(rule_dimension, '—')) AS dimension,\n",
+        "  criticality,\n",
+        "  status,\n",
+        "  rows_failed,\n",
+        "  IF(status = 'PASS', 1, 0) AS is_pass,\n",
+        "  IF(status = 'FAIL', 1, 0) AS is_fail,\n",
+        "  IF(status = 'WARN', 1, 0) AS is_warn\n",
+        "FROM h\n",
+        "WHERE status <> 'ERROR'\n"
+      ]
+    },
+    {
+      "name": "dq_samples",
+      "displayName": "Sample failing rows",
+      "queryLines": [
+        "-- verify: may be empty (no failing rows is the normal state)\n",
+        "WITH latest AS (\n",
+        "  SELECT project, layer, table_name, MAX(checked_at) AS checked_at\n",
+        "  FROM dq_failures\n",
+        "  GROUP BY project, layer, table_name\n",
+        ")\n",
+        "SELECT\n",
+        "  f.project,\n",
+        "  f.layer,\n",
+        "  CAST(f.checked_at AS DATE) AS run_date,\n",
+        "  date_format(f.checked_at, 'yyyy-MM-dd HH:mm') AS checked_label,\n",
+        "  f.table_name,\n",
+        "  f.rule,\n",
+        "  initcap(COALESCE(d.dimension, '—')) AS dimension,\n",
+        "  COALESCE(d.description, '—') AS description,\n",
+        "  f.criticality,\n",
+        "  f.message,\n",
+        "  f.row_json\n",
+        "FROM dq_failures AS f\n",
+        "JOIN latest AS l\n",
+        "  ON l.project = f.project AND l.layer = f.layer AND l.table_name = f.table_name\n",
+        " AND l.checked_at = f.checked_at\n",
+        "LEFT JOIN (\n",
+        "  SELECT project, layer, table_name, rule, description, dimension,\n",
+        "         ROW_NUMBER() OVER (PARTITION BY project, layer, table_name, rule ORDER BY checked_at DESC) AS rn\n",
+        "  FROM dq_results\n",
+        ") AS d\n",
+        "  ON d.project = f.project AND d.layer = f.layer AND d.table_name = f.table_name\n",
+        " AND d.rule = f.rule AND d.rn = 1\n"
+      ]
+    },
+    {
+      "name": "dq_dimensions",
+      "displayName": "Quality by dimension",
+      "queryLines": [
+        "WITH dims AS (\n",
+        "  SELECT * FROM VALUES\n",
+        "    (1, 'Completeness', 'Required values are present'),\n",
+        "    (2, 'Uniqueness', 'No duplicate records'),\n",
+        "    (3, 'Validity', 'Values are in the allowed list, range or format'),\n",
+        "    (4, 'Accuracy', 'Values are plausible in the real world'),\n",
+        "    (5, 'Consistency', 'Related values agree with each other'),\n",
+        "    (6, 'Integrity', 'References point to records that exist'),\n",
+        "    (7, 'Timeliness', 'Data arrives and is loaded on time')\n",
+        "  AS d(dimension_order, dimension, meaning)\n",
+        "),\n",
+        "ranked AS (\n",
+        "  SELECT *, ROW_NUMBER() OVER (PARTITION BY project, layer, table_name, rule ORDER BY checked_at DESC) AS rn\n",
+        "  FROM dq_results\n",
+        "),\n",
+        "rules AS (\n",
+        "  SELECT\n",
+        "    initcap(dimension) AS dimension,\n",
+        "    'DQX rules' AS measured_by,\n",
+        "    COUNT(*) AS checks,\n",
+        "    count_if(status = 'PASS') AS passing,\n",
+        "    count_if(status = 'WARN') AS warning,\n",
+        "    count_if(status IN ('FAIL', 'ERROR')) AS failing,\n",
+        "    SUM(COALESCE(rows_failed, 0)) AS rows_failed\n",
+        "  FROM ranked\n",
+        "  WHERE rn = 1\n",
+        "  GROUP BY initcap(dimension)\n",
+        "),\n",
+        "last_success AS (\n",
+        "  SELECT source_system, source_table, MAX(IF(status = 'SUCCESS', finished_at, NULL)) AS last_success_at\n",
+        "  FROM ingestion_runs\n",
+        "  GROUP BY source_system, source_table\n",
+        "),\n",
+        "fresh AS (\n",
+        "  SELECT\n",
+        "    'Timeliness' AS dimension,\n",
+        "    'Ingestion freshness (table loaded in the last 26 h)' AS measured_by,\n",
+        "    COUNT(*) AS checks,\n",
+        "    count_if(last_success_at >= current_timestamp() - INTERVAL 26 HOURS) AS passing,\n",
+        "    0 AS warning,\n",
+        "    count_if(last_success_at IS NULL OR last_success_at < current_timestamp() - INTERVAL 26 HOURS) AS failing,\n",
+        "    CAST(NULL AS BIGINT) AS rows_failed\n",
+        "  FROM last_success\n",
+        "),\n",
+        "measured AS (\n",
+        "  SELECT\n",
+        "    dimension,\n",
+        "    concat_ws(' + ', collect_list(measured_by)) AS measured_by,\n",
+        "    SUM(checks) AS checks,\n",
+        "    SUM(passing) AS passing,\n",
+        "    SUM(warning) AS warning,\n",
+        "    SUM(failing) AS failing,\n",
+        "    SUM(rows_failed) AS rows_failed\n",
+        "  FROM (SELECT * FROM rules UNION ALL SELECT * FROM fresh)\n",
+        "  GROUP BY dimension\n",
+        ")\n",
+        "SELECT\n",
+        "  d.dimension_order,\n",
+        "  d.dimension,\n",
+        "  d.meaning,\n",
+        "  COALESCE(m.measured_by, '—') AS measured_by,\n",
+        "  COALESCE(m.checks, 0) AS checks,\n",
+        "  COALESCE(m.passing, 0) AS passing,\n",
+        "  COALESCE(m.warning, 0) AS warning,\n",
+        "  COALESCE(m.failing, 0) AS failing,\n",
+        "  COALESCE(format_number(m.rows_failed, 0), '—') AS rows_failed,\n",
+        "  CASE\n",
+        "    WHEN m.checks IS NULL THEN 'NOT MEASURED'\n",
+        "    WHEN m.failing > 0 THEN 'FAIL'\n",
+        "    WHEN m.warning > 0 THEN 'WARN'\n",
+        "    ELSE 'PASS'\n",
+        "  END AS status\n",
+        "FROM dims AS d\n",
+        "LEFT JOIN measured AS m ON m.dimension = d.dimension\n",
+        "ORDER BY d.dimension_order\n"
+      ]
+    },
+    {
+      "name": "watermark_progress",
+      "displayName": "Watermark progression",
+      "queryLines": [
+        "SELECT\n",
+        "  CAST(started_at AS DATE) AS run_date,\n",
+        "  started_at,\n",
+        "  project,\n",
+        "  source_table,\n",
+        "  CAST(watermark_to AS TIMESTAMP) AS loaded_up_to,\n",
+        "  ROUND((unix_timestamp(finished_at) - unix_timestamp(CAST(watermark_to AS TIMESTAMP))) / 3600, 1) AS data_lag_hours\n",
+        "FROM ingestion_runs\n",
+        "WHERE status = 'SUCCESS' AND load_type <> 'overwrite' AND watermark_to IS NOT NULL\n"
+      ]
+    },
+    {
+      "name": "table_health",
+      "displayName": "Reliability and performance per table",
+      "queryLines": [
+        "WITH loads AS (\n",
+        "  SELECT\n",
+        "    *,\n",
+        "    COALESCE(rows_inserted, 0) + COALESCE(rows_updated, 0) AS rows_loaded,\n",
+        "    ROW_NUMBER() OVER (PARTITION BY source_system, source_table ORDER BY started_at DESC) AS rn\n",
+        "  FROM ingestion_runs\n",
+        "),\n",
+        "stats AS (\n",
+        "  SELECT\n",
+        "    source_system,\n",
+        "    source_table,\n",
+        "    max_by(project, started_at) AS project,\n",
+        "    max_by(load_type, started_at) AS load_type,\n",
+        "    COUNT(*) AS table_loads,\n",
+        "    count_if(status = 'SUCCESS') AS succeeded,\n",
+        "    count_if(status = 'FAILED') AS failed,\n",
+        "    AVG(duration_seconds) AS avg_seconds,\n",
+        "    percentile(duration_seconds, 0.5) AS median_seconds,\n",
+        "    MAX(duration_seconds) AS max_seconds,\n",
+        "    SUM(COALESCE(rows_read, 0)) AS rows_read,\n",
+        "    SUM(rows_loaded) AS rows_loaded,\n",
+        "    count_if(status = 'SUCCESS' AND load_type <> 'overwrite' AND watermark_from IS NOT NULL AND rows_loaded = 0) AS zero_row_loads,\n",
+        "    MAX(IF(status = 'SUCCESS', finished_at, NULL)) AS last_success_at\n",
+        "  FROM loads\n",
+        "  GROUP BY source_system, source_table\n",
+        "),\n",
+        "baseline AS (\n",
+        "  SELECT source_system, source_table, percentile(duration_seconds, 0.5) AS prior_median\n",
+        "  FROM loads\n",
+        "  WHERE rn > 1\n",
+        "  GROUP BY source_system, source_table\n",
+        "),\n",
+        "latest AS (\n",
+        "  SELECT source_system, source_table, duration_seconds AS latest_seconds\n",
+        "  FROM loads\n",
+        "  WHERE rn = 1\n",
+        "),\n",
+        "streak AS (\n",
+        "  SELECT l.source_system, l.source_table,\n",
+        "         count_if(l.status = 'FAILED' AND (s.last_success_at IS NULL OR l.started_at > s.last_success_at)) AS consecutive_failures\n",
+        "  FROM loads AS l\n",
+        "  JOIN stats AS s ON s.source_system = l.source_system AND s.source_table = l.source_table\n",
+        "  GROUP BY l.source_system, l.source_table\n",
+        ")\n",
+        "SELECT\n",
+        "  s.project,\n",
+        "  s.source_table,\n",
+        "  s.load_type,\n",
+        "  s.table_loads,\n",
+        "  s.succeeded,\n",
+        "  s.failed,\n",
+        "  s.succeeded / s.table_loads AS success_rate,\n",
+        "  k.consecutive_failures,\n",
+        "  ROUND(s.avg_seconds, 1) AS avg_seconds,\n",
+        "  ROUND(s.median_seconds, 1) AS median_seconds,\n",
+        "  ROUND(l.latest_seconds, 1) AS latest_seconds,\n",
+        "  ROUND(s.max_seconds, 1) AS max_seconds,\n",
+        "  CASE\n",
+        "    WHEN b.prior_median IS NULL THEN 'Not enough history'\n",
+        "    WHEN l.latest_seconds > 2 * b.prior_median AND l.latest_seconds - b.prior_median > 10 THEN 'Slow'\n",
+        "    ELSE 'Normal'\n",
+        "  END AS duration_check,\n",
+        "  s.rows_read,\n",
+        "  s.rows_loaded,\n",
+        "  s.zero_row_loads,\n",
+        "  COALESCE(date_format(s.last_success_at, 'yyyy-MM-dd HH:mm'), 'never') AS last_success\n",
+        "FROM stats AS s\n",
+        "JOIN latest AS l ON l.source_system = s.source_system AND l.source_table = s.source_table\n",
+        "JOIN streak AS k ON k.source_system = s.source_system AND k.source_table = s.source_table\n",
+        "LEFT JOIN baseline AS b ON b.source_system = s.source_system AND b.source_table = s.source_table\n",
+        "ORDER BY k.consecutive_failures DESC, s.failed DESC, s.source_table\n"
+      ]
+    },
+    {
+      "name": "volume_check",
+      "displayName": "Volume check per table",
+      "queryLines": [
+        "-- verify: may be empty (no incremental loads yet)\n",
+        "WITH incr AS (\n",
+        "  SELECT\n",
+        "    project,\n",
+        "    source_system,\n",
+        "    source_table,\n",
+        "    started_at,\n",
+        "    COALESCE(rows_inserted, 0) + COALESCE(rows_updated, 0) AS rows_loaded,\n",
+        "    ROW_NUMBER() OVER (PARTITION BY source_system, source_table ORDER BY started_at DESC) AS rn\n",
+        "  FROM ingestion_runs\n",
+        "  WHERE status = 'SUCCESS' AND load_type <> 'overwrite' AND watermark_from IS NOT NULL\n",
+        "),\n",
+        "baseline AS (\n",
+        "  -- typical size of an earlier load that brought rows (last 7)\n",
+        "  SELECT source_system, source_table, AVG(rows_loaded) AS avg_prior, COUNT(*) AS prior_loads\n",
+        "  FROM (\n",
+        "    SELECT *, ROW_NUMBER() OVER (PARTITION BY source_system, source_table ORDER BY started_at DESC) AS k\n",
+        "    FROM incr\n",
+        "    WHERE rn > 1 AND rows_loaded > 0\n",
+        "  )\n",
+        "  WHERE k <= 7\n",
+        "  GROUP BY source_system, source_table\n",
+        ")\n",
+        "SELECT\n",
+        "  i.project,\n",
+        "  i.source_table,\n",
+        "  date_format(i.started_at, 'yyyy-MM-dd HH:mm') AS latest_load,\n",
+        "  i.rows_loaded AS latest_rows,\n",
+        "  COALESCE(format_number(b.avg_prior, 0), '—') AS typical_rows,\n",
+        "  COALESCE(b.prior_loads, 0) AS prior_loads,\n",
+        "  COALESCE(concat(format_number(100 * (i.rows_loaded - b.avg_prior) / b.avg_prior, 0), '%'), '—') AS change,\n",
+        "  CASE\n",
+        "    WHEN i.rows_loaded = 0 THEN 'No new rows'\n",
+        "    WHEN COALESCE(b.prior_loads, 0) < 3 THEN 'Not enough history'\n",
+        "    WHEN i.rows_loaded > 3 * b.avg_prior THEN 'Spike'\n",
+        "    WHEN i.rows_loaded < b.avg_prior / 3 THEN 'Drop'\n",
+        "    ELSE 'Normal'\n",
+        "  END AS volume_check\n",
+        "FROM incr AS i\n",
+        "LEFT JOIN baseline AS b\n",
+        "  ON b.source_system = i.source_system AND b.source_table = i.source_table\n",
+        "WHERE i.rn = 1\n",
+        "ORDER BY i.source_table\n"
+      ]
+    },
+    {
+      "name": "dq_failing_rules",
+      "displayName": "Rules failing now",
+      "queryLines": [
+        "-- verify: may be empty (no failing rules is the normal state)\n",
+        "WITH ranked AS (\n",
+        "  SELECT *, ROW_NUMBER() OVER (PARTITION BY project, layer, table_name, rule ORDER BY checked_at DESC) AS rn\n",
+        "  FROM dq_results\n",
+        ")\n",
+        "SELECT\n",
+        "  project,\n",
+        "  layer,\n",
+        "  initcap(COALESCE(dimension, '—')) AS dimension,\n",
+        "  table_name,\n",
+        "  concat(table_name, ' · ', rule) AS table_rule,\n",
+        "  criticality,\n",
+        "  rows_failed\n",
+        "FROM ranked\n",
+        "WHERE rn = 1 AND rows_failed > 0\n"
+      ]
+    },
+    {
+      "name": "dq_rule_history",
+      "displayName": "Rule failure history",
+      "queryLines": [
+        "-- verify: may be empty (no rule has ever failed)\n",
+        "WITH h AS (\n",
+        "  SELECT\n",
+        "    project,\n",
+        "    layer,\n",
+        "    table_name,\n",
+        "    rule,\n",
+        "    initcap(COALESCE(max_by(dimension, checked_at), '—')) AS dimension,\n",
+        "    max_by(criticality, checked_at) AS criticality,\n",
+        "    COUNT(*) AS checks_run,\n",
+        "    count_if(status IN ('FAIL', 'WARN')) AS times_failed,\n",
+        "    count_if(status = 'ERROR') AS times_errored,\n",
+        "    MIN(IF(status IN ('FAIL', 'WARN'), checked_at, NULL)) AS first_failed_at,\n",
+        "    MAX(IF(status IN ('FAIL', 'WARN'), checked_at, NULL)) AS last_failed_at,\n",
+        "    MAX(rows_failed) AS max_rows_failed,\n",
+        "    max_by(rows_failed, checked_at) AS latest_rows_failed,\n",
+        "    max_by(status, checked_at) AS latest_status\n",
+        "  FROM dq_results\n",
+        "  GROUP BY project, layer, table_name, rule\n",
+        ")\n",
+        "SELECT\n",
+        "  *,\n",
+        "  times_failed / checks_run AS failure_rate,\n",
+        "  COALESCE(date_format(first_failed_at, 'yyyy-MM-dd HH:mm'), '—') AS first_failed,\n",
+        "  COALESCE(date_format(last_failed_at, 'yyyy-MM-dd HH:mm'), '—') AS last_failed\n",
+        "FROM h\n",
+        "WHERE times_failed + times_errored > 0\n",
+        "ORDER BY times_failed DESC, times_errored DESC, table_name, rule\n"
+      ]
+    },
+    {
+      "name": "dq_errors",
+      "displayName": "Checks that could not run",
+      "queryLines": [
+        "-- verify: may be empty (every check ran is the normal state)\n",
+        "SELECT\n",
+        "  CAST(checked_at AS DATE) AS run_date,\n",
+        "  date_format(checked_at, 'yyyy-MM-dd HH:mm') AS checked_label,\n",
+        "  project,\n",
+        "  layer,\n",
+        "  table_name,\n",
+        "  rule,\n",
+        "  COALESCE(job_run_id, '—') AS job_run_id,\n",
+        "  substring_index(error_message, '\\n', 1) AS error\n",
+        "FROM dq_results\n",
+        "WHERE status = 'ERROR'\n"
       ]
     }
   ],
@@ -215,7 +655,7 @@
               "lines": [
                 "## Ingestion\n",
                 "\n",
-                "JDBC loads from the source databases into bronze: status, volume, timing, failures and schema drift. Filters apply to every page.\n"
+                "JDBC loads from the source databases into bronze: status, volume, timing, failures and schema drift. The filters below apply to this page.\n"
               ]
             }
           },
@@ -282,6 +722,508 @@
         },
         {
           "widget": {
+            "name": "ing_filter_day",
+            "queries": [
+              {
+                "name": "ing_filter_day_runs",
+                "query": {
+                  "datasetName": "runs",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "run_date",
+                      "expression": "`run_date`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "ing_filter_day_daily_volume",
+                "query": {
+                  "datasetName": "daily_volume",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "run_date",
+                      "expression": "`run_date`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "ing_filter_day_job_runs",
+                "query": {
+                  "datasetName": "job_runs",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "run_date",
+                      "expression": "`run_date`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "ing_filter_day_failures",
+                "query": {
+                  "datasetName": "failures",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "run_date",
+                      "expression": "`run_date`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "ing_filter_day_schema_changes",
+                "query": {
+                  "datasetName": "schema_changes",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "run_date",
+                      "expression": "`run_date`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "ing_filter_day_watermark_progress",
+                "query": {
+                  "datasetName": "watermark_progress",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "run_date",
+                      "expression": "`run_date`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "run_date",
+                    "displayName": "Day",
+                    "queryName": "ing_filter_day_runs"
+                  },
+                  {
+                    "fieldName": "run_date",
+                    "displayName": "Day",
+                    "queryName": "ing_filter_day_daily_volume"
+                  },
+                  {
+                    "fieldName": "run_date",
+                    "displayName": "Day",
+                    "queryName": "ing_filter_day_job_runs"
+                  },
+                  {
+                    "fieldName": "run_date",
+                    "displayName": "Day",
+                    "queryName": "ing_filter_day_failures"
+                  },
+                  {
+                    "fieldName": "run_date",
+                    "displayName": "Day",
+                    "queryName": "ing_filter_day_schema_changes"
+                  },
+                  {
+                    "fieldName": "run_date",
+                    "displayName": "Day",
+                    "queryName": "ing_filter_day_watermark_progress"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Day"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "range": {
+                    "dataType": "DATE",
+                    "min": {
+                      "value": "now-13d/d"
+                    },
+                    "max": {
+                      "value": "now/d"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ing_filter_project",
+            "queries": [
+              {
+                "name": "ing_filter_project_runs",
+                "query": {
+                  "datasetName": "runs",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "project",
+                      "expression": "`project`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "ing_filter_project_daily_volume",
+                "query": {
+                  "datasetName": "daily_volume",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "project",
+                      "expression": "`project`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "ing_filter_project_failures",
+                "query": {
+                  "datasetName": "failures",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "project",
+                      "expression": "`project`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "ing_filter_project_schema_changes",
+                "query": {
+                  "datasetName": "schema_changes",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "project",
+                      "expression": "`project`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "ing_filter_project_latest_status",
+                "query": {
+                  "datasetName": "latest_status",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "project",
+                      "expression": "`project`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "ing_filter_project_watermark_progress",
+                "query": {
+                  "datasetName": "watermark_progress",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "project",
+                      "expression": "`project`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "ing_filter_project_table_health",
+                "query": {
+                  "datasetName": "table_health",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "project",
+                      "expression": "`project`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "ing_filter_project_volume_check",
+                "query": {
+                  "datasetName": "volume_check",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "project",
+                      "expression": "`project`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "ing_filter_project_job_runs",
+                "query": {
+                  "datasetName": "job_runs",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "project",
+                      "expression": "`project`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "project",
+                    "displayName": "Project",
+                    "queryName": "ing_filter_project_runs"
+                  },
+                  {
+                    "fieldName": "project",
+                    "displayName": "Project",
+                    "queryName": "ing_filter_project_daily_volume"
+                  },
+                  {
+                    "fieldName": "project",
+                    "displayName": "Project",
+                    "queryName": "ing_filter_project_failures"
+                  },
+                  {
+                    "fieldName": "project",
+                    "displayName": "Project",
+                    "queryName": "ing_filter_project_schema_changes"
+                  },
+                  {
+                    "fieldName": "project",
+                    "displayName": "Project",
+                    "queryName": "ing_filter_project_latest_status"
+                  },
+                  {
+                    "fieldName": "project",
+                    "displayName": "Project",
+                    "queryName": "ing_filter_project_watermark_progress"
+                  },
+                  {
+                    "fieldName": "project",
+                    "displayName": "Project",
+                    "queryName": "ing_filter_project_table_health"
+                  },
+                  {
+                    "fieldName": "project",
+                    "displayName": "Project",
+                    "queryName": "ing_filter_project_volume_check"
+                  },
+                  {
+                    "fieldName": "project",
+                    "displayName": "Project",
+                    "queryName": "ing_filter_project_job_runs"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Project"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ing_filter_source_table",
+            "queries": [
+              {
+                "name": "ing_filter_source_table_runs",
+                "query": {
+                  "datasetName": "runs",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "ing_filter_source_table_daily_volume",
+                "query": {
+                  "datasetName": "daily_volume",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "ing_filter_source_table_failures",
+                "query": {
+                  "datasetName": "failures",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "ing_filter_source_table_schema_changes",
+                "query": {
+                  "datasetName": "schema_changes",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "ing_filter_source_table_latest_status",
+                "query": {
+                  "datasetName": "latest_status",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "ing_filter_source_table_watermark_progress",
+                "query": {
+                  "datasetName": "watermark_progress",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "ing_filter_source_table_table_health",
+                "query": {
+                  "datasetName": "table_health",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "ing_filter_source_table_volume_check",
+                "query": {
+                  "datasetName": "volume_check",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "source_table",
+                    "displayName": "Source table",
+                    "queryName": "ing_filter_source_table_runs"
+                  },
+                  {
+                    "fieldName": "source_table",
+                    "displayName": "Source table",
+                    "queryName": "ing_filter_source_table_daily_volume"
+                  },
+                  {
+                    "fieldName": "source_table",
+                    "displayName": "Source table",
+                    "queryName": "ing_filter_source_table_failures"
+                  },
+                  {
+                    "fieldName": "source_table",
+                    "displayName": "Source table",
+                    "queryName": "ing_filter_source_table_schema_changes"
+                  },
+                  {
+                    "fieldName": "source_table",
+                    "displayName": "Source table",
+                    "queryName": "ing_filter_source_table_latest_status"
+                  },
+                  {
+                    "fieldName": "source_table",
+                    "displayName": "Source table",
+                    "queryName": "ing_filter_source_table_watermark_progress"
+                  },
+                  {
+                    "fieldName": "source_table",
+                    "displayName": "Source table",
+                    "queryName": "ing_filter_source_table_table_health"
+                  },
+                  {
+                    "fieldName": "source_table",
+                    "displayName": "Source table",
+                    "queryName": "ing_filter_source_table_volume_check"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Source table"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
             "name": "kpi_table_loads",
             "queries": [
               {
@@ -325,7 +1267,7 @@
           },
           "position": {
             "x": 0,
-            "y": 2,
+            "y": 4,
             "width": 2,
             "height": 4
           }
@@ -374,7 +1316,7 @@
           },
           "position": {
             "x": 2,
-            "y": 2,
+            "y": 4,
             "width": 2,
             "height": 4
           }
@@ -424,7 +1366,7 @@
           },
           "position": {
             "x": 4,
-            "y": 2,
+            "y": 4,
             "width": 2,
             "height": 4
           }
@@ -474,7 +1416,7 @@
           },
           "position": {
             "x": 6,
-            "y": 2,
+            "y": 4,
             "width": 2,
             "height": 4
           }
@@ -523,7 +1465,7 @@
           },
           "position": {
             "x": 8,
-            "y": 2,
+            "y": 4,
             "width": 2,
             "height": 4
           }
@@ -573,7 +1515,7 @@
           },
           "position": {
             "x": 10,
-            "y": 2,
+            "y": 4,
             "width": 2,
             "height": 4
           }
@@ -593,12 +1535,16 @@
                       "expression": "`source_table`"
                     },
                     {
-                      "name": "target_table",
-                      "expression": "`target_table`"
-                    },
-                    {
                       "name": "load_type",
                       "expression": "`load_type`"
+                    },
+                    {
+                      "name": "merge_keys",
+                      "expression": "`merge_keys`"
+                    },
+                    {
+                      "name": "watermark_column",
+                      "expression": "`watermark_column`"
                     },
                     {
                       "name": "last_run",
@@ -607,6 +1553,10 @@
                     {
                       "name": "status",
                       "expression": "`status`"
+                    },
+                    {
+                      "name": "consecutive_failures",
+                      "expression": "`consecutive_failures`"
                     },
                     {
                       "name": "rows_read",
@@ -625,8 +1575,16 @@
                       "expression": "`loaded_up_to`"
                     },
                     {
-                      "name": "hours_since_success",
-                      "expression": "`hours_since_success`"
+                      "name": "data_lag",
+                      "expression": "`data_lag`"
+                    },
+                    {
+                      "name": "last_success",
+                      "expression": "`last_success`"
+                    },
+                    {
+                      "name": "due_by",
+                      "expression": "`due_by`"
                     },
                     {
                       "name": "freshness",
@@ -646,12 +1604,16 @@
                     "displayName": "Source table"
                   },
                   {
-                    "fieldName": "target_table",
-                    "displayName": "Bronze table"
-                  },
-                  {
                     "fieldName": "load_type",
                     "displayName": "Load type"
+                  },
+                  {
+                    "fieldName": "merge_keys",
+                    "displayName": "Keys"
+                  },
+                  {
+                    "fieldName": "watermark_column",
+                    "displayName": "Watermark column"
                   },
                   {
                     "fieldName": "last_run",
@@ -707,6 +1669,17 @@
                     }
                   },
                   {
+                    "fieldName": "consecutive_failures",
+                    "displayName": "Fails in a row",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
                     "fieldName": "rows_read",
                     "displayName": "Read",
                     "format": {
@@ -744,15 +1717,16 @@
                     "displayName": "Loaded up to (UTC)"
                   },
                   {
-                    "fieldName": "hours_since_success",
-                    "displayName": "Hours since success",
-                    "format": {
-                      "type": "number-plain",
-                      "decimalPlaces": {
-                        "type": "max",
-                        "places": 1
-                      }
-                    }
+                    "fieldName": "data_lag",
+                    "displayName": "Data lag (h)"
+                  },
+                  {
+                    "fieldName": "last_success",
+                    "displayName": "Last success (UTC)"
+                  },
+                  {
+                    "fieldName": "due_by",
+                    "displayName": "Due by (UTC)"
                   },
                   {
                     "fieldName": "freshness",
@@ -799,96 +1773,32 @@
                 "showTitle": true,
                 "title": "Current status per table",
                 "showDescription": true,
-                "description": "Latest load of each table · date filter doesn't apply · Fresh = successful load in the last 26 h"
+                "description": "Latest load of each table · day filter doesn't apply · due by = last success + 26 h · data lag = hours since the newest loaded source change"
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 6,
+            "y": 8,
             "width": 12,
             "height": 6
           }
         },
         {
           "widget": {
-            "name": "chart_daily_volume",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "daily_volume",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "run_date",
-                      "expression": "`run_date`"
-                    },
-                    {
-                      "name": "rows_loaded",
-                      "expression": "SUM(`rows_loaded`)"
-                    },
-                    {
-                      "name": "source_table",
-                      "expression": "`source_table`"
-                    }
-                  ]
-                }
-              }
-            ],
-            "spec": {
-              "version": 3,
-              "widgetType": "bar",
-              "encodings": {
-                "x": {
-                  "fieldName": "run_date",
-                  "displayName": "Day",
-                  "scale": {
-                    "type": "temporal"
-                  },
-                  "axis": {
-                    "hideTitle": true
-                  }
-                },
-                "y": {
-                  "fieldName": "rows_loaded",
-                  "displayName": "Rows loaded",
-                  "scale": {
-                    "type": "quantitative"
-                  },
-                  "format": {
-                    "type": "number-plain",
-                    "abbreviation": "compact",
-                    "decimalPlaces": {
-                      "type": "max",
-                      "places": 1
-                    }
-                  },
-                  "axis": {
-                    "hideTitle": true
-                  }
-                },
-                "color": {
-                  "fieldName": "source_table",
-                  "displayName": "Source table",
-                  "scale": {
-                    "type": "categorical"
-                  }
-                }
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Incremental rows loaded per day",
-                "showDescription": true,
-                "description": "Inserted + updated · initial backfills and full snapshots excluded"
-              }
+            "name": "sec_freshness",
+            "multilineTextboxSpec": {
+              "lines": [
+                "#### Freshness\n",
+                "Is every table loaded on time, and how far has each watermark got?\n"
+              ]
             }
           },
           "position": {
             "x": 0,
-            "y": 12,
-            "width": 6,
-            "height": 6
+            "y": 14,
+            "width": 12,
+            "height": 1
           }
         },
         {
@@ -985,10 +1895,361 @@
             }
           },
           "position": {
-            "x": 6,
-            "y": 12,
+            "x": 0,
+            "y": 15,
             "width": 6,
             "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "chart_watermark_lag",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "watermark_progress",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "started_at",
+                      "expression": "`started_at`"
+                    },
+                    {
+                      "name": "data_lag_hours",
+                      "expression": "`data_lag_hours`"
+                    },
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "started_at",
+                  "displayName": "Load start",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "data_lag_hours",
+                  "displayName": "Data lag (h)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "source_table",
+                  "displayName": "Source table",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Watermark progression: data lag at each load (h)",
+                "showDescription": true,
+                "description": "Hours between a load and the newest source change it had · rises when the source has no new changes"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 15,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "sec_volume",
+            "multilineTextboxSpec": {
+              "lines": [
+                "#### Volume\n",
+                "How many rows arrive, and is the latest load unusually big, small or empty?\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 21,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "chart_daily_volume",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "daily_volume",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "run_date",
+                      "expression": "`run_date`"
+                    },
+                    {
+                      "name": "rows_loaded",
+                      "expression": "SUM(`rows_loaded`)"
+                    },
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "run_date",
+                  "displayName": "Day",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "rows_loaded",
+                  "displayName": "Rows loaded",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "source_table",
+                  "displayName": "Source table",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Incremental rows loaded per day",
+                "showDescription": true,
+                "description": "Inserted + updated · initial backfills and full snapshots excluded"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 22,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "table_volume_check",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "volume_check",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    },
+                    {
+                      "name": "latest_load",
+                      "expression": "`latest_load`"
+                    },
+                    {
+                      "name": "latest_rows",
+                      "expression": "`latest_rows`"
+                    },
+                    {
+                      "name": "typical_rows",
+                      "expression": "`typical_rows`"
+                    },
+                    {
+                      "name": "change",
+                      "expression": "`change`"
+                    },
+                    {
+                      "name": "volume_check",
+                      "expression": "`volume_check`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "source_table",
+                    "displayName": "Source table"
+                  },
+                  {
+                    "fieldName": "latest_load",
+                    "displayName": "Latest load (UTC)"
+                  },
+                  {
+                    "fieldName": "latest_rows",
+                    "displayName": "Rows",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "typical_rows",
+                    "displayName": "Typical"
+                  },
+                  {
+                    "fieldName": "change",
+                    "displayName": "Change"
+                  },
+                  {
+                    "fieldName": "volume_check",
+                    "displayName": "Check",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "Normal"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "Slow"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#F2A600"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "Spike"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#F2A600"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "Drop"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#F2A600"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "No new"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#A3ADBB"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "Not enough"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#A3ADBB"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Volume check (latest incremental load)",
+                "showDescription": true,
+                "description": "Typical = average of the last 7 loads that brought rows · spike > 3×, drop < ⅓ · backfills and snapshots excluded"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 22,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "sec_performance",
+            "multilineTextboxSpec": {
+              "lines": [
+                "#### Performance and reliability\n",
+                "How long loads take and how often they fail, per run and per table.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 28,
+            "width": 12,
+            "height": 1
           }
         },
         {
@@ -1064,9 +2325,403 @@
           },
           "position": {
             "x": 0,
-            "y": 18,
+            "y": 29,
             "width": 6,
             "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "chart_table_duration",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "runs",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "started_at",
+                      "expression": "`started_at`"
+                    },
+                    {
+                      "name": "duration_seconds",
+                      "expression": "`duration_seconds`"
+                    },
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "started_at",
+                  "displayName": "Load start",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "duration_seconds",
+                  "displayName": "Load time (s)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "source_table",
+                  "displayName": "Source table",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Load time per table (s)",
+                "showDescription": true,
+                "description": "One point per table load · incl. Neon wake-up on the first table"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 29,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "table_health",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "table_health",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    },
+                    {
+                      "name": "load_type",
+                      "expression": "`load_type`"
+                    },
+                    {
+                      "name": "table_loads",
+                      "expression": "`table_loads`"
+                    },
+                    {
+                      "name": "failed",
+                      "expression": "`failed`"
+                    },
+                    {
+                      "name": "success_rate",
+                      "expression": "`success_rate`"
+                    },
+                    {
+                      "name": "consecutive_failures",
+                      "expression": "`consecutive_failures`"
+                    },
+                    {
+                      "name": "avg_seconds",
+                      "expression": "`avg_seconds`"
+                    },
+                    {
+                      "name": "median_seconds",
+                      "expression": "`median_seconds`"
+                    },
+                    {
+                      "name": "latest_seconds",
+                      "expression": "`latest_seconds`"
+                    },
+                    {
+                      "name": "max_seconds",
+                      "expression": "`max_seconds`"
+                    },
+                    {
+                      "name": "duration_check",
+                      "expression": "`duration_check`"
+                    },
+                    {
+                      "name": "rows_read",
+                      "expression": "`rows_read`"
+                    },
+                    {
+                      "name": "rows_loaded",
+                      "expression": "`rows_loaded`"
+                    },
+                    {
+                      "name": "zero_row_loads",
+                      "expression": "`zero_row_loads`"
+                    },
+                    {
+                      "name": "last_success",
+                      "expression": "`last_success`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "source_table",
+                    "displayName": "Source table"
+                  },
+                  {
+                    "fieldName": "load_type",
+                    "displayName": "Load type"
+                  },
+                  {
+                    "fieldName": "table_loads",
+                    "displayName": "Loads",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "failed",
+                    "displayName": "Failed",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "success_rate",
+                    "displayName": "Success rate",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "consecutive_failures",
+                    "displayName": "Fails in a row",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "avg_seconds",
+                    "displayName": "Avg (s)",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "median_seconds",
+                    "displayName": "Median (s)",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "latest_seconds",
+                    "displayName": "Latest (s)",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "max_seconds",
+                    "displayName": "Max (s)",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "duration_check",
+                    "displayName": "Duration check",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "Normal"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "Slow"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#F2A600"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "Spike"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#F2A600"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "Drop"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#F2A600"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "No new"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#A3ADBB"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "Not enough"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#A3ADBB"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "rows_read",
+                    "displayName": "Rows read",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "rows_loaded",
+                    "displayName": "Rows loaded",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "zero_row_loads",
+                    "displayName": "Loads with no new rows",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "last_success",
+                    "displayName": "Last success (UTC)"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Reliability and performance per table",
+                "showDescription": true,
+                "description": "Full history · slow = latest load > 2× the earlier median and 10 s longer · day filter doesn't apply"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 35,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "sec_history",
+            "multilineTextboxSpec": {
+              "lines": [
+                "#### Run history and failures\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 41,
+            "width": 12,
+            "height": 1
           }
         },
         {
@@ -1090,6 +2745,10 @@
                     {
                       "name": "status",
                       "expression": "`status`"
+                    },
+                    {
+                      "name": "attempt",
+                      "expression": "`attempt`"
                     },
                     {
                       "name": "tables",
@@ -1178,6 +2837,17 @@
                     }
                   },
                   {
+                    "fieldName": "attempt",
+                    "displayName": "Attempt",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
                     "fieldName": "tables",
                     "displayName": "Tables",
                     "format": {
@@ -1231,13 +2901,13 @@
                 "showTitle": true,
                 "title": "Ingestion runs",
                 "showDescription": true,
-                "description": "One row per run · Job run ID opens in Workflows → Job runs"
+                "description": "One row per run, newest first · attempt > 1 = the job task was retried"
               }
             }
           },
           "position": {
-            "x": 6,
-            "y": 18,
+            "x": 0,
+            "y": 42,
             "width": 6,
             "height": 6
           }
@@ -1320,10 +2990,26 @@
             }
           },
           "position": {
+            "x": 6,
+            "y": 42,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "sec_schema",
+            "multilineTextboxSpec": {
+              "lines": [
+                "#### Schema evolution\n"
+              ]
+            }
+          },
+          "position": {
             "x": 0,
-            "y": 24,
+            "y": 48,
             "width": 12,
-            "height": 5
+            "height": 1
           }
         },
         {
@@ -1391,7 +3077,42 @@
                   },
                   {
                     "fieldName": "change_type",
-                    "displayName": "Change"
+                    "displayName": "Change",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "ADDED"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "REMOVED"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "TYPE_CHANGED"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#F2A600"
+                        }
+                      ]
+                    }
                   },
                   {
                     "fieldName": "column_name",
@@ -1415,15 +3136,2192 @@
                 "showTitle": true,
                 "title": "Schema changes",
                 "showDescription": true,
-                "description": "Empty = no changes · columns added, removed or retyped, and what ingestion did"
+                "description": "Empty = no changes · ADDED (column added to bronze), REMOVED (kept in bronze, now null), TYPE_CHANGED (run stopped) · action = what ingestion did"
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 29,
+            "y": 49,
             "width": 12,
             "height": 5
+          }
+        }
+      ]
+    },
+    {
+      "name": "quality",
+      "displayName": "Data quality",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "quality_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Data quality\n",
+                "\n",
+                "DQX rules measured on bronze, silver and gold after every run. Report-only: rows are not removed here (the silver rules still gate). The filters below apply to this page.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "quality_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dq_freshness",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "hours_since_check",
+                      "expression": "`hours_since_check`"
+                    },
+                    {
+                      "name": "last_check_label",
+                      "expression": "`last_check_label`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_check",
+                  "displayName": "Last quality check",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{last_check_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last quality check",
+                "showDescription": true,
+                "description": "Daily 06:00 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "dq_filter_day",
+            "queries": [
+              {
+                "name": "dq_filter_day_dq_history",
+                "query": {
+                  "datasetName": "dq_history",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "run_date",
+                      "expression": "`run_date`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "dq_filter_day_dq_samples",
+                "query": {
+                  "datasetName": "dq_samples",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "run_date",
+                      "expression": "`run_date`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "dq_filter_day_dq_errors",
+                "query": {
+                  "datasetName": "dq_errors",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "run_date",
+                      "expression": "`run_date`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "run_date",
+                    "displayName": "Day",
+                    "queryName": "dq_filter_day_dq_history"
+                  },
+                  {
+                    "fieldName": "run_date",
+                    "displayName": "Day",
+                    "queryName": "dq_filter_day_dq_samples"
+                  },
+                  {
+                    "fieldName": "run_date",
+                    "displayName": "Day",
+                    "queryName": "dq_filter_day_dq_errors"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Day"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "range": {
+                    "dataType": "DATE",
+                    "min": {
+                      "value": "now-13d/d"
+                    },
+                    "max": {
+                      "value": "now/d"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "dq_filter_project",
+            "queries": [
+              {
+                "name": "dq_filter_project_dq_latest",
+                "query": {
+                  "datasetName": "dq_latest",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "project",
+                      "expression": "`project`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "dq_filter_project_dq_history",
+                "query": {
+                  "datasetName": "dq_history",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "project",
+                      "expression": "`project`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "dq_filter_project_dq_samples",
+                "query": {
+                  "datasetName": "dq_samples",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "project",
+                      "expression": "`project`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "dq_filter_project_dq_failing_rules",
+                "query": {
+                  "datasetName": "dq_failing_rules",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "project",
+                      "expression": "`project`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "dq_filter_project_dq_rule_history",
+                "query": {
+                  "datasetName": "dq_rule_history",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "project",
+                      "expression": "`project`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "dq_filter_project_dq_errors",
+                "query": {
+                  "datasetName": "dq_errors",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "project",
+                      "expression": "`project`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "project",
+                    "displayName": "Project",
+                    "queryName": "dq_filter_project_dq_latest"
+                  },
+                  {
+                    "fieldName": "project",
+                    "displayName": "Project",
+                    "queryName": "dq_filter_project_dq_history"
+                  },
+                  {
+                    "fieldName": "project",
+                    "displayName": "Project",
+                    "queryName": "dq_filter_project_dq_samples"
+                  },
+                  {
+                    "fieldName": "project",
+                    "displayName": "Project",
+                    "queryName": "dq_filter_project_dq_failing_rules"
+                  },
+                  {
+                    "fieldName": "project",
+                    "displayName": "Project",
+                    "queryName": "dq_filter_project_dq_rule_history"
+                  },
+                  {
+                    "fieldName": "project",
+                    "displayName": "Project",
+                    "queryName": "dq_filter_project_dq_errors"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Project"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "dq_filter_layer",
+            "queries": [
+              {
+                "name": "dq_filter_layer_dq_latest",
+                "query": {
+                  "datasetName": "dq_latest",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "layer",
+                      "expression": "`layer`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "dq_filter_layer_dq_history",
+                "query": {
+                  "datasetName": "dq_history",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "layer",
+                      "expression": "`layer`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "dq_filter_layer_dq_samples",
+                "query": {
+                  "datasetName": "dq_samples",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "layer",
+                      "expression": "`layer`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "dq_filter_layer_dq_failing_rules",
+                "query": {
+                  "datasetName": "dq_failing_rules",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "layer",
+                      "expression": "`layer`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "dq_filter_layer_dq_rule_history",
+                "query": {
+                  "datasetName": "dq_rule_history",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "layer",
+                      "expression": "`layer`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "dq_filter_layer_dq_errors",
+                "query": {
+                  "datasetName": "dq_errors",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "layer",
+                      "expression": "`layer`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "layer",
+                    "displayName": "Layer",
+                    "queryName": "dq_filter_layer_dq_latest"
+                  },
+                  {
+                    "fieldName": "layer",
+                    "displayName": "Layer",
+                    "queryName": "dq_filter_layer_dq_history"
+                  },
+                  {
+                    "fieldName": "layer",
+                    "displayName": "Layer",
+                    "queryName": "dq_filter_layer_dq_samples"
+                  },
+                  {
+                    "fieldName": "layer",
+                    "displayName": "Layer",
+                    "queryName": "dq_filter_layer_dq_failing_rules"
+                  },
+                  {
+                    "fieldName": "layer",
+                    "displayName": "Layer",
+                    "queryName": "dq_filter_layer_dq_rule_history"
+                  },
+                  {
+                    "fieldName": "layer",
+                    "displayName": "Layer",
+                    "queryName": "dq_filter_layer_dq_errors"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Layer"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "dq_filter_dimension",
+            "queries": [
+              {
+                "name": "dq_filter_dimension_dq_latest",
+                "query": {
+                  "datasetName": "dq_latest",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "dimension",
+                      "expression": "`dimension`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "dq_filter_dimension_dq_history",
+                "query": {
+                  "datasetName": "dq_history",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "dimension",
+                      "expression": "`dimension`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "dq_filter_dimension_dq_samples",
+                "query": {
+                  "datasetName": "dq_samples",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "dimension",
+                      "expression": "`dimension`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "dq_filter_dimension_dq_failing_rules",
+                "query": {
+                  "datasetName": "dq_failing_rules",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "dimension",
+                      "expression": "`dimension`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "dq_filter_dimension_dq_rule_history",
+                "query": {
+                  "datasetName": "dq_rule_history",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "dimension",
+                      "expression": "`dimension`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "dimension",
+                    "displayName": "Dimension",
+                    "queryName": "dq_filter_dimension_dq_latest"
+                  },
+                  {
+                    "fieldName": "dimension",
+                    "displayName": "Dimension",
+                    "queryName": "dq_filter_dimension_dq_history"
+                  },
+                  {
+                    "fieldName": "dimension",
+                    "displayName": "Dimension",
+                    "queryName": "dq_filter_dimension_dq_samples"
+                  },
+                  {
+                    "fieldName": "dimension",
+                    "displayName": "Dimension",
+                    "queryName": "dq_filter_dimension_dq_failing_rules"
+                  },
+                  {
+                    "fieldName": "dimension",
+                    "displayName": "Dimension",
+                    "queryName": "dq_filter_dimension_dq_rule_history"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Dimension"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_rules",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dq_latest",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "COUNT(`rule`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Rules",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Rules",
+                "showDescription": true,
+                "description": "Latest result of every rule"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_rules_passing",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dq_latest",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "AVG(`is_pass`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Rules passing",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Rules passing",
+                "showDescription": true,
+                "description": "Share with no failing rows"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_rules_failing",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dq_latest",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`is_fail`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Rules failing",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Rules failing",
+                "showDescription": true,
+                "description": "Error rules broken, or could not run"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_rules_warning",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dq_latest",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`is_warn`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Rules warning",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Rules warning",
+                "showDescription": true,
+                "description": "Warn rules with failing rows"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_error_rows",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dq_latest",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`error_rows`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Rows breaking error rules",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Rows breaking error rules",
+                "showDescription": true,
+                "description": "Latest check, all tables"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_tables_checked",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dq_latest",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "COUNT(DISTINCT `table_name`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Tables checked",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Tables checked",
+                "showDescription": true,
+                "description": "Bronze, silver and gold"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "sec_dimensions",
+            "multilineTextboxSpec": {
+              "lines": [
+                "#### Quality by dimension\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "table_dq_dimensions",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dq_dimensions",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "dimension",
+                      "expression": "`dimension`"
+                    },
+                    {
+                      "name": "meaning",
+                      "expression": "`meaning`"
+                    },
+                    {
+                      "name": "measured_by",
+                      "expression": "`measured_by`"
+                    },
+                    {
+                      "name": "checks",
+                      "expression": "`checks`"
+                    },
+                    {
+                      "name": "passing",
+                      "expression": "`passing`"
+                    },
+                    {
+                      "name": "warning",
+                      "expression": "`warning`"
+                    },
+                    {
+                      "name": "failing",
+                      "expression": "`failing`"
+                    },
+                    {
+                      "name": "rows_failed",
+                      "expression": "`rows_failed`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "dimension",
+                    "displayName": "Dimension"
+                  },
+                  {
+                    "fieldName": "meaning",
+                    "displayName": "What it means"
+                  },
+                  {
+                    "fieldName": "measured_by",
+                    "displayName": "Measured by"
+                  },
+                  {
+                    "fieldName": "checks",
+                    "displayName": "Checks",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "passing",
+                    "displayName": "Passing",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "warning",
+                    "displayName": "Warning",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "failing",
+                    "displayName": "Failing",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "rows_failed",
+                    "displayName": "Failing rows"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "PASS"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "WARN"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#F2A600"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "FAIL"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "NOT"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#A3ADBB"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Quality by dimension",
+                "showDescription": true,
+                "description": "Six DAMA dimensions + referential integrity · timeliness from ingestion freshness · filters don't apply"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 8,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "chart_dq_dimensions",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dq_latest",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "dimension",
+                      "expression": "`dimension`"
+                    },
+                    {
+                      "name": "rules",
+                      "expression": "COUNT(`rule`)"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "rules",
+                  "displayName": "Rules",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "dimension",
+                  "displayName": "Dimension",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "status",
+                  "displayName": "Status",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "PASS",
+                        "color": "#00A972"
+                      },
+                      {
+                        "value": "WARN",
+                        "color": "#F2A600"
+                      },
+                      {
+                        "value": "FAIL",
+                        "color": "#E5484D"
+                      },
+                      {
+                        "value": "ERROR",
+                        "color": "#E5484D"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Rules by dimension",
+                "showDescription": true,
+                "description": "Latest result · green pass, amber warn, red fail"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 9,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "sec_rules",
+            "multilineTextboxSpec": {
+              "lines": [
+                "#### Rule results\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "table_dq_latest",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dq_latest",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "layer",
+                      "expression": "`layer`"
+                    },
+                    {
+                      "name": "table_name",
+                      "expression": "`table_name`"
+                    },
+                    {
+                      "name": "rule",
+                      "expression": "`rule`"
+                    },
+                    {
+                      "name": "dimension",
+                      "expression": "`dimension`"
+                    },
+                    {
+                      "name": "description",
+                      "expression": "`description`"
+                    },
+                    {
+                      "name": "definition",
+                      "expression": "`definition`"
+                    },
+                    {
+                      "name": "criticality",
+                      "expression": "`criticality`"
+                    },
+                    {
+                      "name": "rows_checked",
+                      "expression": "`rows_checked`"
+                    },
+                    {
+                      "name": "rows_failed",
+                      "expression": "`rows_failed`"
+                    },
+                    {
+                      "name": "failed_share",
+                      "expression": "`failed_share`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "checked_label",
+                      "expression": "`checked_label`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "layer",
+                    "displayName": "Layer"
+                  },
+                  {
+                    "fieldName": "table_name",
+                    "displayName": "Table"
+                  },
+                  {
+                    "fieldName": "rule",
+                    "displayName": "Rule"
+                  },
+                  {
+                    "fieldName": "dimension",
+                    "displayName": "Dimension"
+                  },
+                  {
+                    "fieldName": "description",
+                    "displayName": "What it checks"
+                  },
+                  {
+                    "fieldName": "definition",
+                    "displayName": "Definition (DQX)"
+                  },
+                  {
+                    "fieldName": "criticality",
+                    "displayName": "Level"
+                  },
+                  {
+                    "fieldName": "rows_checked",
+                    "displayName": "Rows checked",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "rows_failed",
+                    "displayName": "Failing rows",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "failed_share",
+                    "displayName": "Failing %",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 2
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "PASS"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "WARN"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#F2A600"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "FAIL"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "ERROR"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "checked_label",
+                    "displayName": "Checked (UTC)"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Latest result per rule",
+                "showDescription": true,
+                "description": "Every rule, its latest result · FAIL = error rule broken, WARN = warn rule broken · day filter doesn't apply"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 16,
+            "width": 12,
+            "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "sec_trends",
+            "multilineTextboxSpec": {
+              "lines": [
+                "#### Trends\n",
+                "How quality moves over time and where the failing rows are.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 25,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "chart_dq_pass_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dq_history",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "run_date",
+                      "expression": "`run_date`"
+                    },
+                    {
+                      "name": "pass_rate",
+                      "expression": "AVG(`is_pass`)"
+                    },
+                    {
+                      "name": "layer",
+                      "expression": "`layer`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "run_date",
+                  "displayName": "Day",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "pass_rate",
+                  "displayName": "Rules passing",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "layer",
+                  "displayName": "Layer",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Rules passing per day, by layer",
+                "showDescription": true,
+                "description": "Share of rule results with no failing rows · checks that could not run are listed separately"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 26,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "chart_dq_history",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dq_history",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "run_date",
+                      "expression": "`run_date`"
+                    },
+                    {
+                      "name": "rows_failed",
+                      "expression": "SUM(`rows_failed`)"
+                    },
+                    {
+                      "name": "table_name",
+                      "expression": "`table_name`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "run_date",
+                  "displayName": "Day",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "rows_failed",
+                  "displayName": "Failing rows",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "table_name",
+                  "displayName": "Table",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Failing rows per day",
+                "showDescription": true,
+                "description": "Error and warn rules · summed over the day's checks"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 26,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "chart_dq_top_rules",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dq_failing_rules",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "table_rule",
+                      "expression": "`table_rule`"
+                    },
+                    {
+                      "name": "rows_failed",
+                      "expression": "`rows_failed`"
+                    },
+                    {
+                      "name": "criticality",
+                      "expression": "`criticality`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "rows_failed",
+                  "displayName": "Failing rows",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "table_rule",
+                  "displayName": "Table · rule",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "criticality",
+                  "displayName": "Level",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "error",
+                        "color": "#E5484D"
+                      },
+                      {
+                        "value": "warn",
+                        "color": "#F2A600"
+                      }
+                    ]
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Failing rows by rule",
+                "showDescription": true,
+                "description": "Latest check, failing rules only · red = error rule, amber = warn rule · empty = nothing failing"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 32,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "chart_dq_tables",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dq_latest",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "table_name",
+                      "expression": "`table_name`"
+                    },
+                    {
+                      "name": "rows_failed",
+                      "expression": "SUM(`rows_failed`)"
+                    },
+                    {
+                      "name": "criticality",
+                      "expression": "`criticality`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "rows_failed",
+                  "displayName": "Failing rows",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "table_name",
+                  "displayName": "Table",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "criticality",
+                  "displayName": "Level",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "error",
+                        "color": "#E5484D"
+                      },
+                      {
+                        "value": "warn",
+                        "color": "#F2A600"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Tables with the most quality issues",
+                "showDescription": true,
+                "description": "Latest check · failing rows by level · no bar = clean"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 32,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "sec_investigate",
+            "multilineTextboxSpec": {
+              "lines": [
+                "#### Investigation\n",
+                "Which rules keep failing, which checks broke, and sample rows to fix.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 38,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "table_dq_rule_history",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dq_rule_history",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "layer",
+                      "expression": "`layer`"
+                    },
+                    {
+                      "name": "table_name",
+                      "expression": "`table_name`"
+                    },
+                    {
+                      "name": "rule",
+                      "expression": "`rule`"
+                    },
+                    {
+                      "name": "dimension",
+                      "expression": "`dimension`"
+                    },
+                    {
+                      "name": "criticality",
+                      "expression": "`criticality`"
+                    },
+                    {
+                      "name": "checks_run",
+                      "expression": "`checks_run`"
+                    },
+                    {
+                      "name": "times_failed",
+                      "expression": "`times_failed`"
+                    },
+                    {
+                      "name": "failure_rate",
+                      "expression": "`failure_rate`"
+                    },
+                    {
+                      "name": "times_errored",
+                      "expression": "`times_errored`"
+                    },
+                    {
+                      "name": "first_failed",
+                      "expression": "`first_failed`"
+                    },
+                    {
+                      "name": "last_failed",
+                      "expression": "`last_failed`"
+                    },
+                    {
+                      "name": "max_rows_failed",
+                      "expression": "`max_rows_failed`"
+                    },
+                    {
+                      "name": "latest_rows_failed",
+                      "expression": "`latest_rows_failed`"
+                    },
+                    {
+                      "name": "latest_status",
+                      "expression": "`latest_status`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "layer",
+                    "displayName": "Layer"
+                  },
+                  {
+                    "fieldName": "table_name",
+                    "displayName": "Table"
+                  },
+                  {
+                    "fieldName": "rule",
+                    "displayName": "Rule"
+                  },
+                  {
+                    "fieldName": "dimension",
+                    "displayName": "Dimension"
+                  },
+                  {
+                    "fieldName": "criticality",
+                    "displayName": "Level"
+                  },
+                  {
+                    "fieldName": "checks_run",
+                    "displayName": "Checks run",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "times_failed",
+                    "displayName": "Times failed",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "failure_rate",
+                    "displayName": "Failure rate",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "times_errored",
+                    "displayName": "Could not run",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "first_failed",
+                    "displayName": "First failed (UTC)"
+                  },
+                  {
+                    "fieldName": "last_failed",
+                    "displayName": "Last failed (UTC)"
+                  },
+                  {
+                    "fieldName": "max_rows_failed",
+                    "displayName": "Most failing rows",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "latest_rows_failed",
+                    "displayName": "Failing rows now",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "latest_status",
+                    "displayName": "Status now",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "PASS"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "WARN"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#F2A600"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "FAIL"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "ERROR"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Rule failure history",
+                "showDescription": true,
+                "description": "Rules that have ever failed or not run, most frequent first · full history · day filter doesn't apply"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 39,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "table_dq_errors",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dq_errors",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "checked_label",
+                      "expression": "`checked_label`"
+                    },
+                    {
+                      "name": "layer",
+                      "expression": "`layer`"
+                    },
+                    {
+                      "name": "table_name",
+                      "expression": "`table_name`"
+                    },
+                    {
+                      "name": "rule",
+                      "expression": "`rule`"
+                    },
+                    {
+                      "name": "error",
+                      "expression": "`error`"
+                    },
+                    {
+                      "name": "job_run_id",
+                      "expression": "`job_run_id`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "checked_label",
+                    "displayName": "Checked (UTC)"
+                  },
+                  {
+                    "fieldName": "layer",
+                    "displayName": "Layer"
+                  },
+                  {
+                    "fieldName": "table_name",
+                    "displayName": "Table"
+                  },
+                  {
+                    "fieldName": "rule",
+                    "displayName": "Rule"
+                  },
+                  {
+                    "fieldName": "error",
+                    "displayName": "Error (first line)"
+                  },
+                  {
+                    "fieldName": "job_run_id",
+                    "displayName": "Job run ID"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Checks that could not run (ERROR)",
+                "showDescription": true,
+                "description": "Empty = every check ran · an ERROR is a broken check, not bad data · full text in ops.dq_results.error_message"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 45,
+            "width": 12,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "table_dq_samples",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dq_samples",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "checked_label",
+                      "expression": "`checked_label`"
+                    },
+                    {
+                      "name": "layer",
+                      "expression": "`layer`"
+                    },
+                    {
+                      "name": "table_name",
+                      "expression": "`table_name`"
+                    },
+                    {
+                      "name": "rule",
+                      "expression": "`rule`"
+                    },
+                    {
+                      "name": "dimension",
+                      "expression": "`dimension`"
+                    },
+                    {
+                      "name": "description",
+                      "expression": "`description`"
+                    },
+                    {
+                      "name": "criticality",
+                      "expression": "`criticality`"
+                    },
+                    {
+                      "name": "message",
+                      "expression": "`message`"
+                    },
+                    {
+                      "name": "row_json",
+                      "expression": "`row_json`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "checked_label",
+                    "displayName": "Checked (UTC)"
+                  },
+                  {
+                    "fieldName": "layer",
+                    "displayName": "Layer"
+                  },
+                  {
+                    "fieldName": "table_name",
+                    "displayName": "Table"
+                  },
+                  {
+                    "fieldName": "rule",
+                    "displayName": "Rule"
+                  },
+                  {
+                    "fieldName": "dimension",
+                    "displayName": "Dimension"
+                  },
+                  {
+                    "fieldName": "description",
+                    "displayName": "What it checks"
+                  },
+                  {
+                    "fieldName": "criticality",
+                    "displayName": "Level"
+                  },
+                  {
+                    "fieldName": "message",
+                    "displayName": "Message"
+                  },
+                  {
+                    "fieldName": "row_json",
+                    "displayName": "Row"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Sample failing rows",
+                "showDescription": true,
+                "description": "Up to 20 rows per rule from each table's latest check · empty = nothing failing"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 49,
+            "width": 12,
+            "height": 7
           }
         }
       ]
@@ -1564,10 +5462,10 @@
               "lines": [
                 "### How to read it\n",
                 "\n",
-                "- **Filters** (day, project, source table) sit in the filter panel and apply to every page. The day filter defaults to the last 14 days.\n",
+                "- **Filters** sit at the top of each page and apply to that page only: Ingestion has day, project and source table; Data quality has day, project, layer and dimension. The day filter defaults to the last 14 days.\n",
                 "- **Table load** = one source table copied once in one ingestion run. A run loads every configured table.\n",
-                "- **Current status per table** always shows each table's latest load, whatever the day filter says.\n",
-                "- **Fresh** = the table loaded successfully in the last 26 hours (the job runs daily at 06:00 UTC). **Stale** = older. **Failed** = the latest load failed.\n",
+                "- **Latest-state widgets** (current status per table, latest result per rule, quality by dimension, per-table reliability, rule failure history) ignore the day filter: they always show the latest state or the full history. They say so in their subtitle.\n",
+                "- **Fresh** = the table loaded successfully in the last 26 hours (the job runs daily at 06:00 UTC). **Stale** = older. **Failed** = the latest load failed. **Due by** = when a table turns stale.\n",
                 "- **Loaded up to** is the watermark: the newest source change copied so far. Rows changed in the last 10 minutes wait for the next run, so nothing still being written is missed.\n",
                 "- **Times** are UTC.\n"
               ]
@@ -1609,7 +5507,9 @@
                 "\n",
                 "- `ingestion_runs`: one row per table per run: status, rows read / inserted / updated, watermark range, duration, error.\n",
                 "- `ingestion_watermarks`: how far each incremental table has loaded.\n",
-                "- `schema_changes`: source columns added, removed or retyped, and the action taken.\n"
+                "- `ingestion_sources`: how each table loads: load type, keys, watermark column, lag.\n",
+                "- `schema_changes`: source columns added, removed or retyped, and the action taken.\n",
+                "- `dq_results` / `dq_failures`: every data-quality rule per table per run, and sample failing rows.\n"
               ]
             }
           },
@@ -1627,13 +5527,13 @@
               "lines": [
                 "### Where the data comes from\n",
                 "\n",
-                "Neon PostgreSQL (`pos` schema; branch `dev` feeds the dev catalog, `main` feeds prod) → JDBC ingestion (`platform_common.ingestion`, configured per project in `src/ingestion/sources.yml`) → **bronze** tables + the **ops** run log → this dashboard. Fixes for failures: `docs/runbook.md` in the [databricks-platform repository](https://github.com/kurnivan-ny/databricks-platform).\n"
+                "Neon PostgreSQL (`pos` schema, branch `main`; dev and prod both read it with a read-only login) → JDBC ingestion (`platform_common.ingestion`, configured per project in `src/ingestion/sources.yml`) → **bronze** tables + the **ops** run log → this dashboard. Fixes for failures: `docs/runbook.md` in the [databricks-platform repository](https://github.com/kurnivan-ny/databricks-platform).\n"
               ]
             }
           },
           "position": {
             "x": 0,
-            "y": 12,
+            "y": 16,
             "width": 12,
             "height": 2
           }
@@ -1653,392 +5553,83 @@
           },
           "position": {
             "x": 0,
-            "y": 14,
+            "y": 18,
             "width": 12,
             "height": 2
           }
-        }
-      ]
-    },
-    {
-      "name": "filters",
-      "displayName": "Filters",
-      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
-      "layout": [
+        },
         {
           "widget": {
-            "name": "filter_day",
-            "queries": [
-              {
-                "name": "filter_day_runs",
-                "query": {
-                  "datasetName": "runs",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "run_date",
-                      "expression": "`run_date`"
-                    }
-                  ]
-                }
-              },
-              {
-                "name": "filter_day_daily_volume",
-                "query": {
-                  "datasetName": "daily_volume",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "run_date",
-                      "expression": "`run_date`"
-                    }
-                  ]
-                }
-              },
-              {
-                "name": "filter_day_job_runs",
-                "query": {
-                  "datasetName": "job_runs",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "run_date",
-                      "expression": "`run_date`"
-                    }
-                  ]
-                }
-              },
-              {
-                "name": "filter_day_failures",
-                "query": {
-                  "datasetName": "failures",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "run_date",
-                      "expression": "`run_date`"
-                    }
-                  ]
-                }
-              },
-              {
-                "name": "filter_day_schema_changes",
-                "query": {
-                  "datasetName": "schema_changes",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "run_date",
-                      "expression": "`run_date`"
-                    }
-                  ]
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "filter-date-range-picker",
-              "encodings": {
-                "fields": [
-                  {
-                    "fieldName": "run_date",
-                    "displayName": "Day",
-                    "queryName": "filter_day_runs"
-                  },
-                  {
-                    "fieldName": "run_date",
-                    "displayName": "Day",
-                    "queryName": "filter_day_daily_volume"
-                  },
-                  {
-                    "fieldName": "run_date",
-                    "displayName": "Day",
-                    "queryName": "filter_day_job_runs"
-                  },
-                  {
-                    "fieldName": "run_date",
-                    "displayName": "Day",
-                    "queryName": "filter_day_failures"
-                  },
-                  {
-                    "fieldName": "run_date",
-                    "displayName": "Day",
-                    "queryName": "filter_day_schema_changes"
-                  }
-                ]
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Day"
-              },
-              "selection": {
-                "defaultSelection": {
-                  "range": {
-                    "dataType": "DATE",
-                    "min": {
-                      "value": "now-13d/d"
-                    },
-                    "max": {
-                      "value": "now/d"
-                    }
-                  }
-                }
-              }
+            "name": "about_quality",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Data quality (DQX)\n",
+                "\n",
+                "Rules live in each project's `src/quality/dq_checks.yml` and run with [Databricks Labs DQX](https://databrickslabs.github.io/dqx/) after gold is built. **error** rules mark rows that are wrong, **warn** rules mark rows worth a look. Status per rule: **PASS** no failing rows, **WARN** a warn rule has failing rows, **FAIL** an error rule has failing rows, **ERROR** the check could not run. Every rule is tagged with the data-quality **dimension** it measures: completeness, uniqueness, validity, accuracy, consistency, integrity (references exist) or timeliness (measured from ingestion freshness). Bronze shows what the source sends (the simulator deliberately writes a few receipts without a store); silver and gold should pass because the silver rules drop bad rows.\n"
+              ]
             }
           },
           "position": {
             "x": 0,
-            "y": 0,
-            "width": 4,
-            "height": 2
+            "y": 12,
+            "width": 12,
+            "height": 4
           }
         },
         {
           "widget": {
-            "name": "filter_project",
-            "queries": [
-              {
-                "name": "filter_project_runs",
-                "query": {
-                  "datasetName": "runs",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "project",
-                      "expression": "`project`"
-                    }
-                  ]
-                }
-              },
-              {
-                "name": "filter_project_daily_volume",
-                "query": {
-                  "datasetName": "daily_volume",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "project",
-                      "expression": "`project`"
-                    }
-                  ]
-                }
-              },
-              {
-                "name": "filter_project_job_runs",
-                "query": {
-                  "datasetName": "job_runs",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "project",
-                      "expression": "`project`"
-                    }
-                  ]
-                }
-              },
-              {
-                "name": "filter_project_failures",
-                "query": {
-                  "datasetName": "failures",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "project",
-                      "expression": "`project`"
-                    }
-                  ]
-                }
-              },
-              {
-                "name": "filter_project_schema_changes",
-                "query": {
-                  "datasetName": "schema_changes",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "project",
-                      "expression": "`project`"
-                    }
-                  ]
-                }
-              },
-              {
-                "name": "filter_project_latest_status",
-                "query": {
-                  "datasetName": "latest_status",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "project",
-                      "expression": "`project`"
-                    }
-                  ]
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "filter-multi-select",
-              "encodings": {
-                "fields": [
-                  {
-                    "fieldName": "project",
-                    "displayName": "Project",
-                    "queryName": "filter_project_runs"
-                  },
-                  {
-                    "fieldName": "project",
-                    "displayName": "Project",
-                    "queryName": "filter_project_daily_volume"
-                  },
-                  {
-                    "fieldName": "project",
-                    "displayName": "Project",
-                    "queryName": "filter_project_job_runs"
-                  },
-                  {
-                    "fieldName": "project",
-                    "displayName": "Project",
-                    "queryName": "filter_project_failures"
-                  },
-                  {
-                    "fieldName": "project",
-                    "displayName": "Project",
-                    "queryName": "filter_project_schema_changes"
-                  },
-                  {
-                    "fieldName": "project",
-                    "displayName": "Project",
-                    "queryName": "filter_project_latest_status"
-                  }
-                ]
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Project"
-              }
+            "name": "about_metrics",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Metric definitions\n",
+                "\n",
+                "**Measured** (stored by the job in `ops`): table loads, status, rows read / inserted / updated, durations, watermarks, schema changes, DQX rows checked / failing.\n",
+                "**Derived** (computed by this dashboard):\n",
+                "\n",
+                "- **Success rate** = successful table loads ÷ all table loads in the filter. There are no skipped loads: every run loads every table. A retried job writes a new run (attempt 2).\n",
+                "- **Rows loaded** = inserted + updated in bronze. **Avg load time** = average per-table duration, including Neon wake-up.\n",
+                "- **Fresh / Stale / Failed**: fresh = last success within 26 h; **due by** = last success + 26 h (the job runs daily at 06:00 UTC).\n",
+                "- **Fails in a row** = failed loads since the table's last success.\n",
+                "- **Data lag** = hours between now (or a load) and the newest source change loaded. It rises when the source has no changes (e.g. products), so it alone is not an error.\n",
+                "- **Volume check**: latest incremental load vs the average of the last 7 loads that brought rows. Spike > 3×, drop < ⅓, no new rows = 0. Backfills and snapshots are excluded.\n",
+                "- **Duration check**: slow = latest load > 2× the earlier median and at least 10 s longer.\n",
+                "- **Rules passing** = rules with no failing rows ÷ rules. ERROR (the check could not run) is never counted as a data failure.\n"
+              ]
             }
           },
           "position": {
-            "x": 4,
-            "y": 0,
-            "width": 4,
-            "height": 2
+            "x": 0,
+            "y": 20,
+            "width": 6,
+            "height": 9
           }
         },
         {
           "widget": {
-            "name": "filter_source_table",
-            "queries": [
-              {
-                "name": "filter_source_table_runs",
-                "query": {
-                  "datasetName": "runs",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "source_table",
-                      "expression": "`source_table`"
-                    }
-                  ]
-                }
-              },
-              {
-                "name": "filter_source_table_daily_volume",
-                "query": {
-                  "datasetName": "daily_volume",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "source_table",
-                      "expression": "`source_table`"
-                    }
-                  ]
-                }
-              },
-              {
-                "name": "filter_source_table_failures",
-                "query": {
-                  "datasetName": "failures",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "source_table",
-                      "expression": "`source_table`"
-                    }
-                  ]
-                }
-              },
-              {
-                "name": "filter_source_table_schema_changes",
-                "query": {
-                  "datasetName": "schema_changes",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "source_table",
-                      "expression": "`source_table`"
-                    }
-                  ]
-                }
-              },
-              {
-                "name": "filter_source_table_latest_status",
-                "query": {
-                  "datasetName": "latest_status",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "source_table",
-                      "expression": "`source_table`"
-                    }
-                  ]
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "filter-multi-select",
-              "encodings": {
-                "fields": [
-                  {
-                    "fieldName": "source_table",
-                    "displayName": "Source table",
-                    "queryName": "filter_source_table_runs"
-                  },
-                  {
-                    "fieldName": "source_table",
-                    "displayName": "Source table",
-                    "queryName": "filter_source_table_daily_volume"
-                  },
-                  {
-                    "fieldName": "source_table",
-                    "displayName": "Source table",
-                    "queryName": "filter_source_table_failures"
-                  },
-                  {
-                    "fieldName": "source_table",
-                    "displayName": "Source table",
-                    "queryName": "filter_source_table_schema_changes"
-                  },
-                  {
-                    "fieldName": "source_table",
-                    "displayName": "Source table",
-                    "queryName": "filter_source_table_latest_status"
-                  }
-                ]
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Source table"
-              }
+            "name": "about_dimensions",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Quality dimensions\n",
+                "\n",
+                "Each rule in `dq_checks.yml` has a `dimension` (required, validated). The mapping is by what the rule tests:\n",
+                "\n",
+                "| Dimension | Rule tests… | Examples |\n",
+                "|---|---|---|\n",
+                "| Completeness | a required value is there | `store_id_present`, `return_has_original` |\n",
+                "| Uniqueness | no duplicate keys | `txn_id_unique`, `line_unique` |\n",
+                "| Validity | value in allowed list / range | `valid_txn_type`, `positive_quantity` |\n",
+                "| Accuracy | value plausible in the real world | `business_date_not_in_future`, `sold_below_cost` |\n",
+                "| Consistency | related values agree | `net_sales_reconciles`, `deleted_has_timestamp` |\n",
+                "| Integrity | reference exists (foreign key) | `store_exists`, `product_exists` |\n",
+                "| Timeliness | data loaded on time | ingestion freshness (no row rule) |\n"
+              ]
             }
           },
           "position": {
-            "x": 8,
-            "y": 0,
-            "width": 4,
-            "height": 2
+            "x": 6,
+            "y": 20,
+            "width": 6,
+            "height": 9
           }
         }
       ]

@@ -27,6 +27,9 @@ from pathlib import Path
 PROJECTS_DIR = "projects"
 GLOBAL_PATHS = ("shared/",)
 DEPLOY_TAG = "deploy/{env}/{project}"
+# Projects that read what the others produce deploy last, so their dashboards are verified
+# after the producers' jobs ran (platform_ops reads the ops tables the project jobs write).
+DEPLOY_LAST = ("platform_ops",)
 
 
 def git(*args: str, cwd: Path | None = None) -> str:
@@ -88,6 +91,13 @@ def select(repo: Path, requested: str) -> list[str]:
     return wanted
 
 
+def deploy_order(projects: Iterable[str]) -> list[str]:
+    """Alphabetical, except DEPLOY_LAST projects go at the end (in DEPLOY_LAST order)."""
+    names = sorted(set(projects))
+    last = [p for p in DEPLOY_LAST if p in names]
+    return [p for p in names if p not in last] + last
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("mode", choices=["diff", "deploy", "select"])
@@ -114,7 +124,7 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("select needs --projects")
         projects = select(args.repo, args.projects)
 
-    payload = json.dumps(projects)
+    payload = json.dumps(deploy_order(projects))
     print(payload)
     if args.github_output and os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
