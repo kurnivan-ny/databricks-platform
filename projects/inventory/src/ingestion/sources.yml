@@ -1,0 +1,33 @@
+# JDBC ingestion of the Neon back-office schema `inventory` into bronze
+# (platform_common.ingestion). The simulator derives these tables from the POS sales
+# (projects/sales/src/sales/oltp/backoffice.py). Credentials: the read-only lakehouse_ro
+# login in the secret scope passed as --secret-scope (neon-prod); nothing secret here.
+
+source:
+  system: neon_pos
+  schema: inventory
+  # The simulator writes the back office in one transaction stamped with its start time;
+  # rows younger than this are picked up by the next run instead of being missed.
+  watermark_lag_minutes: 10
+  fetch_size: 10000
+  on_schema_change: add_columns
+
+target:
+  catalog: catalog
+  schema: bronze_schema
+  ops_schema: ops_schema
+
+tables:
+  - source: stock_movements
+    target: inventory_stock_movements
+    load: append
+    keys: [movement_id]
+    watermark: created_at
+    comment: Stock movements per store and product from Neon (OPENING, RECEIPT, SALE, RETURN; insert-only, appended by created_at).
+
+  - source: stock_on_hand
+    target: inventory_stock_on_hand
+    load: update
+    keys: [store_id, product_id]
+    watermark: updated_at
+    comment: Current stock per store and product from Neon (changed rows merged by store and product).

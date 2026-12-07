@@ -399,3 +399,7 @@ def test_dev_snapshot_reports_tables_prod_does_not_have_yet(config_path):
     copied, missing = snapshot_sources(spark, config_path, VALUES, "prod", log=lambda _: None)
     assert copied == ["`dev`.`bronze`.`pos_stores`"]
     assert missing == ["products", "transactions"]
+    # a DEV copy loaded from the source is not frozen while PROD still lacks the table
+    spark = FakeSpark(existing={"dev.bronze.pos_products", "dev.bronze.pos_stores"})
+    _, missing = snapshot_sources(spark, config_path, VALUES, "prod", log=lambda _: None)
+    assert missing == ["stores", "products", "transactions"]

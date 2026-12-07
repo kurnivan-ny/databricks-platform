@@ -1,0 +1,74 @@
+# Unity Catalog metric view: inventory KPIs by store, product, category and day/month.
+# Published by publish_metric_views as <catalog>.<gold_schema>.inventory_metrics.
+# Stock is semi-additive: averages over days (avg_stock) or the latest day
+# (current_stock), never a sum over days.
+version: 1.1
+comment: >-
+  Inventory KPIs per store, product and day: current and average stock, units received
+  and sold, days of cover, stockout rate and inventory turnover; stock value at cost is
+  confidential (masked by ABAC unless the user may see costs).
+source: ${catalog}.${gold_schema}.inventory_store_product_daily
+
+dimensions:
+  - name: business_date
+    expr: business_date
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_name
+    expr: store_name
+    display_name: Store
+  - name: category
+    expr: category
+    display_name: Category
+  - name: product_name
+    expr: product_name
+    display_name: Product
+
+measures:
+  - name: units_received
+    expr: SUM(units_received)
+    display_name: Units received
+  - name: units_sold
+    expr: SUM(units_sold)
+    display_name: Units sold
+  - name: units_returned
+    expr: SUM(units_returned)
+    display_name: Units returned
+  - name: current_stock
+    expr: SUM(closing_stock) FILTER (WHERE is_latest)
+    display_name: Current stock (units)
+  - name: current_stock_value
+    expr: SUM(stock_value) FILTER (WHERE is_latest)
+    display_name: Current stock value (cost)
+  - name: stock_unit_days
+    expr: SUM(closing_stock)
+    display_name: Stock unit-days
+  - name: days
+    expr: COUNT(DISTINCT business_date)
+    display_name: Days
+  - name: item_days
+    expr: COUNT(1)
+    display_name: Store-product-days
+  - name: stockout_days
+    expr: COUNT(1) FILTER (WHERE closing_stock <= 0)
+    display_name: Stockout store-product-days
+  - name: avg_stock
+    expr: MEASURE(stock_unit_days) / NULLIF(MEASURE(days), 0)
+    display_name: Average stock (units)
+  - name: avg_daily_units_sold
+    expr: MEASURE(units_sold) / NULLIF(MEASURE(days), 0)
+    display_name: Average units sold per day
+  - name: days_of_cover
+    expr: MEASURE(avg_stock) / NULLIF(MEASURE(avg_daily_units_sold), 0)
+    display_name: Days of cover
+  - name: stockout_rate
+    expr: MEASURE(stockout_days) / NULLIF(MEASURE(item_days), 0)
+    display_name: Stockout rate
+  - name: inventory_turnover
+    expr: MEASURE(units_sold) / NULLIF(MEASURE(avg_stock), 0)
+    display_name: Inventory turnover

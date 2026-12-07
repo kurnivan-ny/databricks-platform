@@ -1,0 +1,12 @@
+# AI/BI dashboard on the inventory metric view. The committed template uses
+# __CATALOG__/__GOLD_SCHEMA__ tokens (metric-view datasets need fully qualified names);
+# scripts/bundle.sh renders it per target into .build/ before validate/deploy.
+resources:
+  dashboards:
+    inventory_overview:
+      display_name: "${var.name_prefix}Inventory"
+      file_path: ../.build/dashboards/inventory_overview.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      dataset_schema: ${var.gold_schema}
+      embed_credentials: false
