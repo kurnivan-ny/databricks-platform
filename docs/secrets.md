@@ -71,7 +71,7 @@ Open the repository on GitHub → **Settings**.
 
 | Environment | Deployment branches | Protection rules | Secrets |
 |---|---|---|---|
-| `dev` | `develop` | none | none: uses the repository secrets |
+| `dev` | no restriction (pull request branches) | none | none: uses the repository secrets |
 | `prod` | `main` | **Required reviewers**: you | `DATABRICKS_TOKEN` = the `github-ci-prod` token |
 | `neon-prod` | `main` | **none** (the schedule must run unattended) | `NEON_DATABASE_URL` = the `app_writer` connection string |
 
@@ -169,6 +169,10 @@ Then run the job (`bash scripts/bundle.sh sales dev run`) and check
   log display is affected.
 
 ## 6. Rotation
+
+The **Token expiry check** workflow (`.github/workflows/token-expiry.yml`, Mondays 07:00
+UTC) lists the CI user's tokens (metadata only) and fails 14 days before any of them
+expires; GitHub then emails you. Run it any time from **Actions → Token expiry check**.
 
 | Secret | When | Steps |
 |---|---|---|

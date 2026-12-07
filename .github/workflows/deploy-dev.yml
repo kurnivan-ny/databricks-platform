@@ -1,18 +1,17 @@
-# Merge to develop -> deploy affected projects to DEV and run integration tests.
+# Manual DEV deploy (pull requests deploy DEV automatically from ci.yml).
+# Use it to redeploy DEV from main after experiments, or to deploy chosen projects.
 name: Deploy DEV
 
 on:
-  push:
-    branches: [develop]
   workflow_dispatch:
     inputs:
       projects:
-        description: 'Comma-separated projects or "all". Empty = only projects changed since their last DEV deploy.'
-        required: false
-        default: ""
+        description: 'Comma-separated projects or "all".'
+        required: true
+        default: all
 
 permissions:
-  contents: write # push deploy/dev/<project> tags
+  contents: read
 
 concurrency:
   group: deploy-dev
@@ -20,26 +19,19 @@ concurrency:
 
 jobs:
   changes:
-    name: Detect projects to deploy
+    name: Select projects
     runs-on: ubuntu-latest
     outputs:
       projects: ${{ steps.detect.outputs.projects }}
     steps:
       - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - id: detect
         env:
           REQUESTED: ${{ inputs.projects }}
-        run: |
-          if [ -n "$REQUESTED" ]; then
-            python scripts/changed_projects.py select --projects "$REQUESTED" --github-output
-          else
-            python scripts/changed_projects.py deploy --env dev --github-output
-          fi
+        run: python scripts/changed_projects.py select --projects "$REQUESTED" --github-output
 
   deploy:
     needs: changes

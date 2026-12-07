@@ -89,6 +89,25 @@ def widget_statements(dashboard: dict[str, Any]) -> list[tuple[str, str]]:
 
 
 def run_statement(sql: str, warehouse_id: str, catalog: str | None, schema: str | None) -> int:
+    response = _execute(sql, warehouse_id, catalog, schema)
+    return int(response.get("manifest", {}).get("total_row_count", 0))
+
+
+def query_rows(sql: str, warehouse_id: str) -> list[list[Any]]:
+    """Run ``sql`` and return its first result chunk as rows of strings (small results)."""
+    return _execute(sql, warehouse_id, None, None).get("result", {}).get("data_array") or []
+
+
+def warehouse_by_name(name: str = "Serverless Starter Warehouse") -> str:
+    warehouses = cli("warehouses", "list")
+    warehouses = warehouses if isinstance(warehouses, list) else warehouses.get("warehouses", [])
+    for warehouse in warehouses:
+        if warehouse.get("name") == name:
+            return str(warehouse["id"])
+    raise RuntimeError(f"no SQL warehouse named {name!r}")
+
+
+def _execute(sql: str, warehouse_id: str, catalog: str | None, schema: str | None) -> Any:
     body: dict[str, Any] = {"statement": sql, "warehouse_id": warehouse_id, "wait_timeout": "30s"}
     if catalog:
         body["catalog"] = catalog
@@ -104,7 +123,7 @@ def run_statement(sql: str, warehouse_id: str, catalog: str | None, schema: str 
     status = response.get("status", {})
     if status.get("state") != "SUCCEEDED":
         raise RuntimeError(status.get("error", {}).get("message", status))
-    return int(response.get("manifest", {}).get("total_row_count", 0))
+    return response
 
 
 def main(argv: list[str] | None = None) -> int:

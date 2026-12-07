@@ -36,6 +36,11 @@ variables:
     default: ops
   neon_secret_scope:
     description: Secret scope with the read-only Neon login (host, database, user, password).
+  bronze_snapshot_from:
+    description: >-
+      Catalog to copy bronze from instead of reading Neon (DEV: prod, a frozen snapshot).
+      Empty = ingest from Neon.
+    default: ""
   warehouse_id:
     description: SQL warehouse used by the dashboard (Free Edition has exactly one).
     lookup:
@@ -51,7 +56,7 @@ targets:
   #   /Workspace/databricks-platform/<target>/<project>
   dev:
     default: true
-    # Shared DEV environment deployed by CI from the develop branch.
+    # Shared DEV environment, deployed by CI from pull requests.
     workspace:
       root_path: /Workspace/databricks-platform/dev/${bundle.name}
     permissions:
@@ -64,8 +69,9 @@ targets:
         environment: dev
     variables:
       catalog: dev
-      # Neon has one branch (main); DEV reads it with the same read-only login as PROD.
+      # DEV does not read Neon: bronze is a frozen copy of PROD bronze, refreshed on request.
       neon_secret_scope: neon-prod
+      bronze_snapshot_from: prod
       name_prefix: "[dev] "
 
   prod:
@@ -83,6 +89,13 @@ targets:
     # the run-as identity. Swap for a service principal when one is available.
     run_as:
       user_name: ${workspace.current_user.userName}
+    # Failures email the deploying user (no address in the public repository).
+    resources:
+      jobs:
+        sales_daily:
+          email_notifications:
+            on_failure:
+              - ${workspace.current_user.userName}
     # Only the deploying identity may change PROD; everyone else can view it.
     permissions:
       - level: CAN_MANAGE

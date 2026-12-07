@@ -36,6 +36,10 @@ the project jobs) does, in this order:
 
 With `enforce_abac: "false"` (the `dev` target) it only drops the two policies.
 
+After every deploy, `bash scripts/bundle.sh governance <target> verify` runs `verify.py`:
+in PROD both policies must exist, no cost or region column may be untagged and the access
+table must exist; in DEV no policy may exist. Job failures email the deploying user.
+
 ## Manage access
 
 Run in the SQL editor as the owner. The emails stay out of Git (the repository is

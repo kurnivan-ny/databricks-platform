@@ -43,10 +43,11 @@ One Databricks workspace, split into two separate areas:
 
 | | **DEV** (practice) | **PROD** (real) |
 |---|---|---|
-| Git branch | `develop` | `main` |
+| Git trigger | a pull request into `main` | a merge into `main` |
 | Data goes to catalog | `dev` | `prod` |
+| Bronze data | a frozen copy of PROD bronze | read from Neon every day |
 | Code lives in folder | `/Workspace/databricks-platform/dev/sales` | `/Workspace/databricks-platform/prod/sales` |
-| Deploy | automatic after a merge | only after **you click Approve** |
+| Deploy | automatic when CI passes on a pull request | only after **you click Approve** |
 | Daily schedule | paused | runs every day at 06:00 UTC |
 
 DEV is where mistakes are allowed. PROD is what people trust.
@@ -57,16 +58,17 @@ Example: you change the formula for **net sales**.
 
 1. **On your laptop**, edit the SQL or the metric-view YAML, run `pytest`, and push a
    feature branch.
-2. **Open a pull request into `develop`.** GitHub runs **CI** automatically:
+2. **Open a pull request into `main`.** GitHub runs **CI** automatically:
    * **lint**: is the code tidy?
    * **unit tests**: are the KPI formulas correct?
    * **bundle validate**: will Databricks accept the configuration?
 
    If anything is red, you cannot merge.
-3. **Merge into `develop`.** **Deploy DEV** starts by itself. It uploads the code to the
-   DEV folder, runs the job, and checks that every dashboard chart still works.
-4. **Open a pull request from `develop` to `main` and merge it.** **Deploy PROD** waits
-   until you approve it in GitHub, then does the same steps for PROD.
+3. **When CI is green, DEV is deployed from the pull request.** It uploads the code to the
+   DEV folder, runs the job on the frozen copy of PROD bronze, and checks that every
+   dashboard chart still works. Every new push to the pull request deploys again.
+4. **Merge the pull request into `main`.** **Deploy PROD** waits until you approve it in
+   GitHub, then does the same steps for PROD.
 5. **Each PROD deploy gets a tag**, `release/sales/<time>`. That is your save point for
    rollback.
 

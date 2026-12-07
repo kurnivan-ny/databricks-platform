@@ -71,6 +71,13 @@ targets:
     # change this job.
     run_as:
       user_name: ${workspace.current_user.userName}
+    # Failures email the deploying user (no address in the public repository).
+    resources:
+      jobs:
+        governance_daily:
+          email_notifications:
+            on_failure:
+              - ${workspace.current_user.userName}
     permissions:
       - level: CAN_MANAGE
         user_name: ${workspace.current_user.userName}

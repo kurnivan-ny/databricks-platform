@@ -44,8 +44,9 @@ On the GitHub **free plan**, environment secrets and required reviewers work onl
 
 | | DEV | PROD |
 |---|---|---|
-| Git branch | `develop` | `main` |
+| Git trigger | pull request into `main` (CI green) | merge into `main` |
 | Workflow | `deploy-dev.yml`, automatic | `deploy-prod.yml`, after approval |
+| Bronze data | frozen `DEEP CLONE` of PROD bronze, refreshed on request | ingested from Neon |
 | Bundle target | `dev` (job schedule paused) | `prod` (`mode: production`, schedule active) |
 | Catalog | `dev` | `prod` |
 | Schemas | `bronze`, `silver`, `gold`, `ops` | `bronze`, `silver`, `gold`, `ops` |
@@ -56,7 +57,7 @@ On the GitHub **free plan**, environment secrets and required reviewers work onl
 
 ```text
 /Workspace/databricks-platform/
-├── dev/<project>/     files, state and resources deployed from develop
+├── dev/<project>/     files, state and resources deployed from the latest pull request
 └── prod/<project>/    files, state and resources deployed from main
 ```
 
@@ -95,14 +96,15 @@ measures bronze, silver and gold into `ops` (report-only).*
 
 ![CI/CD flow](diagrams/cicd-flow.svg)
 
-*Top lane: merging to `develop` deploys to DEV automatically. Bottom lane: merging to
+*Top lane: a pull request deploys to DEV automatically once CI passes. Bottom lane: merging to
 `main` waits for approval before deploying to PROD. Rollback goes through the same
 approval.*
 
 * **Change detection.**
   * A PR validates projects changed relative to its base branch.
-  * A deploy compares each project with its tag `deploy/<env>/<project>`, which moves only
-    after success, so a failed or cancelled run never hides a change.
+  * A pull request deploys the projects it changes to DEV.
+  * A PROD deploy compares each project with its tag `deploy/prod/<project>`, which moves
+    only after success, so a failed or cancelled run never hides a change.
   * Changes under `shared/` affect every project.
 * **Each deploy is also the integration test.** It runs `bundle validate`, then
   `bundle deploy`, then the project job (data → tables → metric views → quality checks).
@@ -153,6 +155,8 @@ approval.*
 
 ## Limitations
 
+* **DEV does not test ingestion against Neon.** Its bronze is a frozen copy of PROD, so a
+  change to the ingestion code first meets Neon in PROD (it is unit-tested before).
 * **One identity.** Both tokens belong to the same user, so DEV and PROD are separated by
   catalog, folder and process, not by permissions. On a paid workspace, use one service
   principal per environment (OAuth or GitHub OIDC) and give the DEV identity no access to

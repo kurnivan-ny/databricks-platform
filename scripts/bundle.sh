@@ -10,7 +10,8 @@
 #                            destructive changes stop the deploy for a human to review)
 #   run                      run the project's main job (default <project>_daily; RUN_JOB overrides;
 #                            skipped when the bundle has no such job, e.g. platform_ops)
-#   verify                   execute every deployed dashboard widget query
+#   verify                   execute every deployed dashboard widget query, then the
+#                            project's own checks (projects/<project>/verify.py) if any
 #   summary                  `bundle summary`
 #   capture-dashboard <key>  pull a dashboard edited in the UI back into its template (dev only)
 #   destroy                  `bundle destroy` (refused for prod unless ALLOW_PROD_DESTROY=1)
@@ -62,6 +63,10 @@ case "$command" in
     ;;
   verify)
     "$PY" "$ROOT/scripts/verify_dashboards.py" --project-dir "$project_dir" --target "$target"
+    if [[ -f "$project_dir/verify.py" ]]; then
+      PYTHONPATH="$ROOT/scripts:$ROOT/shared/python${PYTHONPATH:+:$PYTHONPATH}" \
+        "$PY" "$project_dir/verify.py" --project-dir "$project_dir" --target "$target"
+    fi
     ;;
   summary)
     render

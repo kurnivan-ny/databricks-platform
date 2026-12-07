@@ -3,7 +3,8 @@
     python entrypoint.py <command> --catalog dev [options]
 
 Commands
-  ingest                copy the Neon POS tables into bronze over JDBC (src/ingestion/sources.yml)
+  ingest                copy the Neon POS tables into bronze over JDBC (src/ingestion/sources.yml);
+                        with --snapshot-from, copy that catalog's bronze tables instead (DEV)
   build-tables          build silver/gold Delta tables from src/tables/tables.yml
   data-quality          measure DQX rules (src/quality/dq_checks.yml) into the ops schema
   publish-metric-views  CREATE OR REPLACE the metric views in src/metric_views/
@@ -75,9 +76,17 @@ def cmd_ingest(args: argparse.Namespace, project: Path, secret=None) -> None:
         load_sources,
     )
 
-    if not args.secret_scope:
-        raise ValueError("ingest needs --secret-scope (e.g. neon-prod)")
     config_path = project / "src" / "ingestion" / "sources.yml"
+    if args.snapshot_from:
+        from platform_common.ingestion import snapshot_sources
+
+        copied = snapshot_sources(
+            _spark(), config_path, _values(args), args.snapshot_from, args.refresh_snapshot
+        )
+        print(f"snapshot: {len(copied)} table(s) copied from {args.snapshot_from}")
+        return
+    if not args.secret_scope:
+        raise ValueError("ingest needs --secret-scope (e.g. neon-prod) or --snapshot-from")
     secret = secret or _secret_reader(args.secret_scope)
     spark = _spark()
     url = jdbc_url(
@@ -178,6 +187,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--job-run-id", help="ingest / data-quality: job run id, for the ops log")
     parser.add_argument(
         "--full-refresh", action="store_true", help="ingest: ignore watermarks, reload all"
+    )
+    parser.add_argument(
+        "--snapshot-from",
+        default="",
+        help="ingest: copy bronze from this catalog instead of the source (DEV: prod)",
+    )
+    parser.add_argument(
+        "--refresh-snapshot",
+        type=lambda v: v.lower() == "true",
+        default=False,
+        help="ingest: true = re-copy the snapshot; default keeps the frozen copy",
     )
     return parser.parse_args(argv)
 

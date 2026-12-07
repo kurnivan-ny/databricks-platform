@@ -535,3 +535,38 @@ def ingest_sources(
         names = ", ".join(r.source_table for r in failed)
         raise IngestionFailed(f"{len(failed)} of {len(results)} table(s) failed: {names}")
     return results
+
+
+def snapshot_sources(
+    spark: Any,
+    config_path: str | Path,
+    values: Mapping[str, str],
+    from_catalog: str,
+    refresh: bool = False,
+    log: Callable[[str], None] = print,
+) -> list[str]:
+    """DEV: copy the bronze tables of ``from_catalog`` (PROD) instead of reading the source.
+
+    The copy is a frozen snapshot: an existing table is kept unless ``refresh`` is set, so
+    DEV data only changes when someone asks for it. Returns the tables (re)created.
+    """
+    config = load_sources(config_path)
+    problems = validate_sources(config)
+    if problems:
+        raise ValueError("invalid ingestion config:\n  " + "\n  ".join(problems))
+    catalog, schema = values[config.catalog_key], values[config.target_schema_key]
+    if from_catalog == catalog:
+        raise ValueError(f"cannot snapshot {catalog!r} from itself")
+    copied = []
+    for spec in config.tables:
+        target = qualified_name(catalog, schema, spec.target)
+        if not refresh and spark.catalog.tableExists(f"{catalog}.{schema}.{spec.target}"):
+            log(f"{target}: frozen snapshot kept")
+            continue
+        spark.sql(
+            f"CREATE OR REPLACE TABLE {target} DEEP CLONE "
+            f"{qualified_name(from_catalog, schema, spec.target)}"
+        )
+        copied.append(target)
+        log(f"{target}: snapshot copied from {from_catalog}")
+    return copied

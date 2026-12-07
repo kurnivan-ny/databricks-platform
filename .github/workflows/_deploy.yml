@@ -1,6 +1,6 @@
 # Reusable deployment workflow, called by deploy-dev.yml and deploy-prod.yml.
-# Per project: validate -> deploy -> run job (integration test) -> verify dashboard
-# -> tag the commit as deployed. Projects deploy one at a time: Free Edition allows only
+# Per project: validate -> deploy -> run job (integration test) -> verify
+# -> tag the commit as deployed (PROD only: DEV deploys come from unmerged PR commits). Projects deploy one at a time: Free Edition allows only
 # 5 concurrent job tasks per account.
 name: _deploy
 
@@ -53,7 +53,8 @@ jobs:
         run: bash scripts/bundle.sh "${{ matrix.project }}" "${{ inputs.target }}" deploy
       - name: Run job (integration test)
         run: bash scripts/bundle.sh "${{ matrix.project }}" "${{ inputs.target }}" run
-      - name: Verify dashboard
+      - name: Verify
         run: bash scripts/bundle.sh "${{ matrix.project }}" "${{ inputs.target }}" verify
       - name: Tag deployed commit
+        if: inputs.target == 'prod'
         run: bash scripts/mark_deployed.sh "${{ inputs.target }}" "${{ matrix.project }}" "$(git rev-parse HEAD)"

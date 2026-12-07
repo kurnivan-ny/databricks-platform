@@ -67,3 +67,38 @@ def test_entrypoint_runs_apply_with_parsed_settings():
     assert run == ["DROP POLICY mask_confidential ON CATALOG `dev`"]
     with pytest.raises(SystemExit):
         module.parse_args(["--catalog=dev", "--enforce=maybe"])
+
+
+def _verify_module():
+    path = PROJECT / "verify.py"
+    spec = importlib.util.spec_from_file_location("governance_verify", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_verify_checks_policies_tags_and_access_table_when_enforced():
+    from platform_common.governance import Settings
+
+    verify = _verify_module()
+
+    def query(sql):
+        if sql.startswith("SHOW POLICIES"):
+            return [["mask_confidential"], ["filter_by_region"]]
+        if sql.startswith("SELECT c.table_schema"):
+            return [["gold", "new", "cogs", "sensitivity=confidential"]]
+        return [["2"]]
+
+    results = verify.checks(Settings(catalog="prod"), True, query)
+    assert [ok for ok, _ in results] == [True, False, True]
+    assert "gold.new.cogs" in results[1][1]
+
+
+def test_verify_expects_no_policies_when_not_enforced():
+    from platform_common.governance import Settings
+
+    verify = _verify_module()
+    clean = verify.checks(Settings(catalog="dev"), False, lambda sql: [["someone_elses"]])
+    assert clean[0][0] is True
+    left = verify.checks(Settings(catalog="dev"), False, lambda sql: [["filter_by_region"]])
+    assert left[0][0] is False

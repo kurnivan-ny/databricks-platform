@@ -16,7 +16,7 @@ The details of every credential are in [secrets.md](secrets.md).
 | Setting | Value | Why |
 |---|---|---|
 | Visibility | **Public** | On the Free plan, environment secrets and required reviewers only work in public repositories. The repository contains no secrets. |
-| Branches | `main` (PROD), `develop` (DEV) | Merging to each branch deploys to its environment. |
+| Branches | `main` only, plus short-lived feature branches | A pull request deploys DEV; merging to `main` deploys PROD. |
 | Default branch | `main` | Scheduled workflows (the OLTP simulator) run only from the default branch. |
 
 **Private repository?** On GitHub Free a private repository loses environment secrets (move
@@ -52,7 +52,7 @@ Rotation is described in [secrets.md](secrets.md#6-rotation).
 
 | Environment | Deployment branches | Protection rules | Environment secrets |
 |---|---|---|---|
-| `dev` | `develop` | none | none (uses the repository secrets) |
+| `dev` | **No restriction** (pull request branches deploy here) | none | none (uses the repository secrets) |
 | `prod` | `main` | **Required reviewers**: you or your team | `DATABRICKS_TOKEN` = the `github-ci-prod` token |
 | `neon-prod` | `main` | none (the simulator runs on a schedule) | `NEON_DATABASE_URL` = the Neon `app_writer` connection string |
 
@@ -74,7 +74,7 @@ Follow [secrets.md §4–5](secrets.md#4-neon-database-roles):
 
 ## 6. Branch rules
 
-**Settings → Rules → Rulesets → New branch ruleset**, targeting `main` and `develop`:
+**Settings → Rules → Rulesets → New branch ruleset**, targeting `main`:
 
 * Require a pull request before merging.
 * Require status checks to pass: **Lint and unit tests**. Add **Validate bundle · sales**
@@ -85,10 +85,9 @@ Follow [secrets.md §4–5](secrets.md#4-neon-database-roles):
 
 1. Run `scripts/bootstrap_uc.sql` once in the Databricks SQL editor (schemas `bronze`,
    `silver`, `gold`, `ops` in `dev` and `prod`).
-2. Create a feature branch, change something small, and open a pull request into
-   `develop`. Check that **CI** is green.
-3. Merge it. **Deploy DEV** deploys `sales` to `/Workspace/databricks-platform/dev/sales`
-   and tags `deploy/dev/sales`.
-4. Open a pull request from `develop` to `main` and merge it.
-5. Approve the waiting **Deploy PROD** run. It deploys to
+2. Create a feature branch, change something small, and open a pull request into `main`.
+   When **CI** is green, its **Deploy DEV** job deploys `sales` to
+   `/Workspace/databricks-platform/dev/sales`.
+3. Merge the pull request.
+4. Approve the waiting **Deploy PROD** run. It deploys to
    `/Workspace/databricks-platform/prod/sales` and tags `release/sales/<timestamp>`.

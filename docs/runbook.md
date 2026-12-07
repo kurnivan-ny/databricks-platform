@@ -54,7 +54,7 @@ people and for CI.
 | `validate` | renders dashboard templates, then `databricks bundle validate` |
 | `deploy` | renders, then `databricks bundle deploy` (stops on destructive changes) |
 | `run` | runs the project job `<project>_daily` and waits for it (skipped for a bundle without one, such as `platform_ops`) |
-| `verify` | runs every widget query of the deployed dashboard |
+| `verify` | runs every widget query of the deployed dashboard, then the project's `verify.py` if it has one (governance: policies and tags) |
 | `summary` | shows deployed resources and their URLs |
 | `capture-dashboard <key>` | pulls UI edits of a DEV dashboard back into the template |
 | `destroy` | removes the deployment (refused for prod unless `ALLOW_PROD_DESTROY=1`) |
@@ -65,12 +65,25 @@ bash scripts/bundle.sh sales dev run
 bash scripts/bundle.sh sales dev verify
 ```
 
-Deployments land in `/Workspace/databricks-platform/<target>/<project>`. A manual DEV
-deploy overwrites what CI deployed from `develop`; the next merge to `develop` puts it back.
+Deployments land in `/Workspace/databricks-platform/<target>/<project>`. DEV is shared:
+every pull request deploys its changed projects there when CI passes, so the latest deploy
+wins. To put DEV back to `main`, run **Actions → Deploy DEV** with `all`.
+
+**DEV data.** DEV does not read Neon: its bronze tables are a frozen copy of PROD bronze
+(`DEEP CLONE`), kept until you refresh it. Silver, gold and the metric views are rebuilt
+from that copy on every run, so DEV numbers only change when the code changes. Refresh:
+
+```bash
+cd projects/sales
+databricks bundle run -t dev sales_daily --params refresh_bronze_snapshot=true
+```
+
+Ingestion code itself (`platform_common.ingestion`) is covered by unit tests in DEV and
+runs against Neon only in PROD; watch the Platform Ops *Ingestion* page after a release.
 
 ## Release to PROD
 
-1. Open a pull request from `develop` to `main` and wait for CI to pass.
+1. Open a pull request into `main`; CI passes and DEV is deployed from it. Check DEV.
 2. Merge it. **Deploy PROD** starts and waits in the `prod` environment.
 3. In GitHub, open **Actions → Deploy PROD → Review deployments** and approve.
 4. The workflow deploys, runs the job, verifies the dashboard and tags
@@ -321,7 +334,8 @@ passwords are in [secrets.md](secrets.md#6-rotation). In short, for a token:
 
 | Symptom | Cause and fix |
 |---|---|
-| `401` / `invalid access token` in CI | Token expired or revoked. Rotate it (see above). |
+| `401` / `invalid access token` in CI | Token expired or revoked. Rotate it (see above). The weekly **Token expiry check** warns 14 days ahead. |
+| Email "job failed" from Databricks | PROD jobs email the deploying user on failure. Open the run link in the email; the failing task's output has the error. |
 | `Path (C:/Program Files/Git/Workspace/...) doesn't start with '/'` | Git Bash rewrote a workspace path. Prefix the command with `MSYS_NO_PATHCONV=1`. |
 | Deploy stops asking to confirm deleting or recreating resources | A destructive change was detected. Review it locally with `bash scripts/bundle.sh <p> dev deploy`. Only after review, run `databricks bundle deploy --auto-approve`. |
 | `data_quality` fails with `checks could not run for: …` | See `error_message` in `ops.dq_results` (status `ERROR`). Usually a rule DQX rejects or a table that does not exist yet. |
