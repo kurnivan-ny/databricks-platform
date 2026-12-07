@@ -1,0 +1,91 @@
+# DQX rules of the inventory project (platform_common.dq): dq_silver runs bronze + silver
+# right after build_silver, data_quality runs gold. enforce: true stops the job when the
+# rule fails (error rules in silver or gold only); bronze is report-only.
+# Store and product references point at the sales project's silver master data.
+
+settings:
+  catalog: catalog
+  schemas:
+    bronze: bronze_schema
+    silver: silver_schema
+    gold: gold_schema
+
+tables:
+  # ------------------------------------------------------------------ bronze: source quality
+  - table: inventory_stock_movements
+    layer: bronze
+    checks:
+      - name: movement_id_unique
+        description: Each movement appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [movement_id]}}
+      - name: valid_movement_type
+        description: Movement type is OPENING, RECEIPT, SALE or RETURN
+        dimension: validity
+        criticality: error
+        check:
+          function: is_in_list
+          arguments: {column: movement_type, allowed: ["'OPENING'", "'RECEIPT'", "'SALE'", "'RETURN'"]}
+      - name: quantity_sign_matches_type
+        description: Sales take stock out, everything else puts stock in
+        dimension: consistency
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: (movement_type = 'SALE') = (quantity < 0), msg: quantity sign does not match the movement type}}
+      - name: business_date_not_in_future
+        description: Movement date is not in the future
+        dimension: accuracy
+        criticality: warn
+        check: {function: is_not_in_future, arguments: {column: business_date, offset: 86400}}
+
+  - table: inventory_stock_on_hand
+    layer: bronze
+    checks:
+      - name: store_product_unique
+        description: One stock row per store and product
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [store_id, product_id]}}
+
+  # ------------------------------------------------------------------ silver: after cleaning
+  - table: inventory_stock_movements
+    layer: silver
+    checks:
+      - name: movement_id_unique
+        description: One row per movement after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [movement_id]}}
+      - name: store_exists
+        description: Every movement belongs to a known store
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${silver_schema}.sales_stores"}
+      - name: product_exists
+        description: Every movement is for a known product
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [product_id], ref_columns: [product_id], ref_table: "${catalog}.${silver_schema}.sales_products"}
+
+  # ------------------------------------------------------------------ gold: business sanity
+  - table: inventory_store_product_daily
+    layer: gold
+    checks:
+      - name: store_product_day_unique
+        description: One row per store, product and day
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, product_id, business_date]}}
+      - name: stock_not_negative
+        description: Closing stock is not below zero (sold more than was in stock)
+        dimension: accuracy
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: closing_stock >= 0, msg: negative closing stock}}

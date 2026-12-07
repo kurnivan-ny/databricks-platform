@@ -1,0 +1,65 @@
+-- Closing stock per store, product and day: the running sum of movements, on every day
+-- from the pair's first movement to the latest movement day (days without movements keep
+-- the previous closing stock). Store and product attributes come from the sales project's
+-- current master data. stock_value uses the current unit cost (confidential: ABAC mask).
+WITH moves AS (
+  SELECT
+    store_id,
+    product_id,
+    business_date,
+    SUM(CASE WHEN movement_type IN ('OPENING', 'RECEIPT') THEN quantity ELSE 0 END) AS units_received,
+    SUM(CASE WHEN movement_type = 'SALE' THEN -quantity ELSE 0 END) AS units_sold,
+    SUM(CASE WHEN movement_type = 'RETURN' THEN quantity ELSE 0 END) AS units_returned,
+    SUM(quantity) AS net_change
+  FROM ${catalog}.${silver_schema}.inventory_stock_movements
+  GROUP BY store_id, product_id, business_date
+),
+latest AS (
+  SELECT MAX(business_date) AS latest_date FROM moves
+),
+calendar AS (
+  SELECT m.store_id, m.product_id, d.business_date
+  FROM (
+    SELECT store_id, product_id, MIN(business_date) AS first_date
+    FROM moves
+    GROUP BY store_id, product_id
+  ) AS m
+  CROSS JOIN latest AS l
+  LATERAL VIEW explode(sequence(m.first_date, l.latest_date, INTERVAL 1 DAY)) d AS business_date
+),
+daily AS (
+  SELECT
+    c.store_id,
+    c.product_id,
+    c.business_date,
+    COALESCE(m.units_received, 0) AS units_received,
+    COALESCE(m.units_sold, 0) AS units_sold,
+    COALESCE(m.units_returned, 0) AS units_returned,
+    SUM(COALESCE(m.net_change, 0)) OVER (
+      PARTITION BY c.store_id, c.product_id ORDER BY c.business_date
+    ) AS closing_stock
+  FROM calendar AS c
+  LEFT JOIN moves AS m
+    ON m.store_id = c.store_id AND m.product_id = c.product_id
+   AND m.business_date = c.business_date
+)
+SELECT
+  d.business_date,
+  CAST(date_trunc('MONTH', d.business_date) AS DATE) AS month,
+  d.store_id,
+  s.store_name,
+  s.region,
+  s.city,
+  d.product_id,
+  p.product_name,
+  p.category,
+  d.units_received,
+  d.units_sold,
+  d.units_returned,
+  CAST(d.closing_stock AS BIGINT) AS closing_stock,
+  CAST(d.closing_stock * p.unit_cost AS DECIMAL(32, 2)) AS stock_value,
+  d.business_date = l.latest_date AS is_latest
+FROM daily AS d
+CROSS JOIN latest AS l
+JOIN ${catalog}.${silver_schema}.sales_stores AS s ON s.store_id = d.store_id
+JOIN ${catalog}.${silver_schema}.sales_products AS p ON p.product_id = d.product_id

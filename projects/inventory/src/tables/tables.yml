@@ -1,0 +1,49 @@
+# Table registry of the inventory project, executed by platform_common.tables.
+# Logic lives in the SQL files (SELECT only); tables build top to bottom.
+# Cross-project reads (declared, tested): the current store and product master data of
+# the sales project, ${silver_schema}.sales_stores and .sales_products. The job therefore
+# runs after sales_daily (06:30 UTC).
+
+settings:
+  catalog: catalog
+  schemas:
+    bronze: bronze_schema
+    silver: silver_schema
+    gold: gold_schema
+
+tables:
+  # ------------------------------------------------------------------ silver (clean)
+  - name: inventory_stock_movements
+    layer: silver
+    comment: One row per stock movement (OPENING, RECEIPT, SALE, RETURN); quantity is signed (+ into stock, - out of stock).
+    sql: silver/inventory_stock_movements.sql
+    write: merge
+    keys: [movement_id]
+    expect_or_drop:
+      known_movement_type: movement_type IN ('OPENING', 'RECEIPT', 'SALE', 'RETURN')
+      quantity_not_zero: quantity <> 0
+    expect_or_fail:
+      movement_id_present: movement_id IS NOT NULL
+
+  - name: inventory_stock_on_hand
+    layer: silver
+    comment: Current stock per store and product as kept by the source system.
+    sql: silver/inventory_stock_on_hand.sql
+    write: merge
+    keys: [store_id, product_id]
+    expect_or_fail:
+      key_present: store_id IS NOT NULL AND product_id IS NOT NULL
+
+  # ------------------------------------------------------------------ gold (measures)
+  # Stock is semi-additive: one closing quantity per store, product and day; the metric
+  # view averages it over days instead of summing it.
+  - name: inventory_store_product_daily
+    layer: gold
+    comment: Closing stock, units received, sold and returned per store, product and day (every day from the first movement), with stock value at current unit cost.
+    sql: gold/inventory_store_product_daily.sql
+    write: replace
+    column_tags:
+      region: {row_scope: region}
+      stock_value: {sensitivity: confidential}
+    expect_or_fail:
+      closing_stock_present: closing_stock IS NOT NULL

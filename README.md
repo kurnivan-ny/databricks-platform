@@ -35,6 +35,7 @@ platform, `databricks.yml` and the bundle resources.
 | [Secrets](docs/secrets.md) | Every credential: where it lives, how to create, check and rotate it |
 | [KPI definitions](docs/kpi-definitions.md) | Formulas for net sales, SSSG, gross margin, sales/m², traffic, conversion, ATV, UPT, ASP, … |
 | [Sales project](projects/sales/README.md) | What the `sales` bundle contains |
+| [Inventory project](projects/inventory/README.md) | Stock on hand, days of cover, stockouts and turnover from the Neon back-office stock movements |
 | [Governance project](projects/governance/README.md) | ABAC on `prod`: region row filter, cost mask, access table |
 | [Platform Ops project](projects/platform_ops/README.md) | The Platform Ops dashboard (ingestion, data quality, access & usage), SQL alerts, retention |
 
