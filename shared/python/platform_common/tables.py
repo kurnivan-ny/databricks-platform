@@ -1,19 +1,14 @@
 """Config-driven table builder: SQL holds the logic, a YAML registry drives execution.
 
 Every table is a plain managed Delta table (no streaming tables, no Lakeflow pipeline).
-A project keeps ``SELECT`` statements in ``.sql`` files and lists its tables, in build
-order, in a registry such as ``projects/sales/src/tables/tables.yml``::
+Bronze is loaded by ``platform_common.ingestion``; this module builds the layers after it
+(silver, gold) from SQL. A project keeps ``SELECT`` statements in ``.sql`` files and lists
+its tables, in build order, in a registry such as ``projects/sales/src/tables/tables.yml``::
 
     settings:
       catalog: catalog                       # value key for the catalog
       schemas: {bronze: bronze_schema, silver: silver_schema, gold: gold_schema}
     tables:
-      - name: sales_transactions_raw         # bronze: new landing files only
-        layer: bronze
-        files: transactions                  # folder under the landing path
-        format: json
-        schema: "txn_id STRING, ..."
-        write: append_new_files
       - name: sales_transaction_lines        # silver: upsert by key
         layer: silver
         sql: silver/sales_transaction_lines.sql
@@ -26,7 +21,6 @@ order, in a registry such as ``projects/sales/src/tables/tables.yml``::
         write: replace
 
 Write modes
-  append_new_files  load only files not yet recorded in ``_source_file`` (idempotent)
   replace           CREATE OR REPLACE TABLE ... AS SELECT
   merge             MERGE on ``keys``; rows missing from the source are deleted unless
                     ``delete_missing: false``. Columns added to the SELECT are added to
@@ -45,19 +39,17 @@ only read tables listed before it.
 
 from __future__ import annotations
 
-import os
 import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any
 
 from platform_common.identifiers import qualified_name, validate_identifier
 from platform_common.templating import placeholders, render
 
-WRITE_MODES = frozenset({"append_new_files", "replace", "merge"})
+WRITE_MODES = frozenset({"replace", "merge"})
 EXPECTATION_KEYS = ("expect", "expect_or_drop", "expect_or_fail")
-SOURCE_FILE_COLUMN = "_source_file"
 FAILED_RULES_COLUMN = "_failed_rules"
 _LINE_COMMENT = re.compile(r"--[^\n]*")
 
@@ -69,9 +61,6 @@ class TableSpec:
     write: str
     comment: str = ""
     sql: str | None = None  # path relative to the registry file
-    files: str | None = None  # folder relative to the landing path
-    format: str = "json"
-    schema: str | None = None  # DDL schema for file sources (no inference drift)
     keys: tuple[str, ...] = ()
     delete_missing: bool = True
     expect: dict[str, str] = field(default_factory=dict)
@@ -164,12 +153,8 @@ def validate_registry(registry: Registry) -> list[str]:
             problems.append(f"{label}: unknown layer {spec.layer!r}")
         if spec.write not in WRITE_MODES:
             problems.append(f"{label}: unknown write mode {spec.write!r}")
-        if bool(spec.sql) == bool(spec.files):
-            problems.append(f"{label}: set exactly one of 'sql' or 'files'")
-        if spec.files and not spec.schema:
-            problems.append(f"{label}: file sources need a 'schema'")
-        if spec.write == "append_new_files" and not spec.files:
-            problems.append(f"{label}: append_new_files needs a 'files' source")
+        if not spec.sql:
+            problems.append(f"{label}: 'sql' is required")
         if spec.write == "merge":
             if not spec.keys:
                 problems.append(f"{label}: merge needs 'keys'")
@@ -209,10 +194,6 @@ def table_name(registry: Registry, spec: TableSpec, values: Mapping[str, str]) -
 def render_select(registry: Registry, spec: TableSpec, values: Mapping[str, str]) -> str:
     text = (registry.base_dir / str(spec.sql)).read_text(encoding="utf-8")
     return render(text, values).strip().rstrip(";")
-
-
-def _all_rules(spec: TableSpec) -> dict[str, str]:
-    return {**spec.expect_or_fail, **spec.expect_or_drop, **spec.expect}
 
 
 def violation_count_sql(view: str, constraint: str) -> str:
@@ -272,7 +253,7 @@ def _apply_expectations(
         f"current_timestamp() AS _quarantined_at "
         f"FROM {stage_view} WHERE NOT ({passing_predicate(rules)})"
     )
-    # SQL sources are recomputed in full each build, so the quarantine table holds the
+    # Tables are recomputed in full each build, so the quarantine table holds the
     # rejects of the *latest* build (replaced, not appended — no duplicates over time).
     spark.sql(f"CREATE OR REPLACE TABLE {quarantine} AS {rejected}")
     quarantined = _scalar(spark, f"SELECT COUNT(*) FROM {quarantine}")
@@ -286,63 +267,19 @@ def _apply_expectations(
     return valid_view, quarantined, warnings
 
 
-def _new_files(
-    spark: Any, target: str, folder: str, fmt: str, list_files: Callable[[str], list[str]]
-) -> list[str]:
-    try:
-        names = list_files(folder)
-    except FileNotFoundError:
-        return []
-    candidates = sorted(n for n in names if n.endswith(f".{fmt}") and not n.startswith(("_", ".")))
-    if not candidates or not spark.catalog.tableExists(target.replace("`", "")):
-        return candidates
-    loaded = {
-        PurePosixPath(str(row[0])).name
-        for row in spark.sql(f"SELECT DISTINCT {SOURCE_FILE_COLUMN} FROM {target}").collect()
-    }
-    return [n for n in candidates if n not in loaded]
-
-
 def build_table(
     spark: Any,
     registry: Registry,
     spec: TableSpec,
     values: Mapping[str, str],
-    landing_path: str | None = None,
-    list_files: Callable[[str], list[str]] = os.listdir,
     log: Callable[[str], None] = print,
 ) -> BuildResult:
     target = table_name(registry, spec, values)
     stage_view = f"_stage_{spec.name}"
 
-    if spec.files:
-        if not landing_path:
-            raise ValueError(f"{target}: a landing path is required for file sources")
-        folder = f"{landing_path.rstrip('/')}/{spec.files}"
-        if spec.write == "append_new_files":
-            paths = [
-                f"{folder}/{n}" for n in _new_files(spark, target, folder, spec.format, list_files)
-            ]
-            if not paths:
-                log(f"{target}: no new files")
-                return BuildResult(target, spec.write, rows_written=0)
-        else:
-            paths = [folder]
-        frame = (
-            spark.read.format(spec.format)
-            .schema(spec.schema)
-            .load(paths if len(paths) > 1 else paths[0])
-            .selectExpr(
-                "*",
-                f"_metadata.file_path AS {SOURCE_FILE_COLUMN}",
-                "current_timestamp() AS _ingested_at",
-            )
-        )
-        frame.createOrReplaceTempView(stage_view)
-    else:
-        spark.sql(
-            f"CREATE OR REPLACE TEMP VIEW {stage_view} AS {render_select(registry, spec, values)}"
-        )
+    spark.sql(
+        f"CREATE OR REPLACE TEMP VIEW {stage_view} AS {render_select(registry, spec, values)}"
+    )
 
     write_view, quarantined, warnings = _apply_expectations(spark, spec, target, stage_view, log)
     rows = _scalar(spark, f"SELECT COUNT(*) FROM {write_view}")
@@ -350,8 +287,6 @@ def build_table(
 
     if spec.write == "replace" or not exists:
         spark.sql(f"CREATE OR REPLACE TABLE {target} AS SELECT * FROM {write_view}")
-    elif spec.write == "append_new_files":
-        spark.sql(f"INSERT INTO {target} SELECT * FROM {write_view}")
     else:
         spark.sql(merge_sql(target, write_view, spec.keys, spec.delete_missing))
     if spec.comment:
@@ -366,7 +301,6 @@ def build_tables(
     values: Mapping[str, str],
     landing_path: str | None = None,
     layers: Iterable[str] | None = None,
-    list_files: Callable[[str], list[str]] = os.listdir,
     log: Callable[[str], None] = print,
 ) -> list[BuildResult]:
     """Validate the registry, then build its tables (optionally only some layers) in order."""
@@ -382,7 +316,7 @@ def build_tables(
     if unknown:
         raise ValueError(f"unknown layer(s) {sorted(unknown)}")
     return [
-        build_table(spark, registry, spec, values, landing_path, list_files, log)
+        build_table(spark, registry, spec, values, log)
         for spec in registry.tables
         if spec.layer in wanted
     ]

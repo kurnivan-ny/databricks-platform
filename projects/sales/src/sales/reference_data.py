@@ -1,6 +1,6 @@
 """Fictional store and product master data for the synthetic sales dataset.
 
-Everything here is made up for the PoC; no real or production data is used.
+Everything here is made up; no real or production data is used.
 Store open dates are chosen so the dataset contains all comparable-store situations:
 long-standing stores, one store that becomes comparable during the data window
 (S005, comparable from 2026-10) and one store that is never comparable (S006).

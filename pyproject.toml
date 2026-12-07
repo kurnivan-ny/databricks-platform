@@ -4,7 +4,7 @@
 [project]
 name = "databricks-platform"
 version = "0.1.0"
-description = "Databricks CI/CD PoC on Free Edition: GitHub Actions + Databricks Asset Bundles"
+description = "Databricks CI/CD platform on Free Edition: GitHub Actions + Databricks Asset Bundles"
 requires-python = ">=3.11"
 
 [tool.ruff]

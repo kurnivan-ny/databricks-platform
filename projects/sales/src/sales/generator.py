@@ -1,26 +1,20 @@
-"""Deterministic synthetic POS + footfall data for the sales PoC.
+"""Deterministic synthetic POS + footfall data for the sales project.
 
-Output is newline-delimited JSON, one file per dataset per business day::
+The OLTP simulator (``sales.oltp``) writes these records into the Neon ``pos`` schema:
+door-counter traffic per store and day, and receipts with their lines.
 
-    <landing>/stores/stores.json                       (reference data, overwritten)
-    <landing>/products/products.json                   (reference data, overwritten)
-    <landing>/traffic/traffic_<YYYY-MM-DD>.json        (door-counter visitors per store)
-    <landing>/transactions/transactions_<YYYY-MM-DD>.json  (receipts with nested lines)
-
-Generation is a pure function of (seed, store, date), so re-running a day reproduces the
-same bytes. The job only writes days whose transactions file is missing, which makes
-backfill + daily increments idempotent and keeps Auto Loader from ingesting duplicates.
+Generation is a pure function of (seed, store, date), so re-generating a day reproduces
+the same records.
 """
 
 from __future__ import annotations
 
-import json
 import random
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
-from sales.reference_data import PRODUCTS, STORES, Product, Store
+from sales.reference_data import PRODUCTS, Product, Store
 
 DOW_FACTOR = (0.85, 0.85, 0.90, 0.95, 1.10, 1.40, 1.20)  # Monday..Sunday
 MONTH_FACTOR = (0.85, 0.80, 0.90, 0.95, 1.00, 1.00, 1.05, 1.00, 0.95, 1.00, 1.15, 1.45)
@@ -35,9 +29,6 @@ DISCOUNT_LINE_SHARE = 0.22
 DISCOUNT_RATES = (0.10, 0.20, 0.30)
 RETURN_SHARE = 0.035
 OPEN_HOUR, CLOSE_HOUR = 9, 21
-
-DATASETS = ("traffic", "transactions")
-COMPLETION_MARKER = "transactions"  # written last; its presence means the day is complete
 
 
 @dataclass(frozen=True)
@@ -161,43 +152,6 @@ def generate_transactions(
     return sales + returns + invalid
 
 
-def to_ndjson(records: Iterable[dict]) -> str:
-    return "".join(json.dumps(r, separators=(",", ":"), sort_keys=True) + "\n" for r in records)
-
-
-def day_filename(dataset: str, day: date) -> str:
-    if dataset not in DATASETS:
-        raise ValueError(f"unknown dataset {dataset!r}")
-    return f"{dataset}_{day.isoformat()}.json"
-
-
-def build_day_files(
-    day: date, config: GeneratorConfig, stores: Sequence[Store] = STORES
-) -> dict[str, str]:
-    """Return ``{dataset: ndjson_text}`` for one business day across all stores."""
-    traffic, transactions = [], []
-    for store in stores:
-        record = generate_traffic(store, day, config)
-        if record is None:
-            continue
-        traffic.append(record)
-        transactions.extend(generate_transactions(store, day, record["visitors"], config))
-    return {"traffic": to_ndjson(traffic), "transactions": to_ndjson(transactions)}
-
-
-def reference_files() -> dict[str, str]:
-    return {
-        "stores": to_ndjson(s.to_record() for s in STORES),
-        "products": to_ndjson(p.to_record() for p in PRODUCTS),
-    }
-
-
 def date_range(start: date, end: date) -> list[date]:
     """Inclusive list of dates from ``start`` to ``end`` (empty if end < start)."""
     return [start + timedelta(days=i) for i in range((end - start).days + 1)]
-
-
-def missing_dates(existing_filenames: Iterable[str], start: date, end: date) -> list[date]:
-    """Dates in [start, end] whose completion-marker file does not exist yet."""
-    existing = set(existing_filenames)
-    return [d for d in date_range(start, end) if day_filename(COMPLETION_MARKER, d) not in existing]

@@ -1,6 +1,6 @@
-# Databricks CI/CD platform (PoC)
+# Databricks CI/CD platform
 
-A local-first CI/CD proof of concept built on **Databricks Free Edition**, **Databricks
+A local-first CI/CD platform built on **Databricks Free Edition**, **Databricks
 Asset Bundles** and **GitHub Actions**.
 
 * Every project under `projects/` is an independent bundle, deployed separately.
@@ -12,7 +12,8 @@ Asset Bundles** and **GitHub Actions**.
 ![Platform architecture](docs/diagrams/architecture.svg)
 
 *Code moves from a laptop to GitHub. GitHub Actions deploys and runs each bundle in the
-Databricks workspace using a personal access token held in GitHub Secrets.*
+Databricks workspace using a personal access token held in GitHub Secrets. The sales data
+comes from a simulated point-of-sale database in Neon PostgreSQL, ingested over JDBC.*
 
 ## Documentation
 
@@ -23,26 +24,28 @@ platform, `databricks.yml` and the bundle resources.
 |---|---|
 | [How it works](docs/how-it-works.md) | Beginner guide: the big picture, DEV vs PROD, what each bundle file does, every resource type a bundle can deploy |
 | [Architecture](docs/architecture.md) | Design decisions, Free Edition constraints, workspace layout, limitations |
-| [Runbook](docs/runbook.md) | Local setup, deploy/run/verify, rollback, token rotation, troubleshooting |
-| [GitHub setup](docs/github-setup.md) | One-time setup: secrets, environments, approval, branch rules |
+| [Runbook](docs/runbook.md) | Local setup, deploy/run/verify, rollback, Neon source, ingestion, data quality, troubleshooting |
+| [GitHub setup](docs/github-setup.md) | One-time setup: tokens, environments, approval, Neon source, branch rules |
+| [Secrets](docs/secrets.md) | Every credential: where it lives, how to create, check and rotate it |
 | [KPI definitions](docs/kpi-definitions.md) | Formulas for net sales, SSSG, gross margin, sales/m², traffic, conversion, ATV, UPT, ASP, … |
 | [Sales project](projects/sales/README.md) | What the `sales` bundle contains |
-| [Platform Ops project](projects/platform_ops/README.md) | The Platform Ops dashboard: ingestion runs, freshness, failures, schema changes |
+| [Platform Ops project](projects/platform_ops/README.md) | The Platform Ops dashboard: ingestion health, freshness, volumes, schema changes, data quality |
 
 ## Repository layout
 
 ```text
-.github/workflows/    ci.yml · deploy-dev.yml · deploy-prod.yml · _deploy.yml (reusable)
+.github/workflows/    ci.yml · deploy-dev.yml · deploy-prod.yml · _deploy.yml (reusable) · oltp-simulator.yml
 projects/<project>/   one Databricks Asset Bundle per project (databricks.yml)
-  resources/          job, dashboard (and a legacy landing volume)
+  resources/          job, dashboard
   src/ingestion/      sources.yml: JDBC source tables and their load types
+  src/quality/        dq_checks.yml: DQX data-quality rules
   src/tables/         tables.yml registry + SQL SELECT files
   src/metric_views/   Unity Catalog metric views (KPI formulas)
-  src/<package>/      project Python (OLTP simulator, KPI reference, checks)
+  src/<package>/      project Python (Neon OLTP simulator, KPI reference, checks)
   src/jobs/           entrypoint.py: the Python entry point for every job task
   dashboards/         AI/BI dashboard templates
   tests/              unit tests
-shared/python/        platform_common: JDBC ingestion + ops log, table builder, metric views, quality checks
+shared/python/        platform_common: JDBC ingestion + ops log, table builder, metric views, DQX, checks
 scripts/              CI-agnostic tooling (bundle.sh, changed_projects.py, ...)
 docs/                 documentation and SVG diagrams
 ```
@@ -55,6 +58,7 @@ python -m venv .venv
 .venv/Scripts/python -m pytest                                  # unit tests, no workspace needed
 
 export DATABRICKS_CONFIG_PROFILE=free-edition                   # see docs/runbook.md
+# the sales job also needs the Neon secret scope: docs/secrets.md
 bash scripts/bundle.sh sales dev validate
 bash scripts/bundle.sh sales dev deploy
 bash scripts/bundle.sh sales dev run
