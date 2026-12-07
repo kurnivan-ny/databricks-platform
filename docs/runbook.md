@@ -335,6 +335,7 @@ passwords are in [secrets.md](secrets.md#6-rotation). In short, for a token:
 | Symptom | Cause and fix |
 |---|---|
 | `401` / `invalid access token` in CI | Token expired or revoked. Rotate it (see above). The weekly **Token expiry check** warns 14 days ahead. |
+| Email from a Platform Ops alert | Open the Platform Ops page named in the alert (Ingestion or Data quality). See [the alerts](../projects/platform_ops/README.md#alerts). |
 | Email "job failed" from Databricks | PROD jobs email the deploying user on failure. Open the run link in the email; the failing task's output has the error. |
 | `Path (C:/Program Files/Git/Workspace/...) doesn't start with '/'` | Git Bash rewrote a workspace path. Prefix the command with `MSYS_NO_PATHCONV=1`. |
 | Deploy stops asking to confirm deleting or recreating resources | A destructive change was detected. Review it locally with `bash scripts/bundle.sh <p> dev deploy`. Only after review, run `databricks bundle deploy --auto-approve`. |

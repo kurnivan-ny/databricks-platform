@@ -10,7 +10,9 @@ Asset Bundles** and **GitHub Actions**.
   mask) driven by an access table.
 * A pull request deploys its changed projects to DEV (on a frozen copy of PROD bronze)
   once CI passes. Merging to `main` deploys to PROD after a manual approval.
-* Job failures email the deploying user; a weekly workflow warns before tokens expire.
+* Job failures and SQL alerts (stale tables, failing quality rules, unusual volume) email the
+  deploying user; a weekly workflow warns before tokens expire; old ops rows are trimmed
+  weekly.
 
 ![Platform architecture](docs/diagrams/architecture.svg)
 
@@ -33,7 +35,7 @@ platform, `databricks.yml` and the bundle resources.
 | [KPI definitions](docs/kpi-definitions.md) | Formulas for net sales, SSSG, gross margin, sales/m², traffic, conversion, ATV, UPT, ASP, … |
 | [Sales project](projects/sales/README.md) | What the `sales` bundle contains |
 | [Governance project](projects/governance/README.md) | ABAC on `prod`: region row filter, cost mask, access table |
-| [Platform Ops project](projects/platform_ops/README.md) | The Platform Ops dashboard: ingestion health, freshness, volumes, schema changes, data quality |
+| [Platform Ops project](projects/platform_ops/README.md) | The Platform Ops dashboard (ingestion, data quality, access & usage), SQL alerts, retention |
 
 ## Repository layout
 

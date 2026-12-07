@@ -49,22 +49,53 @@ def test_targets_and_naming_follow_the_platform_rules(bundle):
     assert "dataset_schema: ${var.ops_schema}" in resource
 
 
-def test_bundle_has_no_job_so_run_is_skipped():
+def test_bundle_has_no_daily_job_so_ci_run_is_skipped():
+    """CI runs <project>_daily; platform_ops only has the weekly retention job."""
     text = "\n".join(p.read_text(encoding="utf-8") for p in (PROJECT / "resources").glob("*.yml"))
-    assert "jobs:" not in text
+    assert "platform_ops_daily:" not in text
+    assert "    platform_ops_retention:" in text
     assert "nothing to run" in (REPO / "scripts" / "bundle.sh").read_text(encoding="utf-8")
+
+
+def test_alerts_query_this_catalog_and_are_paused_in_dev(bundle):
+    alerts = yaml.safe_load((PROJECT / "resources" / "alerts.yml").read_text(encoding="utf-8"))
+    alerts = alerts["resources"]["alerts"]
+    assert set(alerts) == {"tables_need_attention", "data_quality_failing", "unusual_volume"}
+    for name, alert in alerts.items():
+        assert "${var.catalog}.${var.ops_schema}." in alert["query_text"], name
+        assert alert["schedule"]["pause_status"] == "${var.alert_pause_status}"
+        source = alert["evaluation"]["source"]["name"]
+        assert re.search(rf"\bAS {source}\b", alert["query_text"]), name
+        subscriber = alert["evaluation"]["notification"]["subscriptions"][0]
+        assert subscriber == {"user_email": "${workspace.current_user.userName}"}
+    assert bundle["targets"]["dev"]["variables"]["alert_pause_status"] == "PAUSED"
+    assert bundle["variables"]["alert_pause_status"]["default"] == "UNPAUSED"
+
+
+def test_retention_rules_are_valid_and_cover_only_history_tables():
+    from platform_common.retention import load_rules
+
+    rules = {r.table: r for r in load_rules(PROJECT / "src" / "retention.yml")}
+    assert set(rules) <= OPS_TABLES
+    assert rules["dq_failures"].days == 30
+    assert not {"ingestion_watermarks", "ingestion_sources"} & set(rules)
 
 
 # ------------------------------------------------------------------ dashboard
 
 
-def test_datasets_read_only_ops_tables_by_bare_name(dashboard):
+# Besides the ops tables (bare names, schema from the bundle), the Access & usage page reads
+# the ABAC access table of the same catalog and two system tables.
+OTHER_SOURCES = {"governance.user_access", "system.access.audit", "system.query.history"}
+
+
+def test_datasets_read_only_ops_governance_and_system_tables(dashboard):
     for dataset in dashboard["datasets"]:
         sql = "".join(dataset["queryLines"])
-        assert "__CATALOG__" not in sql and not re.search(r"\b(dev|prod)\.ops\.", sql)
-        tables = set(re.findall(r"\b(?:FROM|JOIN)\s+([a-z_]+)\b", sql))
+        assert "__CATALOG__" not in sql and not re.search(r"\b(dev|prod)\.", sql)
+        tables = set(re.findall(r"\b(?:FROM|JOIN)\s+([a-z_][a-z_.]*)\b", sql))
         ctes = set(re.findall(r"\b([a-z_]+) AS \(", sql))
-        assert tables - ctes <= OPS_TABLES, dataset["name"]
+        assert tables - ctes <= OPS_TABLES | OTHER_SOURCES, dataset["name"]
 
 
 def test_every_widget_query_uses_a_known_dataset_and_field(dashboard):
@@ -87,6 +118,7 @@ def test_pages_match_the_sales_design(dashboard):
     assert pages == [
         ("ingestion", "PAGE_TYPE_CANVAS"),
         ("quality", "PAGE_TYPE_CANVAS"),
+        ("access", "PAGE_TYPE_CANVAS"),
         ("about", "PAGE_TYPE_CANVAS"),
     ]
     for page in dashboard["pages"]:
@@ -130,6 +162,7 @@ def test_filters_are_per_page_and_bound_to_that_pages_datasets(dashboard):
     expected = {
         "ingestion": {"run_date", "project", "source_table"},
         "quality": {"run_date", "project", "layer", "dimension"},
+        "access": {"view_date", "dashboard"},
         "about": set(),
     }
     for page in dashboard["pages"]:
@@ -188,6 +221,10 @@ def test_only_naturally_empty_datasets_may_be_empty_and_none_fake_rows(dashboard
         "dq_failing_rules",
         "dq_rule_history",
         "dq_errors",
+        "access_list",
+        "access_changes",
+        "usage_daily",
+        "usage_by_user",
     }
     assert not [name for name, sql in datasets.items() if "NOT EXISTS" in sql]
 

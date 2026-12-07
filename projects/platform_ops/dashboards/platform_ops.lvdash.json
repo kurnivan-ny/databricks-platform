@@ -640,6 +640,125 @@
         "FROM dq_results\n",
         "WHERE status = 'ERROR'\n"
       ]
+    },
+    {
+      "name": "access_list",
+      "displayName": "Access table",
+      "queryLines": [
+        "-- verify: may be empty (nobody granted yet)\n",
+        "SELECT\n",
+        "  lower(user_email) AS user_email,\n",
+        "  region,\n",
+        "  can_see_cost,\n",
+        "  CASE WHEN region = '*' THEN 'All regions' ELSE region END AS region_label,\n",
+        "  CASE WHEN can_see_cost THEN 'Yes' ELSE 'No' END AS sees_costs,\n",
+        "  note,\n",
+        "  granted_at\n",
+        "FROM governance.user_access\n",
+        "ORDER BY user_email, region\n"
+      ]
+    },
+    {
+      "name": "access_kpis",
+      "displayName": "Access counts",
+      "queryLines": [
+        "SELECT\n",
+        "  COUNT(DISTINCT lower(user_email)) AS users_with_access,\n",
+        "  COUNT(DISTINCT CASE WHEN can_see_cost THEN lower(user_email) END) AS users_with_costs,\n",
+        "  COUNT(DISTINCT CASE WHEN region = '*' THEN lower(user_email) END) AS users_all_regions\n",
+        "FROM governance.user_access\n"
+      ]
+    },
+    {
+      "name": "access_changes",
+      "displayName": "Access changes",
+      "queryLines": [
+        "-- verify: may be empty (no change in the query history window)\n",
+        "SELECT\n",
+        "  start_time AS changed_at,\n",
+        "  to_date(start_time) AS change_date,\n",
+        "  executed_by AS changed_by,\n",
+        "  statement_type AS change_type,\n",
+        "  left(regexp_replace(statement_text, '\\\\s+', ' '), 300) AS statement\n",
+        "FROM system.query.history\n",
+        "WHERE execution_status = 'FINISHED'\n",
+        "  AND statement_type IN ('INSERT', 'UPDATE', 'DELETE', 'MERGE')\n",
+        "  AND lower(statement_text) LIKE concat('%', lower(current_catalog()), '.governance.user_access%')\n",
+        "ORDER BY start_time DESC\n",
+        "LIMIT 200\n"
+      ]
+    },
+    {
+      "name": "usage_daily",
+      "displayName": "Dashboard views per day",
+      "queryLines": [
+        "-- verify: may be empty (no dashboard opened in 90 days)\n",
+        "WITH views AS (\n",
+        "  SELECT\n",
+        "    d.display_name AS dashboard,\n",
+        "    a.user_identity.email AS user_email,\n",
+        "    to_date(a.event_time) AS view_date,\n",
+        "    a.event_time\n",
+        "  FROM system.access.audit AS a\n",
+        "  JOIN dashboards AS d ON a.request_params.dashboard_id = d.dashboard_id\n",
+        "  WHERE a.service_name = 'dashboards'\n",
+        "    AND a.action_name = 'getPublishedDashboard'\n",
+        "    AND a.event_date >= current_date() - INTERVAL 90 DAYS\n",
+        ")\n",
+        "SELECT view_date, dashboard, COUNT(*) AS views, COUNT(DISTINCT user_email) AS viewers\n",
+        "FROM views\n",
+        "GROUP BY view_date, dashboard\n"
+      ]
+    },
+    {
+      "name": "usage_by_user",
+      "displayName": "Dashboard views per user",
+      "queryLines": [
+        "-- verify: may be empty (no dashboard opened in 90 days)\n",
+        "WITH views AS (\n",
+        "  SELECT\n",
+        "    d.display_name AS dashboard,\n",
+        "    a.user_identity.email AS user_email,\n",
+        "    to_date(a.event_time) AS view_date,\n",
+        "    a.event_time\n",
+        "  FROM system.access.audit AS a\n",
+        "  JOIN dashboards AS d ON a.request_params.dashboard_id = d.dashboard_id\n",
+        "  WHERE a.service_name = 'dashboards'\n",
+        "    AND a.action_name = 'getPublishedDashboard'\n",
+        "    AND a.event_date >= current_date() - INTERVAL 90 DAYS\n",
+        ")\n",
+        "SELECT\n",
+        "  dashboard,\n",
+        "  user_email,\n",
+        "  view_date,\n",
+        "  COUNT(*) AS views,\n",
+        "  MAX(event_time) AS last_viewed\n",
+        "FROM views\n",
+        "GROUP BY dashboard, user_email, view_date\n"
+      ]
+    },
+    {
+      "name": "usage_kpis",
+      "displayName": "Dashboard usage counts",
+      "queryLines": [
+        "WITH views AS (\n",
+        "  SELECT\n",
+        "    d.display_name AS dashboard,\n",
+        "    a.user_identity.email AS user_email,\n",
+        "    to_date(a.event_time) AS view_date,\n",
+        "    a.event_time\n",
+        "  FROM system.access.audit AS a\n",
+        "  JOIN dashboards AS d ON a.request_params.dashboard_id = d.dashboard_id\n",
+        "  WHERE a.service_name = 'dashboards'\n",
+        "    AND a.action_name = 'getPublishedDashboard'\n",
+        "    AND a.event_date >= current_date() - INTERVAL 90 DAYS\n",
+        ")\n",
+        "SELECT\n",
+        "  COUNT(CASE WHEN view_date >= current_date() - INTERVAL 29 DAYS THEN 1 END) AS views_30d,\n",
+        "  COUNT(DISTINCT CASE WHEN view_date >= current_date() - INTERVAL 29 DAYS THEN user_email END) AS viewers_30d,\n",
+        "  COUNT(DISTINCT CASE WHEN view_date >= current_date() - INTERVAL 29 DAYS THEN dashboard END) AS dashboards_30d\n",
+        "FROM views\n"
+      ]
     }
   ],
   "pages": [
@@ -5282,6 +5401,952 @@
             "y": 47,
             "width": 12,
             "height": 7
+          }
+        }
+      ]
+    },
+    {
+      "name": "access",
+      "displayName": "Access & usage",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "access_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Access & usage\n",
+                "\n",
+                "Who may see PROD data (ABAC access table), who changed it, and who opens which dashboard. Admins only.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "access_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "freshness",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "hours_since_run",
+                      "expression": "`hours_since_run`"
+                    },
+                    {
+                      "name": "last_run_label",
+                      "expression": "`last_run_label`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_run",
+                  "displayName": "Last ingestion",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{last_run_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last ingestion",
+                "showDescription": true,
+                "description": "Daily 06:00 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "acc_filter_day",
+            "queries": [
+              {
+                "name": "acc_filter_day_usage_daily",
+                "query": {
+                  "datasetName": "usage_daily",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "view_date",
+                      "expression": "`view_date`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "acc_filter_day_usage_by_user",
+                "query": {
+                  "datasetName": "usage_by_user",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "view_date",
+                      "expression": "`view_date`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "view_date",
+                    "displayName": "Day",
+                    "queryName": "acc_filter_day_usage_daily"
+                  },
+                  {
+                    "fieldName": "view_date",
+                    "displayName": "Day",
+                    "queryName": "acc_filter_day_usage_by_user"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Day"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "range": {
+                    "dataType": "DATE",
+                    "min": {
+                      "value": "now-13d/d"
+                    },
+                    "max": {
+                      "value": "now/d"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "acc_filter_dashboard",
+            "queries": [
+              {
+                "name": "acc_filter_dashboard_usage_daily",
+                "query": {
+                  "datasetName": "usage_daily",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "dashboard",
+                      "expression": "`dashboard`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "acc_filter_dashboard_usage_by_user",
+                "query": {
+                  "datasetName": "usage_by_user",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "dashboard",
+                      "expression": "`dashboard`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "dashboard",
+                    "displayName": "Dashboard",
+                    "queryName": "acc_filter_dashboard_usage_daily"
+                  },
+                  {
+                    "fieldName": "dashboard",
+                    "displayName": "Dashboard",
+                    "queryName": "acc_filter_dashboard_usage_by_user"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Dashboard"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_users_access",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "access_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`users_with_access`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Users with access",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Users with access",
+                "showDescription": true,
+                "description": "Rows in governance.user_access · others see nothing"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_users_costs",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "access_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`users_with_costs`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "See costs",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "See costs",
+                "showDescription": true,
+                "description": "can_see_cost = true · COGS and margins visible"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_users_all",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "access_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`users_all_regions`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "All regions",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "All regions",
+                "showDescription": true,
+                "description": "region = * · every store"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_views_30d",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`views_30d`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Dashboard views",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Dashboard views",
+                "showDescription": true,
+                "description": "Last 30 days · published dashboards opened"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_viewers_30d",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`viewers_30d`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Active viewers",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Active viewers",
+                "showDescription": true,
+                "description": "Last 30 days · distinct users"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_dashboards_30d",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`dashboards_30d`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Dashboards used",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Dashboards used",
+                "showDescription": true,
+                "description": "Last 30 days · of this environment"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "sec_access",
+            "multilineTextboxSpec": {
+              "lines": [
+                "#### Access\n",
+                "Rows in the access table and every change to it. Edit it with SQL: docs/runbook.md → Grant or revoke data access.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "table_access",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "access_list",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "user_email",
+                      "expression": "`user_email`"
+                    },
+                    {
+                      "name": "region_label",
+                      "expression": "`region_label`"
+                    },
+                    {
+                      "name": "sees_costs",
+                      "expression": "`sees_costs`"
+                    },
+                    {
+                      "name": "note",
+                      "expression": "`note`"
+                    },
+                    {
+                      "name": "granted_at",
+                      "expression": "`granted_at`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "user_email",
+                    "displayName": "User"
+                  },
+                  {
+                    "fieldName": "region_label",
+                    "displayName": "Region"
+                  },
+                  {
+                    "fieldName": "sees_costs",
+                    "displayName": "Sees costs",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "Yes"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#F2A600"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "No"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#A3ADBB"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "note",
+                    "displayName": "Note"
+                  },
+                  {
+                    "fieldName": "granted_at",
+                    "displayName": "Granted (UTC)"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Access table",
+                "showDescription": true,
+                "description": "Current state · latest view, not filtered · one row per user and region"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 5,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "table_access_changes",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "access_changes",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "changed_at",
+                      "expression": "`changed_at`"
+                    },
+                    {
+                      "name": "changed_by",
+                      "expression": "`changed_by`"
+                    },
+                    {
+                      "name": "change_type",
+                      "expression": "`change_type`"
+                    },
+                    {
+                      "name": "statement",
+                      "expression": "`statement`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "changed_at",
+                    "displayName": "When (UTC)"
+                  },
+                  {
+                    "fieldName": "changed_by",
+                    "displayName": "By"
+                  },
+                  {
+                    "fieldName": "change_type",
+                    "displayName": "Change",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "INSERT"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "UPDATE"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#F2A600"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "DELETE"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "MERGE"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#2563EB"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "statement",
+                    "displayName": "Statement"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Access changes",
+                "showDescription": true,
+                "description": "INSERT / UPDATE / DELETE on the access table, from system.query.history · newest first"
+              }
+            }
+          },
+          "position": {
+            "x": 5,
+            "y": 9,
+            "width": 7,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "sec_usage",
+            "multilineTextboxSpec": {
+              "lines": [
+                "#### Dashboard usage\n",
+                "Who opens which published dashboard, from system.access.audit (last 90 days).\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "chart_usage_daily",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage_daily",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "view_date",
+                      "expression": "`view_date`"
+                    },
+                    {
+                      "name": "views",
+                      "expression": "`views`"
+                    },
+                    {
+                      "name": "dashboard",
+                      "expression": "`dashboard`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "view_date",
+                  "displayName": "Day",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "views",
+                  "displayName": "Views",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "dashboard",
+                  "displayName": "Dashboard",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Views per day",
+                "showDescription": true,
+                "description": "Published dashboard opened · per dashboard"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 16,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "table_usage_by_user",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage_by_user",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "dashboard",
+                      "expression": "`dashboard`"
+                    },
+                    {
+                      "name": "user_email",
+                      "expression": "`user_email`"
+                    },
+                    {
+                      "name": "view_date",
+                      "expression": "`view_date`"
+                    },
+                    {
+                      "name": "views",
+                      "expression": "`views`"
+                    },
+                    {
+                      "name": "last_viewed",
+                      "expression": "`last_viewed`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "dashboard",
+                    "displayName": "Dashboard"
+                  },
+                  {
+                    "fieldName": "user_email",
+                    "displayName": "User"
+                  },
+                  {
+                    "fieldName": "view_date",
+                    "displayName": "Day"
+                  },
+                  {
+                    "fieldName": "views",
+                    "displayName": "Views",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "last_viewed",
+                    "displayName": "Last opened (UTC)"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Views per user and day",
+                "showDescription": true,
+                "description": "Who opened which dashboard"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 16,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "access_guide",
+            "multilineTextboxSpec": {
+              "lines": [
+                "#### Using the dashboards\n",
+                "\n",
+                "- **Sales & Store Performance** is for business users: pick a month, region or store at the top of a page; KPI cards show this year, last year and the change. What you see depends on your access: only your regions, and costs and margins only if you may see them.\n",
+                "- **Platform Ops** (this dashboard) is for the data team: *Ingestion* (are the loads on time?), *Data quality* (are the rules passing?), *Access & usage* (who may see what, who uses what), *About* (definitions).\n",
+                "- **No data?** You are not in the access table yet: ask the data owner. Filters apply to their own page only.\n",
+                "- **Alerts** email the data team when a table is stale or failed, a quality rule fails in silver or gold, or a load is unusually big or empty.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 22,
+            "width": 12,
+            "height": 5
           }
         }
       ]

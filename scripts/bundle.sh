@@ -7,7 +7,8 @@
 # Commands
 #   validate                 render dashboards, then `bundle validate`
 #   deploy                   render dashboards, then `bundle deploy` (no auto-approve:
-#                            destructive changes stop the deploy for a human to review)
+#                            destructive changes stop the deploy for a human to review),
+#                            then record the dashboards in <catalog>.ops.dashboards
 #   run                      run the project's main job (default <project>_daily; RUN_JOB overrides;
 #                            skipped when the bundle has no such job, e.g. platform_ops)
 #   verify                   execute every deployed dashboard widget query, then the
@@ -52,6 +53,7 @@ case "$command" in
   deploy)
     render
     databricks bundle deploy -t "$target"
+    "$PY" "$ROOT/scripts/register_dashboards.py" --project-dir "$project_dir" --target "$target"
     ;;
   run)
     job="${RUN_JOB:-${project}_daily}"
