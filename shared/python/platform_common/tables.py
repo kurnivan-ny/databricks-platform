@@ -19,6 +19,7 @@ its tables, in build order, in a registry such as ``projects/sales/src/tables/ta
         layer: gold
         sql: gold/sales_store_daily.sql
         write: replace
+        column_tags: {region: {row_scope: region}, cogs: {sensitivity: confidential}}
 
 Write modes
   replace           CREATE OR REPLACE TABLE ... AS SELECT
@@ -31,6 +32,9 @@ Expectations (SQL boolean expressions; NULL counts as a violation)
   expect_or_drop    exclude violating rows; ``<table>_quarantine`` holds the latest build's
                     rejects with the names of the failed rules
   expect_or_fail    abort the build if any row violates the rule
+
+Column tags (``column_tags``) are Unity Catalog governed tags set after every build; ABAC
+policies (``platform_common.governance``) match them. Tags survive ``CREATE OR REPLACE``.
 
 SQL files may use ``${catalog}`` and ``${<schema key>}`` placeholders, rendered from the
 values passed in (identifiers only). Tables are built in registry order, so a table may
@@ -52,6 +56,7 @@ WRITE_MODES = frozenset({"replace", "merge"})
 EXPECTATION_KEYS = ("expect", "expect_or_drop", "expect_or_fail")
 FAILED_RULES_COLUMN = "_failed_rules"
 _LINE_COMMENT = re.compile(r"--[^\n]*")
+_TAG_TEXT = re.compile(r"[A-Za-z0-9_.-]+")
 
 
 @dataclass(frozen=True)
@@ -66,6 +71,7 @@ class TableSpec:
     expect: dict[str, str] = field(default_factory=dict)
     expect_or_drop: dict[str, str] = field(default_factory=dict)
     expect_or_fail: dict[str, str] = field(default_factory=dict)
+    column_tags: dict[str, dict[str, str]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -111,6 +117,9 @@ def parse_registry(data: Mapping[str, Any], base_dir: str | Path) -> Registry:
         values["keys"] = tuple(values.get("keys") or ())
         for key in EXPECTATION_KEYS:
             values[key] = dict(values.get(key) or {})
+        values["column_tags"] = {
+            column: dict(tags or {}) for column, tags in (values.get("column_tags") or {}).items()
+        }
         tables.append(TableSpec(**values))
     return Registry(
         base_dir=Path(base_dir),
@@ -174,6 +183,13 @@ def validate_registry(registry: Registry) -> list[str]:
                 code = _LINE_COMMENT.sub("", text).strip().rstrip(";")
                 if ";" in code:
                     problems.append(f"{label}: SQL file must contain a single SELECT statement")
+        for column, tags in spec.column_tags.items():
+            _check_identifier(f"{label} tagged column", column, problems)
+            if not tags:
+                problems.append(f"{label}: column {column!r} has no tags")
+            for tag in (str(part) for pair in tags.items() for part in pair):
+                if not _TAG_TEXT.fullmatch(tag):
+                    problems.append(f"{label}: invalid tag {tag!r} on {column!r}")
         for key in EXPECTATION_KEYS:
             for rule, constraint in getattr(spec, key).items():
                 _check_identifier(f"{label} rule", rule, problems)
@@ -194,6 +210,11 @@ def table_name(registry: Registry, spec: TableSpec, values: Mapping[str, str]) -
 def render_select(registry: Registry, spec: TableSpec, values: Mapping[str, str]) -> str:
     text = (registry.base_dir / str(spec.sql)).read_text(encoding="utf-8")
     return render(text, values).strip().rstrip(";")
+
+
+def column_tag_sql(target: str, column: str, tags: Mapping[str, str]) -> str:
+    pairs = ", ".join(f"'{key}' = '{value}'" for key, value in tags.items())
+    return f"ALTER TABLE {target} ALTER COLUMN `{column}` SET TAGS ({pairs})"
 
 
 def violation_count_sql(view: str, constraint: str) -> str:
@@ -291,6 +312,8 @@ def build_table(
         spark.sql(merge_sql(target, write_view, spec.keys, spec.delete_missing))
     if spec.comment:
         spark.sql(f"COMMENT ON TABLE {target} IS '{spec.comment}'")
+    for column, tags in spec.column_tags.items():
+        spark.sql(column_tag_sql(target, column, tags))
     log(f"{target}: {spec.write} ({rows} source rows, {quarantined} quarantined)")
     return BuildResult(target, spec.write, rows, quarantined, warnings)
 

@@ -81,9 +81,10 @@ def test_github_output(repo, tmp_path, monkeypatch, capsys):
 def test_consumers_deploy_after_producers():
     from changed_projects import deploy_order
 
-    assert deploy_order(["sales", "platform_ops", "finance"]) == [
+    assert deploy_order(["sales", "platform_ops", "governance", "finance"]) == [
         "finance",
         "sales",
+        "governance",
         "platform_ops",
     ]
     assert deploy_order(["sales"]) == ["sales"]

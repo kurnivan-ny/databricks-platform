@@ -1,0 +1,78 @@
+# Databricks Asset Bundle for "governance": attribute-based access control (ABAC) on the
+# catalogs. Deployed independently: scripts/bundle.sh governance <dev|prod> <command>
+#
+# The job applies platform_common.governance: tag audit, the access table
+# <catalog>.governance.user_access, the policy functions, the catalog-level column-mask
+# and row-filter policies, then read grants on gold. PROD only: in DEV (enforce_abac
+# false) the same job removes any policies so development data stays unrestricted.
+bundle:
+  name: governance
+
+include:
+  - resources/*.yml
+
+sync:
+  # Same layout as the other projects: files land under
+  # ${workspace.file_path}/projects/governance/... and ${workspace.file_path}/shared/python/...
+  paths:
+    - .
+    - ../../shared/python
+  exclude:
+    - tests/**
+
+variables:
+  catalog:
+    description: Unity Catalog catalog for this environment (dev or prod).
+  governance_schema:
+    description: Schema with the access table and the policy functions.
+    default: governance
+  viewer_schemas:
+    description: Comma-separated schemas that account users may read (rows and costs still limited).
+    default: gold
+  enforce_abac:
+    description: true = create policies and grants; false = remove the policies.
+    default: "false"
+  name_prefix:
+    description: >-
+      Prefix for job names. Empty in prod (the environment is carried by the
+      `environment` tag and the workspace folder).
+    default: ""
+
+targets:
+  dev:
+    default: true
+    workspace:
+      root_path: /Workspace/databricks-platform/dev/${bundle.name}
+    permissions:
+      - level: CAN_MANAGE
+        group_name: users
+    presets:
+      trigger_pause_status: PAUSED
+      tags:
+        project: governance
+        environment: dev
+    variables:
+      catalog: dev
+      enforce_abac: "false"
+      name_prefix: "[dev] "
+
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/databricks-platform/prod/${bundle.name}
+    presets:
+      tags:
+        project: governance
+        environment: prod
+    variables:
+      catalog: prod
+      enforce_abac: "true"
+    # The run-as identity is exempt from the policies (it builds the tables); only it may
+    # change this job.
+    run_as:
+      user_name: ${workspace.current_user.userName}
+    permissions:
+      - level: CAN_MANAGE
+        user_name: ${workspace.current_user.userName}
+      - level: CAN_VIEW
+        group_name: users

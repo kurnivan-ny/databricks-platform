@@ -328,6 +328,7 @@ Design rules that are easy to break when editing:
 | Catalogs `dev`, `prod` and schemas `bronze`, `silver`, `gold`, `ops` | you, once, with `scripts/bootstrap_uc.sql` | Several projects share them, so destroying one project must never delete them. |
 | Tables (bronze, silver, gold, quarantine) and ops tables | the job, every run | They are data, built from the source and the SQL files. |
 | Secret scope `neon-prod` | you, once, with the CLI ([secrets.md](secrets.md)) | Secrets must never be in Git. |
+| Governed tags, ABAC policies, access table | tags: you, once; the rest: the `governance` job | Policies are not a bundle resource type; access rows hold user emails. |
 | Metric views | the job's `publish_metric_views` step | Metric views are not yet a bundle resource type. |
 
 ## 8. What else a bundle can deploy
@@ -443,6 +444,8 @@ bash scripts/bundle.sh sales dev verify
 * **No passwords in the code.** Secrets live only in GitHub Secrets and a Databricks secret
   scope ([secrets.md](secrets.md)).
 * **PROD needs a human approval** in GitHub.
+* **PROD data is need-to-know.** Users see only their regions, and costs only if allowed
+  (ABAC, see the [governance project](../projects/governance/README.md)).
 * **PROD cannot be deployed from a laptop** by accident; `bundle.sh` refuses unless
   `ALLOW_LOCAL_PROD=1` is set.
 * **Only changed projects deploy.** A change in `sales` does not redeploy `finance`.

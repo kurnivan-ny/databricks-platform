@@ -52,6 +52,7 @@ def registry_dir(tmp_path):
                 sql: gold/daily.sql
                 write: replace
                 comment: Daily totals.
+                column_tags: {store_id: {row_scope: region}}
             """
         )
     )
@@ -84,6 +85,26 @@ def test_registry_loads_and_validates(registry_dir):
         (
             {"name": "t-1", "layer": "gold", "write": "replace", "sql": "x.sql"},
             "Invalid identifier",
+        ),
+        (
+            {
+                "name": "t",
+                "layer": "gold",
+                "write": "replace",
+                "sql": "x.sql",
+                "column_tags": {"c": {"k": "it's"}},
+            },
+            "invalid tag",
+        ),
+        (
+            {
+                "name": "t",
+                "layer": "gold",
+                "write": "replace",
+                "sql": "x.sql",
+                "column_tags": {"c": {}},
+            },
+            "has no tags",
         ),
         (
             {"name": "t", "layer": "gold", "write": "replace", "sql": "x.sql", "comment": "it's"},
@@ -123,6 +144,9 @@ def test_replace_creates_table_from_rendered_sql(registry_dir):
         "CREATE OR REPLACE TABLE `dev`.`gold`.`daily` AS SELECT * FROM _stage_daily"
     )
     assert spark.executed("COMMENT ON TABLE `dev`.`gold`.`daily` IS 'Daily totals.'")
+    assert spark.executed(
+        "ALTER TABLE `dev`.`gold`.`daily` ALTER COLUMN `store_id` SET TAGS ('row_scope' = 'region')"
+    )
     assert result.rows_written == 10
 
 
