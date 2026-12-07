@@ -1,0 +1,19 @@
+# AI/BI Genie space: ask the sales metric views questions in plain language.
+# The committed template (genie/*.geniespace.json) uses __CATALOG__/__GOLD_SCHEMA__ tokens
+# like the dashboard; scripts/bundle.sh renders it per target into .build/genie/.
+# Genie runs queries as the person asking, so the ABAC row filter and cost mask apply.
+resources:
+  genie_spaces:
+    sales_assistant:
+      title: "${var.name_prefix}Sales Assistant"
+      description: >-
+        Ask about net sales, same-store sales growth, margins, traffic, conversion, ATV and
+        categories by store, region and month. Answers come from the sales metric views
+        and respect your data access.
+      warehouse_id: ${var.warehouse_id}
+      file_path: ../.build/genie/sales_assistant.geniespace.json
+      # Everyone may ask (CAN_RUN; the target's CAN_VIEW alone would not allow it, and the
+      # CLI warns that `users` is set twice). What they see is limited by ABAC.
+      permissions:
+        - level: CAN_RUN
+          group_name: users

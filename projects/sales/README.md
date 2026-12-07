@@ -24,6 +24,12 @@ PostgreSQL), ingested over JDBC.
   (month, region, store, store type) applies to every page; the month filter defaults to the
   last 3 complete months. See [how the dashboard is built](../../docs/how-it-works.md#how-the-dashboard-is-built).
 
+* **Genie space `Sales Assistant`** (`[dev] …` in dev): ask the metric views questions in
+  plain language ("net sales by region last month", "which store grew fastest?"). Defined
+  in `genie/sales_assistant.geniespace.json` (instructions, example SQL, sample questions;
+  `__CATALOG__` tokens rendered per target like the dashboard). Genie queries run as the
+  person asking, so the ABAC region filter and cost mask apply. Everyone has `CAN_RUN`.
+
 **Source system.** A simulated point-of-sale database in Neon (`src/sales/oltp/`, workflow
 `oltp-simulator.yml`): schema `pos` with stores, products (soft delete), store traffic,
 transactions and lines. Neon has one branch, `main`; both the `dev` and `prod` catalogs read

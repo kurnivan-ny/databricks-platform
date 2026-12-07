@@ -1,0 +1,133 @@
+{
+  "version": 2,
+  "config": {
+    "sample_questions": [
+      {
+        "id": "01f1f000000000000000000000000001",
+        "question": [
+          "What were net sales by region last month?"
+        ]
+      },
+      {
+        "id": "01f1f000000000000000000000000002",
+        "question": [
+          "Which store grew fastest year on year?"
+        ]
+      },
+      {
+        "id": "01f1f000000000000000000000000003",
+        "question": [
+          "How did conversion rate change compared with last year?"
+        ]
+      },
+      {
+        "id": "01f1f000000000000000000000000004",
+        "question": [
+          "Which category has the highest return rate?"
+        ]
+      },
+      {
+        "id": "01f1f000000000000000000000000005",
+        "question": [
+          "What is the average transaction value per store this year?"
+        ]
+      }
+    ]
+  },
+  "data_sources": {
+    "tables": [
+      {
+        "identifier": "__CATALOG__.__GOLD_SCHEMA__.sales_category_metrics"
+      },
+      {
+        "identifier": "__CATALOG__.__GOLD_SCHEMA__.sales_store_metrics"
+      }
+    ]
+  },
+  "instructions": {
+    "text_instructions": [
+      {
+        "id": "01f1f000000000000000000000000006",
+        "content": [
+          "You answer questions about retail sales and store performance from two Unity Catalog metric views.\n",
+          "* sales_store_metrics: one row per store and month. KPIs: net_sales, gross_sales, discounts, returns, cogs, gross_margin, gross_margin_pct, traffic, transactions, units_sold, conversion_rate, atv (average transaction value), upt (units per transaction), asp (average selling price), sales_per_m2, return_rate, discount_rate, same_store_sales_growth (SSSG).\n",
+          "* sales_category_metrics: one row per store, product category and month. Use it for questions about categories (Apparel, Beauty, Electronics, Home, Grocery).\n",
+          "* Query metric views with MEASURE(<measure>) and GROUP BY the dimensions, e.g. SELECT region, MEASURE(net_sales) FROM sales_store_metrics GROUP BY region. Never SUM a ratio: every ratio measure (conversion_rate, atv, gross_margin_pct, ...) is already correct at any grouping.\n",
+          "* Prior year and growth: <measure>_py is the same months last year; <measure>_yoy is the relative change (0.05 = +5 %); <rate>_yoy_pts is the change in percentage points. Same-store sales growth only counts comparable stores (open 13+ full months) and is the official growth KPI.\n",
+          "* month is the first day of the month; year is the calendar year. \"Last month\" means the last complete month. Amounts are in the local currency, excluding VAT.\n",
+          "* Regions are North, South, East and West. Store names identify stores; store_id is the code (S001...).\n",
+          "* Access is limited per user: people see only their regions, and cogs, gross_margin and gross_margin_pct are empty (NULL) unless they may see costs. If those come back empty, say that cost figures are not available for this user instead of reporting zero."
+        ]
+      }
+    ],
+    "example_question_sqls": [
+      {
+        "id": "01f1f000000000000000000000000007",
+        "question": [
+          "What were net sales and same-store sales growth by region last month?"
+        ],
+        "sql": [
+          "SELECT\n",
+          "  region,\n",
+          "  MEASURE(net_sales) AS net_sales,\n",
+          "  MEASURE(net_sales_yoy) AS net_sales_yoy,\n",
+          "  MEASURE(same_store_sales_growth) AS same_store_sales_growth\n",
+          "FROM __CATALOG__.__GOLD_SCHEMA__.sales_store_metrics\n",
+          "WHERE month = add_months(date_trunc('MONTH', current_date()), -1)\n",
+          "GROUP BY region\n",
+          "ORDER BY net_sales DESC"
+        ]
+      },
+      {
+        "id": "01f1f000000000000000000000000008",
+        "question": [
+          "Which stores have the best conversion rate this year?"
+        ],
+        "sql": [
+          "SELECT\n",
+          "  store_name,\n",
+          "  region,\n",
+          "  MEASURE(conversion_rate) AS conversion_rate,\n",
+          "  MEASURE(traffic) AS traffic,\n",
+          "  MEASURE(transactions) AS transactions\n",
+          "FROM __CATALOG__.__GOLD_SCHEMA__.sales_store_metrics\n",
+          "WHERE year = year(current_date())\n",
+          "GROUP BY store_name, region\n",
+          "ORDER BY conversion_rate DESC"
+        ]
+      },
+      {
+        "id": "01f1f000000000000000000000000009",
+        "question": [
+          "Show the monthly net sales trend with last year"
+        ],
+        "sql": [
+          "SELECT\n",
+          "  month,\n",
+          "  MEASURE(net_sales) AS net_sales,\n",
+          "  MEASURE(net_sales_py) AS net_sales_last_year\n",
+          "FROM __CATALOG__.__GOLD_SCHEMA__.sales_store_metrics\n",
+          "GROUP BY month\n",
+          "ORDER BY month"
+        ]
+      },
+      {
+        "id": "01f1f00000000000000000000000000a",
+        "question": [
+          "Gross margin % by category compared with last year"
+        ],
+        "sql": [
+          "SELECT\n",
+          "  category,\n",
+          "  MEASURE(gross_margin_pct) AS gross_margin_pct,\n",
+          "  MEASURE(gross_margin_pct_py) AS gross_margin_pct_last_year,\n",
+          "  MEASURE(gross_margin_pct_yoy_pts) AS change_pts\n",
+          "FROM __CATALOG__.__GOLD_SCHEMA__.sales_category_metrics\n",
+          "WHERE year = year(current_date())\n",
+          "GROUP BY category\n",
+          "ORDER BY gross_margin_pct DESC"
+        ]
+      }
+    ]
+  }
+}
