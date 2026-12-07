@@ -32,7 +32,9 @@ PostgreSQL), ingested over JDBC.
 
 **Source system.** A simulated point-of-sale database in Neon (`src/sales/oltp/`, workflow
 `oltp-simulator.yml`): schema `pos` with stores, products (soft delete), store traffic,
-transactions and lines. Neon has one branch, `main`; both the `dev` and `prod` catalogs read
+transactions and lines, plus the back-office schemas `inventory` (stock movements, stock on
+hand) and `finance` (store expenses, sales budget) that the simulator derives from the POS
+data for the inventory and finance projects. Neon has one branch, `main`; both the `dev` and `prod` catalogs read
 it with the read-only `lakehouse_ro` login in secret scope `neon-prod`. See
 [the runbook](../../docs/runbook.md#neon-oltp-source-sales).
 

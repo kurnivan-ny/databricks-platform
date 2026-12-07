@@ -49,6 +49,31 @@ jobs:
       - run: ruff format --check .
       - run: pytest
 
+  simulator-sql:
+    name: Simulator SQL (Postgres)
+    # The simulator's migrations and back-office SQL against a throw-away PostgreSQL 16
+    # (never Neon). The password belongs to this disposable container only.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PG_TEST_URL: postgresql://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt -r projects/sales/src/sales/oltp/requirements.txt
+      - run: pytest projects/sales/tests/integration
+
   validate:
     name: Validate bundle · ${{ matrix.project }}
     needs: changes

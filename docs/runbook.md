@@ -189,16 +189,34 @@ branch and re-run `migrate`.
 for watermark loads. Migrations are applied once, in order, and recorded in
 `public.schema_migrations` with a checksum. Never edit an applied migration; add a new file.
 
+**Back office** (`sql/V004__inventory_schema.sql`, `sql/V005__finance_schema.sql`, logic in
+`backoffice.py`): derived from the POS data in SQL after every `seed` and `tick`, in one
+transaction, idempotent.
+
+| Table | Rows | How |
+|---|---|---|
+| `inventory.stock_movements` | one per stock change | OPENING stock (1.5 × first-month weekly units), SALE / RETURN per POS line, weekly supplier RECEIPT on Mondays (last week's net units, cases of 6); insert-only |
+| `inventory.stock_on_hand` | store × product | sum of the movements, updated when it changes |
+| `finance.store_expenses` | store × month × category | RENT 25/m², UTILITIES 4/m² (seasonal), STAFF 4,500 + 0.35/visitor, MARKETING 2 % of net sales; the current month accrues |
+| `finance.sales_budget` | store × month | last year's net sales of the month × 1.05, set once |
+
+`lakehouse_ro` reads both schemas (granted by the migrations). The first `tick` after
+V004/V005 derives the whole history (about a minute). The SQL is tested on a real
+PostgreSQL 16 in CI (*Simulator SQL (Postgres)*); locally:
+`PG_TEST_URL=postgresql://postgres@localhost:5432/postgres pytest projects/sales/tests/integration`
+against a throw-away Postgres, never Neon (the tests drop the schemas).
+
 **First run** (Actions → *OLTP simulator* → Run workflow):
 
 0. Create `lakehouse_ro` with SQL (see Roles above).
-1. `migrate`: creates the schema and grants.
-2. `seed`: master data and every business day since `start_date` (a few minutes).
+1. `migrate`: creates the schemas (`pos`, `inventory`, `finance`) and grants.
+2. `seed`: master data, every business day since `start_date`, then the back office (a few
+   minutes).
 
 After that the schedule runs `tick` every 2 hours, 09-21 UTC (GitHub runs schedules
 best-effort, so some slots are skipped; each tick catches up to now): new receipts up
-to now, today's door-counter totals, and occasional master-data changes (price change, product
-discontinued or relaunched).
+to now, today's door-counter totals, occasional master-data changes (price change, product
+discontinued or relaunched), and the back office (stock movements, expenses, budgets).
 
 **Run it locally** (same code; it writes to the real source, so prefer `tick` or a throwaway
 Neon branch). Set the secret in your own terminal,

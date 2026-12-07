@@ -24,6 +24,7 @@ class FakePos:
         self.traffic: dict[tuple, int] = {}
         self.txns: dict[str, tuple] = {}
         self.lines: dict[tuple, tuple] = {}
+        self.back_office_days: list = []
 
     def applied_migrations(self):
         return dict(self.migrations)
@@ -61,6 +62,10 @@ class FakePos:
             row["unit_price"] = mutation.unit_price
         else:
             row["is_deleted"] = mutation.kind == "discontinue"
+
+    def sync_back_office(self, today):
+        self.back_office_days.append(today)
+        return {"inventory stock on hand": 0}
 
 
 # ------------------------------------------------------------------ migrations
@@ -179,6 +184,8 @@ def test_seed_is_idempotent_and_tick_adds_the_new_hours():
         "V001__pos_schema",
         "V002__lakehouse_reader_grants",
         "V003__lakehouse_ro_grants",
+        "V004__inventory_schema",
+        "V005__finance_schema",
     ]
     assert summary.days == 13 and summary.transactions > 0 and summary.lines > 0
 
@@ -189,6 +196,8 @@ def test_seed_is_idempotent_and_tick_adds_the_new_hours():
     assert later.days == 1  # only today is re-synced
     assert later.transactions > 0 and later.traffic_rows == 6  # every store's counter grew
     assert db.last_business_date() == DAY
+    # the back office is derived after every seed and tick, as of the simulated day
+    assert db.back_office_days == [first.date(), first.date(), DAY]
 
 
 def test_tick_catches_up_missed_days():
