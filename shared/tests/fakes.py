@@ -27,12 +27,16 @@ class FakeCatalog:
 
 
 class FakeSpark:
-    def __init__(self, existing=(), counts=None, default_count=10):
+    def __init__(self, existing=(), counts=None, default_count=10, columns=()):
         self.statements: list[str] = []
         self.temp_views: list[str] = []
         self.catalog = FakeCatalog(set(existing))
         self.counts = counts or {}  # substring of the SQL -> COUNT(*) answer
         self.default_count = default_count
+        self.columns = list(columns)  # what spark.table(<view>).columns returns
+
+    def table(self, name: str):
+        return type("Frame", (), {"columns": self.columns})()
 
     def sql(self, statement: str) -> FakeResult:
         self.statements.append(statement)

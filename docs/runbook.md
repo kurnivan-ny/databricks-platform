@@ -250,7 +250,7 @@ FROM dev.ops.ingestion_runs ORDER BY started_at DESC LIMIT 20;
 
 ## Data quality (DQX)
 
-The `data_quality` task runs the rules in `projects/sales/src/quality/dq_checks.yml` with
+The `dq_silver` (bronze + silver, before gold) and `data_quality` (gold) tasks run the rules in `projects/sales/src/quality/dq_checks.yml` with
 Databricks Labs DQX (pinned in the job's `dqx` environment) and logs every rule's result:
 
 ```sql
@@ -259,9 +259,15 @@ FROM dev.ops.dq_results ORDER BY checked_at DESC LIMIT 50;
 SELECT table_name, rule, message, row_json FROM dev.ops.dq_failures ORDER BY checked_at DESC LIMIT 20;
 ```
 
-* **Report-only.** FAIL and WARN never fail the task; they show on the Platform Ops *Data
-  quality* page. The task fails only when checks cannot run (status `ERROR`: bad rule, missing
-  table, DQX error); the other tables are still checked.
+* **Enforced rules stop the job.** A rule with `enforce: true` (error rules in silver or gold
+  only) that FAILs fails its task after every result is logged: in `dq_silver` the job stops
+  before gold is rebuilt, so the dashboards keep the last good numbers; in `data_quality`
+  the job fails. Either way the failure email and the Platform Ops alert follow. Fix the
+  data or the code, then re-run the job.
+* **Everything else is report-only.** FAIL and WARN of other rules never fail the task; bronze
+  is never enforced (it shows what the source sends). The task also fails when checks cannot
+  run (status `ERROR`: bad rule, missing table, DQX error); the other tables are still
+  checked.
 * **Add a rule:** add a check under the table with a unique `name`, a plain-language
   `description` (shown on the dashboard; not passed to DQX), a `dimension` (`completeness`,
   `uniqueness`, `validity`, `accuracy`, `consistency`, `integrity` or `timeliness`; see the
@@ -339,6 +345,7 @@ passwords are in [secrets.md](secrets.md#6-rotation). In short, for a token:
 | Email "job failed" from Databricks | PROD jobs email the deploying user on failure. Open the run link in the email; the failing task's output has the error. |
 | `Path (C:/Program Files/Git/Workspace/...) doesn't start with '/'` | Git Bash rewrote a workspace path. Prefix the command with `MSYS_NO_PATHCONV=1`. |
 | Deploy stops asking to confirm deleting or recreating resources | A destructive change was detected. Review it locally with `bash scripts/bundle.sh <p> dev deploy`. Only after review, run `databricks bundle deploy --auto-approve`. |
+| `dq_silver` / `data_quality` fails with `enforced rule(s) failed` | A critical rule found bad data; the message names layer, table, rule and rows. See the failing rows on Platform Ops → Data quality → sample failing rows, fix the cause, re-run the job. |
 | `data_quality` fails with `checks could not run for: …` | See `error_message` in `ops.dq_results` (status `ERROR`). Usually a rule DQX rejects or a table that does not exist yet. |
 | Job fails in `quality_checks` | The failing check is printed in the task output. KPI mismatches mean the metric view and `src/sales/kpis.py` disagree. |
 | `verify` fails on a widget | The printed SQL is exactly what the widget runs. A missing measure or dimension means the dashboard and the metric view are out of sync. |

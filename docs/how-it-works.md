@@ -77,8 +77,8 @@ Example: you change the formula for **net sales**.
 The job `sales_daily` runs these steps; data quality runs beside the metric views:
 
 ```text
-Neon (pos) ─JDBC─▶ BRONZE → SILVER → GOLD → METRIC VIEWS → QUALITY CHECKS
-                                       └──▶ DATA QUALITY (DQX, report-only)
+Neon (pos) ─JDBC─▶ BRONZE → SILVER → DQ GATE → GOLD → METRIC VIEWS → QUALITY CHECKS
+                                 (silver rules)   └──▶ DATA QUALITY (gold rules)
                                               │
                                               ▼
                                           DASHBOARD

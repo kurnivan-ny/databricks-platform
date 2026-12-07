@@ -23,6 +23,12 @@ its tables, in build order, in a registry such as ``projects/sales/src/tables/ta
 
 Write modes
   replace           CREATE OR REPLACE TABLE ... AS SELECT
+  scd2              Slowly changing dimension type 2 on ``keys``: one row per version with
+                    valid_from / valid_to / is_current / row_hash. A change in any non-key
+                    column closes the current version (valid_to) and inserts a new one;
+                    valid_from is the ``effective_from`` source column (else build time).
+                    A key missing from the source gets its current version closed unless
+                    ``delete_missing: false``. Unchanged rows are left alone.
   merge             MERGE on ``keys``; rows missing from the source are deleted unless
                     ``delete_missing: false``. Columns added to the SELECT are added to
                     the table (MERGE WITH SCHEMA EVOLUTION)
@@ -52,7 +58,8 @@ from typing import Any
 from platform_common.identifiers import qualified_name, validate_identifier
 from platform_common.templating import placeholders, render
 
-WRITE_MODES = frozenset({"replace", "merge"})
+WRITE_MODES = frozenset({"replace", "merge", "scd2"})
+SCD2_COLUMNS = ("valid_from", "valid_to", "is_current", "row_hash")
 EXPECTATION_KEYS = ("expect", "expect_or_drop", "expect_or_fail")
 FAILED_RULES_COLUMN = "_failed_rules"
 _LINE_COMMENT = re.compile(r"--[^\n]*")
@@ -68,6 +75,7 @@ class TableSpec:
     sql: str | None = None  # path relative to the registry file
     keys: tuple[str, ...] = ()
     delete_missing: bool = True
+    effective_from: str | None = None  # scd2: source timestamp a version starts at
     expect: dict[str, str] = field(default_factory=dict)
     expect_or_drop: dict[str, str] = field(default_factory=dict)
     expect_or_fail: dict[str, str] = field(default_factory=dict)
@@ -164,11 +172,15 @@ def validate_registry(registry: Registry) -> list[str]:
             problems.append(f"{label}: unknown write mode {spec.write!r}")
         if not spec.sql:
             problems.append(f"{label}: 'sql' is required")
-        if spec.write == "merge":
+        if spec.write in ("merge", "scd2"):
             if not spec.keys:
-                problems.append(f"{label}: merge needs 'keys'")
+                problems.append(f"{label}: {spec.write} needs 'keys'")
             for key in spec.keys:
                 _check_identifier(f"{label} key", key, problems)
+        if spec.effective_from:
+            _check_identifier(f"{label} effective_from", spec.effective_from, problems)
+            if spec.write != "scd2":
+                problems.append(f"{label}: effective_from is only for write: scd2")
         if "'" in spec.comment or "\\" in spec.comment:
             problems.append(f"{label}: comment must not contain quotes or backslashes")
         if spec.sql:
@@ -215,6 +227,55 @@ def render_select(registry: Registry, spec: TableSpec, values: Mapping[str, str]
 def column_tag_sql(target: str, column: str, tags: Mapping[str, str]) -> str:
     pairs = ", ".join(f"'{key}' = '{value}'" for key, value in tags.items())
     return f"ALTER TABLE {target} ALTER COLUMN `{column}` SET TAGS ({pairs})"
+
+
+def scd2_stage_sql(
+    view: str, source: str, keys: Iterable[str], columns: Iterable[str], effective_from: str | None
+) -> str:
+    """The source rows as new versions: hash of the tracked columns, open validity."""
+    keys = list(keys)
+    tracked = [c for c in columns if c not in keys and c != effective_from]
+    start = f"CAST(`{effective_from}` AS TIMESTAMP)" if effective_from else "current_timestamp()"
+    row_hash = "sha2(to_json(struct(" + ", ".join(f"`{c}`" for c in tracked) + ")), 256)"
+    return (
+        f"CREATE OR REPLACE TEMP VIEW {view} AS SELECT *, {start} AS valid_from, "
+        "CAST(NULL AS TIMESTAMP) AS valid_to, TRUE AS is_current, "
+        f"{row_hash} AS row_hash FROM {source}"
+    )
+
+
+def scd2_merge_sql(
+    target: str, view: str, keys: Iterable[str], columns: Iterable[str], close_missing: bool
+) -> str:
+    """Close the current version of changed keys and insert their new version (SCD Type 2).
+
+    Changed keys appear twice in the source: once with their key (matches the current
+    version, which is closed) and once with a NULL merge key (never matches, so it is
+    inserted as the new current version). Unchanged keys match with an equal hash: no-op.
+    """
+    keys = list(keys)
+    merge_keys = ", ".join(f"s.`{k}` AS `_mk_{k}`" for k in keys)
+    null_keys = ", ".join(f"NULL AS `_mk_{k}`" for k in keys)
+    join = " AND ".join(f"c.`{k}` <=> s.`{k}`" for k in keys)
+    on = " AND ".join(f"t.`{k}` <=> s.`_mk_{k}`" for k in keys)
+    cols = [*columns, *SCD2_COLUMNS]
+    statement = (
+        f"MERGE INTO {target} AS t USING ("
+        f"SELECT {merge_keys}, s.* FROM {view} AS s "
+        f"UNION ALL SELECT {null_keys}, s.* FROM {view} AS s "
+        f"JOIN {target} AS c ON {join} AND c.is_current WHERE c.row_hash <> s.row_hash"
+        f") AS s ON {on} AND t.is_current "
+        "WHEN MATCHED AND t.row_hash <> s.row_hash "
+        "THEN UPDATE SET is_current = FALSE, valid_to = s.valid_from "
+        f"WHEN NOT MATCHED THEN INSERT ({', '.join(f'`{c}`' for c in cols)}) "
+        f"VALUES ({', '.join(f's.`{c}`' for c in cols)})"
+    )
+    if close_missing:
+        statement += (
+            " WHEN NOT MATCHED BY SOURCE AND t.is_current "
+            "THEN UPDATE SET is_current = FALSE, valid_to = current_timestamp()"
+        )
+    return statement
 
 
 def violation_count_sql(view: str, constraint: str) -> str:
@@ -306,7 +367,15 @@ def build_table(
     rows = _scalar(spark, f"SELECT COUNT(*) FROM {write_view}")
     exists = spark.catalog.tableExists(target.replace("`", ""))
 
-    if spec.write == "replace" or not exists:
+    if spec.write == "scd2":
+        columns = list(spark.table(write_view).columns)
+        versions = f"{stage_view}_scd2"
+        spark.sql(scd2_stage_sql(versions, write_view, spec.keys, columns, spec.effective_from))
+        if exists:
+            spark.sql(scd2_merge_sql(target, versions, spec.keys, columns, spec.delete_missing))
+        else:
+            spark.sql(f"CREATE OR REPLACE TABLE {target} AS SELECT * FROM {versions}")
+    elif spec.write == "replace" or not exists:
         spark.sql(f"CREATE OR REPLACE TABLE {target} AS SELECT * FROM {write_view}")
     else:
         spark.sql(merge_sql(target, write_view, spec.keys, spec.delete_missing))
@@ -322,7 +391,6 @@ def build_tables(
     spark: Any,
     registry_path: str | Path,
     values: Mapping[str, str],
-    landing_path: str | None = None,
     layers: Iterable[str] | None = None,
     log: Callable[[str], None] = print,
 ) -> list[BuildResult]:
