@@ -69,11 +69,16 @@ tables:
 
   # ------------------------------------------------------------------ gold (base measures)
   # Additive measures only. KPI ratios live in the metric views (src/metric_views).
+  # column_tags are the ABAC attributes (platform_common.governance): region columns are
+  # filtered by the user's regions, cost columns masked unless the user may see costs.
   - name: sales_store_daily
     layer: gold
     comment: Additive sales and footfall measures per store and business day.
     sql: gold/sales_store_daily.sql
     write: replace
+    column_tags:
+      region: {row_scope: region}
+      cogs: {sensitivity: confidential}
     expect_or_fail:
       net_sales_reconciles: abs(net_sales - (gross_sales - discounts - returns)) < 0.005
 
@@ -82,6 +87,10 @@ tables:
     comment: Base measures per store and month with comparable flag and like-for-like prior-year measures. Source of the sales_store_metrics metric view.
     sql: gold/sales_store_monthly.sql
     write: replace
+    column_tags:
+      region: {row_scope: region}
+      cogs: {sensitivity: confidential}
+      cogs_py: {sensitivity: confidential}
     expect_or_fail:
       selling_area_positive: selling_area_m2 > 0
       comparable_flag_present: is_comparable IS NOT NULL
@@ -91,3 +100,7 @@ tables:
     comment: Base measures per store, product category and month with like-for-like prior-year measures. Source of the sales_category_metrics metric view.
     sql: gold/sales_category_monthly.sql
     write: replace
+    column_tags:
+      region: {row_scope: region}
+      cogs: {sensitivity: confidential}
+      cogs_py: {sensitivity: confidential}

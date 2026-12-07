@@ -1,0 +1,31 @@
+# Applies the ABAC setup. CI runs it after every deploy; the daily run re-asserts the
+# policies and fails if a new cost or region column in gold has no tag.
+resources:
+  jobs:
+    governance_daily:
+      name: "${var.name_prefix}governance_daily"
+      description: >-
+        ABAC for the catalog: checks column tags, keeps the access table, policy functions,
+        column-mask and row-filter policies, and read grants on gold.
+      max_concurrent_runs: 1
+      schedule:
+        quartz_cron_expression: "0 30 5 * * ?"
+        timezone_id: UTC
+        # dev: paused via presets; prod: active (before the sales job at 06:00).
+
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "4"
+
+      tasks:
+        - task_key: apply_abac
+          environment_key: default
+          spark_python_task:
+            python_file: ../src/jobs/entrypoint.py
+            parameters:
+              - --catalog=${var.catalog}
+              - --schema=${var.governance_schema}
+              - --viewer-schemas=${var.viewer_schemas}
+              - --enforce=${var.enforce_abac}
+              - --files-root=${workspace.file_path}

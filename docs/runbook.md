@@ -12,8 +12,9 @@ Day-to-day operations for the platform. Commands run from the repository root in
 7. [Neon OLTP source (sales)](#neon-oltp-source-sales)
 8. [JDBC ingestion (sales)](#jdbc-ingestion-sales)
 9. [Data quality (DQX)](#data-quality-dqx)
-10. [Rotate tokens and passwords](#rotate-tokens-and-passwords)
-11. [Troubleshooting](#troubleshooting)
+10. [Grant or revoke data access](#grant-or-revoke-data-access)
+11. [Rotate tokens and passwords](#rotate-tokens-and-passwords)
+12. [Troubleshooting](#troubleshooting)
 
 ## Local setup
 
@@ -262,6 +263,48 @@ SELECT table_name, rule, message, row_json FROM dev.ops.dq_failures ORDER BY che
 * **Expected today:** `sales_pos_transactions.store_id_present` FAILs on a few hundred receipts.
   The simulator writes them on purpose; silver drops them, so silver and gold pass.
 
+## Grant or revoke data access
+
+PROD gold data is protected by ABAC ([governance project](../projects/governance/README.md)).
+Access is one row per user and region in `prod.governance.user_access`; a user with no row
+sees nothing. Run these in the SQL editor as the owner. Changes apply on the next query; no
+deploy is needed. Emails never go into Git.
+
+The user must first exist in the workspace (**Settings → Identity and access → Users →
+Add user**).
+
+```sql
+-- See who has access
+SELECT * FROM prod.governance.user_access ORDER BY user_email, region;
+
+-- Region manager: North and East, no costs
+INSERT INTO prod.governance.user_access VALUES
+  ('someone@example.com', 'North', false, 'Region manager', current_timestamp()),
+  ('someone@example.com', 'East',  false, 'Region manager', current_timestamp());
+
+-- Finance: every region, with costs
+INSERT INTO prod.governance.user_access
+VALUES ('finance@example.com', '*', true, 'Finance', current_timestamp());
+
+-- Allow costs for an existing user
+UPDATE prod.governance.user_access SET can_see_cost = true
+WHERE lower(user_email) = lower('someone@example.com');
+
+-- Remove one region / remove the user completely
+DELETE FROM prod.governance.user_access
+WHERE lower(user_email) = lower('someone@example.com') AND region = 'East';
+DELETE FROM prod.governance.user_access WHERE lower(user_email) = lower('someone@example.com');
+
+-- Audit: who changed what, and when
+DESCRIBE HISTORY prod.governance.user_access;
+```
+
+* `region` must match the store region exactly (`North`, `East`, `South`, `West`) or be `*`.
+* `can_see_cost` counts if any of the user's rows has it; costs are `cogs`, `cogs_py` and
+  the gross-margin measures.
+* Removing a user from the workspace also removes their access; delete their rows too so
+  the table stays accurate.
+
 ## Rotate tokens and passwords
 
 Tokens expire (90 days is recommended). The steps for the Databricks tokens and both Neon
@@ -285,6 +328,8 @@ passwords are in [secrets.md](secrets.md#6-rotation). In short, for a token:
 | Job fails in `quality_checks` | The failing check is printed in the task output. KPI mismatches mean the metric view and `src/sales/kpis.py` disagree. |
 | `verify` fails on a widget | The printed SQL is exactly what the widget runs. A missing measure or dimension means the dashboard and the metric view are out of sync. |
 | Compute stopped for the day | The Free Edition fair-use quota is used up. Wait until the next day. |
+| `governance_daily`: `untagged columns, nothing granted` | A gold table has a `region` or `cogs…` column without a tag. Add `column_tags` for it in `tables.yml`, run the project job, then the governance job. |
+| A user sees an empty dashboard in PROD | Deny by default: add them to `prod.governance.user_access` (see above). |
 | `prod is deployed by CI only` | Intentional. Use the *Deploy PROD* workflow. |
 | `ingest_neon`: `SchemaDriftError … TYPE_CHANGED` | A source column changed type. Drop that bronze table and its `ops.ingestion_watermarks` row, then run with `--full-refresh --tables=<table>`. |
 | `ingest_neon`: `connection attempt failed` / timeout | Neon compute waking up or the secret scope points at a wrong host. Re-run; check `databricks secrets list-secrets neon-prod`. |

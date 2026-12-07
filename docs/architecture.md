@@ -88,6 +88,7 @@ measures bronze, silver and gold into `ops` (report-only).*
 | **Unity Catalog metric views are the semantic layer.** Gold tables hold only additive measures; every ratio, prior-year and YoY measure is defined once. | Ratios stay correct at any filter or grouping. The dashboard, SQL and Genie share one definition. |
 | **The job publishes the metric views.** It runs `CREATE OR REPLACE VIEW … WITH METRICS`. | Metric views are not yet a bundle resource type. Redeploying an old release and re-running the job also rolls them back. |
 | **The dashboard reads the metric views directly.** Templates use `__CATALOG__` tokens, rendered per target. | Metric-view datasets need fully qualified names, which bundle variables cannot reach inside the JSON file. |
+| **ABAC with governed tags and catalog policies** (`projects/governance`). Tags are set from `tables.yml`; access lives in a table, not in Git. | One policy per rule covers every current and future tagged table; the repository is public, so user emails stay in the workspace. |
 | **Platform Ops is its own bundle** (`projects/platform_ops`, dashboard only, no job), reading the shared `ops` schema by bare table name. | Operational monitoring for every project in one place; it deploys independently and needs no tokens. |
 
 ## CI/CD design
@@ -123,6 +124,10 @@ approval.*
 
 * No hosts, tokens, passwords or workspace IDs are in the repository. A unit test fails if a
   token pattern is committed. Every credential is listed in [secrets.md](secrets.md).
+* **ABAC on `prod`** ([governance](../projects/governance/README.md)): governed tags on
+  columns, a catalog-level row filter (region) and column mask (costs), and an access table
+  edited with SQL. Users not in the table see nothing; only gold is granted to
+  `account users`; the deploying identity is exempt.
 * Databricks reads Neon with a read-only login (`lakehouse_ro`, created with SQL so it is
   not a `neon_superuser`); only the simulator holds the writer login.
 * Pull requests from forks never receive secrets; bundle validation runs only for

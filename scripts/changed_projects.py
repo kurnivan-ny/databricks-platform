@@ -27,9 +27,10 @@ from pathlib import Path
 PROJECTS_DIR = "projects"
 GLOBAL_PATHS = ("shared/",)
 DEPLOY_TAG = "deploy/{env}/{project}"
-# Projects that read what the others produce deploy last, so their dashboards are verified
-# after the producers' jobs ran (platform_ops reads the ops tables the project jobs write).
-DEPLOY_LAST = ("platform_ops",)
+# Projects that read what the others produce deploy last, in this order: governance checks
+# the column tags the project jobs set before it grants access, and platform_ops reads the
+# ops tables the project jobs write.
+DEPLOY_LAST = ("governance", "platform_ops")
 
 
 def git(*args: str, cwd: Path | None = None) -> str:
