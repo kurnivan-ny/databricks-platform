@@ -544,11 +544,13 @@ def snapshot_sources(
     from_catalog: str,
     refresh: bool = False,
     log: Callable[[str], None] = print,
-) -> list[str]:
+) -> tuple[list[str], list[str]]:
     """DEV: copy the bronze tables of ``from_catalog`` (PROD) instead of reading the source.
 
     The copy is a frozen snapshot: an existing table is kept unless ``refresh`` is set, so
-    DEV data only changes when someone asks for it. Returns the tables (re)created.
+    DEV data only changes when someone asks for it. Returns the tables (re)created and the
+    *source* names of tables ``from_catalog`` does not have yet (a new project before its
+    first PROD run); the caller ingests those from the source.
     """
     config = load_sources(config_path)
     problems = validate_sources(config)
@@ -557,11 +559,15 @@ def snapshot_sources(
     catalog, schema = values[config.catalog_key], values[config.target_schema_key]
     if from_catalog == catalog:
         raise ValueError(f"cannot snapshot {catalog!r} from itself")
-    copied = []
+    copied, missing = [], []
     for spec in config.tables:
         target = qualified_name(catalog, schema, spec.target)
         if not refresh and spark.catalog.tableExists(f"{catalog}.{schema}.{spec.target}"):
             log(f"{target}: frozen snapshot kept")
+            continue
+        if not spark.catalog.tableExists(f"{from_catalog}.{schema}.{spec.target}"):
+            log(f"{target}: not in {from_catalog} yet")
+            missing.append(spec.source)
             continue
         spark.sql(
             f"CREATE OR REPLACE TABLE {target} DEEP CLONE "
@@ -569,4 +575,4 @@ def snapshot_sources(
         )
         copied.append(target)
         log(f"{target}: snapshot copied from {from_catalog}")
-    return copied
+    return copied, missing

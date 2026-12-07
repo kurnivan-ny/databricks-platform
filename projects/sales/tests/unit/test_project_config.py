@@ -93,15 +93,19 @@ def test_no_workspace_host_or_secrets_in_bundle(project_dir):
 def test_job_tasks_use_known_entrypoint_commands(project_dir):
     sys.path.insert(0, str(project_dir / "src" / "jobs"))
     import entrypoint
+    from platform_common import job_entrypoint
 
+    commands = {**job_entrypoint.COMMANDS, **entrypoint.EXTRA}
     job = yaml.safe_load((project_dir / "resources" / "job.yml").read_text())["resources"]["jobs"][
         "sales_daily"
     ]
     for task in job["tasks"]:
         params = task["spark_python_task"]["parameters"]
-        assert params[0] in entrypoint.COMMANDS, task["task_key"]
+        assert params[0] in commands, task["task_key"]
         assert any(p.startswith("--catalog=${var.catalog}") for p in params)
-        args = entrypoint.parse_args([re.sub(r"\$\{[^}]+\}", "dev", p) for p in params])
+        argv = [re.sub(r"\$\{[^}]+\}", "dev", p) for p in params]
+        argv = [re.sub(r"\{\{[^}]+\}\}", "false", p) for p in argv]
+        args = job_entrypoint.parse_args("sales", argv, commands)
         assert args.catalog == "dev"
 
 

@@ -120,12 +120,20 @@ field exists in the metric views and that every table reads only tables built be
 
 ## Add a project
 
-1. Copy `projects/sales` to `projects/<name>`.
-2. Rename the bundle (`bundle.name`), the job key (`<name>_daily`) and the Python package.
-3. Replace the sources, SQL, quality rules, metric views and dashboard with the new
-   project's content. A new source needs its own secret scope ([secrets.md](secrets.md)).
-4. Open a pull request. CI detects the new project automatically, and it deploys only when
-   its own files change.
+1. Run `bash scripts/new_project.sh <name>` (lower-case, e.g. `finance`). It copies
+   `templates/project` to `projects/<name>` with the platform's shape already in place: the
+   job `<name>_daily` (ingest → silver → DQ gate → gold → DQ + metric views) on the shared
+   entrypoint (`platform_common.job_entrypoint`), DEV snapshot of PROD bronze, failure email,
+   tests.
+2. Fill in every `TODO(new-project)` marker the script lists: source tables, SQL, quality
+   rules, metric view, schedule, README. `pytest projects/<name>` fails until none is left.
+3. New source data needs a migration and read grants for the read-only login (see *Neon OLTP
+   source*); another database needs its own secret scope ([secrets.md](secrets.md)). Gold
+   columns named `region` or `cogs…` need ABAC `column_tags`.
+4. Optional: a dashboard (`dashboards/*.lvdash.json` + `resources/dashboard.yml`) or a Genie
+   space, as in `projects/sales`.
+5. Open a pull request. CI detects the new project automatically, deploys it to DEV (tables
+   PROD does not have yet are read from the source), and merging deploys it to PROD.
 
 ## Neon OLTP source (sales)
 

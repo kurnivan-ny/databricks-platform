@@ -49,11 +49,14 @@ projects/<project>/   one Databricks Asset Bundle per project (databricks.yml)
   src/tables/         tables.yml registry + SQL SELECT files
   src/metric_views/   Unity Catalog metric views (KPI formulas)
   src/<package>/      project Python (Neon OLTP simulator, KPI reference, checks)
-  src/jobs/           entrypoint.py: the Python entry point for every job task
+  src/jobs/           entrypoint.py: finds the code, runs platform_common.job_entrypoint
+                      (+ the project's own commands)
   dashboards/         AI/BI dashboard templates
   tests/              unit tests
-shared/python/        platform_common: JDBC ingestion + ops log, table builder, metric views, DQX, checks
-scripts/              CI-agnostic tooling (bundle.sh, changed_projects.py, ...)
+shared/python/        platform_common: job entrypoint, JDBC ingestion + ops log, table builder,
+                      metric views, DQX, governance, retention, checks
+templates/project/    skeleton of a new project (scripts/new_project.sh <name>)
+scripts/              CI-agnostic tooling (bundle.sh, changed_projects.py, new_project.sh, ...)
 docs/                 documentation and SVG diagrams
 ```
 

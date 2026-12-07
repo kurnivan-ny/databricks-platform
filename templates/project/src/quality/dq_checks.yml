@@ -1,0 +1,41 @@
+# DQX rules of the __PROJECT__ project (platform_common.dq): dq_silver runs bronze + silver
+# right after build_silver, data_quality runs gold. enforce: true (error rules in silver or
+# gold only) stops the job when the rule fails; bronze is report-only.
+
+settings:
+  catalog: catalog
+  schemas:
+    bronze: bronze_schema
+    silver: silver_schema
+    gold: gold_schema
+
+tables:
+  # TODO(new-project): rules per table; see projects/sales/src/quality/dq_checks.yml.
+  - table: __PROJECT___todo_table
+    layer: bronze
+    checks:
+      - name: id_unique
+        description: Each id appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [id]}}
+
+  - table: __PROJECT___todo_clean
+    layer: silver
+    checks:
+      - name: id_present
+        description: Every cleaned row has an id
+        dimension: completeness
+        criticality: error
+        enforce: true
+        check: {function: is_not_null, arguments: {column: id}}
+
+  - table: __PROJECT___todo_daily
+    layer: gold
+    checks:
+      - name: day_unique
+        description: One row per day
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [business_date]}}
