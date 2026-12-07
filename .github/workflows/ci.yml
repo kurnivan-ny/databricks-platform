@@ -1,10 +1,11 @@
-# CI for pull requests into develop and main: lint, unit tests, bundle validation.
-# Bundle validation runs only for the projects the PR touches.
+# CI for pull requests into main: lint, unit tests, bundle validation, then DEV deploy.
+# Validation and the DEV deploy run only for the projects the PR touches. DEV is shared:
+# the most recent PR deploy wins, and merging to main deploys PROD (deploy-prod.yml).
 name: CI
 
 on:
   pull_request:
-    branches: [develop, main]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -31,7 +32,7 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - id: detect
-        run: python scripts/changed_projects.py diff --base "origin/${{ github.base_ref || 'develop' }}" --github-output
+        run: python scripts/changed_projects.py diff --base "origin/${{ github.base_ref || 'main' }}" --github-output
 
   lint-test:
     name: Lint and unit tests
@@ -75,3 +76,20 @@ jobs:
       - run: bash scripts/install_databricks_cli.sh
       - run: bash scripts/bundle.sh "${{ matrix.project }}" dev validate
       - run: bash scripts/bundle.sh "${{ matrix.project }}" prod validate
+
+  deploy-dev:
+    name: Deploy DEV
+    needs: [changes, lint-test, validate]
+    # Same-repo PRs only (forks get no secrets); one DEV deploy at a time across PRs.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.changes.outputs.projects != '[]'
+    concurrency:
+      group: deploy-dev
+      cancel-in-progress: false
+    uses: ./.github/workflows/_deploy.yml
+    with:
+      target: dev
+      projects: ${{ needs.changes.outputs.projects }}
+    secrets: inherit

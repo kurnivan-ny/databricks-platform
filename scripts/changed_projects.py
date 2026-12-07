@@ -102,7 +102,7 @@ def deploy_order(projects: Iterable[str]) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("mode", choices=["diff", "deploy", "select"])
-    parser.add_argument("--base", help="diff: base ref, e.g. origin/develop")
+    parser.add_argument("--base", help="diff: base ref, e.g. origin/main")
     parser.add_argument("--env", choices=["dev", "prod"], help="deploy: environment")
     parser.add_argument("--projects", help="select: comma-separated names or 'all'")
     parser.add_argument("--head", default="HEAD")

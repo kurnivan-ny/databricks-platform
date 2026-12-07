@@ -8,8 +8,9 @@ Asset Bundles** and **GitHub Actions**.
   `prod`).
 * PROD data is protected by attribute-based access control (governed tags, row filter, column
   mask) driven by an access table.
-* Merging to `develop` deploys to DEV. Merging to `main` deploys to PROD after a manual
-  approval.
+* A pull request deploys its changed projects to DEV (on a frozen copy of PROD bronze)
+  once CI passes. Merging to `main` deploys to PROD after a manual approval.
+* Job failures email the deploying user; a weekly workflow warns before tokens expire.
 
 ![Platform architecture](docs/diagrams/architecture.svg)
 

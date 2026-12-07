@@ -40,3 +40,12 @@ def test_ingest_flags_parse():
     )
     assert args.full_refresh and args.job_run_id == "123"
     assert args.tables == "stores, products"
+
+
+def test_ingest_snapshot_flags_parse():
+    args = entrypoint.parse_args(
+        ["ingest", "--catalog=dev", "--snapshot-from=prod", "--refresh-snapshot=true"]
+    )
+    assert args.snapshot_from == "prod" and args.refresh_snapshot is True
+    prod = entrypoint.parse_args(["ingest", "--catalog=prod", "--snapshot-from="])
+    assert prod.snapshot_from == "" and prod.refresh_snapshot is False

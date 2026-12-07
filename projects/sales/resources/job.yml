@@ -1,4 +1,4 @@
-# Daily end-to-end run: Neon (JDBC) -> bronze -> silver -> gold -> metric views -> checks,
+# Daily end-to-end run: Neon (JDBC; DEV: frozen copy of PROD bronze) -> bronze -> silver -> gold -> metric views -> checks,
 # with DQX data-quality measurement (report-only) after gold.
 # CI runs this job after every deploy as the integration test.
 resources:
@@ -10,6 +10,11 @@ resources:
         the ops schema), builds silver/gold Delta tables from the SQL table registry,
         publishes the KPI metric views and runs quality checks.
       max_concurrent_runs: 1
+      # DEV only: true re-copies the frozen bronze snapshot from PROD
+      # (databricks bundle run -t dev sales_daily --params refresh_bronze_snapshot=true).
+      parameters:
+        - name: refresh_bronze_snapshot
+          default: "false"
       schedule:
         quartz_cron_expression: "0 0 6 * * ?"
         timezone_id: UTC
@@ -37,6 +42,8 @@ resources:
               - --bronze-schema=${var.bronze_schema}
               - --ops-schema=${var.ops_schema}
               - --secret-scope=${var.neon_secret_scope}
+              - --snapshot-from=${var.bronze_snapshot_from}
+              - --refresh-snapshot={{job.parameters.refresh_bronze_snapshot}}
               - --job-run-id={{job.run_id}}
               - --files-root=${workspace.file_path}
 

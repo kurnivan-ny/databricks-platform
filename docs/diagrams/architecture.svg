@@ -53,7 +53,7 @@
     <text x="56" y="244">pytest · ruff · PyYAML</text>
     <text x="56" y="324">v1.23.0 · PAT profile</text>
     <text x="56" y="404">bundle.sh · change detection</text>
-    <text x="376" y="164">main · develop · projects/*</text>
+    <text x="376" y="164">main · PR branches · projects/*</text>
     <text x="376" y="244">ci · deploy-dev · deploy-prod</text>
     <text x="376" y="324">dev · prod + required reviewer</text>
     <text x="376" y="404">DATABRICKS_HOST · DATABRICKS_TOKEN</text>
