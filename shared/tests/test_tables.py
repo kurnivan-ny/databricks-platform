@@ -9,6 +9,8 @@ from platform_common.tables import (
     load_registry,
     merge_sql,
     parse_registry,
+    scd2_merge_sql,
+    scd2_stage_sql,
     validate_registry,
 )
 
@@ -213,3 +215,73 @@ def test_build_tables_filters_layers_and_checks_values(registry_dir):
 def test_merge_sql_without_delete():
     sql = merge_sql("`c`.`s`.`t`", "v", ["id"], delete_missing=False)
     assert "NOT MATCHED BY SOURCE" not in sql
+
+
+def scd2_registry(tmp_path, **extra):
+    (tmp_path / "p.sql").write_text("SELECT product_id, price, updated_at FROM x")
+    entry = {"name": "products_history", "layer": "silver", "write": "scd2", "sql": "p.sql"}
+    entry.update({"keys": ["product_id"], "effective_from": "updated_at", **extra})
+    return parse_registry({"settings": SETTINGS, "tables": [entry]}, tmp_path)
+
+
+def test_scd2_is_validated(tmp_path):
+    assert validate_registry(scd2_registry(tmp_path)) == []
+    assert any(
+        "scd2 needs 'keys'" in p for p in validate_registry(scd2_registry(tmp_path, keys=[]))
+    )
+    registry = parse_registry(
+        {
+            "settings": SETTINGS,
+            "tables": [
+                {
+                    "name": "t",
+                    "layer": "gold",
+                    "write": "replace",
+                    "sql": "p.sql",
+                    "effective_from": "updated_at",
+                }
+            ],
+        },
+        tmp_path,
+    )
+    assert any("only for write: scd2" in p for p in validate_registry(registry))
+
+
+def test_scd2_versions_hash_only_tracked_columns():
+    sql = scd2_stage_sql(
+        "v", "src", ["product_id"], ["product_id", "price", "updated_at"], "updated_at"
+    )
+    assert "sha2(to_json(struct(`price`)), 256) AS row_hash" in sql
+    assert "CAST(`updated_at` AS TIMESTAMP) AS valid_from" in sql
+    assert "TRUE AS is_current" in sql
+    assert "current_timestamp() AS valid_from" in scd2_stage_sql("v", "s", ["k"], ["k", "a"], None)
+
+
+def test_scd2_merge_closes_changed_versions_and_inserts_new_ones():
+    sql = scd2_merge_sql("`c`.`s`.`h`", "v", ["product_id"], ["product_id", "price"], True)
+    assert "SELECT s.`product_id` AS `_mk_product_id`, s.* FROM v AS s" in sql
+    assert "UNION ALL SELECT NULL AS `_mk_product_id`, s.* FROM v AS s" in sql
+    assert "c.is_current WHERE c.row_hash <> s.row_hash" in sql
+    assert "ON t.`product_id` <=> s.`_mk_product_id` AND t.is_current" in sql
+    assert "THEN UPDATE SET is_current = FALSE, valid_to = s.valid_from" in sql
+    assert (
+        "INSERT (`product_id`, `price`, `valid_from`, `valid_to`, `is_current`, `row_hash`)" in sql
+    )
+    assert sql.endswith("THEN UPDATE SET is_current = FALSE, valid_to = current_timestamp()")
+    kept = scd2_merge_sql("`c`.`s`.`h`", "v", ["product_id"], ["product_id"], False)
+    assert "NOT MATCHED BY SOURCE" not in kept
+
+
+def test_scd2_first_build_creates_then_merges(tmp_path):
+    registry = scd2_registry(tmp_path)
+    spec = registry.tables[0]
+    columns = ["product_id", "price", "updated_at"]
+    spark = FakeSpark(columns=columns)
+    build_table(spark, registry, spec, VALUES, log=lambda m: None)
+    assert spark.executed(
+        "CREATE OR REPLACE TABLE `dev`.`silver`.`products_history` AS SELECT * FROM "
+        "_stage_products_history_scd2"
+    )
+    spark = FakeSpark(existing={"dev.silver.products_history"}, columns=columns)
+    build_table(spark, registry, spec, VALUES, log=lambda m: None)
+    assert spark.executed("MERGE INTO `dev`.`silver`.`products_history` AS t USING (")

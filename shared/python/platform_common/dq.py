@@ -23,12 +23,17 @@ on the dashboard and stripped before DQX sees the check); the rest goes to DQX u
 for ``foreign_key`` ``ref_table``). DQX quirk: in ``is_in_list`` a bare string is a
 *column*, so string literals are quoted: ``allowed: ["'SALE'", "'RETURN'"]``.
 
-The run is **report-only**: tables are not changed and the task does not fail because
-rows break a rule. For every rule it records rows checked, rows failed and a status in
-``ops.dq_results`` (PASS, WARN = a warn rule has failures, FAIL = an error rule has
-failures, ERROR = the check could not run), plus up to ``SAMPLE_ROWS`` failing rows per
-rule in ``ops.dq_failures``. The task fails only when checks cannot run (bad config,
-missing table, DQX error). Gating stays with the table registry's expectations.
+Tables are never changed. For every rule the run records rows checked, rows failed and a
+status in ``ops.dq_results`` (PASS, WARN = a warn rule has failures, FAIL = an error rule
+has failures, ERROR = the check could not run), plus up to ``SAMPLE_ROWS`` failing rows per
+rule in ``ops.dq_failures``.
+
+Most rules are **report-only**. A critical rule sets ``enforce: true`` (error rules in silver
+or gold only; bronze shows what the source sends and is never enforced): after all results
+are logged, the run raises :class:`DQGateFailed` if an enforced rule FAILs. The job runs the
+silver rules right after building silver, so a failing enforced rule stops it before gold
+is rebuilt and the dashboards keep the last good numbers. The run also fails when checks
+cannot run (bad config, missing table, DQX error).
 """
 
 from __future__ import annotations
@@ -86,6 +91,10 @@ class DQRunFailed(RuntimeError):
     """At least one table's checks could not run; the other tables were still checked."""
 
 
+class DQGateFailed(RuntimeError):
+    """An enforced (critical) rule failed; its results are logged, the job must stop."""
+
+
 @dataclass
 class DQContext:
     run_id: str = field(default_factory=lambda: uuid.uuid4().hex)
@@ -125,7 +134,9 @@ def load_dq_config(path: str | Path, values: Mapping[str, str] | None = None) ->
     return parse_dq_config(yaml.safe_load(text) or {})
 
 
-OWN_KEYS = ("description", "dimension")  # keys this module reads and DQX must not see
+# keys this module reads and DQX must not see
+OWN_KEYS = ("description", "dimension", "enforce")
+REPORT_ONLY_LAYERS = frozenset({"bronze"})  # what the source sends: measured, never enforced
 
 
 def _format_argument(value: Any) -> str:
@@ -193,6 +204,13 @@ def validate_dq_config(config: DQConfig) -> list[str]:
             body = check.get("check") or {}
             if not str(check.get("description") or "").strip():
                 problems.append(f"{label} {name}: add a plain-language 'description'")
+            enforce = check.get("enforce", False)
+            if not isinstance(enforce, bool):
+                problems.append(f"{label} {name}: enforce must be true or false")
+            elif enforce and check.get("criticality") != "error":
+                problems.append(f"{label} {name}: only error rules can be enforced")
+            elif enforce and spec.layer in REPORT_ONLY_LAYERS:
+                problems.append(f"{label} {name}: {spec.layer} rules are report-only")
             if check.get("dimension") not in DIMENSIONS:
                 problems.append(f"{label} {name}: dimension must be one of {', '.join(DIMENSIONS)}")
             if not body.get("function"):
@@ -336,17 +354,29 @@ def run_quality(
     ctx: DQContext,
     ops_schema: str,
     log: Callable[[str], None] = print,
+    layers: Iterable[str] | None = None,
 ) -> list[DQRuleResult]:
-    """Validate the rule file, check every table, log the results; raise if a check errored."""
+    """Validate the rule file, check every table (of ``layers``, default all) and log the
+    results; then raise if a check errored or an enforced rule failed."""
     config = load_dq_config(config_path, values)
     problems = validate_dq_config(config)
     if problems:
         raise ValueError("invalid data-quality config:\n  " + "\n  ".join(problems))
+    wanted = set(layers) if layers else set(config.schema_keys)
+    unknown = wanted - set(config.schema_keys)
+    if unknown:
+        raise ValueError(f"unknown layer(s) {sorted(unknown)}")
+    enforced = {
+        (spec.layer, spec.table, check["name"])
+        for spec in config.tables
+        for check in spec.checks
+        if check.get("enforce") is True
+    }
     ops = OpsLog(spark, values[config.catalog_key], ops_schema)
     ops.ensure_tables()
     log(f"data-quality run {ctx.run_id}")
     results: list[DQRuleResult] = []
-    for spec in config.tables:
+    for spec in (s for s in config.tables if s.layer in wanted):
         table_results = check_table(spark, engine, config, spec, values, ops, ctx, log)
         ops.record_dq_results(table_results)
         results.extend(table_results)
@@ -355,4 +385,11 @@ def run_quality(
         raise DQRunFailed(f"checks could not run for: {', '.join(errored)}")
     counts = {s: sum(r.status == s for r in results) for s in ("PASS", "WARN", "FAIL")}
     log(f"{len(results)} rule result(s): {counts}")
+    gate = sorted(
+        f"{r.layer}.{r.table_name}.{r.rule} ({r.rows_failed} rows)"
+        for r in results
+        if r.status == "FAIL" and (r.layer, r.table_name, r.rule) in enforced
+    )
+    if gate:
+        raise DQGateFailed(f"enforced rule(s) failed, stopping the job: {', '.join(gate)}")
     return results

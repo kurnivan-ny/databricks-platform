@@ -6,7 +6,8 @@ Commands
   ingest                copy the Neon POS tables into bronze over JDBC (src/ingestion/sources.yml);
                         with --snapshot-from, copy that catalog's bronze tables instead (DEV)
   build-tables          build silver/gold Delta tables from src/tables/tables.yml
-  data-quality          measure DQX rules (src/quality/dq_checks.yml) into the ops schema
+  data-quality          measure DQX rules (src/quality/dq_checks.yml) into the ops schema;
+                        --layers limits the layers, enforced rules that fail stop the task
   publish-metric-views  CREATE OR REPLACE the metric views in src/metric_views/
   quality-checks        run integration checks (KPIs vs Python reference, reconciliations)
 
@@ -123,6 +124,7 @@ def cmd_data_quality(args: argparse.Namespace, project: Path, engine=None) -> No
         engine,
         DQContext(job_run_id=args.job_run_id, project="sales"),
         ops_schema=args.ops_schema,
+        layers=[layer.strip() for layer in args.layers.split(",")] if args.layers else None,
     )
     print(f"checked {len(results)} rule(s)")
 
@@ -181,7 +183,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--gold-schema", default="gold")
     parser.add_argument("--ops-schema", default="ops")
     parser.add_argument("--files-root", help="bundle file path (${workspace.file_path})")
-    parser.add_argument("--layers", help="build-tables: comma-separated layers (default all)")
+    parser.add_argument(
+        "--layers", help="build-tables / data-quality: comma-separated layers (default all)"
+    )
     parser.add_argument("--secret-scope", help="ingest: secret scope with the source login")
     parser.add_argument("--tables", help="ingest: comma-separated source tables (default all)")
     parser.add_argument("--job-run-id", help="ingest / data-quality: job run id, for the ops log")

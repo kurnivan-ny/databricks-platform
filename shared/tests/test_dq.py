@@ -6,6 +6,7 @@ import pytest
 from platform_common.dq import (
     DIMENSIONS,
     DQContext,
+    DQGateFailed,
     DQRunFailed,
     load_dq_config,
     parse_dq_config,
@@ -48,6 +49,7 @@ CONFIG = textwrap.dedent(
             description: One row per line
             dimension: uniqueness
             criticality: error
+            enforce: true
             check: {function: is_unique, arguments: {columns: [txn_id, line_no]}}
     """
 )
@@ -270,10 +272,54 @@ def test_results_per_rule_with_status_from_criticality(config_path):
     assert len(rows) == 2 and "'FAIL'" in rows[0] and "'7'" in rows[0]
 
 
-def test_failing_rows_do_not_fail_the_run(config_path):
+def test_failing_report_only_rules_do_not_fail_the_run(config_path):
+    spark = FakeSpark(failures={("txns", "_errors"): [("store_id_present", 10)]})
+    results = run(spark, FakeEngine(), config_path)  # no exception: not enforced
+    assert [r.status for r in results if r.rule == "store_id_present"] == ["FAIL"]
+
+
+def test_failing_enforced_rule_is_logged_then_stops_the_run(config_path):
     spark = FakeSpark(failures={("lines", "_errors"): [("line_unique", 10)]})
-    results = run(spark, FakeEngine(), config_path)  # no exception: report-only
-    assert [r.status for r in results if r.table_name == "lines"] == ["FAIL"]
+    with pytest.raises(DQGateFailed, match=r"silver\.lines\.line_unique \(10 rows\)"):
+        run(spark, FakeEngine(), config_path)
+    assert len(inserted(spark, "dq_results")) == 2  # both tables logged before stopping
+
+
+def test_layers_select_the_tables_checked(config_path):
+    ctx = DQContext(run_id="r1", project="sales")
+    spark, engine = FakeSpark(), FakeEngine()
+    run_quality(
+        spark, config_path, VALUES, engine, ctx, "ops", log=lambda _: None, layers=["silver"]
+    )
+    assert [name for name, _ in engine.applied] == ["lines"]
+    with pytest.raises(ValueError, match="unknown layer"):
+        run_quality(spark, config_path, VALUES, engine, ctx, "ops", layers=["platinum"])
+
+
+@pytest.mark.parametrize(
+    ("layer", "criticality", "enforce", "problem"),
+    [
+        ("silver", "warn", True, "only error rules can be enforced"),
+        ("bronze", "error", True, "report-only"),
+        ("silver", "error", "yes", "true or false"),
+    ],
+)
+def test_enforce_is_validated(layer, criticality, enforce, problem):
+    check = {
+        "name": "x",
+        "description": "d",
+        "dimension": "validity",
+        "criticality": criticality,
+        "enforce": enforce,
+        "check": {"function": "f"},
+    }
+    config = parse_dq_config(
+        {
+            "settings": {"schemas": {"bronze": "b", "silver": "s"}},
+            "tables": [{"table": "t", "layer": layer, "checks": [check]}],
+        }
+    )
+    assert any(problem in p for p in validate_dq_config(config))
 
 
 def test_a_table_that_cannot_be_checked_is_logged_then_raised(config_path):
@@ -294,7 +340,7 @@ def test_description_and_dimension_are_logged_but_not_sent_to_dqx(config_path):
     spark, engine = FakeSpark(), FakeEngine()
     results = run(spark, engine, config_path)
     sent = [c for _, checks in engine.applied for c in checks]
-    assert all("description" not in c and "dimension" not in c for c in sent)
+    assert all(not {"description", "dimension", "enforce"} & set(c) for c in sent)
     by_rule = {r.rule: r for r in results}
     assert by_rule["store_id_present"].description == "Every receipt has a store"
     assert by_rule["store_id_present"].dimension == "completeness"

@@ -8,13 +8,16 @@ PostgreSQL), ingested over JDBC.
   `/Workspace/databricks-platform/prod/sales`).
 * **Job `sales_daily`** (`[dev] sales_daily` in dev): serverless, daily at 06:00 UTC, paused in dev. It runs
   these tasks in order:
-  1. `ingest_neon`: JDBC copy of the Neon `pos` tables into bronze
+  1. `ingest_neon`: JDBC copy of the Neon `pos` tables into bronze (DEV: frozen copy of
+     PROD bronze)
   2. `build_silver`
-  3. `build_gold`
-  4. `data_quality`: DQX rules on bronze, silver and gold (report-only), beside
+  3. `dq_silver`: DQX rules on bronze (report-only) and silver; an **enforced** silver rule
+     that fails stops the job here, before gold
+  4. `build_gold`
+  5. `data_quality`: DQX rules on gold (enforced ones fail the job), beside
      `publish_metric_views`
-  5. `publish_metric_views`
-  6. `quality_checks`
+  6. `publish_metric_views`
+  7. `quality_checks`
 * **Dashboard `Sales & Store Performance`** (`[dev] …` in dev): pages *Sales*, *Store
   performance* and *About*, built on the metric views. Each KPI card shows CY, LY and change %
   (green/red by direction, inverted for return and discount rate). One global filter panel
@@ -39,14 +42,27 @@ source table with its load type. Every bronze row carries `_ingested_at`, `_run_
 | bronze | `sales_pos_products`, `sales_pos_store_traffic` | **update**: changed rows by `updated_at`, merged on keys |
 | bronze | `sales_pos_stores` | **overwrite**: full snapshot |
 | silver | `sales_stores`, `sales_products`, `sales_transaction_lines`, `sales_store_traffic` | merge on keys (+ `*_quarantine`) |
+| silver | `sales_stores_history`, `sales_products_history` | **scd2**: one row per version, `valid_from` (source `updated_at`) / `valid_to` / `is_current` |
 | gold | `sales_store_daily`, `sales_store_monthly`, `sales_category_monthly` | replace |
 | gold | metric views `sales_store_metrics`, `sales_category_metrics` | `CREATE OR REPLACE VIEW … WITH METRICS` |
 
 **Data quality** (`src/quality/dq_checks.yml`, run by `platform_common.dq` with
 [DQX](https://databrickslabs.github.io/dqx/) 0.17.0): rules per table with level `error` or
 `warn`. Results per rule land in `<catalog>.ops.dq_results`, sample failing rows in
-`ops.dq_failures`, and show on the Platform Ops *Data quality* page. Report-only: the silver
-expectations in `tables.yml` still decide which rows are dropped.
+`ops.dq_failures`, and show on the Platform Ops *Data quality* page. Rules marked
+`enforce: true` (critical error rules in silver and gold) stop the job when they fail; the
+rest are report-only. The silver expectations in `tables.yml` still decide which rows are
+dropped.
+
+**Master data history (SCD Type 2).** `sales_products_history` and `sales_stores_history`
+keep every version of a product or store: a change in any column opens a new version valid
+from the source `updated_at` and closes the previous one. History starts at the first build
+(bronze keeps only the latest state). Gold uses the current tables. Price on a given day:
+
+```sql
+SELECT product_id, unit_price FROM prod.silver.sales_products_history
+WHERE TIMESTAMP'2026-12-01' >= valid_from AND (valid_to IS NULL OR TIMESTAMP'2026-12-01' < valid_to);
+```
 
 KPI formulas: [../../docs/kpi-definitions.md](../../docs/kpi-definitions.md).
 

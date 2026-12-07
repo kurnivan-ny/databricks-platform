@@ -1,7 +1,13 @@
 # Data-quality rules for the sales project, run with Databricks Labs DQX by the
-# data_quality job task (platform_common.dq). Report-only: results land in
-# <catalog>.ops.dq_results / dq_failures and on the Platform Ops "Data quality" page;
-# rows are not removed here (the silver expectations in src/tables/tables.yml still gate).
+# dq_silver (bronze + silver, right after build_silver) and data_quality (gold) job tasks
+# (platform_common.dq). Results land in <catalog>.ops.dq_results / dq_failures and on the
+# Platform Ops "Data quality" page; rows are never removed here (the silver expectations in
+# src/tables/tables.yml drop or quarantine them).
+#
+# * enforce: true marks a critical rule (error rules in silver or gold only). If it FAILs the
+#   task fails after logging: a silver failure stops the job before gold is rebuilt (the
+#   dashboards keep the last good numbers), a gold failure fails the job (email alert).
+#   Bronze is report-only: it shows what the source sends.
 #
 # * criticality: error = the row is wrong; warn = suspicious, worth a look.
 # * Every check needs a unique name per table (the rule name on the dashboard) and a
@@ -11,6 +17,8 @@
 #   is measured by ingestion freshness (Platform Ops "Ingestion" page), not by row rules.
 # * is_in_list reads bare strings as columns: quote string literals ("'SALE'").
 # * ${catalog} / ${bronze_schema} / ... are rendered per target (used by foreign_key).
+# * SCD2 "one current version": is_unique on [key, valid_to] with nulls_distinct: false
+#   (only the current version has valid_to NULL; DQX ignores a check-level filter here).
 
 settings:
   catalog: catalog
@@ -185,16 +193,19 @@ tables:
         description: One row per receipt line after cleaning
         dimension: uniqueness
         criticality: error
+        enforce: true
         check: {function: is_unique, arguments: {columns: [txn_id, line_no]}}
       - name: store_id_present
         description: Every cleaned line has a store
         dimension: completeness
         criticality: error
+        enforce: true
         check: {function: is_not_null, arguments: {column: store_id}}
       - name: store_exists
         description: Every cleaned line belongs to a known store
         dimension: integrity
         criticality: error
+        enforce: true
         check:
           function: foreign_key
           arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${silver_schema}.sales_stores"}
@@ -202,6 +213,7 @@ tables:
         description: Every cleaned line sells a known product
         dimension: integrity
         criticality: error
+        enforce: true
         check:
           function: foreign_key
           arguments: {columns: [product_id], ref_columns: [product_id], ref_table: "${catalog}.${silver_schema}.sales_products"}
@@ -209,7 +221,33 @@ tables:
         description: Net amount equals gross amount minus discount
         dimension: consistency
         criticality: error
+        enforce: true
         check: {function: sql_expression, arguments: {expression: net_amount = gross_amount - discount_amount, msg: net_amount is not gross_amount minus discount}}
+
+  - table: sales_products_history
+    layer: silver
+    checks:
+      - name: one_current_version
+        description: Each product has exactly one current version
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [product_id, valid_to], nulls_distinct: false}}
+      - name: valid_range_ordered
+        description: A closed version ends after it starts
+        dimension: consistency
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: valid_to IS NULL OR valid_to >= valid_from, msg: version ends before it starts}}
+
+  - table: sales_stores_history
+    layer: silver
+    checks:
+      - name: one_current_version
+        description: Each store has exactly one current version
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, valid_to], nulls_distinct: false}}
 
   # ------------------------------------------------------------------ gold: business sanity
   - table: sales_store_daily
@@ -219,11 +257,13 @@ tables:
         description: One row per store and day
         dimension: uniqueness
         criticality: error
+        enforce: true
         check: {function: is_unique, arguments: {columns: [store_id, business_date]}}
       - name: net_sales_reconciles
         description: Net sales = gross sales - discounts - returns
         dimension: consistency
         criticality: error
+        enforce: true
         check: {function: sql_expression, arguments: {expression: abs(net_sales - (gross_sales - discounts - returns)) < 0.005, msg: net_sales does not reconcile}}
       - name: conversion_at_most_100pct
         description: No more receipts than visitors (conversion ≤ 100%)

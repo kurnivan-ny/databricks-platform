@@ -42,6 +42,29 @@ tables:
       category_present: category IS NOT NULL
       cost_not_above_price: unit_cost <= unit_price
 
+  # SCD Type 2 history of the master data (plain Delta tables, no streaming): one row per
+  # version with valid_from / valid_to / is_current. The tables above keep the current
+  # state for gold; these answer "what was the price / region on a given day?".
+  - name: sales_stores_history
+    layer: silver
+    comment: Store master data history (SCD Type 2), one row per store version with valid_from, valid_to and is_current.
+    sql: silver/sales_stores_history.sql
+    write: scd2
+    keys: [store_id]
+    effective_from: updated_at
+    expect_or_fail:
+      store_id_present: store_id IS NOT NULL
+
+  - name: sales_products_history
+    layer: silver
+    comment: Product master data history (SCD Type 2), one row per product version with valid_from, valid_to and is_current.
+    sql: silver/sales_products_history.sql
+    write: scd2
+    keys: [product_id]
+    effective_from: updated_at
+    expect_or_fail:
+      product_id_present: product_id IS NOT NULL
+
   - name: sales_transaction_lines
     layer: silver
     comment: One row per receipt line; amounts are positive for sales and returns, txn_type tells them apart.
