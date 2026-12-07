@@ -1,4 +1,4 @@
-"""Render dashboard templates per bundle target, or capture an edited dashboard back.
+"""Render dashboard and Genie space templates per bundle target, or capture a dashboard back.
 
 Metric-view datasets in AI/BI dashboards need fully qualified names, which bundle
 variables cannot reach inside the .lvdash.json file. Templates in
@@ -31,6 +31,8 @@ TOKENS = {"__CATALOG__": "catalog", "__GOLD_SCHEMA__": "gold_schema"}
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 TEMPLATE_DIR, BUILD_DIR = "dashboards", Path(".build") / "dashboards"
 PATTERN = "*.lvdash.json"
+# Genie spaces use the same tokens (metric views as data sources); render-only, no capture.
+GENIE_DIR, GENIE_BUILD_DIR, GENIE_PATTERN = "genie", Path(".build") / "genie", "*.geniespace.json"
 
 
 def target_values(bundle: dict[str, Any], target: str) -> dict[str, str]:
@@ -89,15 +91,19 @@ def load_bundle(project_dir: Path) -> dict[str, Any]:
 
 def cmd_render(project_dir: Path, target: str) -> list[Path]:
     values = target_values(load_bundle(project_dir), target)
-    out_dir = project_dir / BUILD_DIR
-    out_dir.mkdir(parents=True, exist_ok=True)
     written = []
-    for template in sorted((project_dir / TEMPLATE_DIR).glob(PATTERN)):
-        rendered = render_text(template.read_text(encoding="utf-8"), values)
-        json.loads(rendered)  # fail fast on invalid JSON
-        out = out_dir / template.name
-        out.write_text(rendered, encoding="utf-8", newline="\n")
-        written.append(out)
+    for source, build, pattern in (
+        (TEMPLATE_DIR, BUILD_DIR, PATTERN),
+        (GENIE_DIR, GENIE_BUILD_DIR, GENIE_PATTERN),
+    ):
+        for template in sorted((project_dir / source).glob(pattern)):
+            rendered = render_text(template.read_text(encoding="utf-8"), values)
+            json.loads(rendered)  # fail fast on invalid JSON
+            out_dir = project_dir / build
+            out_dir.mkdir(parents=True, exist_ok=True)
+            out = out_dir / template.name
+            out.write_text(rendered, encoding="utf-8", newline="\n")
+            written.append(out)
     return written
 
 

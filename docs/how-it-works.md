@@ -335,7 +335,7 @@ Design rules that are easy to break when editing:
 
 ## 8. What else a bundle can deploy
 
-The `sales` bundle uses only two resource types: `jobs` and `dashboards`.
+The `sales` bundle uses `jobs`, `dashboards` and `genie_spaces`; `platform_ops` adds `alerts`.
 The bundle schema of Databricks CLI 1.23.0 (`databricks bundle schema`) lists **39**. In
 this CLI version, bundles are also called *Declarative Automation Bundles*.
 
@@ -347,7 +347,7 @@ this CLI version, bundles are also called *Declarative Automation Bundles*.
 |---|---|---|
 | **Orchestration and ETL** | `jobs` ✅, `pipelines`, `job_runs` | Scheduled jobs; Lakeflow pipelines (streaming tables, materialized views) |
 | **Unity Catalog** | `catalogs`, `schemas`, `volumes`, `external_locations` | Catalogs, schemas, file volumes, links to cloud storage |
-| **BI and analytics** | `dashboards` ✅, `alerts`, `genie_spaces`, `sql_warehouses` | AI/BI dashboards, SQL alerts, Genie spaces for questions in plain language |
+| **BI and analytics** | `dashboards` ✅, `alerts` ✅, `genie_spaces` ✅, `sql_warehouses` | AI/BI dashboards, SQL alerts, Genie spaces for questions in plain language |
 | **Data quality** | `quality_monitors` | Quality and drift monitoring on a table |
 | **Machine learning** | `experiments`, `models`, `registered_models`, `features` | MLflow experiments, models registered in Unity Catalog, features |
 | **Model serving and AI** | `model_serving_endpoints`, `model_services`, `model_provider_services`, `mcp_services` | Endpoints that serve a model or LLM; MCP services |
@@ -384,9 +384,9 @@ The list above is what bundles support. Free Edition allows less:
 | ⚠️ Limited by quota, test first | `model_serving_endpoints`, `vector_search_*`, `apps`, Lakebase / `postgres_*` | Free Edition has small fair-use limits |
 | ✅ Usable for next steps | `pipelines` (one active per type), `schemas`, `alerts`, `genie_spaces`, `quality_monitors`, `experiments`, `registered_models` | Within Free Edition limits |
 
-Two ideas for `sales`: an **`alerts`** resource that notifies when a KPI drops, and a
-**`genie_spaces`** resource so users can ask the metric views questions in plain
-language.
+Both former ideas are now in use: `platform_ops` has SQL **`alerts`** on the ops tables,
+and `sales` has a **`genie_spaces`** resource (*Sales Assistant*) so users can ask the
+metric views questions in plain language.
 
 The full reference for every type is in the Databricks docs:
 <https://docs.databricks.com/dev-tools/bundles/resources.html>.

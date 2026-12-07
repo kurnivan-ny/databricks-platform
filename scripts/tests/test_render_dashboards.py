@@ -61,3 +61,16 @@ def test_render_capture_roundtrip_on_sales_project(tmp_path, target):
     assert (
         json.loads((project / "dashboards" / rendered.name).read_text(encoding="utf-8")) == original
     )
+
+
+@pytest.mark.parametrize("target", ["dev", "prod"])
+def test_genie_space_template_is_rendered_per_target(tmp_path, target):
+    project = tmp_path / "sales"
+    shutil.copytree(SALES / "genie", project / "genie")
+    shutil.copy(SALES / "databricks.yml", project / "databricks.yml")
+
+    (rendered,) = cmd_render(project, target)
+    assert rendered.parent == project / ".build" / "genie"
+    space = json.loads(rendered.read_text(encoding="utf-8"))
+    assert {t["identifier"].split(".")[0] for t in space["data_sources"]["tables"]} == {target}
+    assert "__CATALOG__" not in rendered.read_text(encoding="utf-8")

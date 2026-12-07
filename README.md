@@ -6,6 +6,7 @@ Asset Bundles** and **GitHub Actions**.
 * Every project under `projects/` is an independent bundle, deployed separately.
 * DEV and PROD share one workspace and are separated by Unity Catalog catalogs (`dev`,
   `prod`).
+* Business users can ask the sales metric views questions in plain language (Genie space).
 * PROD data is protected by attribute-based access control (governed tags, row filter, column
   mask) driven by an access table.
 * A pull request deploys its changed projects to DEV (on a frozen copy of PROD bronze)
