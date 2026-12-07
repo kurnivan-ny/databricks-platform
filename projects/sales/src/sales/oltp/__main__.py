@@ -67,6 +67,8 @@ def main(argv: list[str] | None = None) -> int:
         f"  days synced: {summary.days}; new/changed rows: traffic {summary.traffic_rows}, "
         f"transactions {summary.transactions}, lines {summary.lines}"
     )
+    for step, rows in summary.back_office.items():
+        print(f"  back office: {step}: {rows} row(s)")
     return 0
 
 

@@ -128,6 +128,21 @@ class PostgresPos:
             raise ValueError(f"unknown mutation {mutation.kind!r}")
         self.conn.execute(sql, params)
 
+    # -------------------------------------------------------------- back office
+
+    def sync_back_office(self, today: date) -> dict[str, int]:
+        """Derive inventory and finance rows from the POS data (sales.oltp.backoffice), in one
+        transaction. Returns rows inserted or changed per step."""
+        from sales.oltp.backoffice import CASE_SIZE, STATEMENTS
+
+        params = {"today": today, "case_size": CASE_SIZE}
+        changed: dict[str, int] = {}
+        with self.conn.transaction(), self.conn.cursor() as cur:
+            for step, sql in STATEMENTS:
+                cur.execute(sql, {k: v for k, v in params.items() if f"%({k})s" in sql})
+                changed[step] = cur.rowcount
+        return changed
+
     # -------------------------------------------------------------- daily rows
 
     def write_day(self, rows: DayRows) -> tuple[int, int, int]:

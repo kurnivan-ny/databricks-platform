@@ -67,6 +67,7 @@ class Summary:
     lines: int = 0
     migrations: list[str] = field(default_factory=list)
     mutations: list[Mutation] = field(default_factory=list)
+    back_office: dict[str, int] = field(default_factory=dict)  # rows changed per step
 
 
 class PosDatabase(Protocol):
@@ -85,6 +86,8 @@ class PosDatabase(Protocol):
     def write_day(self, rows: DayRows) -> tuple[int, int, int]: ...
 
     def apply_mutation(self, mutation: Mutation) -> None: ...
+
+    def sync_back_office(self, today: date) -> dict[str, int]: ...
 
 
 # ------------------------------------------------------------------ pure planning
@@ -235,6 +238,7 @@ def seed(
     summary = Summary(migrations=migrate(db))
     db.insert_reference([s.to_record() for s in STORES], [p.to_record() for p in PRODUCTS])
     sync(db, start, now, config, summary, progress)
+    summary.back_office = db.sync_back_office(now.date())
     return summary
 
 
@@ -253,4 +257,5 @@ def tick(
         db.apply_mutation(mutation)
     # Re-run the last day too: it may have been written part-way through trading hours.
     sync(db, min(last, now.date()), now, config, summary, progress)
+    summary.back_office = db.sync_back_office(now.date())
     return summary
