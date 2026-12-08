@@ -3,7 +3,9 @@
 A local-first CI/CD platform built on **Databricks Free Edition**, **Databricks
 Asset Bundles** and **GitHub Actions**.
 
-* Every project under `projects/` is an independent bundle, deployed separately.
+* Every project under `projects/` is an independent bundle, deployed separately: three
+  business projects (`sales`, `inventory`, `finance`, one dashboard each), `governance`
+  (access control) and `platform_ops` (monitoring).
 * DEV and PROD share one workspace and are separated by Unity Catalog catalogs (`dev`,
   `prod`).
 * Business users can ask the sales metric views questions in plain language (Genie space).
@@ -23,16 +25,16 @@ comes from a simulated point-of-sale database in Neon PostgreSQL, ingested over 
 
 ## Documentation
 
-New here? Start with **[How it works](docs/how-it-works.md)**, a plain-language tour of the
-platform, `databricks.yml` and the bundle resources.
+New here? Read **[How it works](docs/how-it-works.md)** to understand the platform, then the
+**[Setup guide](docs/setup.md)** to install it.
 
 | Document | Read it for |
 |---|---|
+| [Setup guide](docs/setup.md) | **Start here to install:** laptop, Databricks, Neon, secret scope, GitHub secrets and environments, first run |
 | [How it works](docs/how-it-works.md) | Beginner guide: the big picture, DEV vs PROD, what each bundle file does, every resource type a bundle can deploy |
 | [Architecture](docs/architecture.md) | Design decisions, Free Edition constraints, workspace layout, limitations |
 | [Runbook](docs/runbook.md) | Local setup, deploy/run/verify, rollback, Neon source, ingestion, data quality, troubleshooting |
-| [GitHub setup](docs/github-setup.md) | One-time setup: tokens, environments, approval, Neon source, branch rules |
-| [Secrets](docs/secrets.md) | Every credential: where it lives, how to create, check and rotate it |
+| [Secrets](docs/secrets.md) | Every credential: where it lives, how to check and rotate it, what to do if one leaks |
 | [Dashboard guide](docs/dashboards.md) | How to read the Sales, Inventory and Finance dashboards (cards, filters, access) and how to change them |
 | [KPI definitions](docs/kpi-definitions.md) | Formulas for net sales, SSSG, gross margin, sales/m², traffic, conversion, ATV, UPT, ASP, … |
 | [Sales project](projects/sales/README.md) | What the `sales` bundle contains |
@@ -44,7 +46,7 @@ platform, `databricks.yml` and the bundle resources.
 ## Repository layout
 
 ```text
-.github/workflows/    ci.yml · deploy-dev.yml · deploy-prod.yml · _deploy.yml (reusable) · oltp-simulator.yml
+.github/workflows/    ci.yml · deploy-dev.yml · deploy-prod.yml · _deploy.yml (reusable) · oltp-simulator.yml · token-expiry.yml
 projects/<project>/   one Databricks Asset Bundle per project (databricks.yml)
   resources/          job, dashboard
   src/ingestion/      sources.yml: JDBC source tables and their load types
@@ -70,8 +72,7 @@ python -m venv .venv
 .venv/Scripts/python -m pip install -r requirements-dev.txt    # macOS/Linux: .venv/bin/python
 .venv/Scripts/python -m pytest                                  # unit tests, no workspace needed
 
-export DATABRICKS_CONFIG_PROFILE=free-edition                   # see docs/runbook.md
-# the sales job also needs the Neon secret scope: docs/secrets.md
+export DATABRICKS_CONFIG_PROFILE=free-edition                   # first time: docs/setup.md
 bash scripts/bundle.sh sales dev validate
 bash scripts/bundle.sh sales dev deploy
 bash scripts/bundle.sh sales dev run

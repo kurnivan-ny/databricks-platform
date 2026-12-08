@@ -2,7 +2,8 @@
 
 A plain-language tour of the platform: where the code goes, what happens in Databricks, and
 how `databricks.yml` and the bundle resources fit together. For the detailed design
-decisions, see [architecture.md](architecture.md).
+decisions, see [architecture.md](architecture.md); to install everything, the
+[setup guide](setup.md).
 
 1. [The big picture](#1-the-big-picture)
 2. [DEV and PROD](#2-dev-and-prod)
@@ -48,7 +49,7 @@ One Databricks workspace, split into two separate areas:
 | Bronze data | a frozen copy of PROD bronze | read from Neon every day |
 | Code lives in folder | `/Workspace/databricks-platform/dev/sales` | `/Workspace/databricks-platform/prod/sales` |
 | Deploy | automatic when CI passes on a pull request | only after **you click Approve** |
-| Daily schedule | paused | runs every day at 06:00 UTC |
+| Daily schedule | paused | every day: sales 06:00, inventory 06:30, finance 06:45 UTC |
 
 DEV is where mistakes are allowed. PROD is what people trust.
 
@@ -74,10 +75,11 @@ Example: you change the formula for **net sales**.
 
 ## 4. What happens inside Databricks
 
-The job `sales_daily` runs these steps; data quality runs beside the metric views:
+Every project job (`sales_daily`, `inventory_daily`, `finance_daily`) runs the same steps;
+data quality runs beside the metric views:
 
 ```text
-Neon (pos) ─JDBC─▶ BRONZE → SILVER → DQ GATE → GOLD → METRIC VIEWS → QUALITY CHECKS
+Neon       ─JDBC─▶ BRONZE → SILVER → DQ GATE → GOLD → METRIC VIEWS → QUALITY CHECKS
                                  (silver rules)   └──▶ DATA QUALITY (gold rules)
                                               │
                                               ▼

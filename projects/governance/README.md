@@ -9,19 +9,19 @@ policies, so development data stays unrestricted.
 | Piece | Where | What it does |
 |---|---|---|
 | Governed tags `sensitivity`, `row_scope` | account (created once, see below) | the attributes; only the allowed values can be set |
-| Column tags | `column_tags` in each project's `tables.yml`, set by the table builder on every build | `region` columns get `row_scope = region`; `cogs`, `cogs_py` get `sensitivity = confidential` |
+| Column tags | `column_tags` in each project's `tables.yml`, set by the table builder on every build | `region` columns get `row_scope = region`; cost columns get `sensitivity = confidential` (sales: `cogs`; finance: COGS, expenses, margin, profit; inventory: `stock_value`, each with its `_py`) |
 | Access table | `prod.governance.user_access` | who may see which regions and whether they may see costs |
 | Functions | `prod.governance.region_filter`, `prod.governance.cost_mask` | look up `current_user()` in the access table |
 | Policies | `filter_by_region` (row filter), `mask_confidential` (column mask) **on catalog `prod`** | apply the functions to every table whose columns carry the tags, for `account users` except the deployer |
 | Grants | `USE CATALOG prod`, `USE SCHEMA` + `SELECT` on `prod.gold` to `account users` | read access; rows and costs are then limited by the policies |
 
 * **Deny by default.** A user who is not in `user_access` sees no rows at all.
-* **Costs masked.** `cogs`, `cogs_py` and everything derived from them in the metric views
-  (gross margin, gross margin %) are empty unless `can_see_cost` is true.
+* **Costs masked.** Confidential columns and everything derived from them in the metric views
+  (gross margin, operating profit, stock value, …) are empty unless `can_see_cost` is true.
 * **The deployer is exempt** (`EXCEPT <run-as user>`): the jobs build and check the tables
   with the full data, and `verify` checks the dashboards with it.
 * **Metric views and dashboards follow automatically.** Metric views read the tagged gold
-  tables, and both dashboards run with each viewer's own credentials
+  tables, and every dashboard runs with each viewer's own credentials
   (`embed_credentials: false`).
 * **Only gold is granted.** Bronze, silver, `ops` (Platform Ops) and `governance` stay
   owner-only.

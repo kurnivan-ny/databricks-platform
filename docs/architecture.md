@@ -23,7 +23,7 @@
 
 *Laptop → GitHub → Databricks. Actions deploys and runs bundles. Environments gate PROD.
 Secrets hold the workspace URL and tokens; the Neon logins are in GitHub and a Databricks
-secret scope (see [secrets.md](secrets.md)).*
+secret scope (see the [setup guide](setup.md) and [secrets.md](secrets.md)).*
 
 ## Free Edition constraints
 
@@ -45,15 +45,15 @@ On the GitHub **free plan**, environment secrets and required reviewers work onl
 | | DEV | PROD |
 |---|---|---|
 | Git trigger | pull request into `main` (CI green) | merge into `main` |
-| Workflow | `deploy-dev.yml`, automatic | `deploy-prod.yml`, after approval |
-| Bronze data | frozen `DEEP CLONE` of PROD bronze, refreshed on request | ingested from Neon |
+| Workflow | `ci.yml` job *Deploy DEV*, automatic (`deploy-dev.yml` by hand) | `deploy-prod.yml`, after approval |
+| Bronze data | frozen `DEEP CLONE` of PROD bronze, refreshed on request (tables PROD lacks: read from Neon) | ingested from Neon |
 | Bundle target | `dev` (job schedule paused) | `prod` (`mode: production`, schedule active) |
 | Catalog | `dev` | `prod` |
-| Schemas | `bronze`, `silver`, `gold`, `ops` | `bronze`, `silver`, `gold`, `ops` |
+| Schemas | `bronze`, `silver`, `gold`, `ops`, `governance` | same |
 | Workspace folder | `/Workspace/databricks-platform/dev/<project>` | `/Workspace/databricks-platform/prod/<project>` |
 | Folder, job and dashboard permissions | all users: manage | deployer: manage · all users: view |
 | Token | repo secret `DATABRICKS_TOKEN` | `prod` environment secret `DATABRICKS_TOKEN` |
-| Neon source | branch `main`, read-only login, scope `neon-prod` | same |
+| Neon source | only for tables PROD lacks: branch `main`, read-only login, scope `neon-prod` | branch `main`, read-only login, scope `neon-prod` |
 
 ```text
 /Workspace/databricks-platform/
@@ -163,8 +163,8 @@ approval.*
   `prod`.
 * **Shared compute.** DEV and PROD share one workspace, one warehouse and one daily
   compute quota.
-* **Shared source.** DEV and PROD read the same Neon branch (`main`); DEV is safe only
-  because its login is read-only.
+* **Shared source.** When DEV reads Neon (only for tables PROD does not have yet), it reads
+  the same branch (`main`) as PROD; that is safe because the login is read-only.
 * **Rollback restores code, not data.**
 * **Dashboard UI edits are not saved automatically.** Capture them back into the template
   (see the runbook).

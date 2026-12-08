@@ -62,7 +62,6 @@ from platform_common.ops_log import OpsLog, RunRecord, SchemaChange, sql_literal
 
 LOAD_TYPES = frozenset({"append", "update", "overwrite"})
 SCHEMA_CHANGE_POLICIES = frozenset({"add_columns", "fail"})
-AUDIT_COLUMNS = ("_ingested_at", "_run_id", "_source")
 STAGE_PREFIX = "_ingest_stage_"
 WATERMARK_FORMAT = "yyyy-MM-dd HH:mm:ss.SSSSSS"  # Spark pattern, session time zone UTC
 _WATERMARK = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})?")

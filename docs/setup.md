@@ -1,0 +1,161 @@
+# Setup guide
+
+Set up the platform from zero, in order. About one hour, all in web UIs plus a few
+commands. Every secret goes into one of the boxes below and **never into Git**.
+
+![Setup map](diagrams/setup-map.svg)
+
+| Step | Where | You end up with |
+|---|---|---|
+| [1. Laptop](#1-laptop) | your computer | Python environment, Databricks CLI |
+| [2. Databricks](#2-databricks) | Databricks workspace | schemas, 2 CI tokens, a CLI login |
+| [3. Neon](#3-neon) | Neon console | database `sales`, a writer and a read-only login |
+| [4. Secret scope](#4-databricks-secret-scope) | Databricks CLI | scope `neon-prod` with the read-only login |
+| [5. GitHub](#5-github) | repository settings | secrets, environments, branch rules |
+| [6. First run](#6-first-run) | GitHub Actions | source data, DEV and PROD deployed |
+
+Accounts you need (all free): GitHub, [Databricks Free Edition](https://www.databricks.com/learn/free-edition)
+and [Neon](https://neon.tech).
+
+## 1. Laptop
+
+1. Install Python 3.11+, Git and VS Code.
+2. Install the Databricks CLI at the version in `.databricks-cli-version`:
+   * Linux/macOS: `bash scripts/install_databricks_cli.sh`
+   * Windows: download `databricks_cli_<version>_windows_amd64.zip` from the CLI's GitHub
+     releases and put `databricks.exe` on your PATH.
+3. Create the Python environment and run the tests:
+
+   ```bash
+   python -m venv .venv
+   .venv/Scripts/python -m pip install -r requirements-dev.txt   # macOS/Linux: .venv/bin/python
+   .venv/Scripts/python -m pytest
+   ```
+
+Run commands from the repository root in Git Bash (Windows) or any POSIX shell.
+
+## 2. Databricks
+
+**2a. Schemas.** Open the **SQL editor** and run `scripts/bootstrap_uc.sql`. It creates
+`bronze`, `silver`, `gold`, `ops` and `governance` in the catalogs `dev` and `prod` (create
+the two catalogs first under **Catalog → +** if they do not exist).
+
+**2b. Tokens.** **Settings → Developer → Access tokens → Generate new token**, three times:
+
+| Comment | Lifetime | Goes to |
+|---|---|---|
+| `github-ci-dev` | 90 days | GitHub repository secret `DATABRICKS_TOKEN` (step 5) |
+| `github-ci-prod` | 90 days | GitHub environment `prod` → `DATABRICKS_TOKEN` (step 5) |
+| `local-cli` | 90 days | your CLI login (below) |
+
+A token is shown **once**: paste it straight into the GitHub form or the CLI prompt, never
+into a file or chat.
+
+**2c. CLI login.**
+
+```bash
+databricks configure --profile free-edition    # asks for the workspace URL and the local-cli token
+export DATABRICKS_CONFIG_PROFILE=free-edition  # PowerShell: $env:DATABRICKS_CONFIG_PROFILE="free-edition"
+databricks current-user me                     # prints your user: it works
+```
+
+**2d. Governed tags** (for ABAC, once per account):
+
+```bash
+databricks api post /api/2.1/tag-policies --json '{"tag_key": "sensitivity", "values": [{"name": "public"}, {"name": "internal"}, {"name": "confidential"}]}'
+databricks api post /api/2.1/tag-policies --json '{"tag_key": "row_scope", "values": [{"name": "region"}]}'
+```
+
+## 3. Neon
+
+1. **Create a project** (region AWS us-east-2), keep branch `main`.
+2. **Create the writer.** **Roles → New role** `app_writer`, then **Databases → New
+   database** `sales` owned by `app_writer`.
+3. **Create the read-only login with SQL** (never in the console: console roles become
+   `neon_superuser`). **SQL Editor**, branch `main`, database `sales`:
+
+   ```sql
+   CREATE ROLE lakehouse_ro WITH LOGIN PASSWORD '<24+ random characters>';
+   CREATE ROLE lakehouse_reader NOLOGIN;   -- only needed because migration V002 grants to it
+   ```
+
+   Make a password with `python -c "import secrets; print(secrets.token_urlsafe(24))"` and
+   keep it for step 4. The migrations later give `lakehouse_ro` `SELECT` on the schemas
+   `pos`, `inventory` and `finance`, nothing else.
+4. **Copy the writer connection string.** **Connect** → branch `main`, database `sales`,
+   role `app_writer`, **connection pooling off**. It looks like
+   `postgresql://app_writer:<password>@ep-<id>.us-east-2.aws.neon.tech/sales?sslmode=require`.
+   Keep it for step 5 (`NEON_DATABASE_URL`).
+
+## 4. Databricks secret scope
+
+The jobs read Neon through the scope `neon-prod` (the read-only login):
+
+```bash
+databricks secrets create-scope neon-prod
+databricks secrets put-secret neon-prod host     --string-value ep-<id>.us-east-2.aws.neon.tech
+databricks secrets put-secret neon-prod database --string-value sales
+databricks secrets put-secret neon-prod user     --string-value lakehouse_ro
+databricks secrets put-secret neon-prod password             # asks for the value: not in shell history
+databricks secrets list-secrets neon-prod                    # shows the 4 keys, never the values
+```
+
+`host` is the host only: no `postgresql://`, no port, no `-pooler`.
+
+## 5. GitHub
+
+Repository → **Settings**.
+
+**5a. General.** Visibility **public** (on GitHub Free, environment secrets and required
+reviewers only work in public repositories; the repository holds no secrets). Default branch
+`main`.
+
+**5b. Repository secrets.** **Secrets and variables → Actions → New repository secret**:
+
+| Name | Value |
+|---|---|
+| `DATABRICKS_HOST` | workspace URL, e.g. `https://dbc-xxxxxxxx-xxxx.cloud.databricks.com` (no trailing `/`) |
+| `DATABRICKS_TOKEN` | the `github-ci-dev` token |
+
+**5c. Environments.** **Environments → New environment**:
+
+| Environment | Deployment branches | Protection | Secret |
+|---|---|---|---|
+| `dev` | no restriction | none | none (uses the repository secrets) |
+| `prod` | `main` | **Required reviewers**: you (leave *Prevent self-review* off) | `DATABRICKS_TOKEN` = `github-ci-prod` token |
+| `neon-prod` | `main` | **none** (the simulator runs on a schedule) | `NEON_DATABASE_URL` = the `app_writer` string |
+
+The `prod` secret overrides the repository secret of the same name, so PROD deploys use the
+PROD token automatically.
+
+**5d. Branch rules.** **Rules → Rulesets → New branch ruleset**, target `main`: require a
+pull request, require the status check **Lint and unit tests**, block force pushes.
+
+## 6. First run
+
+1. **Source data.** **Actions → OLTP simulator → Run workflow**: first `migrate`, then
+   `seed` (13+ months of history from `2025-08-01`). After that it runs `tick` every 2 hours
+   by itself.
+2. **PROD.** **Actions → Deploy PROD → Run workflow** once per project, in this order:
+   `sales`, `inventory`, `finance`, `governance`, `platform_ops` (ref `main`). Approve each
+   run. Later, every merge deploys only the projects it changes.
+3. **DEV.** **Actions → Deploy DEV → Run workflow** with `all`. Later, every pull request
+   deploys its projects to DEV when CI is green.
+4. **Access.** In the SQL editor, add the people who may read PROD (deny by default):
+
+   ```sql
+   INSERT INTO prod.governance.user_access
+   VALUES ('someone@example.com', '*', true, 'Analyst, all regions with costs', current_timestamp());
+   ```
+
+## Check that it works
+
+| Check | Where | Good |
+|---|---|---|
+| Jobs ran | Databricks **Jobs & Pipelines** | `sales_daily`, `inventory_daily`, `finance_daily` succeeded |
+| Ingestion | *Platform Ops* dashboard → Ingestion | every source `SUCCESS` |
+| Dashboards | *Sales & Store Performance*, *Inventory*, *Finance* | KPI cards filled, LY shown |
+| Every dashboard query | the **Deploy PROD** run (its *Verify* step) | green; locally for DEV: `bash scripts/bundle.sh <project> dev verify` → `0 failures` |
+
+Something wrong? See [Troubleshooting](runbook.md#troubleshooting). Every secret, its
+rotation and what to do if one leaks: [Secrets](secrets.md).
