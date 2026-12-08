@@ -4,6 +4,8 @@
 --   gross_margin     = net_sales - cogs
 --   opex             = rent + staff_cost + utilities + marketing
 --   operating_profit = gross_margin - opex
+-- *_py: last year. Net sales and COGS are the sales project's like-for-like values (the
+-- same calendar days one year earlier); expenses are last year's booked month.
 WITH expenses AS (
   SELECT
     store_id,
@@ -37,8 +39,21 @@ SELECT
     s.net_sales - s.cogs - COALESCE(e.rent + e.staff_cost + e.utilities + e.marketing, 0)
     AS DECIMAL(16, 2)
   ) AS operating_profit,
+  CAST(s.net_sales_py AS DECIMAL(16, 2)) AS net_sales_py,
+  CAST(s.cogs_py AS DECIMAL(16, 2)) AS cogs_py,
+  CAST(s.net_sales_py - s.cogs_py AS DECIMAL(16, 2)) AS gross_margin_py,
+  CAST(ly.rent AS DECIMAL(16, 2)) AS rent_py,
+  CAST(ly.staff_cost AS DECIMAL(16, 2)) AS staff_cost_py,
+  CAST(ly.utilities AS DECIMAL(16, 2)) AS utilities_py,
+  CAST(ly.marketing AS DECIMAL(16, 2)) AS marketing_py,
+  CAST(ly.rent + ly.staff_cost + ly.utilities + ly.marketing AS DECIMAL(16, 2)) AS opex_py,
+  CAST(
+    s.net_sales_py - s.cogs_py - (ly.rent + ly.staff_cost + ly.utilities + ly.marketing)
+    AS DECIMAL(16, 2)
+  ) AS operating_profit_py,
   s.month = MAX(s.month) OVER () AS is_current_month
 FROM ${catalog}.${gold_schema}.sales_store_monthly AS s
 LEFT JOIN expenses AS e ON e.store_id = s.store_id AND e.month = s.month
+LEFT JOIN expenses AS ly ON ly.store_id = s.store_id AND ly.month = add_months(s.month, -12)
 LEFT JOIN ${catalog}.${silver_schema}.finance_sales_budget AS b
   ON b.store_id = s.store_id AND b.budget_month = s.month

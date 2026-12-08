@@ -1,14 +1,331 @@
 {
   "datasets": [
     {
-      "name": "inv_period",
-      "displayName": "Inventory metrics, filtered months",
+      "name": "inv_metrics",
+      "displayName": "Inventory metrics (metric view)",
+      "asset_name": "__CATALOG__.__GOLD_SCHEMA__.inventory_metrics"
+    },
+    {
+      "name": "inv_all_months",
+      "displayName": "Inventory metrics, all months (trends)",
       "asset_name": "__CATALOG__.__GOLD_SCHEMA__.inventory_metrics"
     },
     {
       "name": "inv_current",
-      "displayName": "Inventory metrics, current stock and trend",
+      "displayName": "Inventory metrics, latest day (stock on hand)",
       "asset_name": "__CATALOG__.__GOLD_SCHEMA__.inventory_metrics"
+    },
+    {
+      "name": "scorecard_store",
+      "displayName": "Store stock scorecard",
+      "queryLines": [
+        "WITH per_store AS (\n",
+        "  SELECT\n",
+        "    store_name,\n",
+        "    region,\n",
+        "    MEASURE(units_sold) AS units_sold,\n",
+        "    MEASURE(units_sold_yoy) AS units_sold_yoy,\n",
+        "    MEASURE(avg_stock) AS avg_stock,\n",
+        "    MEASURE(days_of_cover) AS days_of_cover,\n",
+        "    MEASURE(days_of_cover_yoy) AS days_of_cover_yoy,\n",
+        "    MEASURE(stockout_rate) AS stockout_rate,\n",
+        "    MEASURE(stockout_rate_yoy_pts) AS stockout_rate_yoy_pts,\n",
+        "    MEASURE(inventory_turnover) AS inventory_turnover\n",
+        "  FROM inventory_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "    AND (size(:category) = 0 OR array_contains(:category, category))\n",
+        "  GROUP BY store_name, region\n",
+        "),\n",
+        "on_hand AS (\n",
+        "  SELECT store_name, MEASURE(current_stock) AS stock_on_hand\n",
+        "  FROM inventory_metrics\n",
+        "  WHERE size(:category) = 0 OR array_contains(:category, category)\n",
+        "  GROUP BY store_name\n",
+        ")\n",
+        "SELECT\n",
+        "  p.store_name,\n",
+        "  p.region,\n",
+        "  h.stock_on_hand,\n",
+        "  p.units_sold,\n",
+        "  CASE WHEN p.units_sold_yoy IS NULL THEN '—' ELSE format_string('%+.1f%%', ROUND(CAST(p.units_sold_yoy AS DOUBLE) * 100, 1) + 0.0) END AS units_sold_yoy,\n",
+        "  p.avg_stock,\n",
+        "  p.days_of_cover,\n",
+        "  CASE WHEN p.days_of_cover_yoy IS NULL THEN '—' ELSE format_string('%+.1f%%', ROUND(CAST(p.days_of_cover_yoy AS DOUBLE) * 100, 1) + 0.0) END AS days_of_cover_yoy,\n",
+        "  p.stockout_rate,\n",
+        "  CASE WHEN p.stockout_rate_yoy_pts IS NULL THEN '—' ELSE format_string('%+.1f pts', ROUND(CAST(p.stockout_rate_yoy_pts AS DOUBLE) * 100, 1) + 0.0) END AS stockout_rate_yoy_pts,\n",
+        "  p.inventory_turnover\n",
+        "FROM per_store AS p\n",
+        "LEFT JOIN on_hand AS h ON h.store_name = p.store_name\n",
+        "ORDER BY p.units_sold DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "category",
+          "keyword": "category",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "scorecard_product",
+      "displayName": "Product stock scorecard",
+      "queryLines": [
+        "WITH per_product AS (\n",
+        "  SELECT\n",
+        "    product_name,\n",
+        "    category,\n",
+        "    MEASURE(units_received) AS units_received,\n",
+        "    MEASURE(units_sold) AS units_sold,\n",
+        "    MEASURE(units_sold_yoy) AS units_sold_yoy,\n",
+        "    MEASURE(avg_stock) AS avg_stock,\n",
+        "    MEASURE(days_of_cover) AS days_of_cover,\n",
+        "    MEASURE(stockout_days) AS stockout_days,\n",
+        "    MEASURE(inventory_turnover) AS inventory_turnover\n",
+        "  FROM inventory_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "    AND (size(:region) = 0 OR array_contains(:region, region))\n",
+        "    AND (size(:store) = 0 OR array_contains(:store, store_name))\n",
+        "  GROUP BY product_name, category\n",
+        ")\n",
+        "SELECT\n",
+        "  product_name,\n",
+        "  category,\n",
+        "  units_received,\n",
+        "  units_sold,\n",
+        "  CASE WHEN units_sold_yoy IS NULL THEN '—' ELSE format_string('%+.1f%%', ROUND(CAST(units_sold_yoy AS DOUBLE) * 100, 1) + 0.0) END AS units_sold_yoy,\n",
+        "  avg_stock,\n",
+        "  days_of_cover,\n",
+        "  stockout_days,\n",
+        "  inventory_turnover\n",
+        "FROM per_product\n",
+        "ORDER BY units_sold DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "region",
+          "keyword": "region",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "store",
+          "keyword": "store",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "movers_store",
+      "displayName": "Biggest movers by store",
+      "queryLines": [
+        "WITH per_store AS (\n",
+        "  SELECT store_name, region, CAST(MEASURE(units_sold_yoy) AS DOUBLE) AS units_sold_yoy\n",
+        "  FROM inventory_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "    AND (size(:category) = 0 OR array_contains(:category, category))\n",
+        "  GROUP BY store_name, region\n",
+        ")\n",
+        "SELECT store_name, region, units_sold_yoy, CASE WHEN units_sold_yoy >= 0 THEN 'Growing' ELSE 'Declining' END AS direction\n",
+        "FROM per_store\n",
+        "WHERE units_sold_yoy IS NOT NULL"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "category",
+          "keyword": "category",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "movers_category",
+      "displayName": "Biggest movers by category",
+      "queryLines": [
+        "WITH per_category AS (\n",
+        "  SELECT category, CAST(MEASURE(units_sold_yoy) AS DOUBLE) AS units_sold_yoy\n",
+        "  FROM inventory_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "    AND (size(:region) = 0 OR array_contains(:region, region))\n",
+        "    AND (size(:store) = 0 OR array_contains(:store, store_name))\n",
+        "  GROUP BY category\n",
+        ")\n",
+        "SELECT category, units_sold_yoy, CASE WHEN units_sold_yoy >= 0 THEN 'Growing' ELSE 'Declining' END AS direction\n",
+        "FROM per_category\n",
+        "WHERE units_sold_yoy IS NOT NULL"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "region",
+          "keyword": "region",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "store",
+          "keyword": "store",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
     },
     {
       "name": "data_freshness",
@@ -27,30 +344,50 @@
       "name": "data_status",
       "displayName": "Data status",
       "queryLines": [
-        "SELECT\n",
-        "  MIN(business_date) AS first_day,\n",
-        "  MAX(business_date) AS latest_day,\n",
-        "  COUNT(DISTINCT store_id) AS stores,\n",
-        "  COUNT(DISTINCT product_id) AS products,\n",
-        "  COUNT(*) AS store_product_days\n",
-        "FROM inventory_store_product_daily"
+        "WITH refresh AS (\n",
+        "  SELECT MAX(last_altered) AS refreshed_at\n",
+        "  FROM information_schema.tables\n",
+        "  WHERE table_schema = current_schema() AND table_name = 'inventory_store_product_daily'\n",
+        "),\n",
+        "coverage AS (\n",
+        "  SELECT MIN(business_date) AS data_from, MAX(business_date) AS data_through,\n",
+        "         COUNT(DISTINCT store_id) AS stores, COUNT(DISTINCT product_id) AS products\n",
+        "  FROM inventory_store_product_daily\n",
+        ")\n",
+        "SELECT 1 AS sort_order, 'Last refresh (UTC)' AS item, date_format(refreshed_at, 'yyyy-MM-dd HH:mm') AS detail FROM refresh\n",
+        "UNION ALL\n",
+        "SELECT 2, 'Refresh status',\n",
+        "       CASE WHEN timestampdiff(HOUR, refreshed_at, current_timestamp()) <= 26 THEN 'On schedule'\n",
+        "            ELSE concat('Late: last refresh ', CAST(timestampdiff(HOUR, refreshed_at, current_timestamp()) AS STRING), ' h ago. Check the inventory_daily job.') END\n",
+        "FROM refresh\n",
+        "UNION ALL\n",
+        "SELECT 3, 'Data from', CAST(data_from AS STRING) FROM coverage\n",
+        "UNION ALL\n",
+        "SELECT 4, 'Data through', CAST(data_through AS STRING) FROM coverage\n",
+        "UNION ALL\n",
+        "SELECT 5, 'Stores and products', concat(CAST(stores AS STRING), ' stores, ', CAST(products AS STRING), ' products') FROM coverage\n",
+        "UNION ALL\n",
+        "SELECT 6, 'Refresh schedule', 'Daily at 06:30 UTC (job inventory_daily), after sales_daily'\n",
+        "UNION ALL\n",
+        "SELECT 7, 'Source', concat(current_catalog(), '.', current_schema(), '.inventory_metrics (metric view)')\n",
+        "ORDER BY sort_order"
       ]
     }
   ],
   "pages": [
     {
-      "name": "inventory",
-      "displayName": "Inventory",
+      "name": "stock",
+      "displayName": "Stock",
       "pageType": "PAGE_TYPE_CANVAS",
       "layout": [
         {
           "widget": {
-            "name": "inventory_header",
+            "name": "stock_header",
             "multilineTextboxSpec": {
               "lines": [
-                "## Inventory\n",
+                "## Stock\n",
                 "\n",
-                "Stock on hand, how long it lasts and how often shelves run empty, per store and category. Stock is counted per store, product and day from the back-office stock movements.\n"
+                "Stock on hand, how long it lasts and how often shelves run empty, against the same days last year. Use the filter panel to narrow by month, region, store or category.\n"
               ]
             }
           },
@@ -63,13 +400,12 @@
         },
         {
           "widget": {
-            "name": "inventory_freshness",
+            "name": "stock_freshness",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
                   "datasetName": "data_freshness",
-                  "disaggregated": true,
                   "fields": [
                     {
                       "name": "hours_since_refresh",
@@ -79,7 +415,8 @@
                       "name": "refreshed_label",
                       "expression": "`refreshed_label`"
                     }
-                  ]
+                  ],
+                  "disaggregated": true
                 }
               }
             ],
@@ -117,197 +454,23 @@
         },
         {
           "widget": {
-            "name": "filter_month",
-            "queries": [
-              {
-                "name": "filter_month_inv_period",
-                "query": {
-                  "datasetName": "inv_period",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "month",
-                      "expression": "`month`"
-                    }
-                  ]
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "filter-date-range-picker",
-              "encodings": {
-                "fields": [
-                  {
-                    "fieldName": "month",
-                    "displayName": "Month",
-                    "queryName": "filter_month_inv_period"
-                  }
-                ]
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Month"
-              },
-              "selection": {
-                "defaultSelection": {
-                  "range": {
-                    "dataType": "DATE",
-                    "min": {
-                      "value": "now-3M/M"
-                    },
-                    "max": {
-                      "value": "now/M"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 2,
-            "width": 4,
-            "height": 2
-          }
-        },
-        {
-          "widget": {
-            "name": "filter_region",
-            "queries": [
-              {
-                "name": "filter_region_inv_period",
-                "query": {
-                  "datasetName": "inv_period",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "region",
-                      "expression": "`region`"
-                    }
-                  ]
-                }
-              },
-              {
-                "name": "filter_region_inv_current",
-                "query": {
-                  "datasetName": "inv_current",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "region",
-                      "expression": "`region`"
-                    }
-                  ]
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "filter-multi-select",
-              "encodings": {
-                "fields": [
-                  {
-                    "fieldName": "region",
-                    "displayName": "Region",
-                    "queryName": "filter_region_inv_period"
-                  },
-                  {
-                    "fieldName": "region",
-                    "displayName": "Region",
-                    "queryName": "filter_region_inv_current"
-                  }
-                ]
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Region"
-              }
-            }
-          },
-          "position": {
-            "x": 4,
-            "y": 2,
-            "width": 4,
-            "height": 2
-          }
-        },
-        {
-          "widget": {
-            "name": "filter_category",
-            "queries": [
-              {
-                "name": "filter_category_inv_period",
-                "query": {
-                  "datasetName": "inv_period",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "category",
-                      "expression": "`category`"
-                    }
-                  ]
-                }
-              },
-              {
-                "name": "filter_category_inv_current",
-                "query": {
-                  "datasetName": "inv_current",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "category",
-                      "expression": "`category`"
-                    }
-                  ]
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "filter-multi-select",
-              "encodings": {
-                "fields": [
-                  {
-                    "fieldName": "category",
-                    "displayName": "Category",
-                    "queryName": "filter_category_inv_period"
-                  },
-                  {
-                    "fieldName": "category",
-                    "displayName": "Category",
-                    "queryName": "filter_category_inv_current"
-                  }
-                ]
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Category"
-              }
-            }
-          },
-          "position": {
-            "x": 8,
-            "y": 2,
-            "width": 4,
-            "height": 2
-          }
-        },
-        {
-          "widget": {
-            "name": "kpi_current_stock",
+            "name": "kpi_stock_on_hand",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
                   "datasetName": "inv_current",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "current_stock",
                       "expression": "MEASURE(`current_stock`)"
+                    },
+                    {
+                      "name": "current_stock_py",
+                      "expression": "MEASURE(`current_stock_py`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -326,6 +489,37 @@
                       "places": 0
                     }
                   }
+                },
+                "target": {
+                  "fieldName": "current_stock_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
                 }
               },
               "frame": {
@@ -338,7 +532,7 @@
           },
           "position": {
             "x": 0,
-            "y": 4,
+            "y": 2,
             "width": 2,
             "height": 4
           }
@@ -351,13 +545,17 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "inv_current",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "current_stock_value",
                       "expression": "MEASURE(`current_stock_value`)"
+                    },
+                    {
+                      "name": "current_stock_value_py",
+                      "expression": "MEASURE(`current_stock_value_py`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -377,117 +575,51 @@
                       "places": 1
                     }
                   }
+                },
+                "target": {
+                  "fieldName": "current_stock_value_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
                 }
               },
               "frame": {
                 "showTitle": true,
                 "title": "Stock value",
                 "showDescription": true,
-                "description": "At cost, latest day · empty without cost access"
+                "description": "At cost, latest day · needs cost access"
               }
             }
           },
           "position": {
             "x": 2,
-            "y": 4,
-            "width": 2,
-            "height": 4
-          }
-        },
-        {
-          "widget": {
-            "name": "kpi_days_of_cover",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "inv_period",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "days_of_cover",
-                      "expression": "MEASURE(`days_of_cover`)"
-                    }
-                  ]
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "counter",
-              "encodings": {
-                "value": {
-                  "fieldName": "days_of_cover",
-                  "displayName": "Days of cover",
-                  "format": {
-                    "type": "number-plain",
-                    "decimalPlaces": {
-                      "type": "max",
-                      "places": 1
-                    }
-                  }
-                }
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Days of cover",
-                "showDescription": true,
-                "description": "Average stock ÷ average daily units sold"
-              }
-            }
-          },
-          "position": {
-            "x": 4,
-            "y": 4,
-            "width": 2,
-            "height": 4
-          }
-        },
-        {
-          "widget": {
-            "name": "kpi_stockout_rate",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "inv_period",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "stockout_rate",
-                      "expression": "MEASURE(`stockout_rate`)"
-                    }
-                  ]
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "counter",
-              "encodings": {
-                "value": {
-                  "fieldName": "stockout_rate",
-                  "displayName": "Stockout rate",
-                  "format": {
-                    "type": "number-percent",
-                    "decimalPlaces": {
-                      "type": "max",
-                      "places": 1
-                    }
-                  }
-                }
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Stockout rate",
-                "showDescription": true,
-                "description": "Store-product-days with no stock"
-              }
-            }
-          },
-          "position": {
-            "x": 6,
-            "y": 4,
+            "y": 2,
             "width": 2,
             "height": 4
           }
@@ -499,14 +631,18 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "inv_period",
-                  "disaggregated": false,
+                  "datasetName": "inv_metrics",
                   "fields": [
                     {
                       "name": "units_sold",
                       "expression": "MEASURE(`units_sold`)"
+                    },
+                    {
+                      "name": "units_sold_py",
+                      "expression": "MEASURE(`units_sold_py`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -525,19 +661,216 @@
                       "places": 0
                     }
                   }
+                },
+                "target": {
+                  "fieldName": "units_sold_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
                 }
               },
               "frame": {
                 "showTitle": true,
                 "title": "Units sold",
                 "showDescription": true,
-                "description": "In the selected months"
+                "description": "Returns counted separately"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_days_of_cover",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "inv_metrics",
+                  "fields": [
+                    {
+                      "name": "days_of_cover",
+                      "expression": "MEASURE(`days_of_cover`)"
+                    },
+                    {
+                      "name": "days_of_cover_py",
+                      "expression": "MEASURE(`days_of_cover_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "days_of_cover",
+                  "displayName": "Days of cover",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "days_of_cover_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Days of cover",
+                "showDescription": true,
+                "description": "Avg stock ÷ avg daily units sold"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_stockout_rate",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "inv_metrics",
+                  "fields": [
+                    {
+                      "name": "stockout_rate",
+                      "expression": "MEASURE(`stockout_rate`)"
+                    },
+                    {
+                      "name": "stockout_rate_py",
+                      "expression": "MEASURE(`stockout_rate_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "stockout_rate",
+                  "displayName": "Stockout rate",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "stockout_rate_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Stockout rate",
+                "showDescription": true,
+                "description": "Lower is better"
               }
             }
           },
           "position": {
             "x": 8,
-            "y": 4,
+            "y": 2,
             "width": 2,
             "height": 4
           }
@@ -549,14 +882,18 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "inv_period",
-                  "disaggregated": false,
+                  "datasetName": "inv_metrics",
                   "fields": [
                     {
                       "name": "inventory_turnover",
                       "expression": "MEASURE(`inventory_turnover`)"
+                    },
+                    {
+                      "name": "inventory_turnover_py",
+                      "expression": "MEASURE(`inventory_turnover_py`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -574,32 +911,61 @@
                       "places": 1
                     }
                   }
+                },
+                "target": {
+                  "fieldName": "inventory_turnover_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
                 }
               },
               "frame": {
                 "showTitle": true,
                 "title": "Inventory turnover",
                 "showDescription": true,
-                "description": "Units sold ÷ average stock, in the period"
+                "description": "Units sold ÷ avg stock"
               }
             }
           },
           "position": {
             "x": 10,
-            "y": 4,
+            "y": 2,
             "width": 2,
             "height": 4
           }
         },
         {
           "widget": {
-            "name": "chart_avg_stock",
+            "name": "avg_stock_trend",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "inv_current",
-                  "disaggregated": false,
+                  "datasetName": "inv_all_months",
                   "fields": [
                     {
                       "name": "month",
@@ -608,8 +974,13 @@
                     {
                       "name": "avg_stock",
                       "expression": "MEASURE(`avg_stock`)"
+                    },
+                    {
+                      "name": "avg_stock_py",
+                      "expression": "MEASURE(`avg_stock_py`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -628,8 +999,6 @@
                   }
                 },
                 "y": {
-                  "fieldName": "avg_stock",
-                  "displayName": "Average stock",
                   "scale": {
                     "type": "quantitative"
                   },
@@ -641,6 +1010,16 @@
                       "places": 0
                     }
                   },
+                  "fields": [
+                    {
+                      "fieldName": "avg_stock",
+                      "displayName": "Average stock"
+                    },
+                    {
+                      "fieldName": "avg_stock_py",
+                      "displayName": "Average stock LY"
+                    }
+                  ],
                   "axis": {
                     "hideTitle": true
                   }
@@ -648,49 +1027,128 @@
               },
               "frame": {
                 "showTitle": true,
-                "title": "Average stock per month",
+                "title": "Average stock vs last year",
                 "showDescription": true,
-                "description": "All months · units on hand, averaged over the days"
+                "description": "All months · blue: this year, grey: last year"
               },
               "mark": {
                 "colors": [
-                  "#2563EB"
+                  "#2563EB",
+                  "#A3ADBB"
                 ]
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 8,
-            "width": 6,
+            "y": 6,
+            "width": 8,
             "height": 6
           }
         },
         {
           "widget": {
-            "name": "chart_units_sold",
+            "name": "stockout_trend",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "inv_current",
-                  "disaggregated": false,
+                  "datasetName": "inv_all_months",
                   "fields": [
                     {
                       "name": "month",
                       "expression": "`month`"
                     },
                     {
-                      "name": "units_sold",
-                      "expression": "MEASURE(`units_sold`)"
+                      "name": "stockout_rate",
+                      "expression": "MEASURE(`stockout_rate`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
             "spec": {
               "version": 3,
               "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "stockout_rate",
+                  "displayName": "Stockout rate",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Stockout rate by month",
+                "showDescription": true,
+                "description": "All months · share of store-product-days with no stock"
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 6,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "units_sold_by_region",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "inv_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "units_sold",
+                      "expression": "MEASURE(`units_sold`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "area",
               "encodings": {
                 "x": {
                   "fieldName": "month",
@@ -719,38 +1177,43 @@
                   "axis": {
                     "hideTitle": true
                   }
+                },
+                "color": {
+                  "fieldName": "region",
+                  "displayName": "Region",
+                  "scale": {
+                    "type": "categorical"
+                  }
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "Units sold per month",
+                "title": "Units sold by region",
                 "showDescription": true,
-                "description": "All months · net of nothing: returns are counted separately"
-              },
-              "mark": {
-                "colors": [
-                  "#2563EB"
-                ]
+                "description": "All months · stacked, top edge = total"
               }
             }
           },
           "position": {
-            "x": 6,
-            "y": 8,
+            "x": 0,
+            "y": 12,
             "width": 6,
             "height": 6
           }
         },
         {
           "widget": {
-            "name": "chart_cover_by_category",
+            "name": "cover_store_category",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "inv_period",
-                  "disaggregated": false,
+                  "datasetName": "inv_metrics",
                   "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
                     {
                       "name": "category",
                       "expression": "`category`"
@@ -759,13 +1222,14 @@
                       "name": "days_of_cover",
                       "expression": "MEASURE(`days_of_cover`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
             "spec": {
               "version": 3,
-              "widgetType": "bar",
+              "widgetType": "heatmap",
               "encodings": {
                 "x": {
                   "fieldName": "category",
@@ -778,6 +1242,363 @@
                   }
                 },
                 "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "days_of_cover",
+                  "displayName": "Days of cover",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "scale": {
+                    "type": "quantitative",
+                    "colorRamp": {
+                      "mode": "custom-sequential",
+                      "colors": {
+                        "start": "#DBEAFE",
+                        "end": "#1E40AF"
+                      }
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Days of cover by store × category",
+                "showDescription": true,
+                "description": "Darker = more days of stock"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "movers_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "movers_store",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "units_sold_yoy",
+                      "expression": "`units_sold_yoy`"
+                    },
+                    {
+                      "name": "direction",
+                      "expression": "`direction`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "units_sold_yoy",
+                  "displayName": "Units sold YoY",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "direction",
+                  "displayName": "Direction",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Growing",
+                        "color": "#00A972"
+                      },
+                      {
+                        "value": "Declining",
+                        "color": "#E5484D"
+                      }
+                    ]
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Biggest movers: stores",
+                "showDescription": true,
+                "description": "Units sold YoY · stores without LY hidden"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "movers_by_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "movers_category",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "units_sold_yoy",
+                      "expression": "`units_sold_yoy`"
+                    },
+                    {
+                      "name": "direction",
+                      "expression": "`direction`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "units_sold_yoy",
+                  "displayName": "Units sold YoY",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "direction",
+                  "displayName": "Direction",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Growing",
+                        "color": "#00A972"
+                      },
+                      {
+                        "value": "Declining",
+                        "color": "#E5484D"
+                      }
+                    ]
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Biggest movers: categories",
+                "showDescription": true,
+                "description": "Units sold YoY"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 18,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "units_sold_by_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "inv_metrics",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "units_sold",
+                      "expression": "MEASURE(`units_sold`)"
+                    },
+                    {
+                      "name": "units_sold_py",
+                      "expression": "MEASURE(`units_sold_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "units_sold",
+                      "displayName": "Units sold"
+                    },
+                    {
+                      "fieldName": "units_sold_py",
+                      "displayName": "Units sold LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Units sold by category",
+                "showDescription": true,
+                "description": "Largest first · blue CY, grey LY"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ],
+                "layout": "group"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 24,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "cover_by_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "inv_metrics",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "days_of_cover",
+                      "expression": "MEASURE(`days_of_cover`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
                   "fieldName": "days_of_cover",
                   "displayName": "Days of cover",
                   "scale": {
@@ -793,47 +1614,1125 @@
                   "axis": {
                     "hideTitle": true
                   }
+                },
+                "y": {
+                  "fieldName": "category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
                 }
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Days of cover by category",
-                "showDescription": true,
-                "description": "Selected months · higher = more stock than needed"
               },
               "mark": {
                 "colors": [
                   "#2563EB"
                 ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Days of cover by category",
+                "showDescription": true,
+                "description": "Highest first"
               }
             }
           },
           "position": {
-            "x": 0,
-            "y": 14,
+            "x": 6,
+            "y": 24,
             "width": 6,
             "height": 6
           }
         },
         {
           "widget": {
-            "name": "chart_stockout_by_store",
+            "name": "store_stock_scorecard",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "inv_period",
-                  "disaggregated": false,
+                  "datasetName": "scorecard_store",
                   "fields": [
                     {
                       "name": "store_name",
                       "expression": "`store_name`"
                     },
                     {
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "stock_on_hand",
+                      "expression": "`stock_on_hand`"
+                    },
+                    {
+                      "name": "units_sold",
+                      "expression": "`units_sold`"
+                    },
+                    {
+                      "name": "units_sold_yoy",
+                      "expression": "`units_sold_yoy`"
+                    },
+                    {
+                      "name": "avg_stock",
+                      "expression": "`avg_stock`"
+                    },
+                    {
+                      "name": "days_of_cover",
+                      "expression": "`days_of_cover`"
+                    },
+                    {
+                      "name": "days_of_cover_yoy",
+                      "expression": "`days_of_cover_yoy`"
+                    },
+                    {
+                      "name": "stockout_rate",
+                      "expression": "`stockout_rate`"
+                    },
+                    {
+                      "name": "stockout_rate_yoy_pts",
+                      "expression": "`stockout_rate_yoy_pts`"
+                    },
+                    {
+                      "name": "inventory_turnover",
+                      "expression": "`inventory_turnover`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region"
+                  },
+                  {
+                    "fieldName": "stock_on_hand",
+                    "displayName": "Stock on hand",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "units_sold",
+                    "displayName": "Units sold",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "units_sold_yoy",
+                    "displayName": "Units sold YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "avg_stock",
+                    "displayName": "Avg stock",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "days_of_cover",
+                    "displayName": "Days of cover",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "days_of_cover_yoy",
+                    "displayName": "Cover YoY"
+                  },
+                  {
+                    "fieldName": "stockout_rate",
+                    "displayName": "Stockout rate",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "stockout_rate_yoy_pts",
+                    "displayName": "Stockout YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "inventory_turnover",
+                    "displayName": "Turnover",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Store stock scorecard",
+                "showDescription": true,
+                "description": "Filtered months · stock on hand = latest day · — = no data for the same days last year"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 30,
+            "width": 12,
+            "height": 5
+          }
+        }
+      ]
+    },
+    {
+      "name": "products",
+      "displayName": "Products & replenishment",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "products_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Products & replenishment\n",
+                "\n",
+                "Deliveries, sell-through and stock per product, against last year. Suppliers deliver every Monday what sold the week before, in cases of 6.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "products_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_freshness",
+                  "fields": [
+                    {
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
+                    {
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{refreshed_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Daily 06:30 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_units_received",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "inv_metrics",
+                  "fields": [
+                    {
+                      "name": "units_received",
+                      "expression": "MEASURE(`units_received`)"
+                    },
+                    {
+                      "name": "units_received_py",
+                      "expression": "MEASURE(`units_received_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "units_received",
+                  "displayName": "Units received",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "units_received_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Units received",
+                "showDescription": true,
+                "description": "Opening stock and deliveries"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_daily_sales",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "inv_metrics",
+                  "fields": [
+                    {
+                      "name": "avg_daily_units_sold",
+                      "expression": "MEASURE(`avg_daily_units_sold`)"
+                    },
+                    {
+                      "name": "avg_daily_units_sold_py",
+                      "expression": "MEASURE(`avg_daily_units_sold_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg_daily_units_sold",
+                  "displayName": "Units sold per day",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "avg_daily_units_sold_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Units sold per day",
+                "showDescription": true,
+                "description": "Average over the days"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_avg_stock",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "inv_metrics",
+                  "fields": [
+                    {
+                      "name": "avg_stock",
+                      "expression": "MEASURE(`avg_stock`)"
+                    },
+                    {
+                      "name": "avg_stock_py",
+                      "expression": "MEASURE(`avg_stock_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg_stock",
+                  "displayName": "Average stock",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "avg_stock_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Average stock",
+                "showDescription": true,
+                "description": "Units on hand, averaged"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_stockout_days",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "inv_metrics",
+                  "fields": [
+                    {
+                      "name": "stockout_days",
+                      "expression": "MEASURE(`stockout_days`)"
+                    },
+                    {
+                      "name": "stockout_days_py",
+                      "expression": "MEASURE(`stockout_days_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "stockout_days",
+                  "displayName": "Stockout days",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "stockout_days_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Stockout days",
+                "showDescription": true,
+                "description": "Store-product-days with no stock"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_cover_products",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "inv_metrics",
+                  "fields": [
+                    {
+                      "name": "days_of_cover",
+                      "expression": "MEASURE(`days_of_cover`)"
+                    },
+                    {
+                      "name": "days_of_cover_py",
+                      "expression": "MEASURE(`days_of_cover_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "days_of_cover",
+                  "displayName": "Days of cover",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "days_of_cover_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Days of cover",
+                "showDescription": true,
+                "description": "Avg stock ÷ avg daily units sold"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_turnover_products",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "inv_metrics",
+                  "fields": [
+                    {
+                      "name": "inventory_turnover",
+                      "expression": "MEASURE(`inventory_turnover`)"
+                    },
+                    {
+                      "name": "inventory_turnover_py",
+                      "expression": "MEASURE(`inventory_turnover_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "inventory_turnover",
+                  "displayName": "Turnover",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "inventory_turnover_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Turnover",
+                "showDescription": true,
+                "description": "Units sold ÷ avg stock"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "received_vs_sold",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "inv_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "units_received",
+                      "expression": "MEASURE(`units_received`)"
+                    },
+                    {
+                      "name": "units_sold",
+                      "expression": "MEASURE(`units_sold`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "units_received",
+                      "displayName": "Received"
+                    },
+                    {
+                      "fieldName": "units_sold",
+                      "displayName": "Sold"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Units received vs sold",
+                "showDescription": true,
+                "description": "All months · blue: received, grey: sold · close lines = stable stock"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "sold_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "inv_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "units_sold",
+                      "expression": "MEASURE(`units_sold`)"
+                    },
+                    {
+                      "name": "units_sold_py",
+                      "expression": "MEASURE(`units_sold_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "units_sold",
+                      "displayName": "Units sold"
+                    },
+                    {
+                      "fieldName": "units_sold_py",
+                      "displayName": "Units sold LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Units sold vs last year",
+                "showDescription": true,
+                "description": "All months · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "product_matrix",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "inv_metrics",
+                  "fields": [
+                    {
+                      "name": "product_name",
+                      "expression": "`product_name`"
+                    },
+                    {
+                      "name": "avg_daily_units_sold",
+                      "expression": "MEASURE(`avg_daily_units_sold`)"
+                    },
+                    {
+                      "name": "days_of_cover",
+                      "expression": "MEASURE(`days_of_cover`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "scatter",
+              "encodings": {
+                "x": {
+                  "fieldName": "avg_daily_units_sold",
+                  "displayName": "Units sold per day",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "days_of_cover",
+                  "displayName": "Days of cover",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "product_name",
+                  "displayName": "Product",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "mark": {
+                "opacity": 0.85
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Sales pace vs cover",
+                "showDescription": true,
+                "description": "Fast sellers with little cover = stockout risk"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "stockout_by_product",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "inv_metrics",
+                  "fields": [
+                    {
+                      "name": "product_name",
+                      "expression": "`product_name`"
+                    },
+                    {
                       "name": "stockout_rate",
                       "expression": "MEASURE(`stockout_rate`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -842,16 +2741,6 @@
               "widgetType": "bar",
               "encodings": {
                 "x": {
-                  "fieldName": "store_name",
-                  "displayName": "Store",
-                  "scale": {
-                    "type": "categorical"
-                  },
-                  "axis": {
-                    "hideTitle": true
-                  }
-                },
-                "y": {
                   "fieldName": "stockout_rate",
                   "displayName": "Stockout rate",
                   "scale": {
@@ -867,41 +2756,218 @@
                   "axis": {
                     "hideTitle": true
                   }
+                },
+                "y": {
+                  "fieldName": "product_name",
+                  "displayName": "Product",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
                 }
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Stockout rate by store",
-                "showDescription": true,
-                "description": "Selected months · share of store-product-days with no stock"
               },
               "mark": {
                 "colors": [
                   "#F2A600"
                 ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Stockout rate by product",
+                "showDescription": true,
+                "description": "Highest first"
               }
             }
           },
           "position": {
             "x": 6,
-            "y": 14,
+            "y": 12,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "sold_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "inv_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "units_sold",
+                      "expression": "MEASURE(`units_sold`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "units_sold",
+                  "displayName": "Units sold",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Units sold by store",
+                "showDescription": true,
+                "description": "Highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
             "width": 6,
             "height": 6
           }
         },
         {
           "widget": {
-            "name": "table_period",
+            "name": "stock_by_store",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "inv_period",
-                  "disaggregated": false,
+                  "datasetName": "inv_metrics",
                   "fields": [
                     {
                       "name": "store_name",
                       "expression": "`store_name`"
+                    },
+                    {
+                      "name": "avg_stock",
+                      "expression": "MEASURE(`avg_stock`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "avg_stock",
+                  "displayName": "Average stock",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Average stock by store",
+                "showDescription": true,
+                "description": "Highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 19,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "product_scorecard",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "scorecard_product",
+                  "fields": [
+                    {
+                      "name": "product_name",
+                      "expression": "`product_name`"
                     },
                     {
                       "name": "category",
@@ -909,33 +2975,34 @@
                     },
                     {
                       "name": "units_received",
-                      "expression": "MEASURE(`units_received`)"
+                      "expression": "`units_received`"
                     },
                     {
                       "name": "units_sold",
-                      "expression": "MEASURE(`units_sold`)"
+                      "expression": "`units_sold`"
                     },
                     {
-                      "name": "units_returned",
-                      "expression": "MEASURE(`units_returned`)"
+                      "name": "units_sold_yoy",
+                      "expression": "`units_sold_yoy`"
                     },
                     {
                       "name": "avg_stock",
-                      "expression": "MEASURE(`avg_stock`)"
+                      "expression": "`avg_stock`"
                     },
                     {
                       "name": "days_of_cover",
-                      "expression": "MEASURE(`days_of_cover`)"
+                      "expression": "`days_of_cover`"
                     },
                     {
-                      "name": "stockout_rate",
-                      "expression": "MEASURE(`stockout_rate`)"
+                      "name": "stockout_days",
+                      "expression": "`stockout_days`"
                     },
                     {
                       "name": "inventory_turnover",
-                      "expression": "MEASURE(`inventory_turnover`)"
+                      "expression": "`inventory_turnover`"
                     }
-                  ]
+                  ],
+                  "disaggregated": true
                 }
               }
             ],
@@ -945,8 +3012,8 @@
               "encodings": {
                 "columns": [
                   {
-                    "fieldName": "store_name",
-                    "displayName": "Store"
+                    "fieldName": "product_name",
+                    "displayName": "Product"
                   },
                   {
                     "fieldName": "category",
@@ -977,15 +3044,32 @@
                     }
                   },
                   {
-                    "fieldName": "units_returned",
-                    "displayName": "Returned",
-                    "format": {
-                      "type": "number-plain",
-                      "abbreviation": "compact",
-                      "decimalPlaces": {
-                        "type": "max",
-                        "places": 0
-                      }
+                    "fieldName": "units_sold_yoy",
+                    "displayName": "Sold YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        }
+                      ]
                     }
                   },
                   {
@@ -1012,13 +3096,14 @@
                     }
                   },
                   {
-                    "fieldName": "stockout_rate",
-                    "displayName": "Stockout rate",
+                    "fieldName": "stockout_days",
+                    "displayName": "Stockout days",
                     "format": {
-                      "type": "number-percent",
+                      "type": "number-plain",
+                      "abbreviation": "compact",
                       "decimalPlaces": {
                         "type": "max",
-                        "places": 1
+                        "places": 0
                       }
                     }
                   },
@@ -1037,110 +3122,17 @@
               },
               "frame": {
                 "showTitle": true,
-                "title": "Store and category, selected months",
+                "title": "Product scorecard",
                 "showDescription": true,
-                "description": "Flows and ratios of the period"
+                "description": "Filtered months · — = no data for the same days last year"
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 20,
+            "y": 25,
             "width": 12,
-            "height": 7
-          }
-        },
-        {
-          "widget": {
-            "name": "table_current",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "inv_current",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "store_name",
-                      "expression": "`store_name`"
-                    },
-                    {
-                      "name": "product_name",
-                      "expression": "`product_name`"
-                    },
-                    {
-                      "name": "category",
-                      "expression": "`category`"
-                    },
-                    {
-                      "name": "current_stock",
-                      "expression": "MEASURE(`current_stock`)"
-                    },
-                    {
-                      "name": "current_stock_value",
-                      "expression": "MEASURE(`current_stock_value`)"
-                    }
-                  ]
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "table",
-              "encodings": {
-                "columns": [
-                  {
-                    "fieldName": "store_name",
-                    "displayName": "Store"
-                  },
-                  {
-                    "fieldName": "product_name",
-                    "displayName": "Product"
-                  },
-                  {
-                    "fieldName": "category",
-                    "displayName": "Category"
-                  },
-                  {
-                    "fieldName": "current_stock",
-                    "displayName": "Stock on hand",
-                    "format": {
-                      "type": "number-plain",
-                      "abbreviation": "compact",
-                      "decimalPlaces": {
-                        "type": "max",
-                        "places": 0
-                      }
-                    }
-                  },
-                  {
-                    "fieldName": "current_stock_value",
-                    "displayName": "Value (cost)",
-                    "format": {
-                      "type": "number-currency",
-                      "currencyCode": "USD",
-                      "abbreviation": "compact",
-                      "decimalPlaces": {
-                        "type": "max",
-                        "places": 1
-                      }
-                    }
-                  }
-                ]
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Stock on hand per product",
-                "showDescription": true,
-                "description": "Latest day · value empty without cost access"
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 27,
-            "width": 12,
-            "height": 7
+            "height": 5
           }
         }
       ]
@@ -1157,7 +3149,7 @@
               "lines": [
                 "## About this dashboard\n",
                 "\n",
-                "What it shows, where the numbers come from and how fresh they are. All data is synthetic: the simulator derives the stock movements from the POS sales.\n"
+                "What the dashboard shows, where the numbers come from, and how fresh they are. All data is synthetic: the simulator derives the stock movements from the POS sales.\n"
               ]
             }
           },
@@ -1176,7 +3168,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "data_freshness",
-                  "disaggregated": true,
                   "fields": [
                     {
                       "name": "hours_since_refresh",
@@ -1186,7 +3177,8 @@
                       "name": "refreshed_label",
                       "expression": "`refreshed_label`"
                     }
-                  ]
+                  ],
+                  "disaggregated": true
                 }
               }
             ],
@@ -1224,100 +3216,23 @@
         },
         {
           "widget": {
-            "name": "about_kpis",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions\n",
-                "\n",
-                "- **Stock on hand**: units in stock on the latest day (sum over stores and products).\n",
-                "- **Stock value**: stock on hand × the product's current unit cost. Confidential: empty unless you may see costs.\n",
-                "- **Average stock**: closing stock summed per day, averaged over the days of the period.\n",
-                "- **Days of cover** = average stock ÷ average units sold per day. How many days the stock lasts at the current pace.\n",
-                "- **Stockout rate** = store-product-days with closing stock ≤ 0 ÷ all store-product-days.\n",
-                "- **Inventory turnover** = units sold ÷ average stock in the period.\n",
-                "- **Received** = opening stock and supplier deliveries (every Monday: last week's net sales, in cases of 6).\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 2,
-            "width": 6,
-            "height": 7
-          }
-        },
-        {
-          "widget": {
-            "name": "about_how",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### How to read it\n",
-                "\n",
-                "- **Filters** apply to this page only. Region and category apply to everything; the month filter (default: the last 3 months) applies to the flow and ratio widgets.\n",
-                "- **Stock on hand, stock value and the monthly trends ignore the month filter**: stock is a level on the latest day, and trends show every month.\n",
-                "- **Access**: you see only your regions, and stock value only with cost access (ABAC).\n",
-                "- **Negative stock** means more was sold than recorded in stock; the data-quality page of Platform Ops flags it.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 6,
-            "y": 2,
-            "width": 6,
-            "height": 7
-          }
-        },
-        {
-          "widget": {
-            "name": "about_lineage",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### Lineage and owner\n",
-                "\n",
-                "Neon `inventory` schema (stock movements, stock on hand) → JDBC ingestion → bronze `inventory_*` → silver (cleaned, DQ gate) → gold `inventory_store_product_daily` (+ store and product data of the sales project) → metric view `inventory_metrics` → this dashboard. A daily reconciliation checks the gold closing stock against the source.\n",
-                "\n",
-                "Owner: kurnivan-ny · code: [github.com/kurnivan-ny/databricks-platform](https://github.com/kurnivan-ny/databricks-platform) (`projects/inventory`) · questions or problems: open a GitHub issue.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 9,
-            "width": 8,
-            "height": 5
-          }
-        },
-        {
-          "widget": {
-            "name": "about_status",
+            "name": "data_status_table",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
                   "datasetName": "data_status",
-                  "disaggregated": true,
                   "fields": [
                     {
-                      "name": "first_day",
-                      "expression": "`first_day`"
+                      "name": "item",
+                      "expression": "`item`"
                     },
                     {
-                      "name": "latest_day",
-                      "expression": "`latest_day`"
-                    },
-                    {
-                      "name": "stores",
-                      "expression": "`stores`"
-                    },
-                    {
-                      "name": "products",
-                      "expression": "`products`"
-                    },
-                    {
-                      "name": "store_product_days",
-                      "expression": "`store_product_days`"
+                      "name": "detail",
+                      "expression": "`detail`"
                     }
-                  ]
+                  ],
+                  "disaggregated": true
                 }
               }
             ],
@@ -1327,32 +3242,12 @@
               "encodings": {
                 "columns": [
                   {
-                    "fieldName": "first_day",
-                    "displayName": "First day"
+                    "fieldName": "item",
+                    "displayName": "Item"
                   },
                   {
-                    "fieldName": "latest_day",
-                    "displayName": "Latest day"
-                  },
-                  {
-                    "fieldName": "stores",
-                    "displayName": "Stores"
-                  },
-                  {
-                    "fieldName": "products",
-                    "displayName": "Products"
-                  },
-                  {
-                    "fieldName": "store_product_days",
-                    "displayName": "Rows",
-                    "format": {
-                      "type": "number-plain",
-                      "abbreviation": "compact",
-                      "decimalPlaces": {
-                        "type": "max",
-                        "places": 0
-                      }
-                    }
+                    "fieldName": "detail",
+                    "displayName": "Status"
                   }
                 ]
               },
@@ -1360,15 +3255,839 @@
                 "showTitle": true,
                 "title": "Data status",
                 "showDescription": true,
-                "description": "Gold table coverage"
+                "description": "Full dataset; filters don't apply"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "about_how_to_read",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### How to read it\n",
+                "\n",
+                "- **Filters** (month, region, store, category, month status) sit in the filter panel and apply to every page.\n",
+                "- **Month status** starts at *Closed month*, so the running month does not pull the trends down; add *Month to date* to see it.\n",
+                "- **Period:** KPI cards, the heatmap, category and store charts and the scorecards follow the month filter (default: the last 3 complete months). Trend charts always show every month.\n",
+                "- **Stock is a level, not a flow:** stock on hand is the latest day and ignores the month filter; average stock averages the days of the period.\n",
+                "- **CY vs LY:** every KPI card shows the current value, last year (**LY**) and the change %. LY means the same stores, products and calendar days one year earlier.\n",
+                "- **Charts:** blue is this year, grey is last year.\n",
+                "- **Access:** you see only your regions; stock value needs cost access (ABAC).\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "about_kpis_stock",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### KPI definitions: stock\n",
+                "\n",
+                "- **Stock on hand:** units in stock on the latest day.\n",
+                "- **Stock value:** stock on hand × current unit cost.\n",
+                "- **Average stock:** closing stock per day, averaged over the days.\n",
+                "- **Days of cover:** average stock ÷ average units sold per day.\n",
+                "- **Stockout rate:** store-product-days with no stock ÷ all store-product-days.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 6,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "about_kpis_flow",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### KPI definitions: flow\n",
+                "\n",
+                "- **Units received:** opening stock and supplier deliveries (Mondays, last week's net sales in cases of 6).\n",
+                "- **Units sold:** units on sales receipts; returns are counted separately.\n",
+                "- **Inventory turnover:** units sold ÷ average stock in the period.\n",
+                "- **Negative stock** (more sold than in stock) is flagged on the Platform Ops data-quality page.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 8,
+            "width": 6,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "about_lineage",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Where the data comes from\n",
+                "\n",
+                "Back-office stock movements in Neon (opening, deliveries, sales, returns) → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (closing stock per store, product and day, with the sales project's store and product data) → **metric view** (`inventory_metrics`) → this dashboard. Every run checks the gold closing stock against the source's stock on hand.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "about_owner",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Owner & support\n",
+                "\n",
+                "- **Owner:** kurnivan-ny\n",
+                "- **Code, change history and issues:** [github.com/kurnivan-ny/databricks-platform](https://github.com/kurnivan-ny/databricks-platform) (`projects/inventory`)\n",
+                "- **Questions or a number looks wrong?** [Open a GitHub issue](https://github.com/kurnivan-ny/databricks-platform/issues/new) and include the page, the filters you used and a screenshot.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 13,
+            "width": 12,
+            "height": 2
+          }
+        }
+      ]
+    },
+    {
+      "name": "filters",
+      "displayName": "Filters",
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layout": [
+        {
+          "widget": {
+            "name": "filter_month",
+            "queries": [
+              {
+                "name": "filter_month_inv_metrics",
+                "query": {
+                  "datasetName": "inv_metrics",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_scorecard_store",
+                "query": {
+                  "datasetName": "scorecard_store",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_scorecard_product",
+                "query": {
+                  "datasetName": "scorecard_product",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_movers_store",
+                "query": {
+                  "datasetName": "movers_store",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_movers_category",
+                "query": {
+                  "datasetName": "movers_category",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_inv_metrics"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_store"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_product"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_movers_store"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_movers_category"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Month"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "range": {
+                    "dataType": "DATE",
+                    "min": {
+                      "value": "now-3M/M"
+                    },
+                    "max": {
+                      "value": "now-1M/M"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_region",
+            "queries": [
+              {
+                "name": "filter_region_inv_metrics",
+                "query": {
+                  "datasetName": "inv_metrics",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_inv_all_months",
+                "query": {
+                  "datasetName": "inv_all_months",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_inv_current",
+                "query": {
+                  "datasetName": "inv_current",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_scorecard_store",
+                "query": {
+                  "datasetName": "scorecard_store",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_movers_store",
+                "query": {
+                  "datasetName": "movers_store",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_scorecard_product",
+                "query": {
+                  "datasetName": "scorecard_product",
+                  "parameters": [
+                    {
+                      "name": "region",
+                      "keyword": "region"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_movers_category",
+                "query": {
+                  "datasetName": "movers_category",
+                  "parameters": [
+                    {
+                      "name": "region",
+                      "keyword": "region"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_inv_metrics"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_inv_all_months"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_inv_current"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_scorecard_store"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_movers_store"
+                  },
+                  {
+                    "parameterName": "region",
+                    "queryName": "filter_region_scorecard_product"
+                  },
+                  {
+                    "parameterName": "region",
+                    "queryName": "filter_region_movers_category"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Region"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_store",
+            "queries": [
+              {
+                "name": "filter_store_inv_metrics",
+                "query": {
+                  "datasetName": "inv_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_inv_all_months",
+                "query": {
+                  "datasetName": "inv_all_months",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_inv_current",
+                "query": {
+                  "datasetName": "inv_current",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_scorecard_store",
+                "query": {
+                  "datasetName": "scorecard_store",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_movers_store",
+                "query": {
+                  "datasetName": "movers_store",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_scorecard_product",
+                "query": {
+                  "datasetName": "scorecard_product",
+                  "parameters": [
+                    {
+                      "name": "store",
+                      "keyword": "store"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_movers_category",
+                "query": {
+                  "datasetName": "movers_category",
+                  "parameters": [
+                    {
+                      "name": "store",
+                      "keyword": "store"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_inv_metrics"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_inv_all_months"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_inv_current"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_scorecard_store"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_movers_store"
+                  },
+                  {
+                    "parameterName": "store",
+                    "queryName": "filter_store_scorecard_product"
+                  },
+                  {
+                    "parameterName": "store",
+                    "queryName": "filter_store_movers_category"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Store"
+              }
+            }
+          },
+          "position": {
+            "x": 5,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_category",
+            "queries": [
+              {
+                "name": "filter_category_inv_metrics",
+                "query": {
+                  "datasetName": "inv_metrics",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_inv_all_months",
+                "query": {
+                  "datasetName": "inv_all_months",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_inv_current",
+                "query": {
+                  "datasetName": "inv_current",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_scorecard_product",
+                "query": {
+                  "datasetName": "scorecard_product",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_movers_category",
+                "query": {
+                  "datasetName": "movers_category",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_scorecard_store",
+                "query": {
+                  "datasetName": "scorecard_store",
+                  "parameters": [
+                    {
+                      "name": "category",
+                      "keyword": "category"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_movers_store",
+                "query": {
+                  "datasetName": "movers_store",
+                  "parameters": [
+                    {
+                      "name": "category",
+                      "keyword": "category"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_inv_metrics"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_inv_all_months"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_inv_current"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_scorecard_product"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_movers_category"
+                  },
+                  {
+                    "parameterName": "category",
+                    "queryName": "filter_category_scorecard_store"
+                  },
+                  {
+                    "parameterName": "category",
+                    "queryName": "filter_category_movers_store"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Category"
               }
             }
           },
           "position": {
             "x": 8,
-            "y": 9,
-            "width": 4,
-            "height": 5
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_month_status",
+            "queries": [
+              {
+                "name": "filter_month_status_inv_metrics",
+                "query": {
+                  "datasetName": "inv_metrics",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_inv_all_months",
+                "query": {
+                  "datasetName": "inv_all_months",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_scorecard_store",
+                "query": {
+                  "datasetName": "scorecard_store",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_scorecard_product",
+                "query": {
+                  "datasetName": "scorecard_product",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_movers_store",
+                "query": {
+                  "datasetName": "movers_store",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_movers_category",
+                "query": {
+                  "datasetName": "movers_category",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_inv_metrics"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_inv_all_months"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_scorecard_store"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_scorecard_product"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_movers_store"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_movers_category"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Month status"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "Closed month"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 0,
+            "width": 2,
+            "height": 2
           }
         }
       ]

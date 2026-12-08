@@ -53,5 +53,13 @@ tables:
       marketing: {sensitivity: confidential}
       opex: {sensitivity: confidential}
       operating_profit: {sensitivity: confidential}
+      cogs_py: {sensitivity: confidential}
+      gross_margin_py: {sensitivity: confidential}
+      rent_py: {sensitivity: confidential}
+      staff_cost_py: {sensitivity: confidential}
+      utilities_py: {sensitivity: confidential}
+      marketing_py: {sensitivity: confidential}
+      opex_py: {sensitivity: confidential}
+      operating_profit_py: {sensitivity: confidential}
     expect_or_fail:
       profit_reconciles: abs(operating_profit - (net_sales - cogs - opex)) < 0.005

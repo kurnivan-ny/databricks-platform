@@ -33,6 +33,7 @@ platform, `databricks.yml` and the bundle resources.
 | [Runbook](docs/runbook.md) | Local setup, deploy/run/verify, rollback, Neon source, ingestion, data quality, troubleshooting |
 | [GitHub setup](docs/github-setup.md) | One-time setup: tokens, environments, approval, Neon source, branch rules |
 | [Secrets](docs/secrets.md) | Every credential: where it lives, how to create, check and rotate it |
+| [Dashboard guide](docs/dashboards.md) | How to read the Sales, Inventory and Finance dashboards (cards, filters, access) and how to change them |
 | [KPI definitions](docs/kpi-definitions.md) | Formulas for net sales, SSSG, gross margin, sales/m², traffic, conversion, ATV, UPT, ASP, … |
 | [Sales project](projects/sales/README.md) | What the `sales` bundle contains |
 | [Finance project](projects/finance/README.md) | Store P&L: net sales vs budget, margins, operating expenses and profit |

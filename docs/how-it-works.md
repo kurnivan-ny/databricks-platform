@@ -92,7 +92,7 @@ Neon (pos) ─JDBC─▶ BRONZE → SILVER → DQ GATE → GOLD → METRIC VIEWS
 | **Metric views** | every KPI formula, written once (net sales, SSSG, ATV, UPT, YoY, …) | the official recipe book |
 | **Data quality (DQX)** | measures rules on bronze, silver and gold; results on the Platform Ops dashboard | the hygiene inspector's report |
 | **Quality checks** | 10 automatic tests on the results | taste test before serving |
-| **Dashboard** | *Sales*, *Store performance* and *About*; the *Platform Ops* dashboard shows ingestion and data quality | the plate the customer sees |
+| **Dashboard** | one per project: *Sales & Store Performance*, *Inventory*, *Finance* (same layout, see the [dashboard guide](dashboards.md)); *Platform Ops* shows ingestion and data quality | the plate the customer sees |
 
 * **Why metric views?** A KPI such as *conversion rate* is defined in one place only. The
   dashboard, SQL and Genie all use that same formula, so the numbers always agree.
@@ -119,7 +119,7 @@ Instead of clicking around the Databricks UI, you describe the job and dashboard
 The Databricks CLI then reads these files and makes the workspace match them. Because it
 is all in Git, every change is reviewed, versioned and can be rolled back.
 
-Each project (`sales`, later `finance`, `retail`) is its **own bundle**, so it deploys on
+Each project (`sales`, `inventory`, `finance`, …) is its **own bundle**, so it deploys on
 its own without touching the others.
 
 ## 6. `databricks.yml`, section by section

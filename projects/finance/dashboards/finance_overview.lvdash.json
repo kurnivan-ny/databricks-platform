@@ -1,14 +1,252 @@
 {
   "datasets": [
     {
-      "name": "fin_period",
-      "displayName": "Finance metrics, filtered months",
+      "name": "fin_metrics",
+      "displayName": "Finance metrics (metric view)",
       "asset_name": "__CATALOG__.__GOLD_SCHEMA__.finance_metrics"
     },
     {
-      "name": "fin_trend",
+      "name": "fin_all_months",
       "displayName": "Finance metrics, all months (trends)",
       "asset_name": "__CATALOG__.__GOLD_SCHEMA__.finance_metrics"
+    },
+    {
+      "name": "scorecard_pnl",
+      "displayName": "Store P&L scorecard",
+      "queryLines": [
+        "WITH per_store AS (\n",
+        "  SELECT\n",
+        "    store_name,\n",
+        "    region,\n",
+        "    MEASURE(net_sales) AS net_sales,\n",
+        "    MEASURE(net_sales_yoy) AS net_sales_yoy,\n",
+        "    MEASURE(budget_net_sales) AS budget_net_sales,\n",
+        "    MEASURE(budget_attainment) AS budget_attainment,\n",
+        "    MEASURE(gross_margin_pct) AS gross_margin_pct,\n",
+        "    MEASURE(gross_margin_pct_yoy_pts) AS gross_margin_pct_yoy_pts,\n",
+        "    MEASURE(opex_pct) AS opex_pct,\n",
+        "    MEASURE(operating_profit) AS operating_profit,\n",
+        "    MEASURE(operating_profit_yoy) AS operating_profit_yoy,\n",
+        "    MEASURE(operating_margin_pct) AS operating_margin_pct,\n",
+        "    MEASURE(operating_margin_pct_yoy_pts) AS operating_margin_pct_yoy_pts\n",
+        "  FROM finance_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "  GROUP BY store_name, region\n",
+        ")\n",
+        "SELECT\n",
+        "  store_name,\n",
+        "  region,\n",
+        "  net_sales,\n",
+        "  CASE WHEN net_sales_yoy IS NULL THEN '—' ELSE format_string('%+.1f%%', ROUND(CAST(net_sales_yoy AS DOUBLE) * 100, 1) + 0.0) END AS net_sales_yoy,\n",
+        "  CASE WHEN budget_net_sales IS NULL THEN '—' WHEN abs(budget_net_sales) >= 1000000 THEN concat('$', format_number(CAST(budget_net_sales AS DOUBLE) / 1000000, 1), 'M') ELSE concat('$', format_number(CAST(budget_net_sales AS DOUBLE) / 1000, 1), 'K') END AS budget_net_sales,\n",
+        "  CASE WHEN budget_attainment IS NULL THEN '—' ELSE format_string('%.1f%%', ROUND(CAST(budget_attainment AS DOUBLE) * 100, 1) + 0.0) END AS budget_attainment,\n",
+        "  gross_margin_pct,\n",
+        "  CASE WHEN gross_margin_pct_yoy_pts IS NULL THEN '—' ELSE format_string('%+.1f pts', ROUND(CAST(gross_margin_pct_yoy_pts AS DOUBLE) * 100, 1) + 0.0) END AS gross_margin_pct_yoy_pts,\n",
+        "  opex_pct,\n",
+        "  operating_profit,\n",
+        "  CASE WHEN operating_profit_yoy IS NULL THEN '—' ELSE format_string('%+.1f%%', ROUND(CAST(operating_profit_yoy AS DOUBLE) * 100, 1) + 0.0) END AS operating_profit_yoy,\n",
+        "  operating_margin_pct,\n",
+        "  CASE WHEN operating_margin_pct_yoy_pts IS NULL THEN '—' ELSE format_string('%+.1f pts', ROUND(CAST(operating_margin_pct_yoy_pts AS DOUBLE) * 100, 1) + 0.0) END AS operating_margin_pct_yoy_pts\n",
+        "FROM per_store\n",
+        "ORDER BY net_sales DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "scorecard_costs",
+      "displayName": "Store cost scorecard",
+      "queryLines": [
+        "WITH per_store AS (\n",
+        "  SELECT\n",
+        "    store_name,\n",
+        "    region,\n",
+        "    MEASURE(rent) AS rent,\n",
+        "    MEASURE(staff_cost) AS staff_cost,\n",
+        "    MEASURE(utilities) AS utilities,\n",
+        "    MEASURE(marketing) AS marketing,\n",
+        "    MEASURE(opex) AS opex,\n",
+        "    MEASURE(opex_yoy) AS opex_yoy,\n",
+        "    MEASURE(opex_pct) AS opex_pct,\n",
+        "    MEASURE(opex_pct_yoy_pts) AS opex_pct_yoy_pts,\n",
+        "    MEASURE(staff_cost_pct) AS staff_cost_pct,\n",
+        "    MEASURE(rent_per_m2) AS rent_per_m2\n",
+        "  FROM finance_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "  GROUP BY store_name, region\n",
+        ")\n",
+        "SELECT\n",
+        "  store_name,\n",
+        "  region,\n",
+        "  rent,\n",
+        "  staff_cost,\n",
+        "  utilities,\n",
+        "  marketing,\n",
+        "  opex,\n",
+        "  CASE WHEN opex_yoy IS NULL THEN '—' ELSE format_string('%+.1f%%', ROUND(CAST(opex_yoy AS DOUBLE) * 100, 1) + 0.0) END AS opex_yoy,\n",
+        "  opex_pct,\n",
+        "  CASE WHEN opex_pct_yoy_pts IS NULL THEN '—' ELSE format_string('%+.1f pts', ROUND(CAST(opex_pct_yoy_pts AS DOUBLE) * 100, 1) + 0.0) END AS opex_pct_yoy_pts,\n",
+        "  staff_cost_pct,\n",
+        "  rent_per_m2\n",
+        "FROM per_store\n",
+        "ORDER BY opex DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "movers_store",
+      "displayName": "Biggest movers by store (operating profit)",
+      "queryLines": [
+        "WITH per_store AS (\n",
+        "  SELECT store_name, region, CAST(MEASURE(operating_profit_yoy) AS DOUBLE) AS operating_profit_yoy\n",
+        "  FROM finance_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "  GROUP BY store_name, region\n",
+        ")\n",
+        "SELECT store_name, region, operating_profit_yoy, CASE WHEN operating_profit_yoy >= 0 THEN 'Growing' ELSE 'Declining' END AS direction\n",
+        "FROM per_store\n",
+        "WHERE operating_profit_yoy IS NOT NULL"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "budget_by_store",
+      "displayName": "Budget gap by store",
+      "queryLines": [
+        "WITH per_store AS (\n",
+        "  SELECT store_name, region, CAST(MEASURE(budget_attainment) AS DOUBLE) - 1 AS budget_gap\n",
+        "  FROM finance_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "  GROUP BY store_name, region\n",
+        ")\n",
+        "SELECT store_name, region, budget_gap, CASE WHEN budget_gap >= 0 THEN 'Above budget' ELSE 'Below budget' END AS direction\n",
+        "FROM per_store\n",
+        "WHERE budget_gap IS NOT NULL"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
     },
     {
       "name": "data_freshness",
@@ -27,30 +265,50 @@
       "name": "data_status",
       "displayName": "Data status",
       "queryLines": [
-        "SELECT\n",
-        "  MIN(month) AS first_month,\n",
-        "  MAX(month) AS latest_month,\n",
-        "  COUNT(DISTINCT store_id) AS stores,\n",
-        "  COUNT(*) AS store_months,\n",
-        "  COUNT(budget_net_sales) AS budgeted_store_months\n",
-        "FROM finance_store_monthly"
+        "WITH refresh AS (\n",
+        "  SELECT MAX(last_altered) AS refreshed_at\n",
+        "  FROM information_schema.tables\n",
+        "  WHERE table_schema = current_schema() AND table_name = 'finance_store_monthly'\n",
+        "),\n",
+        "coverage AS (\n",
+        "  SELECT MIN(month) AS data_from, MAX(month) AS data_through, COUNT(DISTINCT store_id) AS stores,\n",
+        "         COUNT(budget_net_sales) AS budgeted, COUNT(*) AS store_months\n",
+        "  FROM finance_store_monthly\n",
+        ")\n",
+        "SELECT 1 AS sort_order, 'Last refresh (UTC)' AS item, date_format(refreshed_at, 'yyyy-MM-dd HH:mm') AS detail FROM refresh\n",
+        "UNION ALL\n",
+        "SELECT 2, 'Refresh status',\n",
+        "       CASE WHEN timestampdiff(HOUR, refreshed_at, current_timestamp()) <= 26 THEN 'On schedule'\n",
+        "            ELSE concat('Late: last refresh ', CAST(timestampdiff(HOUR, refreshed_at, current_timestamp()) AS STRING), ' h ago. Check the finance_daily job.') END\n",
+        "FROM refresh\n",
+        "UNION ALL\n",
+        "SELECT 3, 'Months from', CAST(data_from AS STRING) FROM coverage\n",
+        "UNION ALL\n",
+        "SELECT 4, 'Months through', concat(CAST(data_through AS STRING), ' (month to date)') FROM coverage\n",
+        "UNION ALL\n",
+        "SELECT 5, 'Store-months with a budget', concat(CAST(budgeted AS STRING), ' of ', CAST(store_months AS STRING)) FROM coverage\n",
+        "UNION ALL\n",
+        "SELECT 6, 'Refresh schedule', 'Daily at 06:45 UTC (job finance_daily), after sales_daily'\n",
+        "UNION ALL\n",
+        "SELECT 7, 'Source', concat(current_catalog(), '.', current_schema(), '.finance_metrics (metric view)')\n",
+        "ORDER BY sort_order"
       ]
     }
   ],
   "pages": [
     {
-      "name": "finance",
-      "displayName": "Finance",
+      "name": "pnl",
+      "displayName": "Profit & loss",
       "pageType": "PAGE_TYPE_CANVAS",
       "layout": [
         {
           "widget": {
-            "name": "finance_header",
+            "name": "pnl_header",
             "multilineTextboxSpec": {
               "lines": [
-                "## Finance\n",
+                "## Profit & loss\n",
                 "\n",
-                "Store profit and loss: sales against budget, margins, operating expenses and operating profit. Revenue and COGS are the sales project's numbers; expenses and budgets come from the back office.\n"
+                "Net sales against last year and budget, margins and operating profit per store. Every comparison is against the same months last year. Use the filter panel to narrow by month, region or store.\n"
               ]
             }
           },
@@ -63,13 +321,12 @@
         },
         {
           "widget": {
-            "name": "finance_freshness",
+            "name": "pnl_freshness",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
                   "datasetName": "data_freshness",
-                  "disaggregated": true,
                   "fields": [
                     {
                       "name": "hours_since_refresh",
@@ -79,7 +336,8 @@
                       "name": "refreshed_label",
                       "expression": "`refreshed_label`"
                     }
-                  ]
+                  ],
+                  "disaggregated": true
                 }
               }
             ],
@@ -117,136 +375,23 @@
         },
         {
           "widget": {
-            "name": "filter_month",
-            "queries": [
-              {
-                "name": "filter_month_fin_period",
-                "query": {
-                  "datasetName": "fin_period",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "month",
-                      "expression": "`month`"
-                    }
-                  ]
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "filter-date-range-picker",
-              "encodings": {
-                "fields": [
-                  {
-                    "fieldName": "month",
-                    "displayName": "Month",
-                    "queryName": "filter_month_fin_period"
-                  }
-                ]
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Month"
-              },
-              "selection": {
-                "defaultSelection": {
-                  "range": {
-                    "dataType": "DATE",
-                    "min": {
-                      "value": "now-3M/M"
-                    },
-                    "max": {
-                      "value": "now-1M/M"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 2,
-            "width": 6,
-            "height": 2
-          }
-        },
-        {
-          "widget": {
-            "name": "filter_region",
-            "queries": [
-              {
-                "name": "filter_region_fin_period",
-                "query": {
-                  "datasetName": "fin_period",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "region",
-                      "expression": "`region`"
-                    }
-                  ]
-                }
-              },
-              {
-                "name": "filter_region_fin_trend",
-                "query": {
-                  "datasetName": "fin_trend",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "region",
-                      "expression": "`region`"
-                    }
-                  ]
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "filter-multi-select",
-              "encodings": {
-                "fields": [
-                  {
-                    "fieldName": "region",
-                    "displayName": "Region",
-                    "queryName": "filter_region_fin_period"
-                  },
-                  {
-                    "fieldName": "region",
-                    "displayName": "Region",
-                    "queryName": "filter_region_fin_trend"
-                  }
-                ]
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Region"
-              }
-            }
-          },
-          "position": {
-            "x": 6,
-            "y": 2,
-            "width": 6,
-            "height": 2
-          }
-        },
-        {
-          "widget": {
             "name": "kpi_net_sales",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "fin_period",
-                  "disaggregated": false,
+                  "datasetName": "fin_metrics",
                   "fields": [
                     {
                       "name": "net_sales",
                       "expression": "MEASURE(`net_sales`)"
+                    },
+                    {
+                      "name": "net_sales_py",
+                      "expression": "MEASURE(`net_sales_py`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -266,38 +411,74 @@
                       "places": 1
                     }
                   }
+                },
+                "target": {
+                  "fieldName": "net_sales_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
                 }
               },
               "frame": {
                 "showTitle": true,
                 "title": "Net sales",
                 "showDescription": true,
-                "description": "Selected months, excl. VAT"
+                "description": "Excl. VAT"
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 4,
+            "y": 2,
             "width": 2,
             "height": 4
           }
         },
         {
           "widget": {
-            "name": "kpi_budget_attainment",
+            "name": "kpi_vs_budget",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "fin_period",
-                  "disaggregated": false,
+                  "datasetName": "fin_metrics",
                   "fields": [
                     {
-                      "name": "budget_attainment",
-                      "expression": "MEASURE(`budget_attainment`)"
+                      "name": "net_sales_budgeted",
+                      "expression": "MEASURE(`net_sales_budgeted`)"
+                    },
+                    {
+                      "name": "budget_net_sales",
+                      "expression": "MEASURE(`budget_net_sales`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -306,28 +487,62 @@
               "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "budget_attainment",
-                  "displayName": "Budget attainment",
+                  "fieldName": "net_sales_budgeted",
+                  "displayName": "Net sales vs budget",
                   "format": {
-                    "type": "number-percent",
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
                     "decimalPlaces": {
                       "type": "max",
                       "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "budget_net_sales",
+                  "displayName": "Budget",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
                     }
                   }
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "Budget attainment",
+                "title": "Net sales vs budget",
                 "showDescription": true,
-                "description": "Net sales ÷ budget, budgeted months only"
+                "description": "Budgeted months · change % = gap to budget"
               }
             }
           },
           "position": {
             "x": 2,
-            "y": 4,
+            "y": 2,
             "width": 2,
             "height": 4
           }
@@ -339,14 +554,18 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "fin_period",
-                  "disaggregated": false,
+                  "datasetName": "fin_metrics",
                   "fields": [
                     {
                       "name": "gross_margin_pct",
                       "expression": "MEASURE(`gross_margin_pct`)"
+                    },
+                    {
+                      "name": "gross_margin_pct_py",
+                      "expression": "MEASURE(`gross_margin_pct_py`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -364,19 +583,49 @@
                       "places": 1
                     }
                   }
+                },
+                "target": {
+                  "fieldName": "gross_margin_pct_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
                 }
               },
               "frame": {
                 "showTitle": true,
                 "title": "Gross margin %",
                 "showDescription": true,
-                "description": "Empty without cost access"
+                "description": "Margin ÷ net sales"
               }
             }
           },
           "position": {
             "x": 4,
-            "y": 4,
+            "y": 2,
             "width": 2,
             "height": 4
           }
@@ -388,14 +637,18 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "fin_period",
-                  "disaggregated": false,
+                  "datasetName": "fin_metrics",
                   "fields": [
                     {
                       "name": "opex_pct",
                       "expression": "MEASURE(`opex_pct`)"
+                    },
+                    {
+                      "name": "opex_pct_py",
+                      "expression": "MEASURE(`opex_pct_py`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -413,19 +666,49 @@
                       "places": 1
                     }
                   }
+                },
+                "target": {
+                  "fieldName": "opex_pct_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
                 }
               },
               "frame": {
                 "showTitle": true,
                 "title": "Opex % of sales",
                 "showDescription": true,
-                "description": "Rent, staff, utilities, marketing"
+                "description": "Lower is better"
               }
             }
           },
           "position": {
             "x": 6,
-            "y": 4,
+            "y": 2,
             "width": 2,
             "height": 4
           }
@@ -437,14 +720,18 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "fin_period",
-                  "disaggregated": false,
+                  "datasetName": "fin_metrics",
                   "fields": [
                     {
                       "name": "operating_profit",
                       "expression": "MEASURE(`operating_profit`)"
+                    },
+                    {
+                      "name": "operating_profit_py",
+                      "expression": "MEASURE(`operating_profit_py`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -464,19 +751,51 @@
                       "places": 1
                     }
                   }
+                },
+                "target": {
+                  "fieldName": "operating_profit_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
                 }
               },
               "frame": {
                 "showTitle": true,
                 "title": "Operating profit",
                 "showDescription": true,
-                "description": "Gross margin − operating expenses"
+                "description": "Gross margin − opex"
               }
             }
           },
           "position": {
             "x": 8,
-            "y": 4,
+            "y": 2,
             "width": 2,
             "height": 4
           }
@@ -488,14 +807,18 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "fin_period",
-                  "disaggregated": false,
+                  "datasetName": "fin_metrics",
                   "fields": [
                     {
                       "name": "operating_margin_pct",
                       "expression": "MEASURE(`operating_margin_pct`)"
+                    },
+                    {
+                      "name": "operating_margin_pct_py",
+                      "expression": "MEASURE(`operating_margin_pct_py`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -513,32 +836,61 @@
                       "places": 1
                     }
                   }
+                },
+                "target": {
+                  "fieldName": "operating_margin_pct_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
                 }
               },
               "frame": {
                 "showTitle": true,
                 "title": "Operating margin %",
                 "showDescription": true,
-                "description": "Operating profit ÷ net sales"
+                "description": "Profit ÷ net sales"
               }
             }
           },
           "position": {
             "x": 10,
-            "y": 4,
+            "y": 2,
             "width": 2,
             "height": 4
           }
         },
         {
           "widget": {
-            "name": "chart_sales_vs_budget",
+            "name": "net_sales_trend",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "fin_trend",
-                  "disaggregated": false,
+                  "datasetName": "fin_all_months",
                   "fields": [
                     {
                       "name": "month",
@@ -549,10 +901,15 @@
                       "expression": "MEASURE(`net_sales`)"
                     },
                     {
+                      "name": "net_sales_py",
+                      "expression": "MEASURE(`net_sales_py`)"
+                    },
+                    {
                       "name": "budget_net_sales",
                       "expression": "MEASURE(`budget_net_sales`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -583,67 +940,150 @@
                       "places": 1
                     }
                   },
-                  "axis": {
-                    "hideTitle": true
-                  },
                   "fields": [
                     {
                       "fieldName": "net_sales",
                       "displayName": "Net sales"
                     },
                     {
+                      "fieldName": "net_sales_py",
+                      "displayName": "Net sales LY"
+                    },
+                    {
                       "fieldName": "budget_net_sales",
                       "displayName": "Budget"
                     }
-                  ]
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "Net sales vs budget",
+                "title": "Net sales vs last year and budget",
                 "showDescription": true,
-                "description": "All months · blue: actual, grey: budget (from the second year) · current month is month-to-date"
+                "description": "All months · blue: this year, grey: last year, orange: budget"
               },
               "mark": {
                 "colors": [
                   "#2563EB",
-                  "#A3ADBB"
+                  "#A3ADBB",
+                  "#F47230"
                 ]
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 8,
-            "width": 6,
+            "y": 6,
+            "width": 8,
             "height": 6
           }
         },
         {
           "widget": {
-            "name": "chart_operating_profit",
+            "name": "operating_margin_trend",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "fin_trend",
-                  "disaggregated": false,
+                  "datasetName": "fin_all_months",
                   "fields": [
                     {
                       "name": "month",
                       "expression": "`month`"
                     },
                     {
-                      "name": "operating_profit",
-                      "expression": "MEASURE(`operating_profit`)"
+                      "name": "operating_margin_pct",
+                      "expression": "MEASURE(`operating_margin_pct`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
             "spec": {
               "version": 3,
               "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "operating_margin_pct",
+                  "displayName": "Operating margin %",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Operating margin by month",
+                "showDescription": true,
+                "description": "All months · current month is month to date"
+              },
+              "mark": {
+                "colors": [
+                  "#00A972"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 6,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "profit_by_region",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "operating_profit",
+                      "expression": "MEASURE(`operating_profit`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "area",
               "encodings": {
                 "x": {
                   "fieldName": "month",
@@ -673,55 +1113,71 @@
                   "axis": {
                     "hideTitle": true
                   }
+                },
+                "color": {
+                  "fieldName": "region",
+                  "displayName": "Region",
+                  "scale": {
+                    "type": "categorical"
+                  }
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "Operating profit per month",
+                "title": "Operating profit by region",
                 "showDescription": true,
-                "description": "All months · empty without cost access"
-              },
-              "mark": {
-                "colors": [
-                  "#00A972"
-                ]
+                "description": "All months · stacked, top edge = total"
               }
             }
           },
           "position": {
-            "x": 6,
-            "y": 8,
+            "x": 0,
+            "y": 12,
             "width": 6,
             "height": 6
           }
         },
         {
           "widget": {
-            "name": "chart_margin_by_store",
+            "name": "margin_store_month",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "fin_period",
-                  "disaggregated": false,
+                  "datasetName": "fin_all_months",
                   "fields": [
                     {
                       "name": "store_name",
                       "expression": "`store_name`"
                     },
                     {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
                       "name": "operating_margin_pct",
                       "expression": "MEASURE(`operating_margin_pct`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
             "spec": {
               "version": 3,
-              "widgetType": "bar",
+              "widgetType": "heatmap",
               "encodings": {
                 "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
                   "fieldName": "store_name",
                   "displayName": "Store",
                   "scale": {
@@ -731,7 +1187,355 @@
                     "hideTitle": true
                   }
                 },
+                "color": {
+                  "fieldName": "operating_margin_pct",
+                  "displayName": "Operating margin %",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "scale": {
+                    "type": "quantitative",
+                    "colorRamp": {
+                      "mode": "custom-sequential",
+                      "colors": {
+                        "start": "#DBEAFE",
+                        "end": "#1E40AF"
+                      }
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Operating margin by store × month",
+                "showDescription": true,
+                "description": "Darker = higher margin"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "movers_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "movers_store",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "operating_profit_yoy",
+                      "expression": "`operating_profit_yoy`"
+                    },
+                    {
+                      "name": "direction",
+                      "expression": "`direction`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "operating_profit_yoy",
+                  "displayName": "Operating profit YoY",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
                 "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "direction",
+                  "displayName": "Direction",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Growing",
+                        "color": "#00A972"
+                      },
+                      {
+                        "value": "Declining",
+                        "color": "#E5484D"
+                      }
+                    ]
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Biggest movers: operating profit",
+                "showDescription": true,
+                "description": "Operating profit YoY · stores without LY hidden"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "budget_gap_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "budget_by_store",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "budget_gap",
+                      "expression": "`budget_gap`"
+                    },
+                    {
+                      "name": "direction",
+                      "expression": "`direction`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "budget_gap",
+                  "displayName": "Gap to budget",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "direction",
+                  "displayName": "Direction",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Above budget",
+                        "color": "#00A972"
+                      },
+                      {
+                        "value": "Below budget",
+                        "color": "#E5484D"
+                      }
+                    ]
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Budget gap by store",
+                "showDescription": true,
+                "description": "Net sales ÷ budget − 1 · stores without budget hidden"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 18,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "net_sales_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "net_sales",
+                      "expression": "MEASURE(`net_sales`)"
+                    },
+                    {
+                      "name": "net_sales_py",
+                      "expression": "MEASURE(`net_sales_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "net_sales",
+                      "displayName": "Net sales"
+                    },
+                    {
+                      "fieldName": "net_sales_py",
+                      "displayName": "Net sales LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Net sales by store",
+                "showDescription": true,
+                "description": "Largest first · blue CY, grey LY"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ],
+                "layout": "group"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 24,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "margin_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "operating_margin_pct",
+                      "expression": "MEASURE(`operating_margin_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
                   "fieldName": "operating_margin_pct",
                   "displayName": "Operating margin %",
                   "scale": {
@@ -747,111 +1551,52 @@
                   "axis": {
                     "hideTitle": true
                   }
-                }
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Operating margin by store",
-                "showDescription": true,
-                "description": "Selected months · empty without cost access"
-              },
-              "mark": {
-                "colors": [
-                  "#2563EB"
-                ]
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 14,
-            "width": 6,
-            "height": 6
-          }
-        },
-        {
-          "widget": {
-            "name": "chart_attainment_by_store",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "fin_period",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "store_name",
-                      "expression": "`store_name`"
-                    },
-                    {
-                      "name": "budget_attainment",
-                      "expression": "MEASURE(`budget_attainment`)"
-                    }
-                  ]
-                }
-              }
-            ],
-            "spec": {
-              "version": 3,
-              "widgetType": "bar",
-              "encodings": {
-                "x": {
+                },
+                "y": {
                   "fieldName": "store_name",
                   "displayName": "Store",
                   "scale": {
-                    "type": "categorical"
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
                   },
                   "axis": {
                     "hideTitle": true
                   }
                 },
-                "y": {
-                  "fieldName": "budget_attainment",
-                  "displayName": "Budget attainment",
-                  "scale": {
-                    "type": "quantitative"
-                  },
-                  "format": {
-                    "type": "number-percent",
-                    "decimalPlaces": {
-                      "type": "max",
-                      "places": 1
-                    }
-                  },
-                  "axis": {
-                    "hideTitle": true
-                  }
+                "label": {
+                  "show": true
                 }
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Budget attainment by store",
-                "showDescription": true,
-                "description": "Selected months · budgeted months only"
               },
               "mark": {
                 "colors": [
-                  "#F2A600"
+                  "#2563EB"
                 ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Operating margin by store",
+                "showDescription": true,
+                "description": "Highest first"
               }
             }
           },
           "position": {
             "x": 6,
-            "y": 14,
+            "y": 24,
             "width": 6,
             "height": 6
           }
         },
         {
           "widget": {
-            "name": "table_pnl",
+            "name": "store_pnl_scorecard",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "fin_period",
-                  "disaggregated": false,
+                  "datasetName": "scorecard_pnl",
                   "fields": [
                     {
                       "name": "store_name",
@@ -863,49 +1608,50 @@
                     },
                     {
                       "name": "net_sales",
-                      "expression": "MEASURE(`net_sales`)"
+                      "expression": "`net_sales`"
+                    },
+                    {
+                      "name": "net_sales_yoy",
+                      "expression": "`net_sales_yoy`"
                     },
                     {
                       "name": "budget_net_sales",
-                      "expression": "MEASURE(`budget_net_sales`)"
+                      "expression": "`budget_net_sales`"
                     },
                     {
                       "name": "budget_attainment",
-                      "expression": "MEASURE(`budget_attainment`)"
+                      "expression": "`budget_attainment`"
                     },
                     {
-                      "name": "gross_margin",
-                      "expression": "MEASURE(`gross_margin`)"
+                      "name": "gross_margin_pct",
+                      "expression": "`gross_margin_pct`"
                     },
                     {
-                      "name": "rent",
-                      "expression": "MEASURE(`rent`)"
+                      "name": "gross_margin_pct_yoy_pts",
+                      "expression": "`gross_margin_pct_yoy_pts`"
                     },
                     {
-                      "name": "staff_cost",
-                      "expression": "MEASURE(`staff_cost`)"
-                    },
-                    {
-                      "name": "utilities",
-                      "expression": "MEASURE(`utilities`)"
-                    },
-                    {
-                      "name": "marketing",
-                      "expression": "MEASURE(`marketing`)"
+                      "name": "opex_pct",
+                      "expression": "`opex_pct`"
                     },
                     {
                       "name": "operating_profit",
-                      "expression": "MEASURE(`operating_profit`)"
+                      "expression": "`operating_profit`"
+                    },
+                    {
+                      "name": "operating_profit_yoy",
+                      "expression": "`operating_profit_yoy`"
                     },
                     {
                       "name": "operating_margin_pct",
-                      "expression": "MEASURE(`operating_margin_pct`)"
+                      "expression": "`operating_margin_pct`"
                     },
                     {
-                      "name": "rent_per_m2",
-                      "expression": "MEASURE(`rent_per_m2`)"
+                      "name": "operating_margin_pct_yoy_pts",
+                      "expression": "`operating_margin_pct_yoy_pts`"
                     }
-                  ]
+                  ],
+                  "disaggregated": true
                 }
               }
             ],
@@ -936,21 +1682,45 @@
                     }
                   },
                   {
-                    "fieldName": "budget_net_sales",
-                    "displayName": "Budget",
-                    "format": {
-                      "type": "number-currency",
-                      "currencyCode": "USD",
-                      "abbreviation": "compact",
-                      "decimalPlaces": {
-                        "type": "max",
-                        "places": 1
-                      }
+                    "fieldName": "net_sales_yoy",
+                    "displayName": "Net sales YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        }
+                      ]
                     }
                   },
                   {
+                    "fieldName": "budget_net_sales",
+                    "displayName": "Budget"
+                  },
+                  {
                     "fieldName": "budget_attainment",
-                    "displayName": "Attainment",
+                    "displayName": "Attainment"
+                  },
+                  {
+                    "fieldName": "gross_margin_pct",
+                    "displayName": "Gross margin %",
                     "format": {
                       "type": "number-percent",
                       "decimalPlaces": {
@@ -960,8 +1730,48 @@
                     }
                   },
                   {
-                    "fieldName": "gross_margin",
-                    "displayName": "Gross margin",
+                    "fieldName": "gross_margin_pct_yoy_pts",
+                    "displayName": "GM % YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "opex_pct",
+                    "displayName": "Opex %",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "operating_profit",
+                    "displayName": "Operating profit",
                     "format": {
                       "type": "number-currency",
                       "currencyCode": "USD",
@@ -971,6 +1781,1290 @@
                         "places": 1
                       }
                     }
+                  },
+                  {
+                    "fieldName": "operating_profit_yoy",
+                    "displayName": "Profit YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "operating_margin_pct",
+                    "displayName": "Op. margin %",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "operating_margin_pct_yoy_pts",
+                    "displayName": "Op. margin YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Store P&L scorecard",
+                "showDescription": true,
+                "description": "Filtered months · — = no data for the same months last year · costs need cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 30,
+            "width": 12,
+            "height": 5
+          }
+        }
+      ]
+    },
+    {
+      "name": "costs",
+      "displayName": "Costs",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "costs_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Costs\n",
+                "\n",
+                "Operating expenses per store: rent, staff, utilities and marketing, against last year and as a share of sales.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "costs_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_freshness",
+                  "fields": [
+                    {
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
+                    {
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{refreshed_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Daily 06:45 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_opex",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_metrics",
+                  "fields": [
+                    {
+                      "name": "opex",
+                      "expression": "MEASURE(`opex`)"
+                    },
+                    {
+                      "name": "opex_py",
+                      "expression": "MEASURE(`opex_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "opex",
+                  "displayName": "Operating expenses",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "opex_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Operating expenses",
+                "showDescription": true,
+                "description": "Lower is better"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_rent",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_metrics",
+                  "fields": [
+                    {
+                      "name": "rent",
+                      "expression": "MEASURE(`rent`)"
+                    },
+                    {
+                      "name": "rent_py",
+                      "expression": "MEASURE(`rent_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "rent",
+                  "displayName": "Rent",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "rent_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Rent",
+                "showDescription": true,
+                "description": "25 per m² per month"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_staff",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_metrics",
+                  "fields": [
+                    {
+                      "name": "staff_cost",
+                      "expression": "MEASURE(`staff_cost`)"
+                    },
+                    {
+                      "name": "staff_cost_py",
+                      "expression": "MEASURE(`staff_cost_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "staff_cost",
+                  "displayName": "Staff cost",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "staff_cost_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Staff cost",
+                "showDescription": true,
+                "description": "Base + per visitor"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_utilities",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_metrics",
+                  "fields": [
+                    {
+                      "name": "utilities",
+                      "expression": "MEASURE(`utilities`)"
+                    },
+                    {
+                      "name": "utilities_py",
+                      "expression": "MEASURE(`utilities_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "utilities",
+                  "displayName": "Utilities",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "utilities_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Utilities",
+                "showDescription": true,
+                "description": "Per m², seasonal"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_marketing",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_metrics",
+                  "fields": [
+                    {
+                      "name": "marketing",
+                      "expression": "MEASURE(`marketing`)"
+                    },
+                    {
+                      "name": "marketing_py",
+                      "expression": "MEASURE(`marketing_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "marketing",
+                  "displayName": "Marketing",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "marketing_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Marketing",
+                "showDescription": true,
+                "description": "2 % of net sales"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_staff_pct",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_metrics",
+                  "fields": [
+                    {
+                      "name": "staff_cost_pct",
+                      "expression": "MEASURE(`staff_cost_pct`)"
+                    },
+                    {
+                      "name": "staff_cost_pct_py",
+                      "expression": "MEASURE(`staff_cost_pct_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "staff_cost_pct",
+                  "displayName": "Staff cost % of sales",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "staff_cost_pct_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Staff cost % of sales",
+                "showDescription": true,
+                "description": "Lower is better"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "opex_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "opex",
+                      "expression": "MEASURE(`opex`)"
+                    },
+                    {
+                      "name": "opex_py",
+                      "expression": "MEASURE(`opex_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "opex",
+                      "displayName": "Operating expenses"
+                    },
+                    {
+                      "fieldName": "opex_py",
+                      "displayName": "Operating expenses LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Operating expenses vs last year",
+                "showDescription": true,
+                "description": "All months · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "opex_by_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "rent",
+                      "expression": "MEASURE(`rent`)"
+                    },
+                    {
+                      "name": "staff_cost",
+                      "expression": "MEASURE(`staff_cost`)"
+                    },
+                    {
+                      "name": "utilities",
+                      "expression": "MEASURE(`utilities`)"
+                    },
+                    {
+                      "name": "marketing",
+                      "expression": "MEASURE(`marketing`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "rent",
+                      "displayName": "Rent"
+                    },
+                    {
+                      "fieldName": "staff_cost",
+                      "displayName": "Staff"
+                    },
+                    {
+                      "fieldName": "utilities",
+                      "displayName": "Utilities"
+                    },
+                    {
+                      "fieldName": "marketing",
+                      "displayName": "Marketing"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Operating expenses by category",
+                "showDescription": true,
+                "description": "All months · stacked, top edge = total"
+              },
+              "mark": {
+                "layout": "stack"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "cost_matrix",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "net_sales",
+                      "expression": "MEASURE(`net_sales`)"
+                    },
+                    {
+                      "name": "opex_pct",
+                      "expression": "MEASURE(`opex_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "scatter",
+              "encodings": {
+                "x": {
+                  "fieldName": "net_sales",
+                  "displayName": "Net sales",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "opex_pct",
+                  "displayName": "Opex % of sales",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "mark": {
+                "opacity": 0.85
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Sales vs cost ratio",
+                "showDescription": true,
+                "description": "High sales with a low ratio = efficient store"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "opex_pct_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "opex_pct",
+                      "expression": "MEASURE(`opex_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "opex_pct",
+                  "displayName": "Opex % of sales",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Opex % of sales by store",
+                "showDescription": true,
+                "description": "Highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 12,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "staff_pct_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "staff_cost_pct",
+                      "expression": "MEASURE(`staff_cost_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "staff_cost_pct",
+                  "displayName": "Staff cost % of sales",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Staff cost % of sales by store",
+                "showDescription": true,
+                "description": "Highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "opex_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "opex",
+                      "expression": "MEASURE(`opex`)"
+                    },
+                    {
+                      "name": "opex_py",
+                      "expression": "MEASURE(`opex_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "opex",
+                      "displayName": "Operating expenses"
+                    },
+                    {
+                      "fieldName": "opex_py",
+                      "displayName": "Operating expenses LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Operating expenses by store",
+                "showDescription": true,
+                "description": "Largest first · blue CY, grey LY"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ],
+                "layout": "group"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 19,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "store_cost_scorecard",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "scorecard_costs",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "rent",
+                      "expression": "`rent`"
+                    },
+                    {
+                      "name": "staff_cost",
+                      "expression": "`staff_cost`"
+                    },
+                    {
+                      "name": "utilities",
+                      "expression": "`utilities`"
+                    },
+                    {
+                      "name": "marketing",
+                      "expression": "`marketing`"
+                    },
+                    {
+                      "name": "opex",
+                      "expression": "`opex`"
+                    },
+                    {
+                      "name": "opex_yoy",
+                      "expression": "`opex_yoy`"
+                    },
+                    {
+                      "name": "opex_pct",
+                      "expression": "`opex_pct`"
+                    },
+                    {
+                      "name": "opex_pct_yoy_pts",
+                      "expression": "`opex_pct_yoy_pts`"
+                    },
+                    {
+                      "name": "staff_cost_pct",
+                      "expression": "`staff_cost_pct`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region"
                   },
                   {
                     "fieldName": "rent",
@@ -1025,8 +3119,8 @@
                     }
                   },
                   {
-                    "fieldName": "operating_profit",
-                    "displayName": "Operating profit",
+                    "fieldName": "opex",
+                    "displayName": "Opex",
                     "format": {
                       "type": "number-currency",
                       "currencyCode": "USD",
@@ -1038,8 +3132,37 @@
                     }
                   },
                   {
-                    "fieldName": "operating_margin_pct",
-                    "displayName": "Op. margin",
+                    "fieldName": "opex_yoy",
+                    "displayName": "Opex YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "opex_pct",
+                    "displayName": "Opex %",
                     "format": {
                       "type": "number-percent",
                       "decimalPlaces": {
@@ -1049,10 +3172,39 @@
                     }
                   },
                   {
-                    "fieldName": "rent_per_m2",
-                    "displayName": "Rent / m²",
+                    "fieldName": "opex_pct_yoy_pts",
+                    "displayName": "Opex % YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "staff_cost_pct",
+                    "displayName": "Staff %",
                     "format": {
-                      "type": "number-plain",
+                      "type": "number-percent",
                       "decimalPlaces": {
                         "type": "max",
                         "places": 1
@@ -1063,17 +3215,17 @@
               },
               "frame": {
                 "showTitle": true,
-                "title": "Store P&L, selected months",
+                "title": "Store cost scorecard",
                 "showDescription": true,
-                "description": "Costs and profit empty without cost access"
+                "description": "Filtered months · — = no data for the same months last year · needs cost access"
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 20,
+            "y": 25,
             "width": 12,
-            "height": 7
+            "height": 5
           }
         }
       ]
@@ -1090,7 +3242,7 @@
               "lines": [
                 "## About this dashboard\n",
                 "\n",
-                "What it shows, where the numbers come from and how fresh they are. All data is synthetic: the simulator books expenses and budgets from the POS data.\n"
+                "What the dashboard shows, where the numbers come from, and how fresh they are. All data is synthetic: the simulator books expenses and budgets from the POS data.\n"
               ]
             }
           },
@@ -1109,7 +3261,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "data_freshness",
-                  "disaggregated": true,
                   "fields": [
                     {
                       "name": "hours_since_refresh",
@@ -1119,7 +3270,8 @@
                       "name": "refreshed_label",
                       "expression": "`refreshed_label`"
                     }
-                  ]
+                  ],
+                  "disaggregated": true
                 }
               }
             ],
@@ -1157,99 +3309,23 @@
         },
         {
           "widget": {
-            "name": "about_kpis",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions\n",
-                "\n",
-                "- **Net sales**: gross sales − discounts − returns (excl. VAT), the sales project's definition.\n",
-                "- **Budget**: last year's net sales of the month × 1.05. **Attainment** = net sales ÷ budget, over budgeted months only (the first year has no budget).\n",
-                "- **Gross margin** = net sales − COGS. **Gross margin %** = gross margin ÷ net sales.\n",
-                "- **Operating expenses** = rent (25 per m²) + staff + utilities + marketing (2 % of sales). **Opex %** = operating expenses ÷ net sales.\n",
-                "- **Operating profit** = gross margin − operating expenses. **Operating margin %** = operating profit ÷ net sales.\n",
-                "- **Rent per m²** = rent ÷ selling area, per month.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 2,
-            "width": 6,
-            "height": 7
-          }
-        },
-        {
-          "widget": {
-            "name": "about_how",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### How to read it\n",
-                "\n",
-                "- **Filters** apply to this page only. Month (default: the last 3 complete months) applies to the KPI cards, store charts and the P&L table; region applies to everything.\n",
-                "- **Trend charts ignore the month filter** and show every month.\n",
-                "- **The current month is month-to-date**: sales and expenses are still growing, so its attainment looks low until the month closes.\n",
-                "- **Access**: you see only your regions; COGS, expenses, margins and profit are empty unless you may see costs (ABAC). Sales and budget stay visible.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 6,
-            "y": 2,
-            "width": 6,
-            "height": 7
-          }
-        },
-        {
-          "widget": {
-            "name": "about_lineage",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### Lineage and owner\n",
-                "\n",
-                "Neon `finance` schema (store expenses, sales budget) → JDBC ingestion → bronze `finance_*` → silver (cleaned, DQ gate) → gold `finance_store_monthly` (+ net sales and COGS from the sales project's `sales_store_monthly`) → metric view `finance_metrics` → this dashboard. Every run checks that finance revenue equals sales revenue and that operating expenses equal the booked expenses.\n",
-                "\n",
-                "Owner: kurnivan-ny · code: [github.com/kurnivan-ny/databricks-platform](https://github.com/kurnivan-ny/databricks-platform) (`projects/finance`) · questions or problems: open a GitHub issue.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 9,
-            "width": 8,
-            "height": 5
-          }
-        },
-        {
-          "widget": {
-            "name": "about_status",
+            "name": "data_status_table",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
                   "datasetName": "data_status",
-                  "disaggregated": true,
                   "fields": [
                     {
-                      "name": "first_month",
-                      "expression": "`first_month`"
+                      "name": "item",
+                      "expression": "`item`"
                     },
                     {
-                      "name": "latest_month",
-                      "expression": "`latest_month`"
-                    },
-                    {
-                      "name": "stores",
-                      "expression": "`stores`"
-                    },
-                    {
-                      "name": "store_months",
-                      "expression": "`store_months`"
-                    },
-                    {
-                      "name": "budgeted_store_months",
-                      "expression": "`budgeted_store_months`"
+                      "name": "detail",
+                      "expression": "`detail`"
                     }
-                  ]
+                  ],
+                  "disaggregated": true
                 }
               }
             ],
@@ -1259,24 +3335,12 @@
               "encodings": {
                 "columns": [
                   {
-                    "fieldName": "first_month",
-                    "displayName": "First month"
+                    "fieldName": "item",
+                    "displayName": "Item"
                   },
                   {
-                    "fieldName": "latest_month",
-                    "displayName": "Latest month"
-                  },
-                  {
-                    "fieldName": "stores",
-                    "displayName": "Stores"
-                  },
-                  {
-                    "fieldName": "store_months",
-                    "displayName": "Store-months"
-                  },
-                  {
-                    "fieldName": "budgeted_store_months",
-                    "displayName": "With budget"
+                    "fieldName": "detail",
+                    "displayName": "Status"
                   }
                 ]
               },
@@ -1284,15 +3348,656 @@
                 "showTitle": true,
                 "title": "Data status",
                 "showDescription": true,
-                "description": "Gold table coverage"
+                "description": "Full dataset; filters don't apply"
               }
             }
           },
           "position": {
-            "x": 8,
-            "y": 9,
-            "width": 4,
-            "height": 5
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "about_how_to_read",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### How to read it\n",
+                "\n",
+                "- **Filters** (month, region, store, month status) sit in the filter panel and apply to every page.\n",
+                "- **Period:** KPI cards, store charts and scorecards follow the month filter (default: the last 3 complete months). Trend charts always show every month.\n",
+                "- **Month status** starts at *Closed month*: the running month (its sales and costs change daily) does not pull the trends down. Add *Month to date* to see it.\n",
+                "- **CY vs LY:** every KPI card shows the current value, last year (**LY**) and the change %. LY sales are the same stores and calendar days one year earlier; LY costs are last year's booked month. *Net sales vs budget* compares with the budget instead.\n",
+                "- **Charts:** blue is this year, grey is last year, orange is budget.\n",
+                "- **Access:** you see only your regions; COGS, costs, margins and profit need cost access (ABAC).\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "about_kpis_pnl",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### KPI definitions: P&L\n",
+                "\n",
+                "- **Net sales:** gross sales − discounts − returns, excl. VAT (the sales project's number).\n",
+                "- **Budget:** last year's net sales of the month × 1.05; the first year has none.\n",
+                "- **Gross margin %:** (net sales − COGS) ÷ net sales.\n",
+                "- **Operating profit:** gross margin − operating expenses. **Operating margin %:** ÷ net sales.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 6,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "about_kpis_costs",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### KPI definitions: costs\n",
+                "\n",
+                "- **Operating expenses:** rent + staff + utilities + marketing.\n",
+                "- **Rent:** 25 per m² per month. **Utilities:** 4 per m², higher in winter and summer.\n",
+                "- **Staff:** 4,500 per month + 0.35 per visitor. **Marketing:** 2 % of net sales.\n",
+                "- **Opex % / staff cost %:** the cost ÷ net sales.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 8,
+            "width": 6,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "about_lineage",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Where the data comes from\n",
+                "\n",
+                "Back-office expenses and budgets in Neon → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (P&L per store and month, with net sales and COGS from the sales project) → **metric view** (`finance_metrics`) → this dashboard. Every run checks that finance revenue equals sales revenue and that operating expenses equal the booked expenses.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "about_owner",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Owner & support\n",
+                "\n",
+                "- **Owner:** kurnivan-ny\n",
+                "- **Code, change history and issues:** [github.com/kurnivan-ny/databricks-platform](https://github.com/kurnivan-ny/databricks-platform) (`projects/finance`)\n",
+                "- **Questions or a number looks wrong?** [Open a GitHub issue](https://github.com/kurnivan-ny/databricks-platform/issues/new) and include the page, the filters you used and a screenshot.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 13,
+            "width": 12,
+            "height": 2
+          }
+        }
+      ]
+    },
+    {
+      "name": "filters",
+      "displayName": "Filters",
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layout": [
+        {
+          "widget": {
+            "name": "filter_month",
+            "queries": [
+              {
+                "name": "filter_month_fin_metrics",
+                "query": {
+                  "datasetName": "fin_metrics",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_scorecard_pnl",
+                "query": {
+                  "datasetName": "scorecard_pnl",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_scorecard_costs",
+                "query": {
+                  "datasetName": "scorecard_costs",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_movers_store",
+                "query": {
+                  "datasetName": "movers_store",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_budget_by_store",
+                "query": {
+                  "datasetName": "budget_by_store",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_fin_metrics"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_pnl"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_costs"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_movers_store"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_budget_by_store"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Month"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "range": {
+                    "dataType": "DATE",
+                    "min": {
+                      "value": "now-3M/M"
+                    },
+                    "max": {
+                      "value": "now-1M/M"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_region",
+            "queries": [
+              {
+                "name": "filter_region_fin_metrics",
+                "query": {
+                  "datasetName": "fin_metrics",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_fin_all_months",
+                "query": {
+                  "datasetName": "fin_all_months",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_scorecard_pnl",
+                "query": {
+                  "datasetName": "scorecard_pnl",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_scorecard_costs",
+                "query": {
+                  "datasetName": "scorecard_costs",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_movers_store",
+                "query": {
+                  "datasetName": "movers_store",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_budget_by_store",
+                "query": {
+                  "datasetName": "budget_by_store",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_fin_metrics"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_fin_all_months"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_scorecard_pnl"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_scorecard_costs"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_movers_store"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_budget_by_store"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Region"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_store",
+            "queries": [
+              {
+                "name": "filter_store_fin_metrics",
+                "query": {
+                  "datasetName": "fin_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_fin_all_months",
+                "query": {
+                  "datasetName": "fin_all_months",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_scorecard_pnl",
+                "query": {
+                  "datasetName": "scorecard_pnl",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_scorecard_costs",
+                "query": {
+                  "datasetName": "scorecard_costs",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_movers_store",
+                "query": {
+                  "datasetName": "movers_store",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_budget_by_store",
+                "query": {
+                  "datasetName": "budget_by_store",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_fin_metrics"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_fin_all_months"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_scorecard_pnl"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_scorecard_costs"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_movers_store"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_budget_by_store"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Store"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_month_status",
+            "queries": [
+              {
+                "name": "filter_month_status_fin_metrics",
+                "query": {
+                  "datasetName": "fin_metrics",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_fin_all_months",
+                "query": {
+                  "datasetName": "fin_all_months",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_scorecard_pnl",
+                "query": {
+                  "datasetName": "scorecard_pnl",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_scorecard_costs",
+                "query": {
+                  "datasetName": "scorecard_costs",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_movers_store",
+                "query": {
+                  "datasetName": "movers_store",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_budget_by_store",
+                "query": {
+                  "datasetName": "budget_by_store",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_fin_metrics"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_fin_all_months"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_scorecard_pnl"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_scorecard_costs"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_movers_store"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_budget_by_store"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Month status"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "Closed month"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
           }
         }
       ]

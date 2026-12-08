@@ -45,5 +45,6 @@ tables:
     column_tags:
       region: {row_scope: region}
       stock_value: {sensitivity: confidential}
+      stock_value_py: {sensitivity: confidential}
     expect_or_fail:
       closing_stock_present: closing_stock IS NOT NULL
