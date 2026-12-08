@@ -1,0 +1,100 @@
+# DQX rules of the finance project (platform_common.dq): dq_silver runs bronze + silver
+# right after build_silver, data_quality runs gold. enforce: true stops the job when the
+# rule fails (error rules in silver or gold only); bronze is report-only.
+
+settings:
+  catalog: catalog
+  schemas:
+    bronze: bronze_schema
+    silver: silver_schema
+    gold: gold_schema
+
+tables:
+  # ------------------------------------------------------------------ bronze: source quality
+  - table: finance_store_expenses
+    layer: bronze
+    checks:
+      - name: store_month_category_unique
+        description: One amount per store, month and category
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [store_id, expense_month, category]}}
+      - name: valid_category
+        description: Category is RENT, STAFF, UTILITIES or MARKETING
+        dimension: validity
+        criticality: error
+        check:
+          function: is_in_list
+          arguments: {column: category, allowed: ["'RENT'", "'STAFF'", "'UTILITIES'", "'MARKETING'"]}
+      - name: amount_not_negative
+        description: Expenses are zero or more
+        dimension: validity
+        criticality: error
+        check: {function: is_not_less_than, arguments: {column: amount, limit: 0}}
+
+  - table: finance_sales_budget
+    layer: bronze
+    checks:
+      - name: store_month_unique
+        description: One budget per store and month
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [store_id, budget_month]}}
+      - name: budget_positive
+        description: Budget is above zero
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: budget_net_sales > 0, msg: budget is zero or negative}}
+
+  # ------------------------------------------------------------------ silver: after cleaning
+  - table: finance_store_expenses
+    layer: silver
+    checks:
+      - name: store_month_category_unique
+        description: One amount per store, month and category after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, expense_month, category]}}
+      - name: store_exists
+        description: Every expense belongs to a known store
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${silver_schema}.sales_stores"}
+
+  - table: finance_sales_budget
+    layer: silver
+    checks:
+      - name: store_exists
+        description: Every budget belongs to a known store
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${silver_schema}.sales_stores"}
+
+  # ------------------------------------------------------------------ gold: business sanity
+  - table: finance_store_monthly
+    layer: gold
+    checks:
+      - name: store_month_unique
+        description: One P&L row per store and month
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, month]}}
+      - name: opex_is_sum_of_categories
+        description: Operating expenses = rent + staff + utilities + marketing
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: abs(opex - (rent + staff_cost + utilities + marketing)) < 0.005, msg: opex is not the sum of its categories}}
+      - name: closed_month_has_expenses
+        description: Every closed month has booked expenses
+        dimension: completeness
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: is_current_month OR opex > 0, msg: closed month without expenses}}

@@ -1,0 +1,31 @@
+# JDBC ingestion of the Neon back-office schema `finance` into bronze
+# (platform_common.ingestion). The simulator derives these tables from the POS data
+# (projects/sales/src/sales/oltp/backoffice.py). Credentials: the read-only lakehouse_ro
+# login in the secret scope passed as --secret-scope (neon-prod); nothing secret here.
+
+source:
+  system: neon_pos
+  schema: finance
+  watermark_lag_minutes: 10
+  fetch_size: 10000
+  on_schema_change: add_columns
+
+target:
+  catalog: catalog
+  schema: bronze_schema
+  ops_schema: ops_schema
+
+tables:
+  - source: store_expenses
+    target: finance_store_expenses
+    load: update
+    keys: [store_id, expense_month, category]
+    watermark: updated_at
+    comment: Store operating expenses per month and category from Neon (RENT, STAFF, UTILITIES, MARKETING; the current month accrues and is updated).
+
+  - source: sales_budget
+    target: finance_sales_budget
+    load: update
+    keys: [store_id, budget_month]
+    watermark: updated_at
+    comment: Net-sales budget per store and month from Neon (last year actual +5 %, set once).
