@@ -1,42 +1,70 @@
 # inventory project
 
-Store inventory: stock on hand, days of cover, stockouts and turnover per store, product and
-category, from the back-office stock movements the Neon simulator derives from the POS sales.
+**Do we have the right stock?** Stock on hand, days of cover, stockouts and turnover per
+store, product and category, from the stock movements in the Neon back office.
 
-* **Bundle:** `inventory`, targets `dev` (catalog `dev`, bronze = frozen copy of PROD; tables
-  PROD does not have yet are read from Neon) and `prod` (catalog `prod`, ingests from Neon).
-* **Job `inventory_daily`** (`[dev] …` in dev): daily 06:30 UTC, after `sales_daily`, paused in
-  dev. `ingest_neon` → `build_silver` → `dq_silver` (gate) → `build_gold` → `data_quality` +
-  `publish_metric_views` → `quality_checks` (gold closing stock = source stock on hand).
-  Failures email the deploying user.
-* **Dashboard `Inventory`**: page *Inventory* (filters month, region, category; KPI cards,
-  average stock and units sold per month, days of cover by category, stockout rate by
-  store, period and current-stock tables) and *About*.
+![Business projects](../../docs/diagrams/business-projects.svg)
 
-| Layer | Tables | Write mode |
+## Quick start
+
+```bash
+bash scripts/bundle.sh inventory dev deploy   # job, metric view, dashboard
+bash scripts/bundle.sh inventory dev run      # run inventory_daily once
+bash scripts/bundle.sh inventory dev verify   # every dashboard query + governance
+.venv/Scripts/python -m pytest projects/inventory
+```
+
+Needs the `sales` job first: inventory reads stores and products (with unit cost) from sales
+silver.
+
+## What runs
+
+**Job `inventory_daily`**: 06:30 UTC (after `sales_daily`; paused in DEV). Failures email the
+deploying user.
+
+`ingest_neon` → `build_silver` → `dq_silver` (gate) → `build_gold` → `data_quality` +
+`publish_metric_views` → `quality_checks`
+
+| Layer | Table | How it is written |
 |---|---|---|
-| bronze | `inventory_stock_movements` | **append** by `created_at`, insert-only on `movement_id` |
-| bronze | `inventory_stock_on_hand` | **update** by `updated_at`, merged on store and product |
-| silver | `inventory_stock_movements`, `inventory_stock_on_hand` | merge on keys |
-| gold | `inventory_store_product_daily` | replace: closing stock per store, product and day (running sum of movements, every day) |
-| gold | metric view `inventory_metrics` | `CREATE OR REPLACE VIEW … WITH METRICS` |
+| bronze | `inventory_stock_movements` | append by `created_at`, insert-only on `movement_id` |
+| bronze | `inventory_stock_on_hand` | update by `updated_at` (store, product) |
+| silver | same two tables | merge on keys |
+| gold | `inventory_store_product_daily` | replace: closing stock per store, product and day, with last year (`*_py`) |
+| gold | metric view `inventory_metrics` | all KPI formulas |
 
-**Depends on sales:** gold joins `silver.sales_stores` and `silver.sales_products` (current
-store and product data, incl. unit cost), and the DQ rules check the references against them.
+**Check that stops the job:** gold closing stock = stock on hand in the source.
 
-**KPIs** (metric view, stock is semi-additive):
+## Dashboard *Inventory*
 
-| KPI | Definition |
+Same layout as *Sales & Store Performance*; see the [dashboard guide](../../docs/dashboards.md).
+
+| Page | Shows |
+|---|---|
+| Stock | 6 KPI cards vs last year, average stock and stockout trends, units sold by region, days-of-cover heatmap, store and category movers, category charts, store scorecard |
+| Products & replenishment | 6 KPI cards, units received vs sold, units sold vs LY, sales pace vs cover, stockouts by product, store charts, product scorecard |
+| About | freshness, how to read, KPI formulas, lineage, owner |
+
+Filters: month (last 3 complete months), region, store, category, month status (*Closed
+month*). *Stock on hand* and *Stock value* always show the latest day.
+
+## KPIs
+
+Stock is a level, not a flow: it is averaged over days, never summed.
+
+| KPI | Formula |
 |---|---|
 | Stock on hand | closing stock on the latest day |
-| Stock value | stock on hand × current unit cost (**confidential**: ABAC mask) |
-| Average stock | closing stock per day, averaged over the days |
+| Stock value | stock on hand × unit cost (**confidential**) |
+| Average stock | daily closing stock, averaged |
 | Days of cover | average stock ÷ average units sold per day |
-| Stockout rate | store-product-days with closing stock ≤ 0 ÷ all store-product-days |
+| Stockout rate | store-product-days with stock ≤ 0 ÷ all store-product-days |
 | Inventory turnover | units sold ÷ average stock |
 
-**Access (ABAC):** `region` is tagged `row_scope = region` and `stock_value` is tagged
-`sensitivity = confidential`, so PROD users see only their regions and stock value only with
-cost access.
+Every KPI also has a last-year version (`*_py`) and a change (`*_yoy`).
 
-Run the tests with `pytest projects/inventory`.
+## Access (PROD)
+
+`region` limits rows to your regions. `stock_value` (and `stock_value_py`) is
+**confidential**: empty without cost access.
+How to grant: [runbook](../../docs/runbook.md#grant-or-revoke-data-access).

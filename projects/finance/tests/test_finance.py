@@ -19,6 +19,7 @@ CONFIDENTIAL = {
     "opex",
     "operating_profit",
 }
+CONFIDENTIAL |= {f"{c}_py" for c in CONFIDENTIAL}  # last-year values are just as confidential
 
 
 def metric_view(project_dir):
@@ -35,28 +36,57 @@ def test_dashboard_fields_exist_in_the_metric_view(project_dir):
     spec = metric_view(project_dir)
     board = dashboard(project_dir)
     metric_sets = {d["name"] for d in board["datasets"] if "asset_name" in d}
-    assert metric_sets == {"fin_period", "fin_trend"}
+    assert metric_sets == {"fin_metrics", "fin_all_months"}
     for page in board["pages"]:
         for item in page["layout"]:
             for query in item["widget"].get("queries", []):
                 if query["query"]["datasetName"] not in metric_sets:
                     continue
-                for field in query["query"]["fields"]:
+                for field in query["query"].get("fields", []):
                     expr = field["expression"]
                     measure = re.fullmatch(r"MEASURE\(`(\w+)`\)", expr)
                     if measure:
                         assert measure.group(1) in measure_names(spec), expr
                     else:
                         assert expr.strip("`") in dimension_names(spec), expr
+    # SQL datasets (scorecards, movers) may only call measures that exist
+    for dataset in board["datasets"]:
+        for measure in re.findall(r"MEASURE\((\w+)\)", "".join(dataset.get("queryLines", []))):
+            assert measure in measure_names(spec), (dataset["name"], measure)
 
 
-def test_filters_are_page_level_and_trends_ignore_the_month(project_dir):
+def test_design_matches_the_sales_dashboard(project_dir, repo_root):
+    sales = json.loads(
+        (repo_root / "projects/sales/dashboards/sales_overview.lvdash.json").read_text(
+            encoding="utf-8"
+        )
+    )
     board = dashboard(project_dir)
-    assert all(p["pageType"] == "PAGE_TYPE_CANVAS" for p in board["pages"])
+    assert board["uiSettings"] == sales["uiSettings"]
+    assert [p["pageType"] for p in board["pages"]] == [p["pageType"] for p in sales["pages"]]
+    assert board["pages"][-2]["name"] == "about"
     widgets = {i["widget"]["name"]: i["widget"] for p in board["pages"] for i in p["layout"]}
-    assert {q["query"]["datasetName"] for q in widgets["filter_month"]["queries"]} == {"fin_period"}
-    trend = widgets["chart_sales_vs_budget"]["queries"][0]["query"]["datasetName"]
-    assert trend == "fin_trend"
+    for page in board["pages"][:2]:
+        kpis = [i for i in page["layout"] if i["widget"]["name"].startswith("kpi_")]
+        assert len(kpis) == 6, page["name"]  # a row of six cards, as on Sales
+        for item in kpis:
+            target = item["widget"]["spec"]["encodings"]["target"]
+            assert target["displayName"] in ("LY", "Budget"), item["widget"]["name"]
+            assert item["position"]["width"] == 2 and item["position"]["height"] == 4
+    assert {"about_how_to_read", "about_lineage", "about_owner", "data_status_table"} <= set(
+        widgets
+    )
+
+
+def test_month_filter_leaves_trends_alone(project_dir):
+    board = dashboard(project_dir)
+    widgets = {i["widget"]["name"]: i["widget"] for p in board["pages"] for i in p["layout"]}
+    month = widgets["filter_month"]
+    bound = {q["query"]["datasetName"] for q in month["queries"]}
+    assert "fin_all_months" not in bound
+    assert widgets["net_sales_trend"]["queries"][0]["query"]["datasetName"] == "fin_all_months"
+    params = [e for e in month["spec"]["encodings"]["fields"] if "parameterName" in e]
+    assert params and all(e["parameterName"] == "period" for e in params)
 
 
 def test_costs_and_profit_are_confidential_and_region_is_filtered(project_dir):

@@ -2,6 +2,8 @@
 -- from the pair's first movement to the latest movement day (days without movements keep
 -- the previous closing stock). Store and product attributes come from the sales project's
 -- current master data. stock_value uses the current unit cost (confidential: ABAC mask).
+-- *_py: the same store, product and calendar day one year earlier (like-for-like; NULL
+-- when the pair has no movements on that day yet, e.g. the first year of data).
 WITH moves AS (
   SELECT
     store_id,
@@ -51,15 +53,23 @@ SELECT
   s.region,
   s.city,
   d.product_id,
-  p.product_name,
-  p.category,
+  pr.product_name,
+  pr.category,
   d.units_received,
   d.units_sold,
   d.units_returned,
   CAST(d.closing_stock AS BIGINT) AS closing_stock,
-  CAST(d.closing_stock * p.unit_cost AS DECIMAL(32, 2)) AS stock_value,
-  d.business_date = l.latest_date AS is_latest
+  CAST(d.closing_stock * pr.unit_cost AS DECIMAL(32, 2)) AS stock_value,
+  p.units_received AS units_received_py,
+  p.units_sold AS units_sold_py,
+  CAST(p.closing_stock AS BIGINT) AS closing_stock_py,
+  CAST(p.closing_stock * pr.unit_cost AS DECIMAL(32, 2)) AS stock_value_py,
+  d.business_date = l.latest_date AS is_latest,
+  date_trunc('MONTH', d.business_date) = date_trunc('MONTH', l.latest_date) AS is_current_month
 FROM daily AS d
 CROSS JOIN latest AS l
+LEFT JOIN daily AS p
+  ON p.store_id = d.store_id AND p.product_id = d.product_id
+ AND p.business_date = add_months(d.business_date, -12)
 JOIN ${catalog}.${silver_schema}.sales_stores AS s ON s.store_id = d.store_id
-JOIN ${catalog}.${silver_schema}.sales_products AS p ON p.product_id = d.product_id
+JOIN ${catalog}.${silver_schema}.sales_products AS pr ON pr.product_id = d.product_id

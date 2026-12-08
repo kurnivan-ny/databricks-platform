@@ -1,47 +1,67 @@
 # finance project
 
-Store profit and loss: net sales against budget, gross margin, operating expenses and
-operating profit per store and month. Revenue and COGS come from the sales project; expenses
-and budgets from the back-office `finance` schema the Neon simulator keeps.
+**Do stores make money, and are we on budget?** Store profit and loss per store and month:
+net sales vs budget, gross margin, operating expenses and operating profit.
 
-* **Bundle:** `finance`, targets `dev` (catalog `dev`, bronze = frozen copy of PROD; tables
-  PROD does not have yet are read from Neon) and `prod` (catalog `prod`, ingests from Neon).
-* **Job `finance_daily`** (`[dev] …` in dev): daily 06:45 UTC, after `sales_daily`, paused in
-  dev. `ingest_neon` → `build_silver` → `dq_silver` (gate) → `build_gold` → `data_quality` +
-  `publish_metric_views` → `quality_checks` (revenue = sales project, operating expenses =
-  booked expenses). Failures email the deploying user.
-* **Dashboard `Finance`**: page *Finance* (filters month, region; KPI cards, net sales vs
-  budget and operating profit per month, operating margin by store, store P&L table) and
-  *About*.
+![Business projects](../../docs/diagrams/business-projects.svg)
 
-| Layer | Tables | Write mode |
+## Quick start
+
+```bash
+bash scripts/bundle.sh finance dev deploy   # job, metric view, dashboard
+bash scripts/bundle.sh finance dev run      # run finance_daily once
+bash scripts/bundle.sh finance dev verify   # every dashboard query + governance
+.venv/Scripts/python -m pytest projects/finance
+```
+
+Needs the `sales` job first: finance reads revenue and COGS from sales gold.
+
+## What runs
+
+**Job `finance_daily`**: 06:45 UTC (after `sales_daily`; paused in DEV). Failures email the
+deploying user.
+
+`ingest_neon` → `build_silver` → `dq_silver` (gate) → `build_gold` → `data_quality` +
+`publish_metric_views` → `quality_checks`
+
+| Layer | Table | How it is written |
 |---|---|---|
-| bronze | `finance_store_expenses` | **update** by `updated_at`, merged on store, month and category (the current month accrues) |
-| bronze | `finance_sales_budget` | **update** by `updated_at`, merged on store and month |
-| silver | `finance_store_expenses`, `finance_sales_budget` | merge on keys |
-| gold | `finance_store_monthly` | replace: store P&L per month |
-| gold | metric view `finance_metrics` | `CREATE OR REPLACE VIEW … WITH METRICS` |
+| bronze | `finance_store_expenses` | update by `updated_at` (store, month, category); the current month accrues |
+| bronze | `finance_sales_budget` | update by `updated_at` (store, month) |
+| silver | same two tables | merge on keys |
+| gold | `finance_store_monthly` | replace: one P&L row per store and month, with last year (`*_py`) |
+| gold | metric view `finance_metrics` | all KPI formulas |
 
-**Depends on sales:** gold reads `gold.sales_store_monthly` (net sales, COGS, store
-attributes), so finance revenue always equals sales revenue (checked every run); the DQ
-rules check stores against `silver.sales_stores`.
+**Checks that stop the job:** finance net sales = sales net sales; operating expenses = expenses
+booked in the source.
 
-**KPIs** (metric view):
+## Dashboard *Finance*
 
-| KPI | Definition |
+Same layout as *Sales & Store Performance*; see the [dashboard guide](../../docs/dashboards.md).
+
+| Page | Shows |
 |---|---|
-| Budget attainment | net sales of budgeted months ÷ budget (budget = last year's net sales of the month × 1.05) |
+| Profit & loss | 6 KPI cards (vs last year; *Net sales vs budget* vs budget), net sales vs LY vs budget, margin trend, profit by region, margin heatmap, profit movers, budget gap, net sales and margin by store, P&L scorecard |
+| Costs | 6 cost cards vs LY, opex trend and mix, sales vs cost ratio, opex % and staff % by store, opex by store (CY vs LY), cost scorecard |
+| About | freshness, how to read, KPI formulas, lineage, owner |
+
+Filters: month (last 3 complete months), region, store, month status (*Closed month*).
+
+## KPIs
+
+| KPI | Formula |
+|---|---|
+| Budget attainment | net sales of budgeted months ÷ budget (budget = last year's month × 1.05) |
 | Gross margin % | (net sales − COGS) ÷ net sales |
-| Operating expenses % | (rent + staff + utilities + marketing) ÷ net sales |
+| Opex % | (rent + staff + utilities + marketing) ÷ net sales |
 | Operating profit | gross margin − operating expenses |
 | Operating margin % | operating profit ÷ net sales |
-| Rent per m² | rent ÷ selling area, per month |
 
-The current month is month-to-date: sales, expenses and attainment are still growing; the
-dimension `month_status` tells closed months from the running one.
+Every KPI also has a last-year version (`*_py`) and a change (`*_yoy`, or `*_yoy_pts` for
+percentages).
 
-**Access (ABAC):** `region` is tagged `row_scope = region`; COGS, every expense column,
-gross margin and operating profit are tagged `sensitivity = confidential`, so PROD users see
-only their regions and the cost side only with cost access (sales and budget stay visible).
+## Access (PROD)
 
-Run the tests with `pytest projects/finance`.
+`region` limits rows to your regions. COGS, expenses, margin and profit (also their `_py`
+columns) are **confidential**: empty without cost access. Sales and budget stay visible.
+How to grant: [runbook](../../docs/runbook.md#grant-or-revoke-data-access).
