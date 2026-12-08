@@ -59,7 +59,7 @@ def main(argv: list[str] | None = None) -> int:
     lines, expiring = report(tokens, args.days, time.time())
     print("\n".join(lines) or "no tokens found")
     if expiring:
-        print(f"{expiring} token(s) expire within {args.days} days: see docs/secrets.md#6-rotation")
+        print(f"{expiring} token(s) expire within {args.days} days: see docs/secrets.md#rotate")
     return 1 if expiring else 0
 
 

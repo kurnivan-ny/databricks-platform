@@ -1,6 +1,6 @@
 # Weekly check that the Databricks personal access tokens used by CI are not about to
 # expire. The run fails 14 days before an expiry; GitHub then emails the owner of this
-# schedule. Rotation: docs/secrets.md#6-rotation.
+# schedule. Rotation: docs/secrets.md#rotate.
 name: Token expiry check
 
 on:

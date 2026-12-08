@@ -110,16 +110,3 @@ def same_store_sales_growth(rows: Iterable[StoreMonth]) -> float | None:
             prior += row.net_sales_py
     ratio = safe_div(current, prior)
     return None if ratio is None else ratio - 1
-
-
-def yoy_change(current: float | None, prior: float | None) -> float | None:
-    """Relative change vs last year (e.g. 0.05 = +5%)."""
-    ratio = safe_div(current, prior)
-    return None if ratio is None else ratio - 1
-
-
-def point_change(current: float | None, prior: float | None) -> float | None:
-    """Absolute change for rates (e.g. margin 0.52 -> 0.55 = +0.03 = +3 pts)."""
-    if current is None or prior is None:
-        return None
-    return current - prior

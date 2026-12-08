@@ -18,31 +18,13 @@ Day-to-day operations for the platform. Commands run from the repository root in
 
 ## Local setup
 
-1. **Install the tools.**
-   * Python 3.11+, Git, and VS Code with the recommended extensions.
-   * Databricks CLI at the version in `.databricks-cli-version`. On Linux/macOS, run
-     `bash scripts/install_databricks_cli.sh`. On Windows, download
-     `databricks_cli_<version>_windows_amd64.zip` from the CLI's GitHub releases and add
-     `databricks.exe` to your PATH.
-2. **Create the Python environment.**
+First time? Follow the [setup guide](setup.md): laptop, Databricks, Neon, secret scope and
+GitHub, step by step. Day to day you only need:
 
-   ```bash
-   python -m venv .venv
-   .venv/Scripts/python -m pip install -r requirements-dev.txt
-   .venv/Scripts/python -m pytest
-   ```
-3. **Connect to the workspace.** In Databricks, create a personal access token under
-   **Settings → Developer → Access tokens**. Then:
-
-   ```bash
-   databricks configure --profile free-edition    # prompts for workspace URL and token
-   export DATABRICKS_CONFIG_PROFILE=free-edition  # PowerShell: $env:DATABRICKS_CONFIG_PROFILE="free-edition"
-   databricks current-user me
-   ```
-4. **One-time Unity Catalog setup.** Run `scripts/bootstrap_uc.sql` in the SQL editor. It
-   creates `bronze`, `silver`, `gold` and `ops` in `dev` and `prod`.
-5. **Neon secret scope.** The sales job reads Neon through the secret scope `neon-prod`;
-   create it once as described in [secrets.md](secrets.md#5-databricks-secret-scope-neon-prod).
+```bash
+export DATABRICKS_CONFIG_PROFILE=free-edition  # PowerShell: $env:DATABRICKS_CONFIG_PROFILE="free-edition"
+.venv/Scripts/python -m pytest
+```
 
 ## Deploy, run and verify a project
 
@@ -150,8 +132,8 @@ deleted automatically after a day, which broke its logins). DEV reading the prod
 source is safe because `lakehouse_ro` cannot write.
 
 **Roles.** Creating the roles, the connection string and the secret scope is described in
-[secrets.md](secrets.md#4-neon-database-roles). `app_writer` owns database `sales` and is used
-only by the simulator (`NEON_DATABASE_URL` in the GitHub environment `neon-prod`). `lakehouse_ro` is read-only on schema `pos`
+[setup guide](setup.md#3-neon). `app_writer` owns database `sales` and is used
+only by the simulator (`NEON_DATABASE_URL` in the GitHub environment `neon-prod`). `lakehouse_ro` is read-only on the schemas `pos`, `inventory` and `finance`
 and is used only by Databricks (secret scope keys `host`, `database`, `user`, `password`).
 Always copy the **direct** endpoint (connection pooling off); JDBC and DDL do not work reliably
 through the `-pooler` endpoint.
@@ -352,15 +334,8 @@ DESCRIBE HISTORY prod.governance.user_access;
 
 ## Rotate tokens and passwords
 
-Tokens expire (90 days is recommended). The steps for the Databricks tokens and both Neon
-passwords are in [secrets.md](secrets.md#6-rotation). In short, for a token:
-
-1. Create a new token in Databricks (**Settings → Developer → Access tokens**).
-2. Update GitHub:
-   * DEV: **Settings → Secrets → Actions → `DATABRICKS_TOKEN`**.
-   * PROD: **Environments → prod → `DATABRICKS_TOKEN`**.
-3. Run **Deploy DEV** manually to confirm it works.
-4. Revoke the old token in Databricks.
+Databricks tokens last 90 days; the weekly **Token expiry check** warns 14 days ahead. Steps
+for the tokens and both Neon passwords: [secrets.md](secrets.md#rotate).
 
 ## Troubleshooting
 
@@ -381,7 +356,7 @@ passwords are in [secrets.md](secrets.md#6-rotation). In short, for a token:
 | `prod is deployed by CI only` | Intentional. Use the *Deploy PROD* workflow. |
 | `ingest_neon`: `SchemaDriftError … TYPE_CHANGED` | A source column changed type. Drop that bronze table and its `ops.ingestion_watermarks` row, then run with `--full-refresh --tables=<table>`. |
 | `ingest_neon`: `connection attempt failed` / timeout | Neon compute waking up or the secret scope points at a wrong host. Re-run; check `databricks secrets list-secrets neon-prod`. |
-| `ingest_neon`: `Secret does not exist with scope: neon-prod` | The scope or a key is missing. Create it ([secrets.md](secrets.md#5-databricks-secret-scope-neon-prod)). |
+| `ingest_neon`: `Secret does not exist with scope: neon-prod` | The scope or a key is missing. Create it ([setup guide](setup.md#4-databricks-secret-scope)). |
 | Simulator: `role "lakehouse_reader" does not exist` | The console role was deleted before `migrate`. Run `CREATE ROLE lakehouse_reader NOLOGIN;` on that Neon branch, then `migrate` again. |
 | Databricks: `permission denied for schema pos` | Migration V003 has not run on that branch (it grants `lakehouse_ro`). Run `migrate` for that target. |
 | `relation "pos.…" does not exist` from the simulator | The schema is missing on that Neon branch. Run the workflow with `migrate`, then `seed`. |

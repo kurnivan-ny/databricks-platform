@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1064 484" width="1064" height="484" role="img" aria-label="Setup map: where every setting and secret lives. 1 Your laptop: the Databricks CLI profile free-edition and the Python environment. 2 Databricks: catalogs and schemas, two access tokens, 4 the secret scope neon-prod, governed tags and the access table. 3 Neon: database sales with schemas pos, inventory and finance, the writer role app_writer and the read-only role lakehouse_ro. 5 GitHub: repository secrets DATABRICKS_HOST and DATABRICKS_TOKEN, environment prod with its own token and a required reviewer, environment neon-prod with NEON_DATABASE_URL. GitHub and the laptop reach Databricks with a token; Databricks reads Neon as lakehouse_ro; the GitHub simulator writes to Neon as app_writer." font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+  <title>Setup map</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect width="1064" height="484" rx="16" fill="#ffffff"/>
+  <text x="24" y="36" font-size="18" font-weight="700" fill="#0f172a">Setup map: where every setting and secret lives</text>
+  <text x="24" y="56" font-size="12" fill="#64748b">numbers = setup order · secrets live only in these boxes, never in Git</text>
+
+  <!-- zones -->
+  <rect x="24" y="112" width="320" height="200" rx="12" fill="#f8fafc" stroke="#94a3b8"/>
+  <rect x="24" y="336" width="320" height="96" rx="12" fill="#f8fafc" stroke="#94a3b8"/>
+  <rect x="408" y="112" width="320" height="320" rx="12" fill="#fff7f3" stroke="#e0a084"/>
+  <rect x="792" y="112" width="248" height="320" rx="12" fill="#f6f8fa" stroke="#94a3b8"/>
+
+  <!-- step badges -->
+  <g fill="#2563eb">
+    <circle cx="48" cy="131" r="11"/>
+    <circle cx="48" cy="355" r="11"/>
+    <circle cx="432" cy="131" r="11"/>
+    <circle cx="816" cy="131" r="11"/>
+  </g>
+  <g font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">
+    <text x="48" y="135">5</text>
+    <text x="48" y="359">1</text>
+    <text x="432" y="135">2</text>
+    <text x="816" y="135">3</text>
+  </g>
+  <g font-size="14" font-weight="700" fill="#0f172a">
+    <text x="66" y="136">GitHub repository settings</text>
+    <text x="66" y="360">Your laptop</text>
+    <text x="450" y="136">Databricks Free Edition</text>
+    <text x="834" y="136">Neon Postgres</text>
+  </g>
+
+  <!-- items -->
+  <g fill="#ffffff" stroke="#cbd5e1">
+    <rect x="40" y="148" width="288" height="44" rx="8"/>
+    <rect x="40" y="200" width="288" height="44" rx="8"/>
+    <rect x="40" y="252" width="288" height="44" rx="8"/>
+    <rect x="40" y="372" width="288" height="44" rx="8"/>
+    <rect x="424" y="148" width="288" height="44" rx="8"/>
+    <rect x="424" y="200" width="288" height="44" rx="8"/>
+    <rect x="424" y="252" width="288" height="44" rx="8" stroke="#2563eb" stroke-width="2"/>
+    <rect x="424" y="304" width="288" height="44" rx="8"/>
+    <rect x="424" y="356" width="288" height="44" rx="8"/>
+    <rect x="808" y="148" width="216" height="44" rx="8"/>
+    <rect x="808" y="200" width="216" height="44" rx="8"/>
+    <rect x="808" y="252" width="216" height="44" rx="8"/>
+    <rect x="808" y="304" width="216" height="44" rx="8"/>
+  </g>
+  <g font-size="12" font-weight="700" fill="#0f172a">
+    <text x="52" y="166">Repository secrets</text>
+    <text x="52" y="218">Environment prod</text>
+    <text x="52" y="270">Environment neon-prod</text>
+    <text x="52" y="390">Databricks CLI profile free-edition</text>
+    <text x="436" y="166">Catalogs dev, prod + schemas</text>
+    <text x="436" y="218">Access tokens (90 days)</text>
+    <text x="436" y="270">4 · Secret scope neon-prod</text>
+    <text x="436" y="322">Governed tags</text>
+    <text x="436" y="374">Access table</text>
+    <text x="820" y="166">Database sales</text>
+    <text x="820" y="218">Schemas</text>
+    <text x="820" y="270">Role app_writer</text>
+    <text x="820" y="322">Role lakehouse_ro</text>
+  </g>
+  <g font-size="11" fill="#475569">
+    <text x="52" y="183">DATABRICKS_HOST · DATABRICKS_TOKEN (dev)</text>
+    <text x="52" y="235">DATABRICKS_TOKEN (prod) · required reviewer</text>
+    <text x="52" y="287">NEON_DATABASE_URL · no reviewer</text>
+    <text x="52" y="407">~/.databrickscfg · .venv with the dev tools</text>
+    <text x="436" y="183">bronze, silver, gold, ops, governance</text>
+    <text x="436" y="235">github-ci-dev · github-ci-prod</text>
+    <text x="436" y="287">host · database · user · password</text>
+    <text x="436" y="339">sensitivity · row_scope (ABAC)</text>
+    <text x="436" y="391">prod.governance.user_access (who sees what)</text>
+    <text x="820" y="183">branch main · us-east-2</text>
+    <text x="820" y="235">pos · inventory · finance</text>
+    <text x="820" y="287">read/write · used by the simulator</text>
+    <text x="820" y="339">read-only · create with SQL</text>
+  </g>
+
+  <!-- connections -->
+  <g stroke="#475569" stroke-width="2" fill="none" marker-end="url(#arrow)">
+    <line x1="344" y1="222" x2="404" y2="222"/>
+    <line x1="344" y1="394" x2="404" y2="394"/>
+    <line x1="728" y1="274" x2="788" y2="322"/>
+    <path d="M184,112 L184,84 L916,84 L916,108"/>
+  </g>
+  <g font-size="11" fill="#475569" text-anchor="middle">
+    <text x="374" y="214">token</text>
+    <text x="374" y="386">token</text>
+    <text x="758" y="286">reads</text>
+    <text x="550" y="78">simulator writes as app_writer (NEON_DATABASE_URL)</text>
+  </g>
+
+  <text x="24" y="464" font-size="12" fill="#64748b">Pull request → CI deploys DEV with the dev token · merge to main → approve → Deploy PROD with the prod token</text>
+</svg>

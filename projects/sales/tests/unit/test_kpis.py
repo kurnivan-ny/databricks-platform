@@ -10,10 +10,8 @@ from sales.kpis import (
     compute_kpis,
     first_full_month,
     is_comparable,
-    point_change,
     safe_div,
     same_store_sales_growth,
-    yoy_change,
 )
 
 MONTH = BaseMeasures(
@@ -104,10 +102,3 @@ def test_sssg_uses_comparable_stores_with_prior_year_only():
     ]
     assert same_store_sales_growth(rows) == pytest.approx(320 / 300 - 1)
     assert same_store_sales_growth([StoreMonth(False, 1.0, 1.0)]) is None
-
-
-def test_yoy_and_point_changes():
-    assert yoy_change(105.0, 100.0) == pytest.approx(0.05)
-    assert yoy_change(1.0, 0.0) is None
-    assert point_change(0.55, 0.52) == pytest.approx(0.03)
-    assert point_change(None, 0.5) is None
