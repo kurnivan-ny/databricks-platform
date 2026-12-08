@@ -1,0 +1,57 @@
+# Table registry of the finance project, executed by platform_common.tables.
+# Logic lives in the SQL files (SELECT only); tables build top to bottom.
+# Cross-project read (declared, tested): the sales project's gold sales_store_monthly
+# (net sales, COGS, store attributes), so finance revenue always equals sales revenue.
+# The job therefore runs after sales_daily (06:45 UTC).
+
+settings:
+  catalog: catalog
+  schemas:
+    bronze: bronze_schema
+    silver: silver_schema
+    gold: gold_schema
+
+tables:
+  # ------------------------------------------------------------------ silver (clean)
+  - name: finance_store_expenses
+    layer: silver
+    comment: Operating expenses per store, month and category.
+    sql: silver/finance_store_expenses.sql
+    write: merge
+    keys: [store_id, expense_month, category]
+    expect_or_drop:
+      known_category: category IN ('RENT', 'STAFF', 'UTILITIES', 'MARKETING')
+      amount_not_negative: amount >= 0
+    expect_or_fail:
+      key_present: store_id IS NOT NULL AND expense_month IS NOT NULL
+
+  - name: finance_sales_budget
+    layer: silver
+    comment: Net-sales budget per store and month.
+    sql: silver/finance_sales_budget.sql
+    write: merge
+    keys: [store_id, budget_month]
+    expect_or_fail:
+      key_present: store_id IS NOT NULL AND budget_month IS NOT NULL
+      budget_positive: budget_net_sales > 0
+
+  # ------------------------------------------------------------------ gold (P&L)
+  # Additive amounts only; every ratio lives in the metric view. Costs and profit are
+  # confidential (ABAC mask unless the user may see costs); region is row-filtered.
+  - name: finance_store_monthly
+    layer: gold
+    comment: Store P&L per month - net sales and COGS (sales project), budget, operating expenses by category, gross margin and operating profit.
+    sql: gold/finance_store_monthly.sql
+    write: replace
+    column_tags:
+      region: {row_scope: region}
+      cogs: {sensitivity: confidential}
+      gross_margin: {sensitivity: confidential}
+      rent: {sensitivity: confidential}
+      staff_cost: {sensitivity: confidential}
+      utilities: {sensitivity: confidential}
+      marketing: {sensitivity: confidential}
+      opex: {sensitivity: confidential}
+      operating_profit: {sensitivity: confidential}
+    expect_or_fail:
+      profit_reconciles: abs(operating_profit - (net_sales - cogs - opex)) < 0.005

@@ -1,0 +1,44 @@
+-- Store P&L per month. Revenue and COGS come from the sales project's gold table (one
+-- definition of net sales); expenses and budget from the back office. Months are the
+-- store's trading months; the current month is month-to-date (expenses accrue too).
+--   gross_margin     = net_sales - cogs
+--   opex             = rent + staff_cost + utilities + marketing
+--   operating_profit = gross_margin - opex
+WITH expenses AS (
+  SELECT
+    store_id,
+    expense_month AS month,
+    SUM(CASE WHEN category = 'RENT' THEN amount ELSE 0 END) AS rent,
+    SUM(CASE WHEN category = 'STAFF' THEN amount ELSE 0 END) AS staff_cost,
+    SUM(CASE WHEN category = 'UTILITIES' THEN amount ELSE 0 END) AS utilities,
+    SUM(CASE WHEN category = 'MARKETING' THEN amount ELSE 0 END) AS marketing
+  FROM ${catalog}.${silver_schema}.finance_store_expenses
+  GROUP BY store_id, expense_month
+)
+SELECT
+  s.month,
+  s.store_id,
+  s.store_name,
+  s.region,
+  s.city,
+  s.selling_area_m2,
+  s.trading_days,
+  s.last_business_date,
+  CAST(s.net_sales AS DECIMAL(16, 2)) AS net_sales,
+  CAST(b.budget_net_sales AS DECIMAL(16, 2)) AS budget_net_sales,
+  CAST(s.cogs AS DECIMAL(16, 2)) AS cogs,
+  CAST(s.net_sales - s.cogs AS DECIMAL(16, 2)) AS gross_margin,
+  CAST(COALESCE(e.rent, 0) AS DECIMAL(16, 2)) AS rent,
+  CAST(COALESCE(e.staff_cost, 0) AS DECIMAL(16, 2)) AS staff_cost,
+  CAST(COALESCE(e.utilities, 0) AS DECIMAL(16, 2)) AS utilities,
+  CAST(COALESCE(e.marketing, 0) AS DECIMAL(16, 2)) AS marketing,
+  CAST(COALESCE(e.rent + e.staff_cost + e.utilities + e.marketing, 0) AS DECIMAL(16, 2)) AS opex,
+  CAST(
+    s.net_sales - s.cogs - COALESCE(e.rent + e.staff_cost + e.utilities + e.marketing, 0)
+    AS DECIMAL(16, 2)
+  ) AS operating_profit,
+  s.month = MAX(s.month) OVER () AS is_current_month
+FROM ${catalog}.${gold_schema}.sales_store_monthly AS s
+LEFT JOIN expenses AS e ON e.store_id = s.store_id AND e.month = s.month
+LEFT JOIN ${catalog}.${silver_schema}.finance_sales_budget AS b
+  ON b.store_id = s.store_id AND b.budget_month = s.month

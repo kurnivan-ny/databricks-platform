@@ -1,0 +1,88 @@
+# Unity Catalog metric view: store P&L KPIs by store, region and month.
+# Published by publish_metric_views as <catalog>.<gold_schema>.finance_metrics.
+# Costs, margins and profit are confidential: the ABAC mask empties them (and every
+# ratio built on them) for users without cost access.
+version: 1.1
+comment: >-
+  Store P&L per month: net sales against budget, gross margin, operating expenses by
+  category, operating profit and margins, rent per m2. Costs and profit are confidential.
+source: ${catalog}.${gold_schema}.finance_store_monthly
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_name
+    expr: store_name
+    display_name: Store
+  - name: city
+    expr: city
+    display_name: City
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: net_sales
+    expr: SUM(net_sales)
+    display_name: Net sales
+  - name: budget_net_sales
+    expr: SUM(budget_net_sales)
+    display_name: Budget
+  - name: net_sales_budgeted
+    expr: SUM(net_sales) FILTER (WHERE budget_net_sales IS NOT NULL)
+    display_name: Net sales (budgeted months)
+  - name: budget_variance
+    expr: MEASURE(net_sales_budgeted) - MEASURE(budget_net_sales)
+    display_name: Budget variance
+  - name: budget_attainment
+    expr: MEASURE(net_sales_budgeted) / NULLIF(MEASURE(budget_net_sales), 0)
+    display_name: Budget attainment
+  - name: cogs
+    expr: SUM(cogs)
+    display_name: Cost of goods sold
+  - name: gross_margin
+    expr: SUM(gross_margin)
+    display_name: Gross margin
+  - name: gross_margin_pct
+    expr: MEASURE(gross_margin) / NULLIF(MEASURE(net_sales), 0)
+    display_name: Gross margin %
+  - name: rent
+    expr: SUM(rent)
+    display_name: Rent
+  - name: staff_cost
+    expr: SUM(staff_cost)
+    display_name: Staff cost
+  - name: utilities
+    expr: SUM(utilities)
+    display_name: Utilities
+  - name: marketing
+    expr: SUM(marketing)
+    display_name: Marketing
+  - name: opex
+    expr: SUM(opex)
+    display_name: Operating expenses
+  - name: opex_pct
+    expr: MEASURE(opex) / NULLIF(MEASURE(net_sales), 0)
+    display_name: Operating expenses % of sales
+  - name: staff_cost_pct
+    expr: MEASURE(staff_cost) / NULLIF(MEASURE(net_sales), 0)
+    display_name: Staff cost % of sales
+  - name: operating_profit
+    expr: SUM(operating_profit)
+    display_name: Operating profit
+  - name: operating_margin_pct
+    expr: MEASURE(operating_profit) / NULLIF(MEASURE(net_sales), 0)
+    display_name: Operating margin %
+  - name: selling_area_m2_months
+    expr: SUM(selling_area_m2)
+    display_name: Selling area (m2 x months)
+  - name: rent_per_m2
+    expr: MEASURE(rent) / NULLIF(MEASURE(selling_area_m2_months), 0)
+    display_name: Rent per m2 per month
