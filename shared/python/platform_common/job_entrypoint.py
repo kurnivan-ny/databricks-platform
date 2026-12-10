@@ -144,12 +144,21 @@ def cmd_build_tables(args: argparse.Namespace, project: Path) -> None:
 
 def cmd_publish_metric_views(args: argparse.Namespace, project: Path, spark: Any = None) -> None:
     from platform_common.identifiers import qualified_name
-    from platform_common.metric_views import create_statement, load_definitions, load_retired
+    from platform_common.metric_views import (
+        create_statement,
+        load_definitions,
+        load_plain_views,
+        load_retired,
+        plain_view_statement,
+    )
     from platform_common.retire import drop_retired
 
     directory = project / "src" / "metric_views"
     definitions = load_definitions(directory)
-    retired = load_retired(directory, [d.name for d in definitions])
+    plain_views = load_plain_views(directory)
+    retired = load_retired(
+        directory, [d.name for d in definitions] + [name for name, _ in plain_views]
+    )
     spark = spark or spark_session()
     schema = args.semantic_schema
     # Business users are granted this schema only (metric views read gold as their owner).
@@ -157,6 +166,9 @@ def cmd_publish_metric_views(args: argparse.Namespace, project: Path, spark: Any
     for definition in definitions:
         spark.sql(create_statement(definition, args.catalog, schema, values(args)))
         print(f"published metric view {args.catalog}.{schema}.{definition.name}")
+    for name, select in plain_views:
+        spark.sql(plain_view_statement(name, select, args.catalog, schema, values(args)))
+        print(f"published view {args.catalog}.{schema}.{name}")
     drop_retired(spark, retired, args.catalog, values(args))
 
 

@@ -1,4 +1,4 @@
-"""The ``data_freshness`` and ``data_status`` datasets, read from ``ops.data_status``.
+"""The ``data_freshness`` and ``data_status`` datasets, read from ``semantic.data_status``.
 
 A spec adds them to its ``datasets:`` instead of carrying its own freshness SQL::
 
@@ -10,7 +10,7 @@ sort_order 5 and up); they are appended to ``data_status``.
 
 Columns are those the freshness and About-page widgets already use: ``data_freshness``
 (refreshed_at, refreshed_label, hours_since_refresh) and ``data_status`` (sort_order,
-item, detail). ``__CATALOG__`` is replaced with the target catalog when the dashboard is
+item, detail). ``__CATALOG__`` and ``__SEMANTIC_SCHEMA__`` are replaced when the dashboard is
 rendered, like in the metric-view datasets.
 """
 
@@ -20,7 +20,7 @@ from typing import Any
 
 from platform_common.identifiers import validate_identifier
 
-VIEW = "__CATALOG__.ops.data_status"
+VIEW = "__CATALOG__.__SEMANTIC_SCHEMA__.data_status"
 
 
 FIRST_EXTRA_ROW = 5

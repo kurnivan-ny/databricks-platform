@@ -232,5 +232,5 @@ Genie never show personal data. Only silver is masked, as a second line of defen
    Online orders without a fulfilling store go to the virtual store `S900 Online`, which is
    never comparable.
 2. **Decided:** forecasting trains and scores **weekly**.
-3. **Open:** spike 5 (business users granted only `semantic`) still needs the second account; until
-   then gold stays granted.
+3. **Decided:** business users are granted only `semantic` (checked in PROD with a second
+   account in phase 2.3); `gold` is revoked from them.

@@ -3,7 +3,7 @@
     python entrypoint.py --catalog prod --enforce true [--schema governance]
 
 See ``platform_common.governance`` for what is created and in which order. It also
-(re)creates the ``<catalog>.ops.data_status`` view the dashboards read
+(re)creates the ``<catalog>.semantic.data_status`` view the dashboards read
 (``platform_common.data_status``).
 """
 
@@ -38,9 +38,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--catalog", required=True)
     parser.add_argument("--schema", default="governance")
-    parser.add_argument("--viewer-schemas", default="gold,semantic", help="comma-separated")
+    parser.add_argument("--viewer-schemas", default="semantic", help="comma-separated")
+    parser.add_argument("--revoked-schemas", default="gold", help="comma-separated")
     parser.add_argument("--ops-schema", default="ops")
     parser.add_argument("--gold-schema", default="gold")
+    parser.add_argument("--semantic-schema", default="semantic")
     parser.add_argument("--enforce", type=_flag, required=True)
     parser.add_argument("--files-root", help="bundle file path (${workspace.file_path})")
     return parser.parse_args(argv)
@@ -60,10 +62,11 @@ def main(argv: list[str] | None = None, spark=None) -> list[str]:
         catalog=args.catalog,
         schema=args.schema,
         viewer_schemas=tuple(s.strip() for s in args.viewer_schemas.split(",") if s.strip()),
+        revoked_schemas=tuple(s.strip() for s in args.revoked_schemas.split(",") if s.strip()),
     )
     run = apply(spark, settings, args.enforce)
     # Not an access rule, but it must exist in every environment after every deploy.
-    create_view(spark, args.catalog, args.ops_schema, args.gold_schema)
+    create_view(spark, args.catalog, args.ops_schema, args.gold_schema, args.semantic_schema)
     return run
 
 

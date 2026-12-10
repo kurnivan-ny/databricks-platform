@@ -23,8 +23,11 @@ policies, so development data stays unrestricted.
 * **Metric views and dashboards follow automatically.** Metric views read the tagged gold
   tables, and every dashboard runs with each viewer's own credentials
   (`embed_credentials: false`).
-* **Only gold is granted.** Bronze, silver, `ops` (Platform Ops) and `governance` stay
-  owner-only.
+* **Only `semantic` is granted.** It holds the metric views and the status views
+  (`data_status`, `<project>_data_coverage`), which read gold with their owner's rights.
+  `gold` is revoked (`revoked_schemas`); bronze, silver, `ops` (Platform Ops) and
+  `governance` stay owner-only. Gold columns must still be tagged: the policies filter and
+  mask them when a view reads them.
 
 The job `governance_daily` (daily 05:30 UTC in prod; CI runs it after every deploy, after
 the project jobs) does, in this order:

@@ -6,8 +6,8 @@ resources:
       name: "${var.name_prefix}governance_daily"
       description: >-
         ABAC for the catalog: checks column tags, keeps the access table, policy functions,
-        column-mask and row-filter policies, and read grants on gold and semantic. Also
-        creates the ops.data_status view the dashboards read.
+        column-mask and row-filter policies, and read grants on semantic only (gold revoked). Also
+        creates the semantic.data_status view the dashboards read.
       max_concurrent_runs: 1
       schedule:
         quartz_cron_expression: "0 30 5 * * ?"
@@ -28,7 +28,9 @@ resources:
               - --catalog=${var.catalog}
               - --schema=${var.governance_schema}
               - --viewer-schemas=${var.viewer_schemas}
+              - --revoked-schemas=${var.revoked_schemas}
               - --enforce=${var.enforce_abac}
               - --ops-schema=${var.ops_schema}
               - --gold-schema=${var.gold_schema}
+              - --semantic-schema=${var.semantic_schema}
               - --files-root=${workspace.file_path}

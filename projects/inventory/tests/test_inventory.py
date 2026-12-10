@@ -118,6 +118,8 @@ def test_no_reference_to_the_retired_sales_tables(project_dir):
                 line
                 for line in path.read_text(encoding="utf-8").splitlines()
                 if not line.lstrip().startswith("#")
+                and "type: table}" not in line  # the retire: list names them to drop them
+                and "type: view}" not in line
             )
             assert not retired.search(text), path
 

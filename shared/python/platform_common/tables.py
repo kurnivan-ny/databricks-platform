@@ -65,7 +65,8 @@ values passed in (identifiers only). Tables are built in registry order, so a ta
 only read tables listed before it.
 
 A top-level ``retire:`` list names tables or views this project no longer builds (after a
-rename); they are dropped at the end of a build of their layer (``platform_common.retire``).
+rename); they are dropped at the end of a build of their layer (bronze ones with silver;
+``platform_common.retire``).
 """
 
 from __future__ import annotations
@@ -508,10 +509,15 @@ def build_tables(
         if spec.layer in wanted
     ]
     # Retired objects of the layers just built go last, once their replacements exist.
+    # Bronze is loaded by ingestion, not built here: its retired tables go with silver.
     schemas = {f"{layer}_schema": values[key] for layer, key in registry.schema_keys.items()}
     drop_retired(
         spark,
-        [item for item in registry.retire if item.schema in wanted],
+        [
+            item
+            for item in registry.retire
+            if item.schema in wanted or (item.schema == "bronze" and "silver" in wanted)
+        ],
         values[registry.catalog_key],
         schemas,
         log,

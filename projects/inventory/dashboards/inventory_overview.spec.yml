@@ -117,20 +117,7 @@ datasets:
     WHERE units_sold_yoy IS NOT NULL
 - data_status: inventory
   extra: |
-    SELECT 5 AS sort_order, 'Data from' AS item, CAST(MIN(business_date) AS STRING) AS detail
-    FROM __CATALOG__.__GOLD_SCHEMA__.fct_inventory_stock_day
-    UNION ALL
-    SELECT 6, 'Data through', CAST(MAX(business_date) AS STRING)
-    FROM __CATALOG__.__GOLD_SCHEMA__.fct_inventory_stock_day
-    UNION ALL
-    SELECT 7, 'Stores and products',
-           concat(CAST(COUNT(DISTINCT store_id) AS STRING), ' stores, ',
-                  CAST(COUNT(DISTINCT product_id) AS STRING), ' products')
-    FROM __CATALOG__.__GOLD_SCHEMA__.fct_inventory_stock_day
-    UNION ALL
-    SELECT 8, 'Refresh schedule', 'Daily at 06:30 UTC (job inventory_daily), after sales_daily'
-    UNION ALL
-    SELECT 9, 'Source', 'inventory_metrics (metric view, semantic schema)'
+    SELECT sort_order, item, detail FROM __CATALOG__.__SEMANTIC_SCHEMA__.inventory_data_coverage
 pages:
 - name: stock
   title: Stock

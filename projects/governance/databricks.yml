@@ -3,8 +3,8 @@
 #
 # The job applies platform_common.governance: tag audit, the access table
 # <catalog>.governance.user_access, the policy functions, the catalog-level column-mask
-# and row-filter policies, then read grants on gold and semantic (metric views only). It also
-# creates the ops.data_status view (platform_common.data_status). PROD only: in DEV (enforce_abac
+# and row-filter policies, then read grants on semantic only (gold is revoked). It also
+# creates the semantic.data_status view (platform_common.data_status). PROD only: in DEV (enforce_abac
 # false) the same job removes any policies so development data stays unrestricted.
 bundle:
   name: governance
@@ -29,13 +29,19 @@ variables:
     default: governance
   viewer_schemas:
     description: Comma-separated schemas that account users may read (rows and costs still limited).
-    default: gold,semantic
+    default: semantic
+  revoked_schemas:
+    description: Comma-separated schemas account users lose access to (the tables behind semantic).
+    default: gold
   ops_schema:
-    description: Schema with the ops tables; the data_status view is created here.
+    description: Schema with the ops tables the data_status view reads.
     default: ops
   gold_schema:
     description: Schema whose tables the data_status view reports on.
     default: gold
+  semantic_schema:
+    description: Schema with the metric views and the data_status view (business users read only this).
+    default: semantic
   enforce_abac:
     description: true = create policies and grants; false = remove the policies.
     default: "false"
