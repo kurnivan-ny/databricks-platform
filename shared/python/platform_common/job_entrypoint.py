@@ -12,7 +12,9 @@ Commands (``python entrypoint.py <command> --catalog dev [options]``)
   build-tables          build silver/gold Delta tables from src/tables/tables.yml
   data-quality          measure DQX rules (src/quality/dq_checks.yml) into the ops schema;
                         --layers limits the layers, enforced rules that fail stop the task
-  publish-metric-views  CREATE OR REPLACE the metric views in src/metric_views/
+  publish-metric-views  CREATE OR REPLACE the metric views in src/metric_views/ in the
+                        semantic schema (created if missing), then drop the views listed in
+                        src/metric_views/retire.yml
 
 A project without one of the config files simply does not use that command.
 """
@@ -40,6 +42,7 @@ def values(args: argparse.Namespace) -> dict[str, str]:
         "bronze_schema": args.bronze_schema,
         "silver_schema": args.silver_schema,
         "gold_schema": args.gold_schema,
+        "semantic_schema": args.semantic_schema,
         "ops_schema": args.ops_schema,
     }
 
@@ -139,13 +142,22 @@ def cmd_build_tables(args: argparse.Namespace, project: Path) -> None:
     print(f"built {len(results)} table(s)")
 
 
-def cmd_publish_metric_views(args: argparse.Namespace, project: Path) -> None:
-    from platform_common.metric_views import create_statement, load_definitions
+def cmd_publish_metric_views(args: argparse.Namespace, project: Path, spark: Any = None) -> None:
+    from platform_common.identifiers import qualified_name
+    from platform_common.metric_views import create_statement, load_definitions, load_retired
+    from platform_common.retire import drop_retired
 
-    spark = spark_session()
-    for definition in load_definitions(project / "src" / "metric_views"):
-        spark.sql(create_statement(definition, args.catalog, args.gold_schema, values(args)))
-        print(f"published metric view {args.catalog}.{args.gold_schema}.{definition.name}")
+    directory = project / "src" / "metric_views"
+    definitions = load_definitions(directory)
+    retired = load_retired(directory, [d.name for d in definitions])
+    spark = spark or spark_session()
+    schema = args.semantic_schema
+    # Business users are granted this schema only (metric views read gold as their owner).
+    spark.sql(f"CREATE SCHEMA IF NOT EXISTS {qualified_name(args.catalog, schema)}")
+    for definition in definitions:
+        spark.sql(create_statement(definition, args.catalog, schema, values(args)))
+        print(f"published metric view {args.catalog}.{schema}.{definition.name}")
+    drop_retired(spark, retired, args.catalog, values(args))
 
 
 COMMANDS: dict[str, Command] = {
@@ -171,6 +183,7 @@ def parse_args(
     parser.add_argument("--bronze-schema", default="bronze")
     parser.add_argument("--silver-schema", default="silver")
     parser.add_argument("--gold-schema", default="gold")
+    parser.add_argument("--semantic-schema", default="semantic")
     parser.add_argument("--ops-schema", default="ops")
     parser.add_argument("--files-root", help="bundle file path (${workspace.file_path})")
     parser.add_argument(

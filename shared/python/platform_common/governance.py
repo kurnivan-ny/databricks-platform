@@ -30,6 +30,8 @@ from platform_common.identifiers import qualified_name, validate_identifier
 
 ACCESS_TABLE = "user_access"
 VIEWERS = "account users"
+SEMANTIC_SCHEMA = "semantic"  # metric views only; what business users query
+SEMANTIC_PRIVILEGES = ("USE SCHEMA", "SELECT")
 SENSITIVITY_TAG = ("sensitivity", "confidential")
 ROW_SCOPE_TAG = ("row_scope", "region")
 MASK_POLICY = "mask_confidential"
@@ -48,7 +50,7 @@ REQUIRED_TAGS = {
 class Settings:
     catalog: str
     schema: str = "governance"  # holds the access table and the policy functions
-    viewer_schemas: tuple[str, ...] = ("gold",)  # granted to VIEWERS (rows/costs still limited)
+    viewer_schemas: tuple[str, ...] = ("gold", "semantic")  # granted to VIEWERS
 
     def __post_init__(self) -> None:
         for name in (self.catalog, self.schema, *self.viewer_schemas):
@@ -135,6 +137,14 @@ def grant_sql(settings: Settings) -> list[str]:
     return statements
 
 
+def schema_sql(settings: Settings) -> list[str]:
+    """Create the viewer schemas that are not made by the bootstrap script (idempotent)."""
+    return [
+        f"CREATE SCHEMA IF NOT EXISTS {qualified_name(settings.catalog, schema)}"
+        for schema in settings.viewer_schemas
+    ]
+
+
 def untagged_columns_sql(settings: Settings) -> str:
     """Columns in the viewer schemas that match REQUIRED_TAGS but lack the tag."""
     schemas = ", ".join(f"'{s}'" for s in settings.viewer_schemas)
@@ -189,6 +199,7 @@ def apply(
 
     exempt = str(spark.sql("SELECT current_user()").collect()[0][0])
     execute([access_table_sql(settings)])
+    execute(schema_sql(settings))
     execute(function_sql(settings))
     execute(policy_sql(settings, exempt))
     execute(grant_sql(settings))

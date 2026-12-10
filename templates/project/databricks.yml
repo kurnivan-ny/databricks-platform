@@ -34,6 +34,9 @@ variables:
   gold_schema:
     description: Schema for base-measure tables and metric views.
     default: gold
+  semantic_schema:
+    description: Schema with the metric views business users and dashboards query.
+    default: semantic
   ops_schema:
     description: Schema for the ops tables (ingestion runs, watermarks, data quality).
     default: ops

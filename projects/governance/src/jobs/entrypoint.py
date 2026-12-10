@@ -2,7 +2,9 @@
 
     python entrypoint.py --catalog prod --enforce true [--schema governance]
 
-See ``platform_common.governance`` for what is created and in which order.
+See ``platform_common.governance`` for what is created and in which order. It also
+(re)creates the ``<catalog>.ops.data_status`` view the dashboards read
+(``platform_common.data_status``).
 """
 
 from __future__ import annotations
@@ -36,7 +38,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--catalog", required=True)
     parser.add_argument("--schema", default="governance")
-    parser.add_argument("--viewer-schemas", default="gold", help="comma-separated")
+    parser.add_argument("--viewer-schemas", default="gold,semantic", help="comma-separated")
+    parser.add_argument("--ops-schema", default="ops")
+    parser.add_argument("--gold-schema", default="gold")
     parser.add_argument("--enforce", type=_flag, required=True)
     parser.add_argument("--files-root", help="bundle file path (${workspace.file_path})")
     return parser.parse_args(argv)
@@ -45,6 +49,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None, spark=None) -> list[str]:
     args = parse_args(argv)
     _bootstrap(args.files_root)
+    from platform_common.data_status import create_view
     from platform_common.governance import Settings, apply
 
     if spark is None:
@@ -56,7 +61,10 @@ def main(argv: list[str] | None = None, spark=None) -> list[str]:
         schema=args.schema,
         viewer_schemas=tuple(s.strip() for s in args.viewer_schemas.split(",") if s.strip()),
     )
-    return apply(spark, settings, args.enforce)
+    run = apply(spark, settings, args.enforce)
+    # Not an access rule, but it must exist in every environment after every deploy.
+    create_view(spark, args.catalog, args.ops_schema, args.gold_schema)
+    return run
 
 
 if __name__ == "__main__":

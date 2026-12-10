@@ -149,6 +149,39 @@ def expand_measures(items: list[Mapping[str, object]]) -> list[dict[str, object]
     return expanded
 
 
+RETIRE_FILE = "retire.yml"
+RETIRE_SCHEMAS = ("gold", "semantic")
+
+
+def load_retired(directory: str | Path, published: list[str] | tuple[str, ...] = ()) -> tuple:
+    """Views listed in ``<directory>/retire.yml`` (``retire:``), validated.
+
+    ``published`` are the view names this project still publishes (to ``semantic``); a
+    retired ``semantic`` view with one of those names is refused.
+    """
+    import yaml
+
+    from platform_common.retire import parse_retired, validate_retired
+
+    path = Path(directory) / RETIRE_FILE
+    if not path.is_file():
+        return ()
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    retired = parse_retired(data.get("retire"))
+    problems = validate_retired(
+        retired, RETIRE_SCHEMAS, built=[("semantic", name) for name in published]
+    )
+    problems += [
+        f"retire {r.schema}.{r.name}: only views can be retired here (type: view)"
+        for r in retired
+        if r.type != "view"
+    ]
+    if problems:
+        details = "\n  ".join(problems)
+        raise ValueError(f"{path}:\n  {details}")
+    return retired
+
+
 def create_statement(
     definition: MetricViewDefinition, catalog: str, schema: str, values: Mapping[str, str]
 ) -> str:

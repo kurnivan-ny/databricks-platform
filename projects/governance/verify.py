@@ -17,6 +17,9 @@ from platform_common.governance import (
     ACCESS_TABLE,
     FILTER_POLICY,
     MASK_POLICY,
+    SEMANTIC_PRIVILEGES,
+    SEMANTIC_SCHEMA,
+    VIEWERS,
     Settings,
     untagged_columns_sql,
 )
@@ -34,6 +37,13 @@ def checks(settings: Settings, enforce: bool, query: Query) -> list[tuple[bool, 
         left = sorted(ours & policies)
         return [(not left, f"no ABAC policies on {settings.catalog} (found: {left or 'none'})")]
     results = [(ours <= policies, f"policies {sorted(ours)} on {settings.catalog}")]
+    semantic = qualified_name(settings.catalog, SEMANTIC_SCHEMA)
+    granted = {
+        (str(r[0]).lower(), str(r[1]).upper()) for r in query(f"SHOW GRANTS ON SCHEMA {semantic}")
+    }
+    missing = [p for p in SEMANTIC_PRIVILEGES if (VIEWERS, p) not in granted]
+    detail = f": missing {', '.join(missing)}" if missing else ""
+    results.append((not missing, f"{VIEWERS} may read {semantic}{detail}"))
     untagged = query(untagged_columns_sql(settings))
     names = ", ".join(f"{r[0]}.{r[1]}.{r[2]} ({r[3]})" for r in untagged)
     results.append(
