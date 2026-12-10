@@ -118,3 +118,5 @@ def test_publish_goes_to_the_semantic_schema_then_drops_retired_views(tmp_path):
     assert spark.statements[1].startswith("CREATE OR REPLACE VIEW `dev`.`semantic`.`m`")
     assert "dev.gold.t" in spark.statements[1]
     assert spark.statements[-1] == "DROP VIEW IF EXISTS `dev`.`gold`.`m`"
+    status = [s for s in spark.statements if "`dev`.`semantic`.`data_status`" in s]
+    assert status and status[0].startswith("CREATE OR REPLACE VIEW"), "status view made too"
