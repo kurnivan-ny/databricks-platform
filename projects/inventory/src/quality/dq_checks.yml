@@ -1,7 +1,7 @@
 # DQX rules of the inventory project (platform_common.dq): dq_silver runs bronze + silver
 # right after build_silver, data_quality runs gold. enforce: true stops the job when the
 # rule fails (error rules in silver or gold only); bronze is report-only.
-# Store and product references point at core's shared dimensions (gold.dim_store, dim_product).
+# Locations are stores or DCs: DC rows stay in silver, gold keeps stores. Store and product references point at core's shared dimensions (gold.dim_store, dim_product).
 
 settings:
   catalog: catalog
@@ -21,17 +21,19 @@ tables:
         criticality: error
         check: {function: is_unique, arguments: {columns: [movement_id]}}
       - name: valid_movement_type
-        description: Movement type is OPENING, RECEIPT, SALE or RETURN
+        description: Movement type is one of the nine known types (store and DC)
         dimension: validity
         criticality: error
         check:
           function: is_in_list
-          arguments: {column: movement_type, allowed: ["'OPENING'", "'RECEIPT'", "'SALE'", "'RETURN'"]}
+          arguments:
+            column: movement_type
+            allowed: ["'OPENING'", "'RECEIPT'", "'SALE'", "'RETURN'", "'DC_RECEIPT'", "'DC_ISSUE'", "'SHRINK'", "'DAMAGE'", "'COUNT_ADJ'"]
       - name: quantity_sign_matches_type
-        description: Sales take stock out, everything else puts stock in
+        description: Sales, issues, shrink and damage take stock out, receipts and returns put stock in (count adjustments either way)
         dimension: consistency
         criticality: error
-        check: {function: sql_expression, arguments: {expression: (movement_type = 'SALE') = (quantity < 0), msg: quantity sign does not match the movement type}}
+        check: {function: sql_expression, arguments: {expression: "movement_type = 'COUNT_ADJ' OR ((movement_type IN ('SALE', 'DC_ISSUE', 'SHRINK', 'DAMAGE')) = (quantity < 0))", msg: quantity sign does not match the movement type}}
       - name: business_date_not_in_future
         description: Movement date is not in the future
         dimension: accuracy
@@ -41,11 +43,11 @@ tables:
   - table: inventory_stock_on_hand
     layer: bronze
     checks:
-      - name: store_product_unique
-        description: One stock row per store and product
+      - name: location_product_unique
+        description: One stock row per location (store or DC) and product
         dimension: uniqueness
         criticality: error
-        check: {function: is_unique, arguments: {columns: [store_id, product_id]}}
+        check: {function: is_unique, arguments: {columns: [location_id, product_id]}}
 
   # ------------------------------------------------------------------ silver: after cleaning
   - table: inventory_stock_movements
@@ -57,14 +59,12 @@ tables:
         criticality: error
         enforce: true
         check: {function: is_unique, arguments: {columns: [movement_id]}}
-      - name: store_exists
-        description: Every movement belongs to a known store
+      - name: location_matches_movement_type
+        description: Sales, returns and store receipts happen at a known store; DC receipts and issues at a DC
         dimension: integrity
         criticality: error
         enforce: true
-        check:
-          function: foreign_key
-          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
+        check: {function: sql_expression, arguments: {expression: "CASE WHEN movement_type IN ('SALE', 'RETURN', 'RECEIPT') THEN location_type = 'STORE' WHEN movement_type IN ('DC_RECEIPT', 'DC_ISSUE') THEN location_type = 'DC' ELSE TRUE END", msg: movement type does not fit the location (store or DC)}}
       - name: product_exists
         description: Every movement is for a known product
         dimension: integrity
@@ -79,7 +79,7 @@ tables:
     layer: gold
     checks:
       - name: store_product_day_unique
-        description: One row per store, product and day
+        description: One row per store, product and day (store locations only)
         dimension: uniqueness
         criticality: error
         enforce: true

@@ -20,8 +20,7 @@ bash scripts/bundle.sh core dev run      # run core_daily once (before sales)
 
 | Layer | Table | How it is written |
 |---|---|---|
-| bronze | `core_pos_stores` | overwrite: full snapshot of `pos.stores` |
-| bronze | `core_pos_products` | update by `updated_at`, merged on `product_id` |
+| bronze | `core_mdm_stores`, `core_mdm_products` | update by `updated_at`, merged on the key (source schema `mdm`) |
 | silver | `core_stores`, `core_products` | merge: current state |
 | silver | `core_stores_history`, `core_products_history` | scd2: one row per version |
 | gold | `dim_store`, `dim_product` | replace: SCD Type 2 (`valid_from`, `valid_to`, `is_current`) |
@@ -32,7 +31,8 @@ bash scripts/bundle.sh core dev run      # run core_daily once (before sales)
 * Join `is_current` for today's attributes (what the dashboards show), or the version valid
   on a day: `valid_from <= day AND (valid_to IS NULL OR day < valid_to)`.
 * Read only `gold.dim_*`, never core's silver ([data contracts](../../docs/data-contracts.md)).
-* Phase 3 moves the source to the Neon `mdm` schema and adds `dim_brand`, `dim_supplier`,
+* `dim_store.is_virtual` / `store_type` mark the online store `S900` (no shelf area; never comparable, never in store KPIs).
+* Phase 3 reads the Neon `mdm` schema; later phases add `dim_brand`, `dim_supplier`,
   `dim_dc`, `dim_transporter` and `dim_customer`.
 
 ## Access (PROD)

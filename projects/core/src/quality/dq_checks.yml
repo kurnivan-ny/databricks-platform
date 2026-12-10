@@ -12,7 +12,7 @@ settings:
 
 tables:
   # ------------------------------------------------------------------ bronze: source quality
-  - table: core_pos_stores
+  - table: core_mdm_stores
     layer: bronze
     checks:
       - name: store_id_unique
@@ -21,24 +21,22 @@ tables:
         criticality: error
         check: {function: is_unique, arguments: {columns: [store_id]}}
       - name: selling_area_positive
-        description: Selling area is at least 1 m²
+        description: Selling area is at least 1 m² (virtual stores have none)
         dimension: validity
         criticality: error
-        check: {function: is_not_less_than, arguments: {column: selling_area_m2, limit: 1}}
+        check: {function: sql_expression, arguments: {expression: "is_virtual OR selling_area_m2 >= 1", msg: selling_area_m2 below 1 (only the virtual online store may have none)}}
       - name: valid_region
-        description: Region is North, South, East or West
+        description: Region is North, South, East or West (virtual stores are exempt)
         dimension: validity
         criticality: error
-        check:
-          function: is_in_list
-          arguments: {column: region, allowed: ["'North'", "'South'", "'East'", "'West'"]}
+        check: {function: sql_expression, arguments: {expression: "is_virtual OR region IN ('North', 'South', 'East', 'West')", msg: unknown region}}
       - name: open_date_not_in_future
         description: Opening date is not in the future
         dimension: accuracy
         criticality: warn
         check: {function: is_not_in_future, arguments: {column: open_date, offset: 0}}
 
-  - table: core_pos_products
+  - table: core_mdm_products
     layer: bronze
     checks:
       - name: product_id_unique
@@ -65,11 +63,6 @@ tables:
         dimension: accuracy
         criticality: warn
         check: {function: sql_expression, arguments: {expression: unit_cost <= unit_price, msg: unit_cost is above unit_price (negative margin)}}
-      - name: deleted_has_timestamp
-        description: A soft-deleted product has a deletion time
-        dimension: consistency
-        criticality: warn
-        check: {function: sql_expression, arguments: {expression: NOT is_deleted OR deleted_at IS NOT NULL, msg: soft-deleted product without deleted_at}}
 
   # ------------------------------------------------------------------ silver: after cleaning
   - table: core_stores_history

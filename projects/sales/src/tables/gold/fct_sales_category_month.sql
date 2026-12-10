@@ -1,6 +1,7 @@
 -- Base measures per store, product category and month (source of the
 -- sales_category_metrics metric view). Store and product attributes: current version in
--- gold.dim_store / dim_product (core project); store_name and city via the metric view. Prior-year values reuse the store-month
+-- gold.dim_store / dim_product (core project); store_name and city via the metric view.
+-- STORE channel only (like fct_sales_store_month). Prior-year values reuse the store-month
 -- like-for-like window so category and store figures always cover the same days.
 WITH daily AS (
   SELECT
@@ -15,6 +16,7 @@ WITH daily AS (
   FROM ${catalog}.${silver_schema}.sales_transaction_lines AS l
   JOIN ${catalog}.${gold_schema}.dim_product AS p
     ON p.product_id = l.product_id AND p.is_current
+  WHERE l.channel = 'STORE'  -- store KPIs only; online stays in fct_sales_store_day
   GROUP BY l.store_id, l.business_date, p.category
 ),
 monthly AS (

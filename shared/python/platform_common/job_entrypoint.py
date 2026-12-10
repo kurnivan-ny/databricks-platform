@@ -210,7 +210,12 @@ def parse_args(
     parser.add_argument("--tables", help="ingest: comma-separated source tables (default all)")
     parser.add_argument("--job-run-id", help="ingest / data-quality: job run id, for the ops log")
     parser.add_argument(
-        "--full-refresh", action="store_true", help="ingest: ignore watermarks, reload all"
+        "--full-refresh",
+        type=_flag,
+        nargs="?",
+        const=True,
+        default=False,
+        help="ingest: true = ignore watermarks and replace every bronze table (after a re-seed)",
     )
     parser.add_argument(
         "--snapshot-from",

@@ -1,6 +1,6 @@
 # JDBC ingestion of the Neon back-office schema `inventory` into bronze
 # (platform_common.ingestion). The simulator derives these tables from the POS sales
-# (projects/sales/src/sales/oltp/backoffice.py). Credentials: the read-only lakehouse_ro
+# (projects/sales/src/sales/oltp). Not ingested yet: stock_counts, lost_sales. Credentials: the read-only lakehouse_ro
 # login in the secret scope passed as --secret-scope (neon-prod); nothing secret here.
 
 source:
@@ -23,11 +23,11 @@ tables:
     load: append
     keys: [movement_id]
     watermark: created_at
-    comment: Stock movements per store and product from Neon (OPENING, RECEIPT, SALE, RETURN; insert-only, appended by created_at).
+    comment: Stock movements per location (store or DC) and product from Neon (OPENING, RECEIPT, SALE, RETURN, DC_RECEIPT, DC_ISSUE, SHRINK, DAMAGE, COUNT_ADJ; insert-only, appended by created_at).
 
   - source: stock_on_hand
     target: inventory_stock_on_hand
     load: update
-    keys: [store_id, product_id]
+    keys: [location_id, product_id]
     watermark: updated_at
-    comment: Current stock per store and product from Neon (changed rows merged by store and product).
+    comment: Current stock and open orders per location (store or DC) and product from Neon (changed rows merged by location and product).

@@ -5,6 +5,9 @@
 # read only through gold dim_* / fct_* (docs/data-contracts.md). The job runs after core
 # and sales_daily (06:30 UTC).
 #
+# Phase 3: the source keys stock by location_id (store or DC). Store KPIs read stores only
+# (silver location_type = 'STORE'); stock_counts and lost_sales are not ingested yet.
+#
 # Retired in phase 2.3 (retire: list at the end; reconciled in DEV and PROD):
 #   gold.inventory_store_product_daily  -> replaced by gold.fct_inventory_stock_day
 #   gold.inventory_metrics (metric view) -> replaced by <semantic>.inventory_metrics
@@ -20,24 +23,24 @@ tables:
   # ------------------------------------------------------------------ silver (clean)
   - name: inventory_stock_movements
     layer: silver
-    comment: One row per stock movement (OPENING, RECEIPT, SALE, RETURN); quantity is signed (+ into stock, - out of stock).
+    comment: One row per stock movement at a store or DC (OPENING, RECEIPT, SALE, RETURN, DC_RECEIPT, DC_ISSUE, SHRINK, DAMAGE, COUNT_ADJ); quantity is signed (+ into stock, - out of stock). location_type tells STORE from DC.
     sql: silver/inventory_stock_movements.sql
     write: merge
     keys: [movement_id]
     expect_or_drop:
-      known_movement_type: movement_type IN ('OPENING', 'RECEIPT', 'SALE', 'RETURN')
+      known_movement_type: movement_type IN ('OPENING', 'RECEIPT', 'SALE', 'RETURN', 'DC_RECEIPT', 'DC_ISSUE', 'SHRINK', 'DAMAGE', 'COUNT_ADJ')
       quantity_not_zero: quantity <> 0
     expect_or_fail:
       movement_id_present: movement_id IS NOT NULL
 
   - name: inventory_stock_on_hand
     layer: silver
-    comment: Current stock per store and product as kept by the source system.
+    comment: Current stock and on-order quantity per location (store or DC) and product as kept by the source system.
     sql: silver/inventory_stock_on_hand.sql
     write: merge
-    keys: [store_id, product_id]
+    keys: [location_id, product_id]
     expect_or_fail:
-      key_present: store_id IS NOT NULL AND product_id IS NOT NULL
+      key_present: location_id IS NOT NULL AND product_id IS NOT NULL
 
   # ------------------------------------------------------------------ gold (measures)
   # Stock is semi-additive: one closing quantity per store, product and day; the metric

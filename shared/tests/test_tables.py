@@ -289,6 +289,26 @@ def test_scd2_first_build_creates_then_merges(tmp_path):
     assert spark.executed("MERGE INTO `dev`.`silver`.`products_history` AS t USING (")
 
 
+def test_scd2_adds_new_columns_to_an_existing_table_before_merging(tmp_path):
+    registry = scd2_registry(tmp_path)
+
+    class OldTarget(FakeSpark):
+        def table(self, name: str):
+            if name == "dev.silver.products_history":  # built before the select got `brand`
+                return type("Frame", (), {"columns": ["product_id", "price"]})()
+            return super().table(name)
+
+    spark = OldTarget(
+        existing={"dev.silver.products_history"}, columns=["product_id", "price", "brand"]
+    )
+    build_table(spark, registry, registry.tables[0], VALUES, log=lambda m: None)
+    alter = spark.executed("ALTER TABLE `dev`.`silver`.`products_history` ADD COLUMNS")
+    assert alter and "`brand` string" in alter[0] and "`price`" not in alter[0]
+    assert spark.statements.index(alter[0]) < spark.statements.index(
+        spark.executed("MERGE INTO")[0]
+    )
+
+
 # --------------------------------------------------------------------------- prior_year
 
 

@@ -252,9 +252,13 @@ FROM dev.ops.ingestion_runs ORDER BY started_at DESC LIMIT 20;
   succeeds, appends skip keys already loaded, and updates are merges.
 * **One table failing does not stop the others.** The task fails at the end and names the
   failed tables; `error_message` has the cause.
-* **Reload everything:** run the job's `ingest_neon` task with the extra parameter
-  `--full-refresh` (ignores watermarks), or only some tables with `--tables=products,stores`.
-  To start a table from scratch, drop its bronze table and delete its row in
+* **Reload everything** (e.g. after the Neon source was re-seeded): run the daily job with
+  the parameter `full_refresh=true`, e.g.
+  `databricks bundle run -t prod sales_daily --params full_refresh=true`. Every bronze table
+  of that job is read again without watermarks and **replaced** (not merged), so rows that no
+  longer exist in the source disappear. The watermark then restarts from the new data. To
+  reload only some tables, run the entrypoint's `ingest` with `--full-refresh --tables=a,b`.
+  To start a table from scratch otherwise, drop its bronze table and delete its row in
   `ops.ingestion_watermarks`.
 * **Schema changes:** a new source column is added to bronze automatically (set
   `on_schema_change: fail` to stop instead); a removed column stays in bronze and is NULL for

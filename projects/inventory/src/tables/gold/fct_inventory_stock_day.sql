@@ -1,4 +1,4 @@
--- Closing stock per store, product and day: the running sum of movements, on every day
+-- Closing stock per store, product and day (stores only: DC stock stays out of store KPIs): the running sum of movements, on every day
 -- from the pair's first movement to the latest movement day (days without movements keep
 -- the previous closing stock). Only keys, measures and region live here: store and product
 -- attributes come from core's gold.dim_store / gold.dim_product through the metric-view
@@ -8,15 +8,16 @@
 -- when the pair has no movements on that day yet, e.g. the first year of data).
 WITH moves AS (
   SELECT
-    store_id,
+    location_id AS store_id,
     product_id,
     business_date,
     SUM(CASE WHEN movement_type IN ('OPENING', 'RECEIPT') THEN quantity ELSE 0 END) AS units_received,
     SUM(CASE WHEN movement_type = 'SALE' THEN -quantity ELSE 0 END) AS units_sold,
     SUM(CASE WHEN movement_type = 'RETURN' THEN quantity ELSE 0 END) AS units_returned,
-    SUM(quantity) AS net_change
+    SUM(quantity) AS net_change  -- includes SHRINK, DAMAGE and COUNT_ADJ: they change closing stock
   FROM ${catalog}.${silver_schema}.inventory_stock_movements
-  GROUP BY store_id, product_id, business_date
+  WHERE location_type = 'STORE'
+  GROUP BY location_id, product_id, business_date
 ),
 latest AS (
   SELECT MAX(business_date) AS latest_date FROM moves

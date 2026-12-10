@@ -446,6 +446,19 @@ def _apply_expectations(
     return valid_view, quarantined, warnings
 
 
+def _add_missing_columns(spark: Any, target: str, source_view: str) -> None:
+    """Add columns the select now returns to an existing SCD2 table (new attributes).
+
+    The SCD2 merge lists its columns, so it cannot evolve the schema itself. Old versions get
+    NULL; the changed row hash then opens one new version per key.
+    """
+    present = {c.lower() for c in spark.table(target.replace("`", "")).columns}
+    added = [(n, t) for n, t in spark.table(source_view).dtypes if n.lower() not in present]
+    if added:
+        columns = ", ".join(f"`{n}` {t}" for n, t in added)
+        spark.sql(f"ALTER TABLE {target} ADD COLUMNS ({columns})")
+
+
 def build_table(
     spark: Any,
     registry: Registry,
@@ -469,6 +482,7 @@ def build_table(
         versions = f"{stage_view}_scd2"
         spark.sql(scd2_stage_sql(versions, write_view, spec.keys, columns, spec.effective_from))
         if exists:
+            _add_missing_columns(spark, target, write_view)
             spark.sql(scd2_merge_sql(target, versions, spec.keys, columns, spec.delete_missing))
         else:
             spark.sql(f"CREATE OR REPLACE TABLE {target} AS SELECT * FROM {versions}")

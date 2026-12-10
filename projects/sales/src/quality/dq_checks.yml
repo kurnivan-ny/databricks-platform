@@ -60,10 +60,20 @@ tables:
         criticality: error
         check: {function: is_unique, arguments: {columns: [txn_id]}}
       - name: store_id_present
-        description: Every receipt has a store
+        description: "Every store receipt has a store (an online order may have none; it books to S900 Online)"
         dimension: completeness
         criticality: error
-        check: {function: is_not_null, arguments: {column: store_id}}
+        check: {function: sql_expression, arguments: {expression: channel = 'ONLINE' OR store_id IS NOT NULL, msg: store receipt without store_id}}
+      - name: valid_channel
+        description: Channel is STORE or ONLINE
+        dimension: validity
+        criticality: error
+        check: {function: is_in_list, arguments: {column: channel, allowed: ["'STORE'", "'ONLINE'"]}}
+      - name: fulfillment_only_online
+        description: Only online orders have a fulfillment type (DELIVERY or CLICK_COLLECT)
+        dimension: consistency
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: "(channel = 'ONLINE') = (fulfillment_type IS NOT NULL)", msg: fulfillment_type does not match the channel}}
       - name: store_exists
         description: The receipt's store exists in the store master
         dimension: integrity
@@ -170,11 +180,11 @@ tables:
     layer: gold
     checks:
       - name: store_day_unique
-        description: One row per store and day
+        description: One row per store, day and channel
         dimension: uniqueness
         criticality: error
         enforce: true
-        check: {function: is_unique, arguments: {columns: [store_id, business_date]}}
+        check: {function: is_unique, arguments: {columns: [store_id, business_date, channel]}}
       - name: net_sales_reconciles
         description: Net sales = gross sales - discounts - returns
         dimension: consistency
@@ -185,9 +195,9 @@ tables:
         description: No more receipts than visitors (conversion ≤ 100%)
         dimension: accuracy
         criticality: warn
-        check: {function: sql_expression, arguments: {expression: traffic = 0 OR transactions <= traffic, msg: more receipts than visitors}}
+        check: {function: sql_expression, arguments: {expression: channel <> 'STORE' OR traffic = 0 OR transactions <= traffic, msg: more receipts than visitors}}
       - name: has_traffic_when_trading
         description: Days with sales have door-counter data
         dimension: completeness
         criticality: warn
-        check: {function: sql_expression, arguments: {expression: transactions = 0 OR traffic > 0, msg: sales on a day without door-counter data}}
+        check: {function: sql_expression, arguments: {expression: channel <> 'STORE' OR transactions = 0 OR traffic > 0, msg: sales on a day without door-counter data}}

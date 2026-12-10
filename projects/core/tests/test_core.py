@@ -5,8 +5,27 @@ import importlib.util
 from platform_common.tables import load_registry
 
 DIMENSIONS = {
-    "dim_store": {"store_id", "store_name", "region", "city", "selling_area_m2", "open_date"},
-    "dim_product": {"product_id", "product_name", "category", "unit_price", "unit_cost"},
+    "dim_store": {
+        "store_id",
+        "store_name",
+        "region",
+        "city",
+        "selling_area_m2",
+        "open_date",
+        "dc_id",
+        "is_virtual",
+        "store_type",
+    },
+    "dim_product": {
+        "product_id",
+        "product_name",
+        "category",
+        "unit_price",
+        "unit_cost",
+        "subcategory",
+        "brand_id",
+        "case_size",
+    },
     "dim_date": {"date", "month", "year", "quarter", "iso_week", "day_of_week", "ly_date"},
 }
 SCD2 = {"valid_from", "valid_to", "is_current"}
@@ -47,3 +66,16 @@ def test_quality_checks_cover_every_scd2_dimension(project_dir):
         assert f"{table}_one_current_row_per_key" in names
     assert "dim_date_covers_2024_to_2027" in names
     assert all("`prod`.`gold`." in c.sql for c in checks)
+
+
+def test_bronze_reads_mdm_and_old_pos_tables_are_retired(project_dir):
+    import yaml
+
+    sources = yaml.safe_load((project_dir / "src/ingestion/sources.yml").read_text("utf-8"))
+    assert sources["source"]["schema"] == "mdm"
+    assert {t["target"]: t["load"] for t in sources["tables"]} == {
+        "core_mdm_stores": "update",
+        "core_mdm_products": "update",
+    }
+    registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
+    assert {r.name for r in registry.retire} == {"core_pos_stores", "core_pos_products"}

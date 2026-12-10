@@ -11,7 +11,8 @@ SELECT 7, 'Stores reporting on the latest day',
        concat(CAST(COUNT(DISTINCT CASE WHEN business_date = latest THEN store_id END) AS STRING),
               ' of ', CAST(COUNT(DISTINCT store_id) AS STRING))
 FROM (SELECT store_id, business_date, MAX(business_date) OVER () AS latest
-      FROM ${catalog}.${gold_schema}.fct_sales_store_day)
+      FROM ${catalog}.${gold_schema}.fct_sales_store_day
+      WHERE channel = 'STORE')
 UNION ALL
 SELECT 8, 'Refresh schedule', 'Daily at 06:00 UTC (job sales_daily)'
 UNION ALL
