@@ -1,6 +1,6 @@
 # JDBC ingestion of the Neon back-office schema `inventory` into bronze
 # (platform_common.ingestion). The simulator derives these tables from the POS sales
-# (projects/sales/src/sales/oltp/backoffice.py). Credentials: the read-only lakehouse_ro
+# (simulator/steps/s12_finance.py). Credentials: the read-only lakehouse_ro
 # login in the secret scope passed as --secret-scope (neon-prod); nothing secret here.
 
 source:

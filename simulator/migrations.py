@@ -1,7 +1,12 @@
 """Versioned SQL migrations: ``sql/V<NNN>__<name>.sql``, applied once, in order.
 
-Applied versions are recorded with a checksum; editing an applied migration is an error (add
-a new one instead), so DEV and PROD branches can never silently diverge.
+Applied versions are recorded in ``public.schema_migrations`` with a checksum; editing an
+applied migration is an error (add a new one instead), so DEV and PROD can never silently
+diverge.
+
+This is a clean V001.. set for the multi-domain simulator. It does not continue the history
+of the retired ``sales.oltp`` package (V001-V005 there): Neon is re-seeded from scratch, so
+drop the old schemas and ``public.schema_migrations`` before the first run (runbook).
 """
 
 from __future__ import annotations
@@ -33,7 +38,9 @@ def discover(directory: Path = MIGRATIONS_DIR) -> list[Migration]:
         match = _NAME.fullmatch(path.name)
         if not match:
             raise ValueError(f"{path.name}: migration files must be named V<NNN>__<name>.sql")
-        migrations.append(Migration(match[1], match[2], path.read_text(encoding="utf-8")))
+        # LF line endings, so the checksum is the same on every OS
+        text = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+        migrations.append(Migration(match[1], match[2], text))
     versions = [m.version for m in migrations]
     if len(versions) != len(set(versions)):
         raise ValueError(f"duplicate migration versions: {versions}")

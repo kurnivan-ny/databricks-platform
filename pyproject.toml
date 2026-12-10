@@ -17,5 +17,5 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 
 [tool.pytest.ini_options]
 addopts = "-q --import-mode=importlib"
-testpaths = ["shared/tests", "scripts/tests", "projects"]
-pythonpath = ["shared/python", "scripts"]
+testpaths = ["shared/tests", "scripts/tests", "projects", "simulator"]
+pythonpath = ["shared/python", "scripts", "."]

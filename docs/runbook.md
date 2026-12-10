@@ -127,8 +127,8 @@ project at once.
 
 ## Neon OLTP source (sales)
 
-The sales source system is a simulated point-of-sale database in **Neon** (serverless
-PostgreSQL, AWS us-east-2). Code: `projects/sales/src/sales/oltp/`; workflow:
+The source system is a simulated retail business (POS, CRM, merchandising, inventory, supply chain, HR, finance) in **Neon** (serverless
+PostgreSQL, AWS us-east-2). Code: `simulator/` (see its README); workflow:
 `.github/workflows/oltp-simulator.yml`.
 
 | Neon branch | Written by | Read by | GitHub Environment | Databricks secret scope |
@@ -141,7 +141,7 @@ source is safe because `lakehouse_ro` cannot write.
 
 **Roles.** Creating the roles, the connection string and the secret scope is described in
 [setup guide](setup.md#3-neon). `app_writer` owns database `sales` and is used
-only by the simulator (`NEON_DATABASE_URL` in the GitHub environment `neon-prod`). `lakehouse_ro` is read-only on the schemas `pos`, `inventory` and `finance`
+only by the simulator (`NEON_DATABASE_URL` in the GitHub environment `neon-prod`). `lakehouse_ro` is read-only on every simulator schema (`pos`, `mdm`, `merch`, `crm`, `inventory`, `scm`, `hr`, `finance`)
 and is used only by Databricks (secret scope keys `host`, `database`, `user`, `password`).
 Always copy the **direct** endpoint (connection pooling off); JDBC and DDL do not work reliably
 through the `-pooler` endpoint.
@@ -158,10 +158,10 @@ CREATE ROLE lakehouse_ro WITH LOGIN PASSWORD '<strong password, 24+ random chara
 
 Then put `lakehouse_ro` and its password in the Databricks secret scope
 (`databricks secrets put-secret neon-prod user --string-value lakehouse_ro`, and
-`... put-secret neon-prod password` at the prompt), and run `migrate`: migration V003 grants
+`... put-secret neon-prod password` at the prompt), and run `migrate`: migration V009 grants
 `lakehouse_ro` read access.
 
-The old console role `lakehouse_reader` is not used for logins, but migration V002 grants to it,
+The old console role `lakehouse_reader` is not used for logins, but migration V009 grants to it,
 so it must **exist** whenever `migrate` runs. Replace the console role (which inherits
 `neon_superuser`) with a harmless SQL role that cannot log in, and keep it:
 
@@ -173,53 +173,56 @@ CREATE ROLE lakehouse_reader NOLOGIN;
 If `migrate` fails with `role "lakehouse_reader" does not exist`, run that statement on the
 branch and re-run `migrate`.
 
-**Schema** (`sql/V001__pos_schema.sql`): `pos.stores`, `pos.products` (soft delete:
-`is_deleted`, `deleted_at`), `pos.store_traffic`, `pos.transactions`,
-`pos.transaction_lines`. Every table has `created_at` and a trigger-maintained `updated_at`
-for watermark loads. Migrations are applied once, in order, and recorded in
-`public.schema_migrations` with a checksum. Never edit an applied migration; add a new file.
+**Schemas** (`simulator/sql/V001`-`V009`): `pos` (stores, products, transactions, lines,
+traffic), `mdm` (master data), `merch` (prices, promotions, assortment), `crm` (customers,
+loyalty, campaigns, tickets), `inventory` (stock movements, stock on hand, counts, lost sales),
+`scm` (store orders, delivery orders, purchase orders, events, fulfilment, DC labour), `hr`
+(employees, shifts) and `finance` (expenses, budget). Every table has `created_at` and a
+trigger-maintained `updated_at` for watermark loads. Migrations are applied once, in order,
+and recorded in `public.schema_migrations` with a checksum. Never edit an applied migration
+once it is on Neon; add a new file.
 
-**Back office** (`sql/V004__inventory_schema.sql`, `sql/V005__finance_schema.sql`, logic in
-`backoffice.py`): derived from the POS data in SQL after every `seed` and `tick`, in one
-transaction, idempotent.
+**Simulator.** One command, `python -m simulator`, runs a 12-step daily loop (master data,
+prices, traffic, sales, CRM, stock, replenishment, DC outbound, fulfilment, DC inbound,
+staff, finance). It is deterministic: the same day always produces the same data, so reruns
+and ticks are idempotent. Full description: [simulator/README.md](../simulator/README.md).
 
-| Table | Rows | How |
-|---|---|---|
-| `inventory.stock_movements` | one per stock change | OPENING stock (1.5 × first-month weekly units), SALE / RETURN per POS line, weekly supplier RECEIPT on Mondays (last week's net units, cases of 6); insert-only |
-| `inventory.stock_on_hand` | store × product | sum of the movements, updated when it changes |
-| `finance.store_expenses` | store × month × category | RENT 25/m², UTILITIES 4/m² (seasonal), STAFF 4,500 + 0.35/visitor, MARKETING 2 % of net sales; the current month accrues |
-| `finance.sales_budget` | store × month | last year's net sales of the month × 1.05, set once |
+| Command | Use |
+|---|---|
+| `migrate` | create or update the schemas |
+| `seed` | master data and every day from `--start-date` (default 2025-01-01) up to now; on a seeded database it resumes |
+| `tick` | catch up to now (the scheduled run, every 2 hours) |
+| `size` | database and table sizes; `--max-full-mb 300` fails if the extrapolated full history is too big |
+| `reseed` | drop all simulator schemas and the migration log; needs `--database <name> --yes-i-mean-it` |
 
-`lakehouse_ro` reads both schemas (granted by the migrations). The first `tick` after
-V004/V005 derives the whole history (about a minute). The SQL is tested on a real
-PostgreSQL 16 in CI (*Simulator SQL (Postgres)*); locally:
-`PG_TEST_URL=postgresql://postgres@localhost:5432/postgres pytest projects/sales/tests/integration`
-against a throw-away Postgres, never Neon (the tests drop the schemas).
-
-**First run** (Actions → *OLTP simulator* → Run workflow):
+**First run** (Actions -> *OLTP simulator* -> Run workflow):
 
 0. Create `lakehouse_ro` with SQL (see Roles above).
-1. `migrate`: creates the schemas (`pos`, `inventory`, `finance`) and grants.
-2. `seed`: master data, every business day since `start_date`, then the back office (a few
-   minutes).
+1. `migrate`, then `seed` (a few minutes; about 260 MB of data for 2025-01-01 to today).
 
 After that the schedule runs `tick` every 2 hours, 09-21 UTC (GitHub runs schedules
-best-effort, so some slots are skipped; each tick catches up to now): new receipts up
-to now, today's door-counter totals, occasional master-data changes (price change, product
-discontinued or relaunched), and the back office (stock movements, expenses, budgets).
+best-effort, so some slots are skipped; each tick catches up to now).
 
-**Run it locally** (same code; it writes to the real source, so prefer `tick` or a throwaway
-Neon branch). Set the secret in your own terminal,
-never in a shared log:
+**Start over.** Actions → *OLTP simulator* → Run workflow → command `reseed`, and type the
+database name from `NEON_DATABASE_URL` in `confirm_database` (any other value is refused).
+It drops every simulator schema and the migration log, then runs `migrate` + `seed` and
+prints the size. Disable the workflow's schedule first, and reset downstream ingestion
+afterwards (the bronze tables and watermarks hold the old data).
+
+**Run it locally** (writes to the database in the URL, so use a throw-away Postgres):
 
 ```powershell
-pip install -r projects/sales/src/sales/oltp/requirements.txt
-$env:PYTHONPATH = "projects/sales/src"
-$env:NEON_DATABASE_URL = "<app_writer connection string>"
-python -m sales.oltp migrate
-python -m sales.oltp seed
-python -m sales.oltp tick --now 2026-12-03T15:00   # simulate a moment in time
+pip install -r simulator/requirements.txt
+$env:NEON_DATABASE_URL = "postgresql://postgres@localhost:5432/postgres"
+python -m simulator migrate
+python -m simulator seed
+python -m simulator tick --now 2026-12-03T15:00   # simulate a moment in time
+python -m simulator reseed --database postgres --yes-i-mean-it
 ```
+
+Tests: `pytest simulator` (the Postgres tests need `PG_TEST_URL`, a throw-away Postgres 16; CI
+job *Simulator SQL (Postgres)*, which also runs a size gate: 60 days extrapolated to the full
+history must stay under 300 MB).
 
 **Check from Databricks:** the `lakehouse_ro` login can be tested with
 `spark.read.format("jdbc")` and the `neon-prod` secret scope.
