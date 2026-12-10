@@ -1,0 +1,737 @@
+# KPI catalog: every business KPI of the platform, one entry each.
+#
+# Phase 1 generators read this file to build the metric-view `_py` / `_yoy` measures, the
+# dashboard card subtitles and colours, the About pages and the Genie instructions.
+# Human guide: docs/kpi-catalog.md.
+#
+# Fields
+#   name          snake_case; for status existing it is the metric-view measure name
+#   domain        core | sales | merchandising | crm | inventory | scm | store_ops |
+#                 finance | forecasting | retail_overview
+#   label         card / chart title
+#   definition    plain words
+#   formula       in base measures or gold columns; ratios are ratios of sums
+#   unit          usd | pct | count | days | hours | ratio | units
+#   better        up | down | neutral   (card change colour; down = lower is better)
+#   compare       yoy (relative change) | yoy_pts (rates: change in points) | none
+#   target        optional: a number, or {table: <source table>} for per-month targets
+#   confidential  true = ABAC cost mask (sensitivity = confidential)
+#   pii           true = ABAC PII mask (sensitivity = pii)
+#   owner_role    who answers for the number
+#   status        existing (in a metric view today) | planned
+#   views         existing only: metric views that define the measure
+#
+# Defaults when a field is left out: compare none, confidential false, pii false,
+# status planned. Currency: USD. All data is synthetic.
+
+kpis:
+- name: gross_sales
+  domain: sales
+  label: Gross sales
+  definition: Sales value at list price before discounts and returns
+  formula: SUM(quantity × unit price) of sale lines
+  unit: usd
+  better: up
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_store_metrics, sales_category_metrics]
+- name: discounts
+  domain: sales
+  label: Discounts
+  definition: Price reductions given on sale lines
+  formula: SUM(discount_amount) of sale lines
+  unit: usd
+  better: neutral
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_store_metrics, sales_category_metrics]
+- name: returns
+  domain: sales
+  label: Returns
+  definition: Net value refunded on return receipts
+  formula: SUM(net_amount) of return lines
+  unit: usd
+  better: down
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_store_metrics, sales_category_metrics]
+- name: net_sales
+  domain: sales
+  label: Net sales
+  definition: Revenue excluding VAT after discounts and returns
+  formula: gross_sales − discounts − returns
+  unit: usd
+  better: up
+  compare: yoy
+  target: {table: finance.sales_budget}
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_store_metrics, sales_category_metrics, finance_metrics]
+- name: same_store_sales_growth
+  domain: sales
+  label: Same-store sales growth
+  definition: Net sales growth of physical stores open 12+ full months, same days last year; online channel excluded
+  formula: SUM(comparable store-channel net_sales) ÷ SUM(their net_sales_py) − 1
+  unit: pct
+  better: up
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_store_metrics]
+- name: cogs
+  domain: sales
+  label: COGS
+  definition: Cost of the units sold minus cost of units returned
+  formula: SUM(quantity × unit cost) sold − returned
+  unit: usd
+  better: neutral
+  confidential: true
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_store_metrics, sales_category_metrics, finance_metrics]
+- name: gross_margin
+  domain: sales
+  label: Gross margin
+  definition: Net sales left after the cost of goods
+  formula: net_sales − cogs
+  unit: usd
+  better: up
+  compare: yoy
+  confidential: true
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_store_metrics, sales_category_metrics, finance_metrics]
+- name: gross_margin_pct
+  domain: sales
+  label: Gross margin %
+  definition: Share of net sales kept as gross margin
+  formula: gross_margin ÷ net_sales
+  unit: pct
+  better: up
+  compare: yoy_pts
+  confidential: true
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_store_metrics, sales_category_metrics, finance_metrics]
+- name: sales_per_m2
+  domain: sales
+  label: Sales per m²
+  definition: Monthly net sales per m² of selling area
+  formula: net_sales ÷ selling_area_m2 (per store-month)
+  unit: usd
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_store_metrics]
+- name: traffic
+  domain: sales
+  label: Traffic
+  definition: Visitors counted by the door counters
+  formula: SUM(visitors)
+  unit: count
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_store_metrics]
+- name: transactions
+  domain: sales
+  label: Transactions
+  definition: Sale receipts (returns excluded)
+  formula: COUNT(sale receipts)
+  unit: count
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_store_metrics]
+- name: units_sold
+  domain: sales
+  label: Units sold
+  definition: Units on sale receipts
+  formula: SUM(quantity) of sale lines
+  unit: units
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_store_metrics, sales_category_metrics, inventory_metrics]
+- name: conversion_rate
+  domain: sales
+  label: Conversion rate
+  definition: Share of visitors who buy
+  formula: transactions ÷ traffic
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_store_metrics]
+- name: atv
+  domain: sales
+  label: ATV
+  definition: Average transaction value
+  formula: net_sales ÷ transactions
+  unit: usd
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_store_metrics]
+- name: upt
+  domain: sales
+  label: UPT
+  definition: Units per transaction
+  formula: units_sold ÷ transactions
+  unit: ratio
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_store_metrics]
+- name: asp
+  domain: sales
+  label: ASP
+  definition: Average selling price per unit (ATV = UPT × ASP)
+  formula: net_sales ÷ units_sold
+  unit: usd
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_store_metrics]
+- name: return_rate
+  domain: sales
+  label: Return rate
+  definition: Share of gross sales refunded
+  formula: returns ÷ gross_sales
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_store_metrics, sales_category_metrics]
+- name: discount_rate
+  domain: sales
+  label: Discount rate
+  definition: Share of gross sales given as discount
+  formula: discounts ÷ gross_sales
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_store_metrics, sales_category_metrics]
+- {name: online_net_sales, domain: sales, label: Online net sales, definition: Net sales of the online
+    channel, formula: net_sales WHERE channel = 'online', unit: usd, better: up, compare: yoy, owner_role: Head
+    of Sales}
+- {name: online_share, domain: sales, label: Online share, definition: Share of net sales sold online,
+  formula: online_net_sales ÷ net_sales, unit: pct, better: up, compare: yoy_pts, owner_role: Head of
+    Sales}
+- {name: web_sessions, domain: sales, label: Web sessions, definition: Visits to the web shop, formula: COUNT(sessions),
+  unit: count, better: up, compare: yoy, owner_role: Head of Sales}
+- {name: online_conversion_rate, domain: sales, label: Online conversion, definition: Share of web sessions
+    that order, formula: online orders ÷ web_sessions, unit: pct, better: up, compare: yoy_pts, owner_role: Head
+    of Sales}
+- {name: online_aov, domain: sales, label: Online AOV, definition: Average online order value, formula: online_net_sales
+    ÷ online orders, unit: usd, better: up, compare: yoy, owner_role: Head of Sales}
+- {name: online_cancel_rate, domain: sales, label: Online cancel rate, definition: Share of online orders
+    cancelled, formula: cancelled orders ÷ online orders, unit: pct, better: down, compare: yoy_pts, owner_role: Head
+    of Sales}
+- {name: sell_through_pct, domain: merchandising, label: Sell-through %, definition: Share of units available
+    in the period that were sold, formula: units_sold ÷ (opening stock + units_received), unit: pct, better: up,
+  compare: yoy_pts, owner_role: Head of Merchandising}
+- {name: promo_net_sales, domain: merchandising, label: Promo net sales, definition: Net sales of lines
+    sold on promotion, formula: net_sales WHERE promo_id IS NOT NULL, unit: usd, better: neutral, compare: yoy,
+  owner_role: Head of Merchandising}
+- {name: promo_share, domain: merchandising, label: Promo share, definition: Share of net sales sold on
+    promotion, formula: promo_net_sales ÷ net_sales, unit: pct, better: neutral, compare: yoy_pts, owner_role: Head
+    of Merchandising}
+- {name: promo_uplift_pct, domain: merchandising, label: Promo uplift, definition: Extra units sold during
+    a promotion versus the forecast baseline, formula: promo units ÷ baseline units (forecasting) − 1,
+  unit: pct, better: up, owner_role: Head of Merchandising}
+- {name: promo_roi, domain: merchandising, label: Promo ROI, definition: Incremental gross margin per
+    dollar of promotion cost, formula: (incremental gross margin − promo cost) ÷ promo cost, unit: ratio,
+  better: up, confidential: true, owner_role: Head of Merchandising}
+- {name: markdown_amount, domain: merchandising, label: Markdowns, definition: Value of permanent price
+    reductions, formula: SUM((old price − new price) × units sold at markdown), unit: usd, better: down,
+  compare: yoy, owner_role: Head of Merchandising}
+- {name: markdown_pct, domain: merchandising, label: Markdown %, definition: Markdowns as a share of gross
+    sales, formula: markdown_amount ÷ gross_sales, unit: pct, better: down, compare: yoy_pts, owner_role: Head
+    of Merchandising}
+- {name: price_change_count, domain: merchandising, label: Price changes, definition: Number of list-price
+    changes, formula: COUNT(price changes), unit: count, better: neutral, owner_role: Head of Merchandising}
+- {name: assortment_breadth, domain: merchandising, label: Listed SKUs, definition: Products listed per
+    store (average), formula: COUNT(listed store-product pairs) ÷ stores, unit: count, better: neutral,
+  owner_role: Head of Merchandising}
+- {name: gmroi, domain: merchandising, label: GMROI, definition: Gross margin earned per dollar of average
+    stock at cost, formula: gross_margin ÷ avg stock value, unit: ratio, better: up, compare: yoy, confidential: true,
+  owner_role: Head of Merchandising}
+- {name: active_members, domain: crm, label: Active members, definition: Members who bought in the last
+    12 months, formula: COUNT(DISTINCT customer_id) with a purchase in 12 months, unit: count, better: up,
+  compare: yoy, owner_role: Head of CRM}
+- {name: new_members, domain: crm, label: New members, definition: Members who signed up in the period,
+  formula: COUNT(customers WHERE signup in period), unit: count, better: up, compare: yoy, owner_role: Head
+    of CRM}
+- {name: member_sales_share, domain: crm, label: Member sales share, definition: Share of net sales made
+    by members, formula: net_sales of members ÷ net_sales, unit: pct, better: up, compare: yoy_pts, owner_role: Head
+    of CRM}
+- {name: repeat_rate, domain: crm, label: Repeat rate, definition: Share of buying members who bought
+    more than once, formula: members with ≥ 2 receipts ÷ buying members, unit: pct, better: up, compare: yoy_pts,
+  owner_role: Head of CRM}
+- {name: churn_rate, domain: crm, label: Churn rate, definition: Share of last year's active members who
+    did not return, formula: lost members ÷ active members 12 months ago, unit: pct, better: down, compare: yoy_pts,
+  owner_role: Head of CRM}
+- {name: clv, domain: crm, label: Customer lifetime value, definition: Expected gross margin from a member
+    over 3 years, formula: avg yearly gross margin per member × expected years, unit: usd, better: up,
+  compare: yoy, confidential: true, owner_role: Head of CRM}
+- {name: points_liability, domain: crm, label: Points liability, definition: Value of loyalty points not
+    yet redeemed, formula: SUM(points earned − redeemed − expired) × point value, unit: usd, better: neutral,
+  confidential: true, owner_role: Head of CRM}
+- {name: campaign_response_rate, domain: crm, label: Campaign response, definition: Share of contacted
+    members who bought, formula: responders ÷ contacted members, unit: pct, better: up, owner_role: Head
+    of CRM}
+- {name: campaign_roi, domain: crm, label: Campaign ROI, definition: Incremental gross margin per dollar
+    of campaign cost, formula: (incremental gross margin − campaign cost) ÷ campaign cost, unit: ratio,
+  better: up, confidential: true, owner_role: Head of CRM}
+- {name: tickets, domain: crm, label: Service tickets, definition: Complaints and questions opened, formula: COUNT(tickets),
+  unit: count, better: down, compare: yoy, owner_role: Head of CRM}
+- {name: avg_resolution_hours, domain: crm, label: Resolution time, definition: Average hours to close
+    a ticket, formula: AVG(closed_at − opened_at) of closed tickets, unit: hours, better: down, compare: yoy,
+  owner_role: Head of CRM}
+- {name: csat, domain: crm, label: CSAT, definition: Share of satisfied ticket ratings (4–5 of 5), formula: ratings
+    ≥ 4 ÷ ratings, unit: pct, better: up, compare: yoy_pts, target: 0.9, owner_role: Head of CRM}
+- name: units_received
+  domain: inventory
+  label: Units received
+  definition: Units added by opening stock and deliveries
+  formula: SUM(units_received)
+  unit: units
+  better: neutral
+  compare: yoy
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_metrics]
+- name: current_stock
+  domain: inventory
+  label: Stock on hand
+  definition: Closing stock on the latest day
+  formula: SUM(closing_stock) on the latest day
+  unit: units
+  better: neutral
+  compare: yoy
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_metrics]
+- name: current_stock_value
+  domain: inventory
+  label: Stock value
+  definition: Stock on hand at current unit cost
+  formula: SUM(closing_stock × unit_cost) on the latest day
+  unit: usd
+  better: neutral
+  confidential: true
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_metrics]
+- name: avg_stock
+  domain: inventory
+  label: Average stock
+  definition: Daily closing stock averaged over the days
+  formula: SUM(closing_stock) ÷ days
+  unit: units
+  better: neutral
+  compare: yoy
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_metrics]
+- name: avg_daily_units_sold
+  domain: inventory
+  label: Units sold per day
+  definition: Units sold per day on average
+  formula: units_sold ÷ days
+  unit: units
+  better: up
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_metrics]
+- name: days_of_cover
+  domain: inventory
+  label: Days of cover
+  definition: Days the average stock lasts at current sales
+  formula: avg_stock ÷ avg_daily_units_sold
+  unit: days
+  better: neutral
+  compare: yoy
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_metrics]
+- name: stockout_rate
+  domain: inventory
+  label: Stockout rate
+  definition: Share of store-product-days with no stock
+  formula: store-product-days with closing_stock ≤ 0 ÷ store-product-days
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_metrics]
+- name: inventory_turnover
+  domain: inventory
+  label: Inventory turnover
+  definition: How often the average stock sells
+  formula: units_sold ÷ avg_stock
+  unit: ratio
+  better: up
+  compare: yoy
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_metrics]
+- {name: units_on_order, domain: inventory, label: Units on order, definition: 'Units ordered from the
+    DC, not yet received', formula: SUM(open DO qty) on the latest day, unit: units, better: neutral,
+  owner_role: Head of Inventory}
+- {name: lost_sales, domain: inventory, label: Lost sales, definition: Estimated net sales missed on stockout
+    days, formula: stockout days × avg daily units sold × ASP, unit: usd, better: down, compare: yoy,
+  owner_role: Head of Inventory}
+- {name: shrinkage, domain: inventory, label: Shrinkage, definition: 'Stock value lost to theft, damage
+    and errors', formula: SUM(negative stock adjustments × unit cost), unit: usd, better: down, compare: yoy,
+  confidential: true, owner_role: Head of Inventory}
+- {name: shrinkage_pct, domain: inventory, label: Shrinkage % of sales, definition: Shrinkage as a share
+    of net sales, formula: shrinkage ÷ net_sales, unit: pct, better: down, compare: yoy_pts, target: 0.015,
+  confidential: true, owner_role: Head of Inventory}
+- {name: count_accuracy, domain: inventory, label: Count accuracy, definition: Share of counted store-products
+    where system stock matched the count, formula: counted lines with |counted − system| = 0 ÷ counted
+    lines, unit: pct, better: up, compare: yoy_pts, target: 0.97, owner_role: Head of Inventory}
+- {name: damaged_units, domain: inventory, label: Damaged units, definition: Units written off as damaged,
+  formula: SUM(adjustment qty WHERE reason = 'DAMAGE'), unit: units, better: down, compare: yoy, owner_role: Head
+    of Inventory}
+- {name: inbound_lead_time_days, domain: scm, label: Inbound lead time, definition: 'Days from PO release
+    to pre-putaway, closed PO lines', formula: AVG(pre_putaway_at − po_released_at) of closed lines, unit: days,
+  better: down, compare: yoy, target: 3, owner_role: Head of Supply Chain}
+- name: inbound_on_time_pct
+  domain: scm
+  label: Inbound on time
+  definition: Closed PO lines within SLA
+  formula: closed lines within SLA ÷ closed lines
+  unit: pct
+  better: up
+  compare: yoy_pts
+  target: {table: scm.targets}
+  owner_role: Head of Supply Chain
+- {name: inbound_over_sla_pct, domain: scm, label: Inbound over SLA, definition: Closed PO lines over
+    SLA, formula: closed lines over SLA ÷ closed lines, unit: pct, better: down, compare: yoy_pts, owner_role: Head
+    of Supply Chain}
+- {name: po_aging_days, domain: scm, label: PO aging, definition: Average days since release of POs not
+    yet received, formula: AVG(today − po_released_at) of open POs, unit: days, better: down, owner_role: Head
+    of Supply Chain}
+- {name: dock_to_stock_hours, domain: scm, label: Dock-to-stock, definition: Hours from arrival at the
+    DC to putaway, formula: AVG(putaway_at − arrival_at), unit: hours, better: down, compare: yoy, owner_role: Head
+    of Supply Chain}
+- {name: received_qty, domain: scm, label: Received qty, definition: Units received at pre-putaway, formula: SUM(pre_putaway_qty),
+  unit: units, better: neutral, compare: yoy, owner_role: Head of Supply Chain}
+- {name: qty_accuracy_pct, domain: scm, label: Quantity accuracy, definition: How closely received quantities
+    match POs, formula: '1 − SUM(|pre_putaway_qty − po_qty|) ÷ SUM(po_qty), per line', unit: pct, better: up,
+  compare: yoy_pts, target: 0.99, owner_role: Head of Supply Chain}
+- {name: shortage_qty, domain: scm, label: Shortage qty, definition: PO units not received at GR, formula: 'SUM(MAX(po_qty
+    − gr_qty, 0))', unit: units, better: down, compare: yoy, owner_role: Head of Supply Chain}
+- {name: shortage_rate, domain: scm, label: Shortage rate, definition: Share of PO units not received,
+  formula: shortage_qty ÷ SUM(po_qty) of posted GRs, unit: pct, better: down, compare: yoy_pts, owner_role: Head
+    of Supply Chain}
+- {name: over_receipt_qty, domain: scm, label: Over-received qty, definition: Units received above the
+    PO, formula: 'SUM(MAX(gr_qty − po_qty, 0))', unit: units, better: down, compare: yoy, owner_role: Head
+    of Supply Chain}
+- {name: supplier_otif_pct, domain: scm, label: Supplier OTIF, definition: PO lines delivered on time
+    and in full, formula: closed lines on time AND gr_qty ≥ po_qty ÷ closed lines, unit: pct, better: up,
+  compare: yoy_pts, target: 0.95, owner_role: Head of Supply Chain}
+- {name: outbound_lead_time_days, domain: scm, label: Outbound lead time, definition: Days from STO created
+    to goods issue, formula: AVG(gi_at − sto_created_at) of issued DOs, unit: days, better: down, compare: yoy,
+  target: 2, owner_role: Head of Supply Chain}
+- {name: outbound_on_time_pct, domain: scm, label: Outbound on time, definition: Issued DOs within SLA,
+  formula: issued DOs within SLA ÷ issued DOs, unit: pct, better: up, compare: yoy_pts, owner_role: Head
+    of Supply Chain}
+- {name: outbound_over_sla_pct, domain: scm, label: Outbound over SLA, definition: Issued DOs over SLA,
+  formula: issued DOs over SLA ÷ issued DOs, unit: pct, better: down, compare: yoy_pts, owner_role: Head
+    of Supply Chain}
+- {name: do_aging_count, domain: scm, label: Aged open DOs, definition: Open DOs older than 3 days, formula: COUNT(open
+    DOs WHERE age > 3 days), unit: count, better: down, target: 0, owner_role: Head of Supply Chain}
+- {name: fill_rate_pct, domain: scm, label: Fill rate, definition: Share of ordered units shipped to stores,
+  formula: SUM(shipped_qty) ÷ SUM(ordered_qty), unit: pct, better: up, compare: yoy_pts, target: 0.98,
+  owner_role: Head of Supply Chain}
+- name: output_per_hour
+  domain: scm
+  label: Output per hour
+  definition: Units processed per manpower hour
+  formula: output_qty ÷ manpower_hours
+  unit: units
+  better: up
+  compare: yoy
+  target: {table: scm.targets}
+  owner_role: Head of Supply Chain
+- {name: productivity_achievement_pct, domain: scm, label: Productivity vs target, definition: Output
+    per hour against the target per brand, formula: output_per_hour ÷ target_output_per_hour, unit: pct,
+  better: up, target: 1.0, owner_role: Head of Supply Chain}
+- {name: manpower_cost_per_unit, domain: scm, label: Manpower cost per unit, definition: DC labour cost
+    per unit processed, formula: manpower_cost ÷ output_qty, unit: usd, better: down, compare: yoy, target: 0.06,
+  confidential: true, owner_role: Head of Supply Chain}
+- {name: do_count, domain: scm, label: Delivery orders, definition: Delivery orders created, formula: COUNT(DOs),
+  unit: count, better: neutral, compare: yoy, owner_role: Head of Supply Chain}
+- name: gi_qty
+  domain: scm
+  label: Shipped qty
+  definition: Units issued from the DC
+  formula: SUM(gi_qty)
+  unit: units
+  better: up
+  compare: yoy
+  target: {table: scm.targets}
+  owner_role: Head of Supply Chain
+- {name: order_achievement_pct, domain: scm, label: Order achievement, definition: Shipped units against
+    the plan, formula: gi_qty ÷ target_qty, unit: pct, better: up, target: 1.0, owner_role: Head of Supply
+    Chain}
+- {name: outstanding_do_qty, domain: scm, label: Outstanding DO qty, definition: Units on DOs not yet
+    issued, formula: SUM(qty of open DOs), unit: units, better: down, target: 0, owner_role: Head of Supply
+    Chain}
+- {name: delivery_on_time_pct, domain: scm, label: Delivery on time, definition: DOs arriving at the store
+    by the ETA, formula: DOs with ATA ≤ ETA ÷ DOs arrived, unit: pct, better: up, compare: yoy_pts, target: 0.97,
+  owner_role: Head of Supply Chain}
+- {name: delivery_over_sla_pct, domain: scm, label: Delivery late, definition: DOs arriving after the
+    ETA, formula: DOs with ATA > ETA ÷ DOs arrived, unit: pct, better: down, compare: yoy_pts, owner_role: Head
+    of Supply Chain}
+- {name: store_otif_pct, domain: scm, label: Store OTIF, definition: DOs delivered on time and in full
+    to the store, formula: DOs on time AND store_gr_qty ≥ shipped_qty ÷ DOs arrived, unit: pct, better: up,
+  compare: yoy_pts, target: 0.95, owner_role: Head of Supply Chain}
+- {name: perfect_order_pct, domain: scm, label: Perfect order, definition: OTIF DOs with no store feedback,
+  formula: OTIF DOs without feedback ÷ DOs arrived, unit: pct, better: up, compare: yoy_pts, owner_role: Head
+    of Supply Chain}
+- {name: pod_completeness_pct, domain: scm, label: GR + POD complete, definition: DOs with store GR and
+    POD returned, formula: DOs with store GR and POD ÷ DOs issued, unit: pct, better: up, compare: yoy_pts,
+  target: 1.0, owner_role: Head of Supply Chain}
+- {name: store_feedback_count, domain: scm, label: Store feedback, definition: 'DOs with shortage, mismatch,
+    over or damage', formula: COUNT(DISTINCT do_id) in store_feedback, unit: count, better: down, compare: yoy,
+  owner_role: Head of Supply Chain}
+- {name: transit_lead_time_days, domain: scm, label: Transit lead time, definition: Days from goods issue
+    to store GR, formula: AVG(store_gr_at − gi_at), unit: days, better: down, compare: yoy, owner_role: Head
+    of Supply Chain}
+- {name: transport_cost_per_unit, domain: scm, label: Transport cost per unit, definition: Transport cost
+    per unit delivered, formula: transport_cost ÷ store_gr_qty, unit: usd, better: down, compare: yoy,
+  confidential: true, owner_role: Head of Supply Chain}
+- {name: ecom_fulfillment_hours, domain: scm, label: Online fulfillment time, definition: Hours from online
+    order to dispatch or ready for pickup, formula: AVG(dispatched_or_ready_at − ordered_at), unit: hours,
+  better: down, compare: yoy, target: 24, owner_role: Head of Supply Chain}
+- {name: click_collect_pickup_hours, domain: scm, label: Click & collect pickup, definition: Hours from
+    ready for pickup to collected, formula: AVG(collected_at − ready_at), unit: hours, better: down, compare: yoy,
+  owner_role: Head of Supply Chain}
+- {name: labour_hours, domain: store_ops, label: Labour hours, definition: Hours worked in stores, formula: SUM(hours
+    worked), unit: hours, better: neutral, compare: yoy, owner_role: Head of Store Operations}
+- {name: sales_per_labour_hour, domain: store_ops, label: Sales per labour hour, definition: Net sales
+    per hour worked, formula: net_sales ÷ labour_hours, unit: usd, better: up, compare: yoy, owner_role: Head
+    of Store Operations}
+- {name: labour_cost_pct, domain: store_ops, label: Labour cost % of sales, definition: Store staff cost
+    as share of net sales, formula: staff_cost ÷ net_sales, unit: pct, better: down, compare: yoy_pts,
+  confidential: true, owner_role: Head of Store Operations}
+- {name: schedule_adherence_pct, domain: store_ops, label: Schedule adherence, definition: Share of scheduled
+    hours actually worked, formula: worked scheduled hours ÷ scheduled hours, unit: pct, better: up, compare: yoy_pts,
+  target: 0.95, owner_role: Head of Store Operations}
+- {name: absenteeism_pct, domain: store_ops, label: Absenteeism, definition: Share of scheduled shifts
+    missed, formula: absent shifts ÷ scheduled shifts, unit: pct, better: down, compare: yoy_pts, target: 0.03,
+  owner_role: Head of Store Operations}
+- {name: overtime_pct, domain: store_ops, label: Overtime, definition: Overtime hours as share of hours
+    worked, formula: overtime hours ÷ labour_hours, unit: pct, better: down, compare: yoy_pts, owner_role: Head
+    of Store Operations}
+- {name: headcount, domain: store_ops, label: Headcount, definition: Employees on the payroll at period
+    end, formula: COUNT(active employees) at period end, unit: count, better: neutral, compare: yoy, owner_role: Head
+    of Store Operations}
+- {name: staff_turnover_pct, domain: store_ops, label: Staff turnover, definition: Leavers in the last
+    12 months ÷ average headcount, formula: leavers ÷ avg headcount (12 months), unit: pct, better: down,
+  compare: yoy_pts, owner_role: Head of Store Operations}
+- {name: training_hours_per_employee, domain: store_ops, label: Training hours, definition: Training hours
+    per employee, formula: SUM(training hours) ÷ headcount, unit: hours, better: up, compare: yoy, owner_role: Head
+    of Store Operations}
+- name: budget_net_sales
+  domain: finance
+  label: Budget
+  definition: Net sales budget (last year's month × 1.05)
+  formula: SUM(budget_net_sales)
+  unit: usd
+  better: neutral
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: budget_variance
+  domain: finance
+  label: Variance to budget
+  definition: Net sales above or below budget
+  formula: net_sales of budgeted months − budget_net_sales
+  unit: usd
+  better: up
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: budget_attainment
+  domain: finance
+  label: Budget attainment
+  definition: Net sales as a share of budget
+  formula: net_sales of budgeted months ÷ budget_net_sales
+  unit: pct
+  better: up
+  target: 1.0
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: rent
+  domain: finance
+  label: Rent
+  definition: Store rent
+  formula: SUM(rent)
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: staff_cost
+  domain: finance
+  label: Staff cost
+  definition: Store staff cost
+  formula: SUM(staff_cost)
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: utilities
+  domain: finance
+  label: Utilities
+  definition: Energy and water
+  formula: SUM(utilities)
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: marketing
+  domain: finance
+  label: Marketing
+  definition: Marketing spend
+  formula: SUM(marketing)
+  unit: usd
+  better: neutral
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: opex
+  domain: finance
+  label: Operating expenses
+  definition: Rent, staff, utilities and marketing
+  formula: rent + staff_cost + utilities + marketing
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: opex_pct
+  domain: finance
+  label: Opex % of sales
+  definition: Operating expenses as share of net sales
+  formula: opex ÷ net_sales
+  unit: pct
+  better: down
+  compare: yoy_pts
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: staff_cost_pct
+  domain: finance
+  label: Staff cost % of sales
+  definition: Staff cost as share of net sales
+  formula: staff_cost ÷ net_sales
+  unit: pct
+  better: down
+  compare: yoy_pts
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: operating_profit
+  domain: finance
+  label: Operating profit
+  definition: Gross margin minus operating expenses
+  formula: gross_margin − opex
+  unit: usd
+  better: up
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: operating_margin_pct
+  domain: finance
+  label: Operating margin %
+  definition: Operating profit as share of net sales
+  formula: operating_profit ÷ net_sales
+  unit: pct
+  better: up
+  compare: yoy_pts
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: rent_per_m2
+  domain: finance
+  label: Rent per m²
+  definition: Monthly rent per m² of selling area
+  formula: rent ÷ selling_area_m2_months
+  unit: usd
+  better: down
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- {name: supply_chain_cost, domain: finance, label: Supply chain cost, definition: DC labour plus transport
+    cost, formula: manpower_cost + transport_cost (scm), unit: usd, better: down, compare: yoy, confidential: true,
+  owner_role: CFO}
+- {name: supply_chain_cost_pct, domain: finance, label: Supply chain cost % of sales, definition: Supply
+    chain cost as share of net sales, formula: supply_chain_cost ÷ net_sales, unit: pct, better: down,
+  compare: yoy_pts, confidential: true, owner_role: CFO}
+- {name: dio_days, domain: finance, label: Days inventory outstanding, definition: Days of COGS held as
+    stock, formula: avg stock value ÷ (cogs ÷ days), unit: days, better: down, compare: yoy, confidential: true,
+  owner_role: CFO}
+- {name: inventory_value_avg, domain: finance, label: Average inventory value, definition: Working capital
+    held in stock, formula: AVG(daily stock value), unit: usd, better: down, compare: yoy, confidential: true,
+  owner_role: CFO}
+- {name: net_profit_after_sc, domain: finance, label: Contribution after supply chain, definition: 'Operating
+    profit after supply chain, shrinkage and markdown costs', formula: operating_profit − supply_chain_cost
+    − shrinkage − markdown_amount, unit: usd, better: up, compare: yoy, confidential: true, owner_role: CFO}
+- {name: forecast_units, domain: forecasting, label: Forecast units, definition: Units the model expected
+    to sell, formula: SUM(forecast_qty), unit: units, better: neutral, owner_role: Head of Demand Planning}
+- {name: forecast_mape, domain: forecasting, label: Forecast error (MAPE), definition: Average absolute
+    error of the weekly store-product forecast, formula: SUM(|actual − forecast|) ÷ SUM(actual) (weighted
+    MAPE), unit: pct, better: down, target: 0.25, owner_role: Head of Demand Planning}
+- {name: forecast_bias, domain: forecasting, label: Forecast bias, definition: Whether the forecast is
+    too high or too low, formula: SUM(forecast − actual) ÷ SUM(actual), unit: pct, better: neutral, target: 0,
+  owner_role: Head of Demand Planning}
+- {name: forecast_accuracy, domain: forecasting, label: Forecast accuracy, definition: One minus the weighted
+    MAPE, formula: 1 − forecast_mape, unit: pct, better: up, target: 0.75, owner_role: Head of Demand
+    Planning}
+- {name: lost_sales_pct, domain: retail_overview, label: Lost sales % of sales, definition: Sales missed
+    because shelves were empty, formula: lost_sales ÷ (net_sales + lost_sales), unit: pct, better: down,
+  compare: yoy_pts, owner_role: CEO}
+- {name: late_delivery_stockout_rate, domain: retail_overview, label: Stockouts after late deliveries,
+  definition: Stockout rate of store-products whose last delivery was late, formula: stockout_rate WHERE
+    last DO ATA > ETA, unit: pct, better: down, owner_role: CEO}
+- {name: net_promo_margin, domain: retail_overview, label: Promo margin after markdown, definition: Gross
+    margin of promotions minus promo and markdown cost, formula: promo gross margin − promo cost − markdown_amount,
+  unit: usd, better: up, compare: yoy, confidential: true, owner_role: CEO}
+- {name: member_atv_index, domain: retail_overview, label: Member ATV index, definition: Member ATV versus
+    non-member ATV, formula: member atv ÷ non-member atv, unit: ratio, better: up, owner_role: CEO}
