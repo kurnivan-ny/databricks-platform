@@ -350,7 +350,7 @@ def ingest_table(
 
     try:
         if incremental and not ctx.full_refresh:
-            watermark_from = ops.get_watermark(config.system, spec.source)
+            watermark_from = ops.get_watermark(config.system, spec.source, target)
         query = source_query(config, spec, watermark_from)
         source_label = f"{config.system}:{config.schema}.{spec.source}"
         frame = read(query).selectExpr(

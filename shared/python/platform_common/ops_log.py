@@ -4,7 +4,7 @@ Delta tables in ``<catalog>.<ops schema>`` (default ``ops``), shared by every pr
 read by the Platform Ops dashboard:
 
   ingestion_runs         one row per table per ingestion run (status, row counts, timings)
-  ingestion_watermarks   last loaded watermark per source table (one row each, upserted)
+  ingestion_watermarks   last loaded watermark per source and target table (upserted)
   ingestion_sources      how each source table loads: load type, keys, watermark column
   schema_changes         columns added / removed / retyped in a source, as detected
   dq_results             one row per data-quality rule per table per run (platform_common.dq)
@@ -188,11 +188,14 @@ class OpsLog:
 
     # ------------------------------------------------------------------ watermarks
 
-    def get_watermark(self, source_system: str, source_table: str) -> str | None:
+    def get_watermark(self, source_system: str, source_table: str, target_table: str) -> str | None:
+        """Watermarks are per source *and* target: two projects (or a table moving to another
+        project, like stores/products from sales to core) can load the same source table."""
         rows = self.spark.sql(
             f"SELECT watermark_value FROM {self.table(WATERMARKS)} "
             f"WHERE source_system = {sql_literal(source_system)} "
-            f"AND source_table = {sql_literal(source_table)}"
+            f"AND source_table = {sql_literal(source_table)} "
+            f"AND target_table = {sql_literal(target_table)}"
         ).collect()
         return str(rows[0][0]) if rows and rows[0][0] is not None else None
 
@@ -215,6 +218,7 @@ class OpsLog:
         self.spark.sql(
             f"MERGE INTO {self.table(WATERMARKS)} AS t USING ({source}) AS s "
             "ON t.source_system = s.source_system AND t.source_table = s.source_table "
+            "AND t.target_table = s.target_table "
             "WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *"
         )
 
@@ -242,6 +246,7 @@ class OpsLog:
         self.spark.sql(
             f"MERGE INTO {self.table(SOURCES)} AS t USING ({selects}) AS s "
             "ON t.source_system = s.source_system AND t.source_table = s.source_table "
+            "AND t.target_table = s.target_table "
             "WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *"
         )
 
