@@ -37,7 +37,7 @@ Run commands from the repository root in Git Bash (Windows) or any POSIX shell.
 ## 2. Databricks
 
 **2a. Schemas.** Open the **SQL editor** and run `scripts/bootstrap_uc.sql`. It creates
-`bronze`, `silver`, `gold`, `ops` and `governance` in the catalogs `dev` and `prod` (create
+`bronze`, `silver`, `gold`, `semantic` (metric views only), `ops` and `governance` in the catalogs `dev` and `prod` (create
 the two catalogs first under **Catalog → +** if they do not exist).
 
 **2b. Tokens.** **Settings → Developer → Access tokens → Generate new token**, three times:

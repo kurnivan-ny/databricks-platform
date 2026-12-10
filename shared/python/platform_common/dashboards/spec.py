@@ -15,6 +15,7 @@ import yaml
 
 from platform_common.dashboards import filters, widgets
 from platform_common.dashboards.sql import parameter, query_lines
+from platform_common.dashboards.status import data_status_datasets
 from platform_common.dashboards.theme import UI_SETTINGS, colour
 
 # Metric views live next to the gold tables; the tokens are rendered per target.
@@ -86,6 +87,17 @@ def _widget(entry: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
     return {"widget": widget, "position": {"x": x, "y": y, "width": width, "height": height}}
 
 
+def _expand_datasets(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """``- {data_status: sales}`` stands for the two datasets of ``ops.data_status``."""
+    expanded: list[dict[str, Any]] = []
+    for entry in entries:
+        if set(entry) == {"data_status"}:
+            expanded += data_status_datasets(entry["data_status"])
+        else:
+            expanded.append(entry)
+    return expanded
+
+
 def build(spec: dict[str, Any]) -> dict[str, Any]:
     """The dashboard JSON for a spec (datasets, pages, the shared theme)."""
     pages = []
@@ -100,7 +112,7 @@ def build(spec: dict[str, Any]) -> dict[str, Any]:
         built["layout"] = [_widget(w, spec) for w in page["widgets"]]
         pages.append(built)
     return {
-        "datasets": [_dataset(d) for d in spec["datasets"]],
+        "datasets": [_dataset(d) for d in _expand_datasets(spec["datasets"])],
         "pages": pages,
         "uiSettings": UI_SETTINGS,
     }

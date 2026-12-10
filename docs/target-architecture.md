@@ -38,7 +38,7 @@ Audit of the current repository (Dec 2026):
 | Last-year columns hand-written twice: self-joins in gold SQL (`*_py`), then `_py` and `_yoy` measures by hand (58 / 45 / 41 measures in the three metric views, most of them copies) | gold: the builder adds `*_py` from `prior_year:` in `tables.yml`; metric views: each KPI once in `catalog/kpis.yml` with `compare: yoy \| yoy_pts`, `_py` and `_yoy` generated |
 | Store and product attributes copied into every gold table; inventory reads sales **silver**, finance reads sales gold | `gold.dim_*` owned by `core`; facts keep keys plus `region` (the ABAC row filter works per table); metric views join the dimensions for every other attribute (star schema) |
 | Dashboard generators only on a laptop, not in the repository | `platform_common.dashboards` + one spec YAML per dashboard; JSON is generated and tested for the Sales design |
-| Freshness and status SQL copied into every dashboard | one view `ops.data_status` (platform_ops), used by all; created in phase 2 together with the switch of the dashboards (a view nobody reads yet would only be dead code) |
+| Freshness and status SQL copied into every dashboard | ✅ phase 2.1: one view `ops.data_status`, created by the governance job (it runs after every deploy and daily); dashboards read it with `data_status: <project>` in the spec |
 | `databricks.yml` and `job.yml` copied per project | ✅ phase 1: one Python factory `platform_common.bundle.daily_job()`; each project's `resources/__init__.py` sets name, description and schedule only |
 | `test_project_config.py` copied per project | ✅ phase 1: `shared/tests/test_projects.py`, parametrised over every `projects/*` bundle |
 | Monthly gold tables derived from daily ones | facts at their natural grain; months come from `dim_date` in the metric view, unless a rule needs the month (e.g. comparable stores) |
@@ -80,7 +80,7 @@ before `gold` is revoked.
 |---|---|---|
 | 0. Design | this document, data contracts, KPI catalog, spikes | 1 |
 | 1. Framework | dashboard library + specs in the repo, metric-view generator, `prior_year:` in the builder, Python `daily_job()`, shared tests | 3 |
-| 2. Refactor | `core` (dim_*); sales, inventory, finance on `fct_*` + star metric views + generated dashboards; `ops.data_status` + `semantic` schema grants; a reconciliation test proves every KPI is unchanged before PROD switches | 3 |
+| 2. Refactor | `core` (dim_*); sales, inventory, finance on `fct_*` + star metric views + generated dashboards; `ops.data_status` + `semantic` schema grants; a reconciliation test proves every KPI is unchanged before PROD switches. **Status:** 2.1 platform done (`semantic` schema and grants, `retire:`, `ops.data_status`, reconcile script) | 3 |
 | 3. Simulator | `simulator/`, all domains, daily loop; re-seed Neon once, full reload of PROD bronze | 4 |
 | 4–8. Domains | scm, merchandising, crm, store_ops, then inventory/sales extensions (shrink, lost sales, online) | 8 |
 | 9. Forecasting | weekly training and scoring with MLflow and Unity Catalog models, accuracy dashboard | 2 |

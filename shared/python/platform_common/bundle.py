@@ -86,6 +86,7 @@ def daily_tasks(quality_checks: bool = True) -> list[dict[str, object]]:
                 "publish-metric-views",
                 "--catalog=${var.catalog}",
                 "--gold-schema=${var.gold_schema}",
+                "--semantic-schema=${var.semantic_schema}",
             ],
             "build_gold",
         ),

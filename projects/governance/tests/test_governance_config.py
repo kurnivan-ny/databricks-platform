@@ -85,13 +85,36 @@ def test_verify_checks_policies_tags_and_access_table_when_enforced():
     def query(sql):
         if sql.startswith("SHOW POLICIES"):
             return [["mask_confidential"], ["filter_by_region"]]
+        if sql.startswith("SHOW GRANTS ON SCHEMA `prod`.`semantic`"):
+            return [["account users", "USE SCHEMA", "SCHEMA", "prod.semantic"]]
         if sql.startswith("SELECT c.table_schema"):
             return [["gold", "new", "cogs", "sensitivity=confidential"]]
         return [["2"]]
 
     results = verify.checks(Settings(catalog="prod"), True, query)
-    assert [ok for ok, _ in results] == [True, False, True]
-    assert "gold.new.cogs" in results[1][1]
+    assert [ok for ok, _ in results] == [True, False, False, True]
+    assert "missing SELECT" in results[1][1]
+    assert "gold.new.cogs" in results[2][1]
+
+
+def test_verify_passes_when_account_users_read_the_semantic_schema():
+    from platform_common.governance import Settings
+
+    verify = _verify_module()
+
+    def query(sql):
+        if sql.startswith("SHOW POLICIES"):
+            return [["mask_confidential"], ["filter_by_region"]]
+        if sql.startswith("SHOW GRANTS"):
+            return [
+                ["account users", "USE SCHEMA", "SCHEMA", "prod.semantic"],
+                ["account users", "SELECT", "SCHEMA", "prod.semantic"],
+            ]
+        if sql.startswith("SELECT c.table_schema"):
+            return []
+        return [["2"]]
+
+    assert all(ok for ok, _ in verify.checks(Settings(catalog="prod"), True, query))
 
 
 def test_verify_expects_no_policies_when_not_enforced():

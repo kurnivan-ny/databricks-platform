@@ -30,6 +30,7 @@ def test_values_include_ops_schema_and_project():
         "bronze_schema": "bronze",
         "silver_schema": "silver",
         "gold_schema": "gold",
+        "semantic_schema": "semantic",
         "ops_schema": "ops",
     }
 

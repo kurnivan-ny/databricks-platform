@@ -32,7 +32,10 @@ def test_enforce_runs_audit_then_table_functions_policies_and_grants_last():
     assert grants == [
         "GRANT USE CATALOG ON CATALOG `prod` TO `account users`",
         "GRANT USE SCHEMA, SELECT ON SCHEMA `prod`.`gold` TO `account users`",
+        "GRANT USE SCHEMA, SELECT ON SCHEMA `prod`.`semantic` TO `account users`",
     ]
+    assert "CREATE SCHEMA IF NOT EXISTS `prod`.`semantic`" in run
+    assert run.index("CREATE SCHEMA IF NOT EXISTS `prod`.`semantic`") < run.index(grants[0])
     first_grant = next(i for i, s in enumerate(run) if s.startswith("GRANT"))
     last_policy = max(i for i, s in enumerate(run) if "POLICY" in s)
     assert last_policy < first_grant, "grants must come after the policies"
@@ -72,7 +75,7 @@ def test_audit_covers_cost_and_region_columns_of_tables_only():
     assert "lower(c.column_name) LIKE 'cogs%'" in sql
     assert "lower(c.column_name) LIKE 'region'" in sql
     assert "t.table_type IN ('MANAGED', 'EXTERNAL')" in sql
-    assert "c.table_schema IN ('gold')" in sql
+    assert "c.table_schema IN ('gold', 'semantic')" in sql
 
 
 def test_not_enforced_only_drops_policies():

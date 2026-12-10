@@ -63,6 +63,9 @@ no match one year earlier gets NULL, which the metric views read as "no last-yea
 SQL files may use ``${catalog}`` and ``${<schema key>}`` placeholders, rendered from the
 values passed in (identifiers only). Tables are built in registry order, so a table may
 only read tables listed before it.
+
+A top-level ``retire:`` list names tables or views this project no longer builds (after a
+rename); they are dropped at the end of a build of their layer (``platform_common.retire``).
 """
 
 from __future__ import annotations
@@ -74,6 +77,7 @@ from pathlib import Path
 from typing import Any
 
 from platform_common.identifiers import qualified_name, validate_identifier
+from platform_common.retire import Retired, drop_retired, parse_retired, validate_retired
 from platform_common.templating import placeholders, render
 
 WRITE_MODES = frozenset({"replace", "merge", "scd2"})
@@ -139,6 +143,7 @@ class Registry:
     catalog_key: str
     schema_keys: dict[str, str]  # layer -> value key
     tables: tuple[TableSpec, ...]
+    retire: tuple[Retired, ...] = ()  # objects this project no longer builds (dropped)
 
     @property
     def value_keys(self) -> list[str]:
@@ -187,6 +192,7 @@ def parse_registry(data: Mapping[str, Any], base_dir: str | Path) -> Registry:
         catalog_key=settings.get("catalog", "catalog"),
         schema_keys=dict(settings.get("schemas") or {}),
         tables=tuple(tables),
+        retire=parse_retired(data.get("retire")),
     )
 
 
@@ -262,6 +268,11 @@ def validate_registry(registry: Registry) -> list[str]:
                     problems.append(f"{label}: expectation {rule!r} has an empty constraint")
         if spec.prior_year:
             _validate_prior_year(label, spec.prior_year, problems)
+    problems += validate_retired(
+        registry.retire,
+        registry.layers(),
+        built=[(spec.layer, spec.name) for spec in registry.tables],
+    )
     return problems
 
 
@@ -491,8 +502,18 @@ def build_tables(
     unknown = wanted - set(registry.layers())
     if unknown:
         raise ValueError(f"unknown layer(s) {sorted(unknown)}")
-    return [
+    results = [
         build_table(spark, registry, spec, values, log)
         for spec in registry.tables
         if spec.layer in wanted
     ]
+    # Retired objects of the layers just built go last, once their replacements exist.
+    schemas = {f"{layer}_schema": values[key] for layer, key in registry.schema_keys.items()}
+    drop_retired(
+        spark,
+        [item for item in registry.retire if item.schema in wanted],
+        values[registry.catalog_key],
+        schemas,
+        log,
+    )
+    return results
