@@ -51,7 +51,7 @@ New here? Read **[How it works](docs/how-it-works.md)** to understand the platfo
 ```text
 .github/workflows/    ci.yml · deploy-dev.yml · deploy-prod.yml · _deploy.yml (reusable) · oltp-simulator.yml · token-expiry.yml
 projects/<project>/   one Databricks Asset Bundle per project (databricks.yml)
-  resources/          job, dashboard
+  resources/          __init__.py: the daily job (shared Python factory) · dashboard.yml
   src/ingestion/      sources.yml: JDBC source tables and their load types
   src/quality/        dq_checks.yml: DQX data-quality rules
   src/tables/         tables.yml registry + SQL SELECT files
@@ -59,12 +59,13 @@ projects/<project>/   one Databricks Asset Bundle per project (databricks.yml)
   src/<package>/      project Python (Neon OLTP simulator, KPI reference, checks)
   src/jobs/           entrypoint.py: finds the code, runs platform_common.job_entrypoint
                       (+ the project's own commands)
-  dashboards/         AI/BI dashboard templates
-  tests/              unit tests
-shared/python/        platform_common: job entrypoint, JDBC ingestion + ops log, table builder,
-                      metric views, DQX, governance, retention, checks
+  dashboards/         dashboard specs (*.spec.yml) and the generated AI/BI templates
+  tests/              the project's own business tests (platform rules: shared/tests)
+shared/python/        platform_common: job factory (bundle.py), job entrypoint, JDBC ingestion +
+                      ops log, table builder, metric views, DQX, governance, retention, checks,
+                      dashboard library
 templates/project/    skeleton of a new project (scripts/new_project.sh <name>)
-scripts/              CI-agnostic tooling (bundle.sh, changed_projects.py, new_project.sh, ...)
+scripts/              CI-agnostic tooling (bundle.sh, build_dashboards.py, changed_projects.py, ...)
 docs/                 documentation and SVG diagrams
 ```
 

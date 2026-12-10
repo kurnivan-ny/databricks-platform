@@ -37,8 +37,11 @@ def test_creates_a_project_with_every_token_replaced(repo):
     for path in project.rglob("*"):
         if path.is_file():
             assert "__PROJECT__" not in path.read_text(encoding="utf-8"), path
-    assert "inventory_daily:" in (project / "resources" / "job.yml").read_text(encoding="utf-8")
-    assert "name: inventory" in (project / "databricks.yml").read_text(encoding="utf-8")
+    resources = (project / "resources" / "__init__.py").read_text(encoding="utf-8")
+    assert 'daily_job_resources(\n    "inventory",' in resources
+    bundle = (project / "databricks.yml").read_text(encoding="utf-8")
+    assert "name: inventory" in bundle
+    assert "python:\n  venv_path: ../../.venv" in bundle
     assert "Fill in the TODO(new-project) markers" in result.stdout
 
 

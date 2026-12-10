@@ -4,11 +4,13 @@ import pytest
 from fakes import FakeSpark
 from platform_common.tables import (
     ExpectationFailed,
+    PriorYear,
     build_table,
     build_tables,
     load_registry,
     merge_sql,
     parse_registry,
+    prior_year_sql,
     scd2_merge_sql,
     scd2_stage_sql,
     validate_registry,
@@ -285,3 +287,69 @@ def test_scd2_first_build_creates_then_merges(tmp_path):
     spark = FakeSpark(existing={"dev.silver.products_history"}, columns=columns)
     build_table(spark, registry, spec, VALUES, log=lambda m: None)
     assert spark.executed("MERGE INTO `dev`.`silver`.`products_history` AS t USING (")
+
+
+# --------------------------------------------------------------------------- prior_year
+
+
+def prior_year_registry(tmp_path, **prior):
+    (tmp_path / "gold").mkdir(exist_ok=True)
+    (tmp_path / "gold" / "day.sql").write_text(
+        "SELECT store_id, business_date, SUM(x) AS net_sales\n"
+        "FROM ${catalog}.${silver_schema}.lines GROUP BY ALL;\n"
+    )
+    entry = {
+        "name": "fct_day",
+        "layer": "gold",
+        "sql": "gold/day.sql",
+        "write": "replace",
+        "prior_year": {"keys": ["store_id"], "date": "business_date", "columns": ["net_sales"]}
+        | prior,
+    }
+    return parse_registry({"settings": SETTINGS, "tables": [entry]}, tmp_path)
+
+
+def test_prior_year_wraps_the_select_with_a_self_join(tmp_path):
+    registry = prior_year_registry(tmp_path)
+    assert validate_registry(registry) == []
+    spark = FakeSpark()
+    build_table(spark, registry, registry.tables[0], VALUES, log=lambda m: None)
+    (stage,) = spark.executed("CREATE OR REPLACE TEMP VIEW _stage_fct_day AS")
+    assert stage == (
+        "CREATE OR REPLACE TEMP VIEW _stage_fct_day AS WITH _cur AS (\n"
+        "SELECT store_id, business_date, SUM(x) AS net_sales\n"
+        "FROM dev.silver.lines GROUP BY ALL\n"
+        ")\n"
+        "SELECT c.*, p.`net_sales` AS `net_sales_py`\n"
+        "FROM _cur AS c\n"
+        "LEFT JOIN _cur AS p ON c.`store_id` <=> p.`store_id` "
+        "AND p.`business_date` = add_months(c.`business_date`, -12)"
+    )
+    assert spark.executed("CREATE OR REPLACE TABLE `dev`.`gold`.`fct_day` AS SELECT * FROM")
+
+
+def test_prior_year_offset_in_days_keeps_the_weekday():
+    prior = PriorYear.parse({"keys": [], "date": "d", "offset": "364 days", "columns": ["a", "b"]})
+    sql = prior_year_sql("SELECT 1", prior)
+    assert "SELECT c.*, p.`a` AS `a_py`, p.`b` AS `b_py`" in sql
+    assert sql.endswith("LEFT JOIN _cur AS p ON p.`d` = date_add(c.`d`, -364)")
+
+
+@pytest.mark.parametrize(
+    ("prior", "fragment"),
+    [
+        ({"offset": "1 year"}, "offset must look like"),
+        ({"columns": []}, "'columns' is required"),
+        ({"date": ""}, "'date' is required"),
+        ({"keys": ["business_date"]}, "must not be a key"),
+        ({"columns": ["bad col"]}, "prior_year column"),
+    ],
+)
+def test_prior_year_problems_are_reported(tmp_path, prior, fragment):
+    problems = " | ".join(validate_registry(prior_year_registry(tmp_path, **prior)))
+    assert fragment in problems, problems
+
+
+def test_prior_year_unknown_keys_are_rejected(tmp_path):
+    with pytest.raises(ValueError, match="prior_year: unknown keys"):
+        prior_year_registry(tmp_path, lag="1 year")

@@ -38,7 +38,7 @@ people and for CI.
 | `run` | runs the project job `<project>_daily` and waits for it (skipped for a bundle without one, such as `platform_ops`) |
 | `verify` | runs every widget query of the deployed dashboard, then the project's `verify.py` if it has one (governance: policies and tags) |
 | `summary` | shows deployed resources and their URLs |
-| `capture-dashboard <key>` | pulls UI edits of a DEV dashboard back into the template |
+| `capture-dashboard <key>` | pulls UI edits of a DEV dashboard back into its JSON (to explore; business dashboards are generated from their spec) |
 | `destroy` | removes the deployment (refused for prod unless `ALLOW_PROD_DESTROY=1`) |
 
 ```bash
@@ -93,27 +93,30 @@ Data is not rolled back. To restore a table, use Delta time travel, e.g.
 | Change | Steps |
 |---|---|
 | **Source table** | Add an entry to `src/ingestion/sources.yml` (source, target, `load`, `keys`, `watermark`), then a silver `SELECT` that reads it. |
-| **Table** | Add or edit a `SELECT` file under `src/tables/<layer>/`, then add or edit its entry in `src/tables/tables.yml`. Tables build top to bottom. |
-| **KPI** | Edit the measure in `src/metric_views/*.yaml`, the matching function in `src/sales/kpis.py` with its test, and `docs/kpi-definitions.md`. |
-| **Dashboard** | Edit the DEV dashboard in the UI, run `bash scripts/bundle.sh sales dev capture-dashboard sales_overview`, review the diff and commit. |
+| **Table** | Add or edit a `SELECT` file under `src/tables/<layer>/`, then add or edit its entry in `src/tables/tables.yml`. Tables build top to bottom. Last-year columns: list them under `prior_year:` instead of writing a self-join (`*_py` is added by the builder). |
+| **KPI** | 1. Add or edit the KPI in `catalog/kpis.yml`. 2. Write its measure **once** in `src/metric_views/*.yaml` with `compare: py \| yoy \| yoy_pts`; `<kpi>_py` and `<kpi>_yoy` (or `_yoy_pts`) are generated (`py_expr` if last year cannot be derived from `expr`). 3. Refresh the pinned measures and review the diff: `UPDATE_SNAPSHOTS=1 .venv/Scripts/python -m pytest shared/tests/test_metric_view_snapshot.py`. 4. Sales only: the matching function in `src/sales/kpis.py` (the quality checks recompute KPIs with it) and `docs/kpi-definitions.md`. |
+| **Dashboard** | Edit `dashboards/<name>.spec.yml`, run `python scripts/build_dashboards.py generate`, deploy and verify DEV, commit the spec and the JSON ([dashboard guide](dashboards.md#change-a-dashboard)). |
 
 Before pushing, run `.venv/Scripts/python -m pytest`. The tests check that every dashboard
-field exists in the metric views and that every table reads only tables built before it.
+field exists in the metric views and that every table reads only tables built before it;
+`shared/tests/test_projects.py` checks the platform rules (targets, job, configs) of every
+project at once.
 
 ## Add a project
 
 1. Run `bash scripts/new_project.sh <name>` (lower-case, e.g. `finance`). It copies
    `templates/project` to `projects/<name>` with the platform's shape already in place: the
-   job `<name>_daily` (ingest → silver → DQ gate → gold → DQ + metric views) on the shared
-   entrypoint (`platform_common.job_entrypoint`), DEV snapshot of PROD bronze, failure email,
-   tests.
+   job `<name>_daily` (ingest → silver → DQ gate → gold → DQ + metric views) from the shared
+   factory (`resources/__init__.py` → `platform_common.bundle`), the shared entrypoint
+   (`platform_common.job_entrypoint`), DEV snapshot of PROD bronze, failure email.
 2. Fill in every `TODO(new-project)` marker the script lists: source tables, SQL, quality
-   rules, metric view, schedule, README. `pytest projects/<name>` fails until none is left.
+   rules, metric view, job description and schedule, README. The shared platform tests
+   (`pytest shared/tests/test_projects.py`) cover every project and fail until none is left.
 3. New source data needs a migration and read grants for the read-only login (see *Neon OLTP
    source*); another database needs its own secret scope ([secrets.md](secrets.md)). Gold
    columns named `region` or `cogs…` need ABAC `column_tags`.
-4. Optional: a dashboard (`dashboards/*.lvdash.json` + `resources/dashboard.yml`) or a Genie
-   space, as in `projects/sales`.
+4. Optional: a dashboard (`dashboards/<name>.spec.yml`, generated into `*.lvdash.json`, +
+   `resources/dashboard.yml`) or a Genie space, as in `projects/sales`.
 5. Open a pull request. CI detects the new project automatically, deploys it to DEV (tables
    PROD does not have yet are read from the source), and merging deploys it to PROD.
 

@@ -2,3 +2,5 @@
 pytest==9.2.0
 ruff==0.17.6
 PyYAML==6.0.4
+# Python-defined bundle resources (platform_common.bundle); read by `databricks bundle`.
+databricks-bundles==1.30.0

@@ -3,18 +3,15 @@ dashboard. These catch most deploy-time mistakes without touching a workspace.""
 
 import json
 import re
-import sys
 
 import pytest
 import yaml
-from platform_common.ingestion import load_sources, validate_sources
 from platform_common.metric_views import (
     dimension_names,
     load_definitions,
     measure_names,
-    validate_spec,
 )
-from platform_common.tables import load_registry, validate_registry
+from platform_common.tables import load_registry
 from platform_common.templating import render
 
 VALUES = {
@@ -37,13 +34,6 @@ REQUESTED_KPIS = {
     "return_rate",
     "discount_rate",
 }
-HARDCODED_CATALOG = re.compile(r"\b(dev|prod)\.(bronze|silver|gold)\b")
-
-
-@pytest.fixture(scope="module")
-def bundle(request):
-    path = request.path.parents[2] / "databricks.yml"
-    return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
 @pytest.fixture(scope="module")
@@ -62,105 +52,16 @@ def dashboard(request):
 
 # ------------------------------------------------------------------ bundle
 
-
-def test_targets_map_to_catalogs(bundle):
-    assert bundle["targets"]["dev"]["variables"]["catalog"] == "dev"
-    assert bundle["targets"]["prod"]["variables"]["catalog"] == "prod"
-    assert bundle["targets"]["prod"]["mode"] == "production"
+# Bundle, job, registry, ingestion and SQL rules shared by every project are in
+# shared/tests/test_projects.py. Below: what is specific to sales.
 
 
-def test_prod_names_have_no_prefix_and_carry_environment_tag(bundle, project_dir):
-    """PROD resources keep plain names; the environment lives in tags and the folder."""
-    assert bundle["variables"]["name_prefix"]["default"] == ""
-    assert "name_prefix" not in bundle["targets"]["prod"].get("variables", {})
-    assert bundle["targets"]["dev"]["variables"]["name_prefix"] == "[dev] "
-    for target in ("dev", "prod"):
-        assert bundle["targets"][target]["presets"]["tags"]["environment"] == target
-    resources = "\n".join(
-        (project_dir / "resources" / f).read_text(encoding="utf-8")
-        for f in ("job.yml", "dashboard.yml")
-    )
-    assert "${bundle.target}]" not in resources
-    assert resources.count("${var.name_prefix}") == 2
-
-
-def test_no_workspace_host_or_secrets_in_bundle(project_dir):
-    text = "\n".join(p.read_text(encoding="utf-8") for p in project_dir.rglob("*.yml"))
-    assert "host:" not in text
-    assert not re.search(r"dapi[0-9a-f]{20,}", text), "personal access token committed!"
-
-
-def test_job_tasks_use_known_entrypoint_commands(project_dir):
-    sys.path.insert(0, str(project_dir / "src" / "jobs"))
-    import entrypoint
-    from platform_common import job_entrypoint
-
-    commands = {**job_entrypoint.COMMANDS, **entrypoint.EXTRA}
-    job = yaml.safe_load((project_dir / "resources" / "job.yml").read_text())["resources"]["jobs"][
-        "sales_daily"
-    ]
-    for task in job["tasks"]:
-        params = task["spark_python_task"]["parameters"]
-        assert params[0] in commands, task["task_key"]
-        assert any(p.startswith("--catalog=${var.catalog}") for p in params)
-        argv = [re.sub(r"\$\{[^}]+\}", "dev", p) for p in params]
-        argv = [re.sub(r"\{\{[^}]+\}\}", "false", p) for p in argv]
-        args = job_entrypoint.parse_args("sales", argv, commands)
-        assert args.catalog == "dev"
-
-
-# ------------------------------------------------------------------ table registry
-
-
-def test_table_registry_is_valid(project_dir):
-    registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
-    assert validate_registry(registry) == []
-
-
-def test_registry_order_respects_dependencies(project_dir):
-    """Every table read is built earlier in the registry or loaded by the ingest task."""
-    registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
-    sources = load_sources(project_dir / "src" / "ingestion" / "sources.yml")
-    built: set[str] = {t.target for t in sources.tables}
-    for spec in registry.tables:
-        if spec.sql:
-            sql = (registry.base_dir / spec.sql).read_text(encoding="utf-8")
-            for referenced in re.findall(r"\$\{\w+\}\.\$\{\w+\}\.(\w+)", sql):
-                assert referenced in built, f"{spec.name} reads {referenced} before it is built"
-        built.add(spec.name)
-
-
-def test_ingestion_config_is_valid_and_job_ingests_before_silver(project_dir):
-    sources = load_sources(project_dir / "src" / "ingestion" / "sources.yml")
-    assert validate_sources(sources) == []
-    job = yaml.safe_load((project_dir / "resources" / "job.yml").read_text())["resources"]["jobs"][
-        "sales_daily"
-    ]
-    tasks = {t["task_key"]: t for t in job["tasks"]}
-    params = tasks["ingest_neon"]["spark_python_task"]["parameters"]
-    assert params[0] == "ingest"
-    assert "--secret-scope=${var.neon_secret_scope}" in params
-    assert tasks["build_silver"]["depends_on"] == [{"task_key": "ingest_neon"}]
-
-
-def test_both_targets_read_the_single_neon_branch(bundle):
-    """Neon has one branch (main); DEV and PROD read it with the read-only login."""
-    for target in ("dev", "prod"):
-        assert bundle["targets"][target]["variables"]["neon_secret_scope"] == "neon-prod"
-
-
-def test_sql_has_no_hardcoded_catalogs(project_dir):
-    for path in (project_dir / "src").rglob("*.sql"):
-        assert not HARDCODED_CATALOG.search(path.read_text(encoding="utf-8")), path
+def test_dashboard_name_carries_the_dev_prefix(project_dir):
+    text = (project_dir / "resources" / "dashboard.yml").read_text(encoding="utf-8")
+    assert "${var.name_prefix}" in text and "${bundle.target}]" not in text
 
 
 # ------------------------------------------------------------------ metric views
-
-
-def test_metric_views_are_valid(metric_views):
-    assert set(metric_views) == {"sales_store_metrics", "sales_category_metrics"}
-    for name, spec in metric_views.items():
-        assert validate_spec(spec) == [], name
 
 
 def test_all_requested_kpis_and_yoy_exist(metric_views):

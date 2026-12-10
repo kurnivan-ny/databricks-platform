@@ -111,13 +111,14 @@ Databricks, written as files in Git:
 projects/sales/                 ← one bundle
 ├── databricks.yml              ← the "main settings" file
 ├── resources/                  ← what to create in Databricks
-│   ├── job.yml                 │   the daily job with its 6 tasks
+│   ├── __init__.py             │   the daily job: one call to the shared factory
 │   └── dashboard.yml           │   the dashboard
 ├── src/                        ← the code the job runs (SQL, YAML, Python)
 └── dashboards/                 ← dashboard template
 ```
 
-Instead of clicking around the Databricks UI, you describe the job and dashboard in YAML.
+Instead of clicking around the Databricks UI, you describe the job and dashboard in files
+(YAML, and Python for the job).
 The Databricks CLI then reads these files and makes the workspace match them. Because it
 is all in Git, every change is reviewed, versioned and can be rolled back.
 
@@ -147,6 +148,20 @@ include:
 
 The settings are split over several files to keep them short. This line tells the CLI to
 read every YAML file in `resources/` as part of this bundle.
+
+### `python`: resources written in Python
+
+```yaml
+python:
+  venv_path: ../../.venv                 # the repository's Python environment
+  resources:
+    - "resources:load_resources"         # resources/__init__.py, function load_resources
+```
+
+The daily job is not written in YAML: the CLI runs `resources/__init__.py`, which calls
+the shared factory `platform_common.bundle.daily_job_resources()`. Every project gets the
+same tasks, environments and parameters; the project only sets its name, description and
+schedule. The `.venv` must have `databricks-bundles` (in `requirements-dev.txt`).
 
 ### `sync`: which files to upload
 
@@ -243,37 +258,32 @@ targets:
 
 These are the **artefacts** the bundle creates in Databricks.
 
-### `resources/job.yml`: the daily job
+### `resources/__init__.py`: the daily job
 
-```yaml
-jobs:
-  sales_daily:
-    name: "${var.name_prefix}sales_daily"    # "[dev] sales_daily" / "sales_daily" in prod
-    max_concurrent_runs: 1                    # never two runs at once
-    schedule:
-      quartz_cron_expression: "0 0 6 * * ?"   # 06:00 every day
-      timezone_id: UTC
-    environments:
-      - environment_key: default
-        spec: {environment_version: "4"}     # serverless Python environment
-    tasks:
-      - task_key: ingest_neon
-        spark_python_task:
-          python_file: ../src/jobs/entrypoint.py
-          parameters: [ingest, --catalog=${var.catalog}, --secret-scope=${var.neon_secret_scope}, ...]
-      - task_key: build_silver
-        depends_on: [{task_key: ingest_neon}]     # waits for the step before
-        ...
+```python
+load_resources = daily_job_resources(
+    "sales",  # job sales_daily ("[dev] sales_daily" in dev)
+    description="Ingests the Neon POS database into bronze ...",
+    cron="0 0 6 * * ?",  # 06:00 UTC every day (paused in dev)
+)
 ```
 
-* All six tasks run **the same Python file**, `entrypoint.py`. The first parameter says
-  which step to do (`ingest`, `build-tables`, `data-quality`, `publish-metric-views`,
+The factory ([`shared/python/platform_common/bundle.py`](../shared/python/platform_common/bundle.py))
+builds the same job for every project:
+
+```text
+ingest_neon → build_silver → dq_silver (gate) → build_gold → data_quality
+                                                           → publish_metric_views → quality_checks
+```
+
+* Every task runs **the same Python file**, `src/jobs/entrypoint.py`. The first parameter
+  says which step to do (`ingest`, `build-tables`, `data-quality`, `publish-metric-views`,
   `quality-checks`).
 * `depends_on` chains the tasks, so they run in order and the job stops at the first
   failure.
 * `--files-root=${workspace.file_path}` tells the task where the uploaded code lives.
-* `python_file` is written relative to `job.yml`, so `../src/...` means
-  `projects/sales/src/...`.
+* In PROD the job emails the deploying user on failure; one job run at a time.
+* To see the job exactly as Databricks gets it: `databricks bundle validate -t dev -o json`.
 
 ### `resources/dashboard.yml`: the dashboard
 
@@ -399,7 +409,7 @@ When you run `bash scripts/bundle.sh sales dev deploy`:
 
 ```text
 1. render      fill in the dashboard template          → .build/dashboards/*.json
-2. read        databricks.yml + resources/*.yml, pick target "dev", fill in ${...}
+2. read        databricks.yml + resources/*.yml + resources/__init__.py, pick target "dev", fill in ${...}
 3. upload      sync.paths files                         → <root_path>/files/
 4. compare     what is in Git  vs  what was deployed last time (<root_path>/state/)
 5. apply       create / update / delete the job and dashboard to match
@@ -414,8 +424,8 @@ After a DEV deploy, the workspace looks like this:
 └── state/       the bundle's record of what it deployed
 ```
 
-The **state** is how the bundle remembers what it created. If you delete a job from
-`job.yml`, the next deploy sees it in the state and removes it from Databricks. If a
+The **state** is how the bundle remembers what it created. If you delete a dashboard from
+`dashboard.yml`, the next deploy sees it in the state and removes it from Databricks. If a
 change would delete or recreate something, the deploy **stops and asks** instead of doing
 it silently.
 

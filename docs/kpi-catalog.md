@@ -9,14 +9,15 @@ Each KPI is defined **once** there; the rest of the platform is generated from i
 
 | Consumer | Takes from the catalog |
 |---|---|
-| Metric views | the measure, plus `_py` and `_yoy` (or `_yoy_pts` for rates) from `compare` |
+| Metric views | the measure name and `compare`; the view writes the measure once with the same `compare:` and gets `_py` and `_yoy` (or `_yoy_pts` for rates) generated |
 | Dashboard KPI cards | title (`label`), subtitle (`definition`), colour of the change (`better`), comparison (LY or `target`) |
 | About pages | the KPI definitions table |
 | Genie | the instructions that explain each measure |
 | ABAC | `confidential` measures are masked for users without cost access |
 
-Until phase 1 adds the generators, the metric views stay the source; phase 1 also adds a
-test that every `existing` KPI in the catalog matches them.
+The formula itself (`expr`) lives in the metric view; `shared/tests/test_kpi_catalog.py`
+checks that every `existing` KPI is in the views it lists and that its `_py` / `_yoy` /
+`_yoy_pts` measures match `compare`.
 
 ## Fields in one minute
 
@@ -35,8 +36,9 @@ test that every `existing` KPI in the catalog matches them.
 * **Shortage and over-delivery are separate**, so they cannot cancel out.
 * **One name, one meaning.** A KPI used by several divisions (`net_sales`, `cogs`) has one
   entry and lists every metric view that exposes it.
-* Changing a definition: edit the catalog, the metric view and its test in the same pull
-  request. Details per KPI for sales: [KPI definitions](kpi-definitions.md).
+* Changing a definition: edit the catalog and the measure (once, with `compare:`) in the
+  same pull request; steps in the [runbook](runbook.md#change-tables-kpis-or-the-dashboard).
+  Details per KPI for sales: [KPI definitions](kpi-definitions.md).
 
 ## KPIs by division
 

@@ -9,6 +9,13 @@ bundle:
 include:
   - resources/*.yml
 
+# The daily job is defined in Python (resources/__init__.py -> platform_common.bundle),
+# so every project shares one definition. The CLI runs it with this interpreter.
+python:
+  venv_path: ../../.venv
+  resources:
+    - "resources:load_resources"
+
 sync:
   # Ship the shared Python package with the bundle. Because a path outside the bundle
   # root is included, the sync root becomes the repo root and files land under
@@ -89,13 +96,6 @@ targets:
     # the run-as identity. Swap for a service principal when one is available.
     run_as:
       user_name: ${workspace.current_user.userName}
-    # Failures email the deploying user (no address in the public repository).
-    resources:
-      jobs:
-        sales_daily:
-          email_notifications:
-            on_failure:
-              - ${workspace.current_user.userName}
     # Only the deploying identity may change PROD; everyone else can view it.
     permissions:
       - level: CAN_MANAGE

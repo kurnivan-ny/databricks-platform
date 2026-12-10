@@ -57,7 +57,10 @@ case "$command" in
     ;;
   run)
     job="${RUN_JOB:-${project}_daily}"
-    if ! grep -qs "^    ${job}:" resources/*.yml; then
+    # A job is declared in YAML (resources/*.yml) or by the shared Python factory
+    # (resources/__init__.py -> platform_common.bundle.daily_job_resources: <project>_daily).
+    if ! grep -qs "^    ${job}:" resources/*.yml &&
+       ! { [[ "$job" == "${project}_daily" ]] && grep -qs "daily_job_resources(" resources/__init__.py; }; then
       echo "no job '${job}' in this bundle; nothing to run"
       exit 0
     fi

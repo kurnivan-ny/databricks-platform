@@ -1,0 +1,577 @@
+# Dashboard spec: projects/inventory/dashboards/inventory_overview.lvdash.json is generated from this file.
+#   python scripts/build_dashboards.py generate   (check: verify the JSON is up to date)
+# Widget types and keys: shared/python/platform_common/dashboards (docs/dashboards.md).
+project: inventory
+schedule: Daily 06:30 UTC
+datasets:
+- {name: inv_metrics, display: Inventory metrics (metric view), metric_view: inventory_metrics}
+- {name: inv_all_months, display: 'Inventory metrics, all months (trends)', metric_view: inventory_metrics}
+- {name: inv_current, display: 'Inventory metrics, latest day (stock on hand)', metric_view: inventory_metrics}
+- name: scorecard_store
+  display: Store stock scorecard
+  parameters: [period, category, month_status]
+  sql: |-
+    WITH per_store AS (
+      SELECT
+        store_name,
+        region,
+        MEASURE(units_sold) AS units_sold,
+        MEASURE(units_sold_yoy) AS units_sold_yoy,
+        MEASURE(avg_stock) AS avg_stock,
+        MEASURE(days_of_cover) AS days_of_cover,
+        MEASURE(days_of_cover_yoy) AS days_of_cover_yoy,
+        MEASURE(stockout_rate) AS stockout_rate,
+        MEASURE(stockout_rate_yoy_pts) AS stockout_rate_yoy_pts,
+        MEASURE(inventory_turnover) AS inventory_turnover
+      FROM inventory_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+        AND (size(:category) = 0 OR array_contains(:category, category))
+      GROUP BY store_name, region
+    ),
+    on_hand AS (
+      SELECT store_name, MEASURE(current_stock) AS stock_on_hand
+      FROM inventory_metrics
+      WHERE size(:category) = 0 OR array_contains(:category, category)
+      GROUP BY store_name
+    )
+    SELECT
+      p.store_name,
+      p.region,
+      h.stock_on_hand,
+      p.units_sold,
+      @yoy(p.units_sold_yoy),
+      p.avg_stock,
+      p.days_of_cover,
+      @yoy(p.days_of_cover_yoy),
+      p.stockout_rate,
+      @yoy_pts(p.stockout_rate_yoy_pts),
+      p.inventory_turnover
+    FROM per_store AS p
+    LEFT JOIN on_hand AS h ON h.store_name = p.store_name
+    ORDER BY p.units_sold DESC
+- name: scorecard_product
+  display: Product stock scorecard
+  parameters: [period, region, store, month_status]
+  sql: |-
+    WITH per_product AS (
+      SELECT
+        product_name,
+        category,
+        MEASURE(units_received) AS units_received,
+        MEASURE(units_sold) AS units_sold,
+        MEASURE(units_sold_yoy) AS units_sold_yoy,
+        MEASURE(avg_stock) AS avg_stock,
+        MEASURE(days_of_cover) AS days_of_cover,
+        MEASURE(stockout_days) AS stockout_days,
+        MEASURE(inventory_turnover) AS inventory_turnover
+      FROM inventory_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+        AND (size(:region) = 0 OR array_contains(:region, region))
+        AND (size(:store) = 0 OR array_contains(:store, store_name))
+      GROUP BY product_name, category
+    )
+    SELECT
+      product_name,
+      category,
+      units_received,
+      units_sold,
+      @yoy(units_sold_yoy),
+      avg_stock,
+      days_of_cover,
+      stockout_days,
+      inventory_turnover
+    FROM per_product
+    ORDER BY units_sold DESC
+- name: movers_store
+  display: Biggest movers by store
+  parameters: [period, category, month_status]
+  sql: |-
+    WITH per_store AS (
+      SELECT store_name, region, CAST(MEASURE(units_sold_yoy) AS DOUBLE) AS units_sold_yoy
+      FROM inventory_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+        AND (size(:category) = 0 OR array_contains(:category, category))
+      GROUP BY store_name, region
+    )
+    SELECT store_name, region, units_sold_yoy, CASE WHEN units_sold_yoy >= 0 THEN 'Growing' ELSE 'Declining' END AS direction
+    FROM per_store
+    WHERE units_sold_yoy IS NOT NULL
+- name: movers_category
+  display: Biggest movers by category
+  parameters: [period, region, store, month_status]
+  sql: |-
+    WITH per_category AS (
+      SELECT category, CAST(MEASURE(units_sold_yoy) AS DOUBLE) AS units_sold_yoy
+      FROM inventory_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+        AND (size(:region) = 0 OR array_contains(:region, region))
+        AND (size(:store) = 0 OR array_contains(:store, store_name))
+      GROUP BY category
+    )
+    SELECT category, units_sold_yoy, CASE WHEN units_sold_yoy >= 0 THEN 'Growing' ELSE 'Declining' END AS direction
+    FROM per_category
+    WHERE units_sold_yoy IS NOT NULL
+- name: data_freshness
+  display: Data freshness
+  sql: |-
+    SELECT
+      MAX(last_altered) AS refreshed_at,
+      concat(date_format(MAX(last_altered), 'd MMM yyyy, HH:mm'), ' UTC') AS refreshed_label,
+      ROUND((unix_timestamp(current_timestamp()) - unix_timestamp(MAX(last_altered))) / 3600, 1) AS hours_since_refresh
+    FROM information_schema.tables
+    WHERE table_schema = current_schema()
+      AND table_name = 'inventory_store_product_daily'
+- name: data_status
+  display: Data status
+  sql: |-
+    WITH refresh AS (
+      SELECT MAX(last_altered) AS refreshed_at
+      FROM information_schema.tables
+      WHERE table_schema = current_schema() AND table_name = 'inventory_store_product_daily'
+    ),
+    coverage AS (
+      SELECT MIN(business_date) AS data_from, MAX(business_date) AS data_through,
+             COUNT(DISTINCT store_id) AS stores, COUNT(DISTINCT product_id) AS products
+      FROM inventory_store_product_daily
+    )
+    SELECT 1 AS sort_order, 'Last refresh (UTC)' AS item, date_format(refreshed_at, 'yyyy-MM-dd HH:mm') AS detail FROM refresh
+    UNION ALL
+    SELECT 2, 'Refresh status',
+           CASE WHEN timestampdiff(HOUR, refreshed_at, current_timestamp()) <= 26 THEN 'On schedule'
+                ELSE concat('Late: last refresh ', CAST(timestampdiff(HOUR, refreshed_at, current_timestamp()) AS STRING), ' h ago. Check the inventory_daily job.') END
+    FROM refresh
+    UNION ALL
+    SELECT 3, 'Data from', CAST(data_from AS STRING) FROM coverage
+    UNION ALL
+    SELECT 4, 'Data through', CAST(data_through AS STRING) FROM coverage
+    UNION ALL
+    SELECT 5, 'Stores and products', concat(CAST(stores AS STRING), ' stores, ', CAST(products AS STRING), ' products') FROM coverage
+    UNION ALL
+    SELECT 6, 'Refresh schedule', 'Daily at 06:30 UTC (job inventory_daily), after sales_daily'
+    UNION ALL
+    SELECT 7, 'Source', concat(current_catalog(), '.', current_schema(), '.inventory_metrics (metric view)')
+    ORDER BY sort_order
+pages:
+- name: stock
+  title: Stock
+  widgets:
+  - type: text
+    name: stock_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Stock
+
+      Stock on hand, how long it lasts and how often shelves run empty, against the same days last year. Use the filter panel to narrow by month, region, store or category.
+  - type: freshness
+    name: stock_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_stock_on_hand
+    at: [0, 2, 2, 4]
+    dataset: inv_current
+    measure: current_stock
+    target: current_stock_py
+    title: Stock on hand
+    description: Units, latest day · not month-filtered
+    format: int
+    better: neutral
+  - type: kpi
+    name: kpi_stock_value
+    at: [2, 2, 2, 4]
+    dataset: inv_current
+    measure: current_stock_value
+    target: current_stock_value_py
+    title: Stock value
+    description: At cost, latest day · needs cost access
+    format: usd
+    better: neutral
+  - type: kpi
+    name: kpi_units_sold
+    at: [4, 2, 2, 4]
+    dataset: inv_metrics
+    measure: units_sold
+    target: units_sold_py
+    title: Units sold
+    description: Returns counted separately
+    format: int
+  - type: kpi
+    name: kpi_days_of_cover
+    at: [6, 2, 2, 4]
+    dataset: inv_metrics
+    measure: days_of_cover
+    target: days_of_cover_py
+    title: Days of cover
+    description: Avg stock ÷ avg daily units sold
+    format: one
+    better: neutral
+  - type: kpi
+    name: kpi_stockout_rate
+    at: [8, 2, 2, 4]
+    dataset: inv_metrics
+    measure: stockout_rate
+    target: stockout_rate_py
+    title: Stockout rate
+    description: Lower is better
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_turnover
+    at: [10, 2, 2, 4]
+    dataset: inv_metrics
+    measure: inventory_turnover
+    target: inventory_turnover_py
+    title: Inventory turnover
+    description: Units sold ÷ avg stock
+    format: one
+  - type: trend
+    name: avg_stock_trend
+    at: [0, 6, 8, 6]
+    dataset: inv_all_months
+    series:
+    - [avg_stock, Average stock]
+    - [avg_stock_py, Average stock LY]
+    title: Average stock vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: int
+  - type: month_bars
+    name: stockout_trend
+    at: [8, 6, 4, 6]
+    dataset: inv_all_months
+    measure: [stockout_rate, Stockout rate]
+    title: Stockout rate by month
+    description: All months · share of store-product-days with no stock
+    format: pct
+    colour: amber
+  - type: area
+    name: units_sold_by_region
+    at: [0, 12, 6, 6]
+    dataset: inv_all_months
+    measure: [units_sold, Units sold]
+    colour_by: [region, Region]
+    title: Units sold by region
+    description: All months · stacked, top edge = total
+    format: int
+  - type: heatmap
+    name: cover_store_category
+    at: [6, 12, 6, 6]
+    dataset: inv_metrics
+    x: [category, Category]
+    y: [store_name, Store]
+    measure: [days_of_cover, Days of cover]
+    title: Days of cover by store × category
+    description: Darker = more days of stock
+    format: one
+  - type: movers
+    name: movers_by_store
+    at: [0, 18, 6, 6]
+    dataset: movers_store
+    category: [store_name, Store]
+    value: [units_sold_yoy, Units sold YoY]
+    title: 'Biggest movers: stores'
+    description: Units sold YoY · stores without LY hidden
+  - type: movers
+    name: movers_by_category
+    at: [6, 18, 6, 6]
+    dataset: movers_category
+    category: [category, Category]
+    value: [units_sold_yoy, Units sold YoY]
+    title: 'Biggest movers: categories'
+    description: Units sold YoY
+  - type: bars_cy_ly
+    name: units_sold_by_category
+    at: [0, 24, 6, 6]
+    dataset: inv_metrics
+    category: [category, Category]
+    current: [units_sold, Units sold]
+    last_year: [units_sold_py, Units sold LY]
+    title: Units sold by category
+    description: Largest first · blue CY, grey LY
+    format: int
+  - type: bars
+    name: cover_by_category
+    at: [6, 24, 6, 6]
+    dataset: inv_metrics
+    category: [category, Category]
+    measure: [days_of_cover, Days of cover]
+    title: Days of cover by category
+    description: Highest first
+    format: one
+  - type: scorecard
+    name: store_stock_scorecard
+    at: [0, 30, 12, 5]
+    dataset: scorecard_store
+    columns:
+    - [store_name, Store]
+    - [region, Region]
+    - [stock_on_hand, Stock on hand, int]
+    - [units_sold, Units sold, int]
+    - [units_sold_yoy, Units sold YoY, null, yoy]
+    - [avg_stock, Avg stock, int]
+    - [days_of_cover, Days of cover, one]
+    - [days_of_cover_yoy, Cover YoY]
+    - [stockout_rate, Stockout rate, pct]
+    - [stockout_rate_yoy_pts, Stockout YoY, null, yoy_inverted]
+    - [inventory_turnover, Turnover, one]
+    title: Store stock scorecard
+    description: Filtered months · stock on hand = latest day · — = no data for the same days last year
+- name: products
+  title: Products & replenishment
+  widgets:
+  - type: text
+    name: products_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Products & replenishment
+
+      Deliveries, sell-through and stock per product, against last year. Suppliers deliver every Monday what sold the week before, in cases of 6.
+  - type: freshness
+    name: products_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_units_received
+    at: [0, 2, 2, 4]
+    dataset: inv_metrics
+    measure: units_received
+    target: units_received_py
+    title: Units received
+    description: Opening stock and deliveries
+    format: int
+    better: neutral
+  - type: kpi
+    name: kpi_daily_sales
+    at: [2, 2, 2, 4]
+    dataset: inv_metrics
+    measure: avg_daily_units_sold
+    target: avg_daily_units_sold_py
+    title: Units sold per day
+    description: Average over the days
+    format: one
+  - type: kpi
+    name: kpi_avg_stock
+    at: [4, 2, 2, 4]
+    dataset: inv_metrics
+    measure: avg_stock
+    target: avg_stock_py
+    title: Average stock
+    description: Units on hand, averaged
+    format: int
+    better: neutral
+  - type: kpi
+    name: kpi_stockout_days
+    at: [6, 2, 2, 4]
+    dataset: inv_metrics
+    measure: stockout_days
+    target: stockout_days_py
+    title: Stockout days
+    description: Store-product-days with no stock
+    format: int
+    better: down
+  - type: kpi
+    name: kpi_cover_products
+    at: [8, 2, 2, 4]
+    dataset: inv_metrics
+    measure: days_of_cover
+    target: days_of_cover_py
+    title: Days of cover
+    description: Avg stock ÷ avg daily units sold
+    format: one
+    better: neutral
+  - type: kpi
+    name: kpi_turnover_products
+    at: [10, 2, 2, 4]
+    dataset: inv_metrics
+    measure: inventory_turnover
+    target: inventory_turnover_py
+    title: Turnover
+    description: Units sold ÷ avg stock
+    format: one
+  - type: trend
+    name: received_vs_sold
+    at: [0, 6, 6, 6]
+    dataset: inv_all_months
+    series:
+    - [units_received, Received]
+    - [units_sold, Sold]
+    title: Units received vs sold
+    description: 'All months · blue: received, grey: sold · close lines = stable stock'
+    format: int
+  - type: trend
+    name: sold_trend
+    at: [6, 6, 6, 6]
+    dataset: inv_all_months
+    series:
+    - [units_sold, Units sold]
+    - [units_sold_py, Units sold LY]
+    title: Units sold vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: int
+  - type: scatter
+    name: product_matrix
+    at: [0, 12, 6, 7]
+    dataset: inv_metrics
+    x: [avg_daily_units_sold, Units sold per day]
+    y: [days_of_cover, Days of cover]
+    colour_by: [product_name, Product]
+    title: Sales pace vs cover
+    description: Fast sellers with little cover = stockout risk
+    x_format: one
+    y_format: one
+  - type: bars
+    name: stockout_by_product
+    at: [6, 12, 6, 7]
+    dataset: inv_metrics
+    category: [product_name, Product]
+    measure: [stockout_rate, Stockout rate]
+    title: Stockout rate by product
+    description: Highest first
+    format: pct
+    colour: amber
+  - type: bars
+    name: sold_by_store
+    at: [0, 19, 6, 6]
+    dataset: inv_metrics
+    category: [store_name, Store]
+    measure: [units_sold, Units sold]
+    title: Units sold by store
+    description: Highest first
+    format: int
+  - type: bars
+    name: stock_by_store
+    at: [6, 19, 6, 6]
+    dataset: inv_metrics
+    category: [store_name, Store]
+    measure: [avg_stock, Average stock]
+    title: Average stock by store
+    description: Highest first
+    format: int
+  - type: scorecard
+    name: product_scorecard
+    at: [0, 25, 12, 5]
+    dataset: scorecard_product
+    columns:
+    - [product_name, Product]
+    - [category, Category]
+    - [units_received, Received, int]
+    - [units_sold, Sold, int]
+    - [units_sold_yoy, Sold YoY, null, yoy]
+    - [avg_stock, Avg stock, int]
+    - [days_of_cover, Days of cover, one]
+    - [stockout_days, Stockout days, int]
+    - [inventory_turnover, Turnover, one]
+    title: Product scorecard
+    description: Filtered months · — = no data for the same days last year
+- name: about
+  title: About
+  widgets:
+  - type: text
+    name: about_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## About this dashboard
+
+      What the dashboard shows, where the numbers come from, and how fresh they are. All data is synthetic: the simulator derives the stock movements from the POS sales.
+  - type: freshness
+    name: about_freshness
+    at: [9, 0, 3, 2]
+  - type: status
+    name: data_status_table
+    at: [0, 2, 6, 6]
+  - type: text
+    name: about_how_to_read
+    at: [6, 2, 6, 6]
+    markdown: |
+      ### How to read it
+
+      - **Filters** (month, region, store, category, month status) sit in the filter panel and apply to every page.
+      - **Month status** starts at *Closed month*, so the running month does not pull the trends down; add *Month to date* to see it.
+      - **Period:** KPI cards, the heatmap, category and store charts and the scorecards follow the month filter (default: the last 3 complete months). Trend charts always show every month.
+      - **Stock is a level, not a flow:** stock on hand is the latest day and ignores the month filter; average stock averages the days of the period.
+      - **CY vs LY:** every KPI card shows the current value, last year (**LY**) and the change %. LY means the same stores, products and calendar days one year earlier.
+      - **Charts:** blue is this year, grey is last year.
+      - **Access:** you see only your regions; stock value needs cost access (ABAC).
+  - type: text
+    name: about_kpis_stock
+    at: [0, 8, 6, 3]
+    markdown: |
+      ### KPI definitions: stock
+
+      - **Stock on hand:** units in stock on the latest day.
+      - **Stock value:** stock on hand × current unit cost.
+      - **Average stock:** closing stock per day, averaged over the days.
+      - **Days of cover:** average stock ÷ average units sold per day.
+      - **Stockout rate:** store-product-days with no stock ÷ all store-product-days.
+  - type: text
+    name: about_kpis_flow
+    at: [6, 8, 6, 3]
+    markdown: |
+      ### KPI definitions: flow
+
+      - **Units received:** opening stock and supplier deliveries (Mondays, last week's net sales in cases of 6).
+      - **Units sold:** units on sales receipts; returns are counted separately.
+      - **Inventory turnover:** units sold ÷ average stock in the period.
+      - **Negative stock** (more sold than in stock) is flagged on the Platform Ops data-quality page.
+  - type: text
+    name: about_lineage
+    at: [0, 11, 12, 2]
+    markdown: |
+      ### Where the data comes from
+
+      Back-office stock movements in Neon (opening, deliveries, sales, returns) → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (closing stock per store, product and day, with the sales project's store and product data) → **metric view** (`inventory_metrics`) → this dashboard. Every run checks the gold closing stock against the source's stock on hand.
+  - type: owner
+    name: about_owner
+    at: [0, 13, 12, 2]
+- name: filters
+  title: Filters
+  type: filters
+  widgets:
+  - type: filter
+    name: filter_month
+    at: [0, 0, 3, 2]
+    title: Month
+    widget: date_range
+    field: month
+    fields_on: [inv_metrics]
+    params_on: [scorecard_store, scorecard_product, movers_store, movers_category]
+    param: period
+    default: last_3_complete_months
+  - type: filter
+    name: filter_region
+    at: [3, 0, 2, 2]
+    title: Region
+    widget: multi_select
+    field: region
+    fields_on: [inv_metrics, inv_all_months, inv_current, scorecard_store, movers_store]
+    params_on: [scorecard_product, movers_category]
+    param: region
+  - type: filter
+    name: filter_store
+    at: [5, 0, 3, 2]
+    title: Store
+    widget: multi_select
+    field: store_name
+    fields_on: [inv_metrics, inv_all_months, inv_current, scorecard_store, movers_store]
+    params_on: [scorecard_product, movers_category]
+    param: store
+  - type: filter
+    name: filter_category
+    at: [8, 0, 2, 2]
+    title: Category
+    widget: multi_select
+    field: category
+    fields_on: [inv_metrics, inv_all_months, inv_current, scorecard_product, movers_category]
+    params_on: [scorecard_store, movers_store]
+    param: category
+  - type: filter
+    name: filter_month_status
+    at: [10, 0, 2, 2]
+    title: Month status
+    widget: multi_select
+    field: month_status
+    fields_on: [inv_metrics, inv_all_months]
+    params_on: [scorecard_store, scorecard_product, movers_store, movers_category]
+    param: month_status
+    default: closed_month

@@ -97,7 +97,11 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
           cache-dependency-path: requirements-dev.txt
-      - run: pip install -r requirements-dev.txt
+      # The bundles' Python resources run in .venv (databricks.yml: python.venv_path).
+      - run: |
+          python -m venv .venv
+          .venv/bin/pip install -r requirements-dev.txt
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       - run: bash scripts/install_databricks_cli.sh
       - run: bash scripts/bundle.sh "${{ matrix.project }}" dev validate
       - run: bash scripts/bundle.sh "${{ matrix.project }}" prod validate

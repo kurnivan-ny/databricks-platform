@@ -1,0 +1,586 @@
+# Dashboard spec: projects/sales/dashboards/sales_overview.lvdash.json is generated from this file.
+#   python scripts/build_dashboards.py generate   (check: verify the JSON is up to date)
+# Widget types and keys: shared/python/platform_common/dashboards (docs/dashboards.md).
+project: sales
+schedule: Daily 06:00 UTC
+layout_version: GRID_V1
+datasets:
+- {name: store_metrics, display: Store metrics (metric view), metric_view: sales_store_metrics}
+- {name: store_trend, display: 'Store metrics, all months (trend charts)', metric_view: sales_store_metrics}
+- {name: category_metrics, display: Category metrics (metric view), metric_view: sales_category_metrics}
+- name: data_freshness
+  display: Data freshness
+  sql: |
+    SELECT
+      MAX(last_altered) AS refreshed_at,
+      concat(date_format(MAX(last_altered), 'd MMM yyyy, HH:mm'), ' UTC') AS refreshed_label,
+      ROUND((unix_timestamp(current_timestamp()) - unix_timestamp(MAX(last_altered))) / 3600, 1) AS hours_since_refresh
+    FROM information_schema.tables
+    WHERE table_schema = current_schema()
+      AND table_name IN ('sales_store_daily', 'sales_store_monthly', 'sales_category_monthly')
+- name: data_status
+  display: Data status
+  sql: |
+    WITH refresh AS (
+      SELECT MAX(last_altered) AS refreshed_at
+      FROM information_schema.tables
+      WHERE table_schema = current_schema() AND table_name IN ('sales_store_daily', 'sales_store_monthly', 'sales_category_monthly')
+    ),
+    coverage AS (
+      SELECT MIN(business_date) AS data_from, MAX(business_date) AS data_through,
+             COUNT(DISTINCT store_id) AS stores
+      FROM sales_store_daily
+    ),
+    latest AS (
+      SELECT COUNT(DISTINCT store_id) AS stores_reporting
+      FROM sales_store_daily
+      WHERE business_date = (SELECT MAX(business_date) FROM sales_store_daily)
+    )
+    SELECT 1 AS sort_order, 'Last refresh (UTC)' AS item, date_format(refreshed_at, 'yyyy-MM-dd HH:mm') AS detail FROM refresh
+    UNION ALL
+    SELECT 2, 'Refresh status',
+           CASE WHEN timestampdiff(HOUR, refreshed_at, current_timestamp()) <= 26 THEN 'On schedule'
+                ELSE concat('Late: last refresh ', CAST(timestampdiff(HOUR, refreshed_at, current_timestamp()) AS STRING), ' h ago. Check the sales_daily job.') END
+    FROM refresh
+    UNION ALL
+    SELECT 3, 'Data from', CAST(data_from AS STRING) FROM coverage
+    UNION ALL
+    SELECT 4, 'Data through', CAST(data_through AS STRING) FROM coverage
+    UNION ALL
+    SELECT 5, 'Stores reporting on the latest day', concat(CAST(stores_reporting AS STRING), ' of ', CAST(stores AS STRING)) FROM latest CROSS JOIN coverage
+    UNION ALL
+    SELECT 6, 'Refresh schedule', 'Daily at 06:00 UTC (job sales_daily)'
+    UNION ALL
+    SELECT 7, 'Source', concat(current_catalog(), '.', current_schema(), '.sales_store_metrics and .sales_category_metrics (metric views)')
+    ORDER BY sort_order
+- name: scorecard_sales
+  display: Store sales scorecard
+  parameters: [period, store_type]
+  sql: |
+    WITH per_store AS (
+      SELECT
+        store_name,
+        region,
+        MEASURE(net_sales) AS net_sales,
+        MEASURE(net_sales_yoy) AS net_sales_yoy,
+        MEASURE(same_store_sales_growth) AS same_store_sales_growth,
+        MEASURE(gross_margin) AS gross_margin,
+        MEASURE(gross_margin_pct) AS gross_margin_pct,
+        MEASURE(gross_margin_pct_yoy_pts) AS gross_margin_pct_yoy_pts,
+        MEASURE(sales_per_m2) AS sales_per_m2,
+        MEASURE(sales_per_m2_yoy) AS sales_per_m2_yoy,
+        MEASURE(return_rate) AS return_rate,
+        MEASURE(discount_rate) AS discount_rate
+      FROM sales_store_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:store_type) = 0 OR array_contains(:store_type, comparable_status))
+      GROUP BY store_name, region
+    )
+    SELECT
+      store_name,
+      region,
+      net_sales,
+      @yoy(net_sales_yoy),
+      @yoy(same_store_sales_growth),
+      gross_margin,
+      gross_margin_pct,
+      @yoy_pts(gross_margin_pct_yoy_pts),
+      sales_per_m2,
+      @yoy(sales_per_m2_yoy),
+      return_rate,
+      discount_rate
+    FROM per_store
+    ORDER BY net_sales DESC
+- name: scorecard_store
+  display: Store performance scorecard
+  parameters: [period, store_type]
+  sql: |
+    WITH per_store AS (
+      SELECT
+        store_name,
+        region,
+        MEASURE(traffic) AS traffic,
+        MEASURE(traffic_yoy) AS traffic_yoy,
+        MEASURE(conversion_rate) AS conversion_rate,
+        MEASURE(conversion_rate_yoy_pts) AS conversion_rate_yoy_pts,
+        MEASURE(atv) AS atv,
+        MEASURE(atv_yoy) AS atv_yoy,
+        MEASURE(upt) AS upt,
+        MEASURE(upt_yoy) AS upt_yoy,
+        MEASURE(asp) AS asp,
+        MEASURE(asp_yoy) AS asp_yoy
+      FROM sales_store_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:store_type) = 0 OR array_contains(:store_type, comparable_status))
+      GROUP BY store_name, region
+    )
+    SELECT
+      store_name,
+      region,
+      traffic,
+      @yoy(traffic_yoy),
+      conversion_rate,
+      @yoy_pts(conversion_rate_yoy_pts),
+      atv,
+      @yoy(atv_yoy),
+      upt,
+      @yoy(upt_yoy),
+      asp,
+      @yoy(asp_yoy)
+    FROM per_store
+    ORDER BY traffic DESC
+- name: movers_store
+  display: Biggest movers by store
+  parameters: [period, store_type]
+  sql: |
+    WITH per_store AS (
+      SELECT store_name, region, CAST(MEASURE(net_sales_yoy) AS DOUBLE) AS net_sales_yoy
+      FROM sales_store_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:store_type) = 0 OR array_contains(:store_type, comparable_status))
+      GROUP BY store_name, region
+    )
+    SELECT store_name, region, net_sales_yoy, CASE WHEN net_sales_yoy >= 0 THEN 'Growing' ELSE 'Declining' END AS direction
+    FROM per_store
+    WHERE net_sales_yoy IS NOT NULL
+- name: movers_category
+  display: Biggest movers by category
+  parameters: [period, region, store]
+  sql: |
+    WITH cells AS (
+      SELECT category, store_name,
+             CAST(MEASURE(net_sales) AS DOUBLE) AS net_sales,
+             CAST(MEASURE(net_sales_py) AS DOUBLE) AS net_sales_py
+      FROM sales_category_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:region) = 0 OR array_contains(:region, region))
+        AND (size(:store) = 0 OR array_contains(:store, store_name))
+      GROUP BY category, store_name
+    ),
+    per_category AS (
+      SELECT category, SUM(net_sales) / NULLIF(SUM(net_sales_py), 0) - 1 AS net_sales_yoy
+      FROM cells
+      WHERE net_sales_py IS NOT NULL
+      GROUP BY category
+    )
+    SELECT category, net_sales_yoy, CASE WHEN net_sales_yoy >= 0 THEN 'Growing' ELSE 'Declining' END AS direction
+    FROM per_category
+    WHERE net_sales_yoy IS NOT NULL
+pages:
+- name: sales
+  title: Sales
+  widgets:
+  - type: text
+    name: sales_header
+    at: [0, 0, 9, 2]
+    markdown: |-
+      ## Sales performance
+
+      Net sales, like-for-like growth and margin. Every comparison is against the same months last year. Use the filter panel to narrow by month, region or store.
+  - type: freshness
+    name: sales_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_net_sales
+    at: [0, 2, 2, 4]
+    dataset: store_metrics
+    measure: net_sales
+    target: net_sales_py
+    title: Net sales
+    description: Excl. VAT
+    format: usd
+  - type: kpi
+    name: kpi_sssg
+    at: [2, 2, 2, 4]
+    dataset: store_metrics
+    measure: comp_net_sales
+    target: comp_net_sales_py
+    title: Same-store sales
+    description: Comparable stores · change % = SSSG
+    format: usd
+  - type: kpi
+    name: kpi_gross_margin_pct
+    at: [4, 2, 2, 4]
+    dataset: store_metrics
+    measure: gross_margin_pct
+    target: gross_margin_pct_py
+    title: Gross margin %
+    description: Margin ÷ net sales
+    format: pct
+  - type: kpi
+    name: kpi_sales_per_m2
+    at: [6, 2, 2, 4]
+    dataset: store_metrics
+    measure: sales_per_m2
+    target: sales_per_m2_py
+    title: Sales per m²
+    description: Monthly, not annualised
+    format: usd
+  - type: kpi
+    name: kpi_return_rate
+    at: [8, 2, 2, 4]
+    dataset: store_metrics
+    measure: return_rate
+    target: return_rate_py
+    title: Return rate
+    description: Lower is better
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_discount_rate
+    at: [10, 2, 2, 4]
+    dataset: store_metrics
+    measure: discount_rate
+    target: discount_rate_py
+    title: Discount rate
+    description: Lower is better
+    format: pct
+    better: down
+  - type: trend
+    name: net_sales_trend
+    at: [0, 6, 8, 6]
+    dataset: store_trend
+    series:
+    - [net_sales, Net sales]
+    - [net_sales_py, Net sales LY]
+    title: Net sales vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: usd
+  - type: month_bars
+    name: sssg_trend
+    at: [8, 6, 4, 6]
+    dataset: store_trend
+    measure: [same_store_sales_growth, SSSG]
+    title: Same-store sales growth by month
+    description: All months · comparable stores only
+    format: pct
+  - type: area
+    name: net_sales_by_region
+    at: [0, 12, 6, 6]
+    dataset: store_trend
+    measure: [net_sales, Net sales]
+    colour_by: [region, Region]
+    title: Net sales by region
+    description: All months · stacked, top edge = total
+    format: usd
+  - type: heatmap
+    name: growth_store_category
+    at: [6, 12, 6, 6]
+    dataset: category_metrics
+    x: [category, Category]
+    y: [store_name, Store]
+    measure: [net_sales_yoy, Net sales YoY]
+    title: Growth by store × category
+    description: Net sales YoY · darker = faster · grey = no LY
+    format: pct
+  - type: movers
+    name: movers_by_store
+    at: [0, 18, 6, 6]
+    dataset: movers_store
+    category: [store_name, Store]
+    value: [net_sales_yoy, Net sales YoY]
+    title: 'Biggest movers: stores'
+    description: Net sales YoY · stores without LY hidden
+  - type: movers
+    name: movers_by_category
+    at: [6, 18, 6, 6]
+    dataset: movers_category
+    category: [category, Category]
+    value: [net_sales_yoy, Net sales YoY]
+    title: 'Biggest movers: categories'
+    description: Net sales YoY · like-for-like stores
+  - type: bars_cy_ly
+    name: net_sales_by_category
+    at: [0, 24, 6, 6]
+    dataset: category_metrics
+    category: [category, Category]
+    current: [net_sales, Net sales]
+    last_year: [net_sales_py, Net sales LY]
+    title: Net sales by category
+    description: Largest first · blue CY, grey LY
+    format: usd
+  - type: bars
+    name: margin_by_category
+    at: [6, 24, 6, 6]
+    dataset: category_metrics
+    category: [category, Category]
+    measure: [gross_margin_pct, Gross margin %]
+    title: Gross margin % by category
+    description: Highest first
+    format: pct
+  - type: scorecard
+    name: store_sales_scorecard
+    at: [0, 30, 12, 5]
+    dataset: scorecard_sales
+    columns:
+    - [store_name, Store]
+    - [region, Region]
+    - [net_sales, Net sales, usd]
+    - [net_sales_yoy, Net sales YoY, null, yoy]
+    - [same_store_sales_growth, SSSG, null, yoy]
+    - [gross_margin, Gross margin, usd]
+    - [gross_margin_pct, GM %, pct]
+    - [gross_margin_pct_yoy_pts, GM % YoY, null, yoy]
+    - [sales_per_m2, Sales / m², usd]
+    - [sales_per_m2_yoy, Sales / m² YoY, null, yoy]
+    - [return_rate, Return rate, pct]
+    - [discount_rate, Discount rate, pct]
+    title: Store sales scorecard
+    description: Filtered months · — = no data for the same months last year
+- name: store_performance
+  title: Store performance
+  widgets:
+  - type: text
+    name: store_header
+    at: [0, 0, 9, 2]
+    markdown: |-
+      ## Store performance
+
+      Footfall, conversion and basket size per store, against the same months last year. ATV = UPT × ASP.
+  - type: freshness
+    name: store_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_traffic
+    at: [0, 2, 2, 4]
+    dataset: store_metrics
+    measure: traffic
+    target: traffic_py
+    title: Traffic
+    description: Door-counter visitors
+    format: num2
+  - type: kpi
+    name: kpi_transactions
+    at: [2, 2, 2, 4]
+    dataset: store_metrics
+    measure: transactions
+    target: transactions_py
+    title: Transactions
+    description: Sales receipts
+    format: num2
+  - type: kpi
+    name: kpi_conversion
+    at: [4, 2, 2, 4]
+    dataset: store_metrics
+    measure: conversion_rate
+    target: conversion_rate_py
+    title: Conversion rate
+    description: Transactions ÷ traffic
+    format: pct
+  - type: kpi
+    name: kpi_atv
+    at: [6, 2, 2, 4]
+    dataset: store_metrics
+    measure: atv
+    target: atv_py
+    title: ATV
+    description: Avg transaction value
+    format: usd
+  - type: kpi
+    name: kpi_upt
+    at: [8, 2, 2, 4]
+    dataset: store_metrics
+    measure: upt
+    target: upt_py
+    title: UPT
+    description: Units per transaction
+    format: num2
+  - type: kpi
+    name: kpi_asp
+    at: [10, 2, 2, 4]
+    dataset: store_metrics
+    measure: asp
+    target: asp_py
+    title: ASP
+    description: Avg selling price
+    format: usd
+  - type: trend
+    name: traffic_trend
+    at: [0, 6, 6, 6]
+    dataset: store_trend
+    series:
+    - [traffic, Traffic]
+    - [traffic_py, Traffic LY]
+    title: Traffic vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: num2
+  - type: trend
+    name: conversion_trend
+    at: [6, 6, 6, 6]
+    dataset: store_trend
+    series:
+    - [conversion_rate, Conversion]
+    - [conversion_rate_py, Conversion LY]
+    title: Conversion rate vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: pct
+  - type: scatter
+    name: store_matrix
+    at: [0, 12, 6, 7]
+    dataset: store_metrics
+    x: [traffic, Traffic]
+    y: [conversion_rate, Conversion rate]
+    colour_by: [store_name, Store]
+    title: Footfall vs conversion
+    description: Busy but low conversion = opportunity
+    x_format: num
+    y_format: pct
+  - type: bars
+    name: conversion_by_store
+    at: [6, 12, 6, 7]
+    dataset: store_metrics
+    category: [store_name, Store]
+    measure: [conversion_rate, Conversion rate]
+    title: Conversion rate by store
+    description: Highest first
+    format: pct
+  - type: bars
+    name: traffic_by_store
+    at: [0, 19, 6, 6]
+    dataset: store_metrics
+    category: [store_name, Store]
+    measure: [traffic, Traffic]
+    title: Traffic by store
+    description: Highest first
+    format: num
+  - type: bars
+    name: net_sales_by_store
+    at: [6, 19, 6, 6]
+    dataset: store_metrics
+    category: [store_name, Store]
+    measure: [net_sales, Net sales]
+    title: Net sales by store
+    description: Highest first
+    format: usd
+  - type: scorecard
+    name: store_performance_scorecard
+    at: [0, 25, 12, 5]
+    dataset: scorecard_store
+    columns:
+    - [store_name, Store]
+    - [region, Region]
+    - [traffic, Traffic, num2]
+    - [traffic_yoy, Traffic YoY, null, yoy]
+    - [conversion_rate, Conversion, pct]
+    - [conversion_rate_yoy_pts, Conversion YoY, null, yoy]
+    - [atv, ATV, usd]
+    - [atv_yoy, ATV YoY, null, yoy]
+    - [upt, UPT, num2]
+    - [upt_yoy, UPT YoY, null, yoy]
+    - [asp, ASP, usd]
+    - [asp_yoy, ASP YoY, null, yoy]
+    title: Store performance scorecard
+    description: Filtered months · — = no data for the same months last year
+- name: about
+  title: About
+  widgets:
+  - type: text
+    name: about_header
+    at: [0, 0, 9, 2]
+    markdown: |-
+      ## About this dashboard
+
+      What the dashboard shows, where the numbers come from, and how fresh they are. All data is synthetic: a simulated point-of-sale database in Neon, ingested by the sales_daily job.
+  - type: freshness
+    name: about_freshness
+    at: [9, 0, 3, 2]
+  - type: status
+    name: data_status_table
+    at: [0, 2, 6, 6]
+  - type: text
+    name: about_how_to_read
+    at: [6, 2, 6, 6]
+    markdown: |
+      ### How to read it
+
+      - **Filters** (month, region, store, store type) sit in the filter panel and apply to every page.
+      - **Period:** KPI cards, the heatmap, category charts and scorecards follow the month filter (default: the last 3 complete months). Trend charts always show every month.
+      - **LY gaps:** growth is only meaningful for months that have data one year earlier. Selecting months without LY inflates growth; SSSG already excludes them.
+      - **CY vs LY:** every KPI card shows the current value, last year (**LY**) and the change %. LY means the same stores and the same calendar days one year earlier.
+      - **Charts:** blue is this year, grey is last year.
+      - **Comparable stores** have traded 12 full calendar months; only they count towards SSSG.
+      - **Money** is in USD, net of VAT.
+      - **Ratios** are ratios of sums at the level you filter to, never averages of per-store ratios.
+  - type: text
+    name: about_kpis_sales
+    at: [0, 8, 6, 3]
+    markdown: |
+      ### KPI definitions: sales
+
+      - **Net sales:** gross sales − discounts − returns, excl. VAT.
+      - **Same-store sales growth (SSSG):** net sales of comparable stores ÷ their net sales on the same days last year − 1.
+      - **Gross margin %:** (net sales − COGS) ÷ net sales.
+      - **Sales per m²:** monthly net sales ÷ selling area (not annualised).
+      - **Return rate:** returns ÷ gross sales.
+      - **Discount rate:** discounts ÷ gross sales.
+  - type: text
+    name: about_kpis_store
+    at: [6, 8, 6, 3]
+    markdown: |
+      ### KPI definitions: store performance
+
+      - **Traffic:** visitors counted by the door counter.
+      - **Transactions:** sales receipts (returns excluded).
+      - **Conversion rate:** transactions ÷ traffic.
+      - **ATV:** net sales ÷ transactions.
+      - **UPT:** units sold ÷ transactions.
+      - **ASP:** net sales ÷ units sold, so ATV = UPT × ASP.
+  - type: text
+    name: about_lineage
+    at: [0, 11, 12, 2]
+    markdown: |
+      ### Where the data comes from
+
+      The point-of-sale database in Neon (receipts, door counters, stores, products) → **bronze** (JDBC, incremental) → **silver** (cleaned, invalid rows quarantined) → **gold** (daily and monthly store tables) → **metric views** (`sales_store_metrics`, `sales_category_metrics`) → this dashboard.
+
+      Every KPI is defined once, in the metric views, so this dashboard, SQL and Genie return the same numbers. Full definitions: `docs/kpi-definitions.md` in the [databricks-platform repository](https://github.com/kurnivan-ny/databricks-platform).
+  - type: text
+    name: about_owner
+    at: [0, 13, 12, 2]
+    markdown: |
+      ### Owner & support
+
+      - **Owner:** kurnivan-ny
+      - **Code, change history and issues:** [github.com/kurnivan-ny/databricks-platform](https://github.com/kurnivan-ny/databricks-platform)
+      - **Questions or a number looks wrong?** [Open a GitHub issue](https://github.com/kurnivan-ny/databricks-platform/issues/new) and include the page, the filters you used and a screenshot.
+- name: filters
+  title: Filters
+  type: filters
+  widgets:
+  - type: filter
+    name: filter_month
+    at: [0, 0, 3, 2]
+    title: Month
+    widget: date_range
+    field: month
+    fields_on: [store_metrics, category_metrics]
+    params_on: [scorecard_sales, scorecard_store, movers_store, movers_category]
+    param: period
+    default: last_3_complete_months
+  - type: filter
+    name: filter_region
+    at: [3, 0, 3, 2]
+    title: Region
+    widget: multi_select
+    field: region
+    fields_on: [store_metrics, category_metrics, store_trend, scorecard_sales, scorecard_store, movers_store]
+    params_on: [movers_category]
+    param: region
+  - type: filter
+    name: filter_store
+    at: [6, 0, 3, 2]
+    title: Store
+    widget: multi_select
+    field: store_name
+    fields_on: [store_metrics, category_metrics, store_trend, scorecard_sales, scorecard_store, movers_store]
+    params_on: [movers_category]
+    param: store
+  - type: filter
+    name: filter_comparable
+    at: [9, 0, 3, 2]
+    title: Store type
+    widget: multi_select
+    field: comparable_status
+    fields_on: [store_metrics, store_trend]
+    params_on: [scorecard_sales, scorecard_store, movers_store]
+    param: store_type
