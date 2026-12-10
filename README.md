@@ -56,7 +56,7 @@ projects/<project>/   one Databricks Asset Bundle per project (databricks.yml)
   src/quality/        dq_checks.yml: DQX data-quality rules
   src/tables/         tables.yml registry + SQL SELECT files
   src/metric_views/   Unity Catalog metric views (KPI formulas)
-  src/<package>/      project Python (Neon OLTP simulator, KPI reference, checks)
+  src/<package>/      project Python (KPI reference, checks); `simulator/` is the Neon OLTP simulator
   src/jobs/           entrypoint.py: finds the code, runs platform_common.job_entrypoint
                       (+ the project's own commands)
   dashboards/         dashboard specs (*.spec.yml) and the generated AI/BI templates

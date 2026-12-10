@@ -30,12 +30,11 @@ PostgreSQL), ingested over JDBC.
   `__CATALOG__` tokens rendered per target like the dashboard). Genie queries run as the
   person asking, so the ABAC region filter and cost mask apply. Everyone has `CAN_RUN`.
 
-**Source system.** A simulated point-of-sale database in Neon (`src/sales/oltp/`, workflow
-`oltp-simulator.yml`): schema `pos` with stores, products (soft delete), store traffic,
-transactions and lines, plus the back-office schemas `inventory` (stock movements, stock on
-hand) and `finance` (store expenses, sales budget) that the simulator derives from the POS
-data for the inventory and finance projects. Neon has one branch, `main`; both the `dev` and `prod` catalogs read
-it with the read-only `lakehouse_ro` login in secret scope `neon-prod`. See
+**Source system.** A simulated retail business in Neon (`simulator/`, workflow
+`oltp-simulator.yml`): `pos` (stores, products, transactions, lines, traffic) is the main
+source here; the same database also holds `mdm`, `merch`, `crm`, `inventory`, `scm`, `hr` and
+`finance` for the other projects. Neon has one branch, `main`; both the `dev` and `prod`
+catalogs read it with the read-only `lakehouse_ro` login in secret scope `neon-prod`. See
 [the runbook](../../docs/runbook.md#neon-oltp-source-sales).
 
 **Ingestion** (`src/ingestion/sources.yml`, run by `platform_common.ingestion`): one entry per

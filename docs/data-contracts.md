@@ -234,3 +234,17 @@ Genie never show personal data. Only silver is masked, as a second line of defen
 2. **Decided:** forecasting trains and scores **weekly**.
 3. **Decided:** business users are granted only `semantic` (checked in PROD with a second
    account in phase 2.3); `gold` is revoked from them.
+
+## Deviations in the built simulator
+
+- `scm.purchase_orders` and `scm.store_orders` name the order time `ordered_at` (not
+  `created_at`), because `created_at` is the row-load watermark on every table.
+- `inventory.stock_movements` is unique on `(movement_type, source_ref, location_id, product_id)`
+  so one delivery order or PO can carry many products with `source_ref = do_id / po_id`.
+  `SALE` / `RETURN` use the date as `source_ref`.
+- Signs: `OPENING`, `RECEIPT`, `DC_RECEIPT`, `RETURN` are positive; `SALE`, `DC_ISSUE`,
+  `SHRINK`, `DAMAGE` negative; `COUNT_ADJ` either.
+- `scm.store_orders.reason = 'ONLINE'` is not produced; online orders are served directly
+  from DC or store stock and every one has a `scm.fulfillment_orders` row.
+- The virtual online store `S900` has NULL region, city, area and DC; the DCs `DC01` and `DC02`
+  exist only in `mdm.distribution_centers`.
