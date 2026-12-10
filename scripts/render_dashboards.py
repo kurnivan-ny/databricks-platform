@@ -80,8 +80,6 @@ def capture(dashboard: dict[str, Any], values: dict[str, str]) -> dict[str, Any]
         for schema in ("__SEMANTIC_SCHEMA__", "__GOLD_SCHEMA__")
         if schema in values
     ]
-    # The status datasets read <catalog>.ops.data_status (platform_common.dashboards.status).
-    prefixes.append((f"{values['__CATALOG__']}.ops.", "__CATALOG__.ops."))
     for dataset in dashboard.get("datasets", []):
         for concrete, tokenised in prefixes:
             asset = dataset.get("asset_name")

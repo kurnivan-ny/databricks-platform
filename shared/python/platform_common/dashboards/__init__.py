@@ -4,7 +4,7 @@
 
 Modules: `theme` (colours, formats, uiSettings), `widgets` (KPI cards, charts, tables),
 `filters` (the global filter panel), `sql` (query lines, parameters, text macros),
-`status` (freshness datasets read from `ops.data_status`) and `spec` (YAML -> dashboard JSON).
+`status` (freshness datasets read from `semantic.data_status`) and `spec` (YAML -> dashboard JSON).
 """
 
 from platform_common.dashboards.spec import build, build_file, load

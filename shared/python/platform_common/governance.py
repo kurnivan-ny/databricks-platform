@@ -50,11 +50,17 @@ REQUIRED_TAGS = {
 class Settings:
     catalog: str
     schema: str = "governance"  # holds the access table and the policy functions
-    viewer_schemas: tuple[str, ...] = ("gold", "semantic")  # granted to VIEWERS
+    viewer_schemas: tuple[str, ...] = ("semantic",)  # granted to VIEWERS
+    # Revoked from VIEWERS: the tables behind the semantic views. Their columns must still
+    # be tagged, because the policies filter and mask them when a view reads them.
+    revoked_schemas: tuple[str, ...] = ("gold",)
 
     def __post_init__(self) -> None:
-        for name in (self.catalog, self.schema, *self.viewer_schemas):
+        for name in (self.catalog, self.schema, *self.viewer_schemas, *self.revoked_schemas):
             validate_identifier(name)
+        overlap = set(self.viewer_schemas) & set(self.revoked_schemas)
+        if overlap:
+            raise ValueError(f"schemas both granted and revoked: {sorted(overlap)}")
 
     def name(self, obj: str) -> str:
         return qualified_name(self.catalog, self.schema, obj)
@@ -134,6 +140,9 @@ def grant_sql(settings: Settings) -> list[str]:
     for schema in settings.viewer_schemas:
         name = qualified_name(settings.catalog, schema)
         statements.append(f"GRANT USE SCHEMA, SELECT ON SCHEMA {name} TO {viewers}")
+    for schema in settings.revoked_schemas:
+        name = qualified_name(settings.catalog, schema)
+        statements.append(f"REVOKE ALL PRIVILEGES ON SCHEMA {name} FROM {viewers}")
     return statements
 
 
@@ -146,8 +155,9 @@ def schema_sql(settings: Settings) -> list[str]:
 
 
 def untagged_columns_sql(settings: Settings) -> str:
-    """Columns in the viewer schemas that match REQUIRED_TAGS but lack the tag."""
-    schemas = ", ".join(f"'{s}'" for s in settings.viewer_schemas)
+    """Columns in the viewer schemas, or behind them (revoked schemas), that match
+    REQUIRED_TAGS but lack the tag."""
+    schemas = ", ".join(f"'{s}'" for s in (*settings.viewer_schemas, *settings.revoked_schemas))
     checks = []
     for (key, value), patterns in REQUIRED_TAGS.items():
         like = " OR ".join(f"lower(c.column_name) LIKE '{p}'" for p in patterns)
@@ -205,6 +215,6 @@ def apply(
     execute(grant_sql(settings))
     log(
         f"{settings.catalog}: ABAC enforced for {VIEWERS} (except the deployer); "
-        f"read access to {', '.join(settings.viewer_schemas)}"
+        f"read access to {', '.join(settings.viewer_schemas)} only"
     )
     return run

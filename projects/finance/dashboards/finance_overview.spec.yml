@@ -114,19 +114,7 @@ datasets:
     WHERE budget_gap IS NOT NULL
 - data_status: finance
   extra: |
-    SELECT 5 AS sort_order, 'Months from' AS item, CAST(MIN(month) AS STRING) AS detail
-    FROM __CATALOG__.__GOLD_SCHEMA__.fct_finance_store_month
-    UNION ALL
-    SELECT 6, 'Months through', concat(CAST(MAX(month) AS STRING), ' (month to date)')
-    FROM __CATALOG__.__GOLD_SCHEMA__.fct_finance_store_month
-    UNION ALL
-    SELECT 7, 'Store-months with a budget',
-           concat(CAST(COUNT(budget_net_sales) AS STRING), ' of ', CAST(COUNT(*) AS STRING))
-    FROM __CATALOG__.__GOLD_SCHEMA__.fct_finance_store_month
-    UNION ALL
-    SELECT 8, 'Refresh schedule', 'Daily at 06:45 UTC (job finance_daily), after sales_daily'
-    UNION ALL
-    SELECT 9, 'Source', 'finance_metrics (metric view, semantic schema)'
+    SELECT sort_order, item, detail FROM __CATALOG__.__SEMANTIC_SCHEMA__.finance_data_coverage
 pages:
 - name: pnl
   title: Profit & loss

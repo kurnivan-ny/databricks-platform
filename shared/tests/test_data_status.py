@@ -6,7 +6,7 @@ from platform_common.data_status import create_view, view_sql
 
 def test_view_reads_gold_tables_ingestion_and_dq_per_project():
     sql = view_sql("prod")
-    assert sql.startswith("CREATE OR REPLACE VIEW `prod`.`ops`.`data_status`")
+    assert sql.startswith("CREATE OR REPLACE VIEW `prod`.`semantic`.`data_status`")
     assert "`prod`.information_schema.tables" in sql
     assert "table_schema = 'gold'" in sql
     assert "`prod`.`ops`.`ingestion_runs`" in sql and "`prod`.`ops`.`dq_results`" in sql
@@ -18,7 +18,11 @@ def test_create_view_makes_the_ops_tables_first():
     spark = FakeSpark()
     create_view(spark, "dev", log=lambda m: None)
     assert spark.statements[0].startswith("CREATE SCHEMA IF NOT EXISTS `dev`.`ops`")
-    assert spark.statements[-1].startswith("CREATE OR REPLACE VIEW `dev`.`ops`.`data_status`")
+    assert any(
+        s.startswith("CREATE OR REPLACE VIEW `dev`.`semantic`.`data_status`")
+        for s in spark.statements
+    )
+    assert spark.statements[-1] == "DROP VIEW IF EXISTS `dev`.`ops`.`data_status`"
     assert any("`ingestion_runs`" in s for s in spark.statements[:-1])
 
 
@@ -29,7 +33,7 @@ def test_datasets_keep_their_names_and_columns_but_read_the_view():
         assert f"AS {column}" in freshness["sql"] or column in freshness["sql"].split("\n")[1]
     assert "SELECT sort_order, item, detail" in status["sql"]
     for dataset in (freshness, status):
-        assert "FROM __CATALOG__.ops.data_status" in dataset["sql"]
+        assert "FROM __CATALOG__.__SEMANTIC_SCHEMA__.data_status" in dataset["sql"]
         assert "project = 'sales'" in dataset["sql"]
     with pytest.raises(ValueError):
         data_status_datasets("sales'; DROP")

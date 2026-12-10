@@ -197,6 +197,23 @@ def load_retired(directory: str | Path, published: list[str] | tuple[str, ...] =
     return retired
 
 
+def load_plain_views(directory: str | Path) -> list[tuple[str, str]]:
+    """``*.sql`` files next to the metric views: plain views published to the same schema
+    (e.g. a dashboard's data-coverage rows), so business users never need gold access.
+    Returns (name, SELECT) pairs; the file stem is the view name."""
+    return [
+        (validate_identifier(path.stem), path.read_text(encoding="utf-8"))
+        for path in sorted(Path(directory).glob("*.sql"))
+    ]
+
+
+def plain_view_statement(
+    name: str, select: str, catalog: str, schema: str, values: Mapping[str, str]
+) -> str:
+    body = render(select, values).strip().rstrip(";")
+    return f"CREATE OR REPLACE VIEW {qualified_name(catalog, schema, name)} AS\n{body}"
+
+
 def create_statement(
     definition: MetricViewDefinition, catalog: str, schema: str, values: Mapping[str, str]
 ) -> str:

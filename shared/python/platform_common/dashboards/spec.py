@@ -88,7 +88,7 @@ def _widget(entry: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
 
 
 def _expand_datasets(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """``- {data_status: sales}`` stands for the two datasets of ``ops.data_status``;
+    """``- {data_status: sales}`` stands for the two datasets of ``semantic.data_status``;
     an optional ``extra:`` adds dashboard-only status rows (see ``status.py``)."""
     expanded: list[dict[str, Any]] = []
     for entry in entries:

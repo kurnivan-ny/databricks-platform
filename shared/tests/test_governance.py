@@ -31,12 +31,12 @@ def test_enforce_runs_audit_then_table_functions_policies_and_grants_last():
     assert run[-len(grants) :] == grants
     assert grants == [
         "GRANT USE CATALOG ON CATALOG `prod` TO `account users`",
-        "GRANT USE SCHEMA, SELECT ON SCHEMA `prod`.`gold` TO `account users`",
         "GRANT USE SCHEMA, SELECT ON SCHEMA `prod`.`semantic` TO `account users`",
+        "REVOKE ALL PRIVILEGES ON SCHEMA `prod`.`gold` FROM `account users`",
     ]
     assert "CREATE SCHEMA IF NOT EXISTS `prod`.`semantic`" in run
     assert run.index("CREATE SCHEMA IF NOT EXISTS `prod`.`semantic`") < run.index(grants[0])
-    first_grant = next(i for i, s in enumerate(run) if s.startswith("GRANT"))
+    first_grant = next(i for i, s in enumerate(run) if s.startswith(("GRANT", "REVOKE")))
     last_policy = max(i for i, s in enumerate(run) if "POLICY" in s)
     assert last_policy < first_grant, "grants must come after the policies"
     assert spark.statements[0].startswith("SELECT c.table_schema"), "audit runs first"
@@ -75,7 +75,7 @@ def test_audit_covers_cost_and_region_columns_of_tables_only():
     assert "lower(c.column_name) LIKE 'cogs%'" in sql
     assert "lower(c.column_name) LIKE 'region'" in sql
     assert "t.table_type IN ('MANAGED', 'EXTERNAL')" in sql
-    assert "c.table_schema IN ('gold', 'semantic')" in sql
+    assert "c.table_schema IN ('semantic', 'gold')" in sql
 
 
 def test_not_enforced_only_drops_policies():
@@ -91,3 +91,10 @@ def test_settings_reject_bad_identifiers():
         Settings(catalog="prod; DROP")
     with pytest.raises(ValueError):
         Settings(catalog="prod", viewer_schemas=("gold", "x-y"))
+
+
+def test_a_schema_cannot_be_granted_and_revoked():
+    from platform_common.governance import Settings
+
+    with pytest.raises(ValueError, match="both granted and revoked"):
+        Settings(catalog="prod", viewer_schemas=("gold", "semantic"))

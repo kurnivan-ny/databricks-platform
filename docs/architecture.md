@@ -128,8 +128,8 @@ approval.*
   token pattern is committed. Every credential is listed in [secrets.md](secrets.md).
 * **ABAC on `prod`** ([governance](../projects/governance/README.md)): governed tags on
   columns, a catalog-level row filter (region) and column mask (costs), and an access table
-  edited with SQL. Users not in the table see nothing; only gold is granted to
-  `account users`; the deploying identity is exempt.
+  edited with SQL. Users not in the table see nothing; only `semantic` (metric views
+  and status views) is granted to `account users`; the deploying identity is exempt.
 * Databricks reads Neon with a read-only login (`lakehouse_ro`, created with SQL so it is
   not a `neon_superuser`); only the simulator holds the writer login.
 * Pull requests from forks never receive secrets; bundle validation runs only for

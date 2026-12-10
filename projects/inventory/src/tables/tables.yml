@@ -5,12 +5,9 @@
 # read only through gold dim_* / fct_* (docs/data-contracts.md). The job runs after core
 # and sales_daily (06:30 UTC).
 #
-# Retired in phase 2.3, after the DEV reconciliation (not active yet):
+# Retired in phase 2.3 (retire: list at the end; reconciled in DEV and PROD):
 #   gold.inventory_store_product_daily  -> replaced by gold.fct_inventory_stock_day
 #   gold.inventory_metrics (metric view) -> replaced by <semantic>.inventory_metrics
-# retire:   # enable in phase 2.3 after reconciliation
-#   - gold.inventory_store_product_daily
-#   - gold.inventory_metrics
 
 settings:
   catalog: catalog
@@ -56,3 +53,8 @@ tables:
       stock_value_py: {sensitivity: confidential}
     expect_or_fail:
       closing_stock_present: closing_stock IS NOT NULL
+
+# ---------------------------------------------------------------------- retire (phase 2.3)
+# Replaced by fct_* (reconciled in DEV and PROD, 0 mismatches); remove once PROD ran it.
+retire:
+  - {schema: gold, name: inventory_store_product_daily, type: table}

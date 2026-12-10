@@ -44,6 +44,14 @@ def checks(settings: Settings, enforce: bool, query: Query) -> list[tuple[bool, 
     missing = [p for p in SEMANTIC_PRIVILEGES if (VIEWERS, p) not in granted]
     detail = f": missing {', '.join(missing)}" if missing else ""
     results.append((not missing, f"{VIEWERS} may read {semantic}{detail}"))
+    for schema in settings.revoked_schemas:
+        name = qualified_name(settings.catalog, schema)
+        left = sorted(
+            str(r[1]).upper()
+            for r in query(f"SHOW GRANTS ON SCHEMA {name}")
+            if str(r[0]).lower() == VIEWERS
+        )
+        results.append((not left, f"{VIEWERS} have no access to {name} (found: {left or 'none'})"))
     untagged = query(untagged_columns_sql(settings))
     names = ", ".join(f"{r[0]}.{r[1]}.{r[2]} ({r[3]})" for r in untagged)
     results.append(
@@ -77,6 +85,7 @@ def main(argv: list[str] | None = None) -> int:
         catalog=value("catalog"),
         schema=value("governance_schema"),
         viewer_schemas=tuple(s.strip() for s in value("viewer_schemas").split(",") if s.strip()),
+        revoked_schemas=tuple(s.strip() for s in value("revoked_schemas").split(",") if s.strip()),
     )
     warehouse = warehouse_by_name()
     results = checks(

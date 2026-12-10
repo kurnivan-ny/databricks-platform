@@ -85,19 +85,16 @@ tables:
       cogs_py: {sensitivity: confidential}
 
 # ---------------------------------------------------------------------- retire (phase 2.3)
-# Objects replaced by the core dimensions and the fct_* facts. Enable in phase 2.3, after
-# the old and new numbers are reconciled (the registry then drops them once).
-# retire:
-#   tables:
-#     - gold.sales_store_daily
-#     - gold.sales_store_monthly
-#     - gold.sales_category_monthly
-#     - silver.sales_stores
-#     - silver.sales_stores_history
-#     - silver.sales_products
-#     - silver.sales_products_history
-#     - bronze.sales_pos_stores
-#     - bronze.sales_pos_products
-#   views:
-#     - gold.sales_store_metrics      # now published to the semantic schema
-#     - gold.sales_category_metrics
+# Objects replaced by the core dimensions and the fct_* facts (reconciled in DEV and PROD,
+# 0 mismatches). Dropped IF EXISTS at the end of the build of their layer; remove this
+# list once PROD has run it.
+retire:
+  - {schema: gold, name: sales_store_daily, type: table}
+  - {schema: gold, name: sales_store_monthly, type: table}
+  - {schema: gold, name: sales_category_monthly, type: table}
+  - {schema: silver, name: sales_stores, type: table}
+  - {schema: silver, name: sales_stores_history, type: table}
+  - {schema: silver, name: sales_products, type: table}
+  - {schema: silver, name: sales_products_history, type: table}
+  - {schema: bronze, name: sales_pos_stores, type: table}
+  - {schema: bronze, name: sales_pos_products, type: table}

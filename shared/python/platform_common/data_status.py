@@ -1,4 +1,4 @@
-"""``<catalog>.ops.data_status``: one view with the freshness and run status of every project.
+"""``<catalog>.semantic.data_status``: one view with the freshness and run status of every project.
 
 Replaces the freshness and status SQL that each dashboard used to carry. One row per
 project and status item (long form, so a new item needs no new column)::
@@ -13,7 +13,9 @@ Ingestion and data quality come from ``ingestion_runs`` and ``dq_results`` (the 
 run of the project).
 Dashboards read it through ``platform_common.dashboards.data_status_datasets``.
 
-It is created by the governance job, which CI runs after every deploy and which runs daily,
+It lives in the semantic schema (the only one business users read) and runs with its
+owner's rights, so dashboard viewers need no access to ops or gold. It is created by the
+governance job, which CI runs after every deploy and which runs daily,
 so a new catalog or a changed definition is picked up without a separate step.
 """
 
@@ -29,11 +31,16 @@ VIEW = "data_status"
 LATE_AFTER_HOURS = 26  # the daily jobs run once a day; a little slack for slow runs
 
 
-def view_sql(catalog: str, ops_schema: str = "ops", gold_schema: str = "gold") -> str:
+def view_sql(
+    catalog: str,
+    ops_schema: str = "ops",
+    gold_schema: str = "gold",
+    view_schema: str = "semantic",
+) -> str:
     runs = qualified_name(catalog, ops_schema, RUNS)
     dq = qualified_name(catalog, ops_schema, DQ_RESULTS)
     tables = f"{qualified_name(catalog)}.information_schema.tables"
-    return f"""CREATE OR REPLACE VIEW {qualified_name(catalog, ops_schema, VIEW)}
+    return f"""CREATE OR REPLACE VIEW {qualified_name(catalog, view_schema, VIEW)}
 COMMENT 'Freshness, last ingestion and data quality per project; one row per project and item.'
 AS
 WITH projects AS (
@@ -113,13 +120,17 @@ def create_view(
     catalog: str,
     ops_schema: str = "ops",
     gold_schema: str = "gold",
+    view_schema: str = "semantic",
     log: Callable[[str], None] = print,
 ) -> str:
-    """Create the ops tables it reads if missing, then the view; returns its SQL."""
+    """Create the ops tables it reads if missing, then the view; returns its SQL.
+    Drops the phase 2.1 copy in the ops schema (admin-only, so viewers could not read it)."""
     from platform_common.ops_log import OpsLog
 
     OpsLog(spark, catalog, ops_schema).ensure_tables()
-    statement = view_sql(catalog, ops_schema, gold_schema)
+    spark.sql(f"CREATE SCHEMA IF NOT EXISTS {qualified_name(catalog, view_schema)}")
+    statement = view_sql(catalog, ops_schema, gold_schema, view_schema)
     spark.sql(statement)
-    log(f"created view {qualified_name(catalog, ops_schema, VIEW)}")
+    spark.sql(f"DROP VIEW IF EXISTS {qualified_name(catalog, ops_schema, VIEW)}")
+    log(f"created view {qualified_name(catalog, view_schema, VIEW)}")
     return statement
