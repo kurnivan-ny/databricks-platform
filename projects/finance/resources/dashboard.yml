@@ -1,5 +1,6 @@
 # AI/BI dashboard on the finance metric view. The committed template uses
-# __CATALOG__/__GOLD_SCHEMA__ tokens (metric-view datasets need fully qualified names);
+# __CATALOG__/__SEMANTIC_SCHEMA__ tokens (metric-view datasets need fully qualified names;
+# bare names in SQL datasets resolve against dataset_schema = the semantic schema);
 # scripts/bundle.sh renders it per target into .build/ before validate/deploy.
 resources:
   dashboards:
@@ -8,5 +9,5 @@ resources:
       file_path: ../.build/dashboards/finance_overview.lvdash.json
       warehouse_id: ${var.warehouse_id}
       dataset_catalog: ${var.catalog}
-      dataset_schema: ${var.gold_schema}
+      dataset_schema: ${var.semantic_schema}   # metric views
       embed_credentials: false

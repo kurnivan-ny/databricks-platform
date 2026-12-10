@@ -1,8 +1,16 @@
 # Table registry of the finance project, executed by platform_common.tables.
 # Logic lives in the SQL files (SELECT only); tables build top to bottom.
-# Cross-project read (declared, tested): the sales project's gold sales_store_monthly
-# (net sales, COGS, store attributes), so finance revenue always equals sales revenue.
-# The job therefore runs after sales_daily (06:45 UTC).
+# Cross-project read (declared, tested): the sales fact gold.fct_sales_store_month (net
+# sales, COGS, region, selling area), so finance revenue always equals sales revenue. Other
+# domains are read only through gold dim_* / fct_* (docs/data-contracts.md). The job runs
+# after core and sales_daily (06:45 UTC).
+#
+# Retired in phase 2.3, after the DEV reconciliation (not active yet):
+#   gold.finance_store_monthly  -> replaced by gold.fct_finance_store_month
+#   gold.finance_metrics (metric view) -> replaced by <semantic>.finance_metrics
+# retire:   # enable in phase 2.3 after reconciliation
+#   - gold.finance_store_monthly
+#   - gold.finance_metrics
 
 settings:
   catalog: catalog
@@ -38,10 +46,10 @@ tables:
   # ------------------------------------------------------------------ gold (P&L)
   # Additive amounts only; every ratio lives in the metric view. Costs and profit are
   # confidential (ABAC mask unless the user may see costs); region is row-filtered.
-  - name: finance_store_monthly
+  - name: fct_finance_store_month
     layer: gold
-    comment: Store P&L per month - net sales and COGS (sales project), budget, operating expenses by category, gross margin and operating profit.
-    sql: gold/finance_store_monthly.sql
+    comment: Store P&L per month - net sales and COGS (sales fact), budget, operating expenses by category, gross margin and operating profit. Keys, measures and region only; attributes in gold.dim_store.
+    sql: gold/fct_finance_store_month.sql
     write: replace
     column_tags:
       region: {row_scope: region}

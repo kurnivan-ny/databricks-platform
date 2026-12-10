@@ -1,4 +1,5 @@
--- Additive measures per store and business day.
+-- Additive measures per store and business day (fact: store x day).
+--   store attributes come from gold.dim_store, current version (core project)
 --   net sales = gross sales - discounts - returns (excl. VAT)
 --   COGS      = cost of units sold - cost of units returned
 --   transactions / units count SALE receipts only
@@ -42,8 +43,8 @@ SELECT
   COALESCE(l.return_transactions, 0) AS return_transactions,
   COALESCE(t.visitors, 0) AS traffic
 FROM store_days AS d
-JOIN ${catalog}.${silver_schema}.sales_stores AS s
-  ON s.store_id = d.store_id
+JOIN ${catalog}.${gold_schema}.dim_store AS s
+  ON s.store_id = d.store_id AND s.is_current
 LEFT JOIN line_totals AS l
   ON l.store_id = d.store_id AND l.business_date = d.business_date
 LEFT JOIN ${catalog}.${silver_schema}.sales_store_traffic AS t

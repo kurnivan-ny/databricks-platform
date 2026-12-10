@@ -86,22 +86,40 @@ def test_month_filter_leaves_trends_alone(project_dir):
 
 def test_gold_region_and_cost_columns_carry_abac_tags(project_dir):
     registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
-    gold = next(t for t in registry.tables if t.name == "inventory_store_product_daily")
+    gold = next(t for t in registry.tables if t.name == "fct_inventory_stock_day")
     (r_key, r_value) = next(k for k in REQUIRED_TAGS if k[0] == "row_scope")
     assert gold.column_tags["region"] == {r_key: r_value}
     assert gold.column_tags["stock_value"] == {"sensitivity": "confidential"}
 
 
-def test_reads_only_its_own_bronze_and_the_declared_sales_tables(project_dir):
-    allowed_sales = {"sales_stores", "sales_products"}
+def test_reads_only_its_own_tables_and_core_dimensions(project_dir):
+    """Other domains are read only through gold dim_* (core) - never their silver."""
+    allowed = {("gold_schema", "dim_store"), ("gold_schema", "dim_product")}
     for sql_file in (project_dir / "src" / "tables").rglob("*.sql"):
         refs = set(
             re.findall(r"\$\{\w+\}\.\$\{(\w+)\}\.(\w+)", sql_file.read_text(encoding="utf-8"))
         )
         for schema, table in refs:
-            assert table.startswith("inventory_") or (
-                schema == "silver_schema" and table in allowed_sales
-            ), (sql_file.name, table)
+            assert table.startswith("inventory_") or (schema, table) in allowed, (
+                sql_file.name,
+                table,
+            )
+
+
+def test_no_reference_to_the_retired_sales_tables(project_dir):
+    """Phase 2: silver.sales_* and the old gold tables are no longer read anywhere."""
+    retired = re.compile(
+        r"\bsales_(stores|products)\b|\bsales_store_monthly\b|\binventory_store_product_daily\b"
+    )
+    files = [*project_dir.joinpath("src").rglob("*"), *project_dir.joinpath("dashboards").glob("*")]
+    for path in files:
+        if path.is_file() and path.suffix in {".sql", ".yml", ".yaml", ".py", ".json"}:
+            text = "\n".join(
+                line
+                for line in path.read_text(encoding="utf-8").splitlines()
+                if not line.lstrip().startswith("#")
+            )
+            assert not retired.search(text), path
 
 
 def test_job_runs_after_sales_and_ends_with_the_reconciliation(project_dir):

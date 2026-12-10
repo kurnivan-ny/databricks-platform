@@ -59,7 +59,7 @@ def cmd_quality_checks(args, project: Path) -> None:
         run_checks,
     )
 
-    gold = qualified_name(args.catalog, args.gold_schema, "inventory_store_product_daily")
+    gold = qualified_name(args.catalog, args.gold_schema, "fct_inventory_stock_day")
     on_hand = qualified_name(args.catalog, args.silver_schema, "inventory_stock_on_hand")
     checks = [
         Check("gold_daily_not_empty", f"SELECT COUNT(*) FROM {gold}", expect_positive()),

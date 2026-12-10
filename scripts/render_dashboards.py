@@ -6,7 +6,8 @@ variables cannot reach inside the .lvdash.json file. Templates in
 ``projects/<p>/.build/dashboards/`` that the bundle deploys:
 
     __CATALOG__      -> the target's ``catalog`` variable
-    __GOLD_SCHEMA__  -> the target's ``gold_schema`` variable
+    __GOLD_SCHEMA__      -> the target's ``gold_schema`` variable (tables in SQL datasets)
+    __SEMANTIC_SCHEMA__  -> the target's ``semantic_schema`` variable (metric views)
 
 A bundle may leave out a variable whose token its templates do not use (platform_ops
 reads its tables by bare name); a template that uses it then fails as unrendered.
@@ -27,7 +28,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
-TOKENS = {"__CATALOG__": "catalog", "__GOLD_SCHEMA__": "gold_schema"}
+TOKENS = {
+    "__CATALOG__": "catalog",
+    "__GOLD_SCHEMA__": "gold_schema",
+    "__SEMANTIC_SCHEMA__": "semantic_schema",
+}
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 TEMPLATE_DIR, BUILD_DIR = "dashboards", Path(".build") / "dashboards"
 PATTERN = "*.lvdash.json"
@@ -67,19 +72,25 @@ def render_text(text: str, values: dict[str, str]) -> str:
 
 
 def capture(dashboard: dict[str, Any], values: dict[str, str]) -> dict[str, Any]:
-    """Replace this target's catalog.schema prefix with tokens in dataset references."""
-    if "__CATALOG__" not in values or "__GOLD_SCHEMA__" not in values:
+    """Replace this target's catalog.schema prefixes with tokens in dataset references."""
+    if "__CATALOG__" not in values:
         return dashboard  # this bundle's templates use no tokens
-    concrete = f"{values['__CATALOG__']}.{values['__GOLD_SCHEMA__']}."
-    tokenised = "__CATALOG__.__GOLD_SCHEMA__."
+    prefixes = [
+        (f"{values['__CATALOG__']}.{values[schema]}.", f"__CATALOG__.{schema}.")
+        for schema in ("__SEMANTIC_SCHEMA__", "__GOLD_SCHEMA__")
+        if schema in values
+    ]
+    # The status datasets read <catalog>.ops.data_status (platform_common.dashboards.status).
+    prefixes.append((f"{values['__CATALOG__']}.ops.", "__CATALOG__.ops."))
     for dataset in dashboard.get("datasets", []):
-        asset = dataset.get("asset_name")
-        if isinstance(asset, str) and asset.startswith(concrete):
-            dataset["asset_name"] = tokenised + asset[len(concrete) :]
-        if "queryLines" in dataset:
-            dataset["queryLines"] = [
-                line.replace(concrete, tokenised) for line in dataset["queryLines"]
-            ]
+        for concrete, tokenised in prefixes:
+            asset = dataset.get("asset_name")
+            if isinstance(asset, str) and asset.startswith(concrete):
+                dataset["asset_name"] = tokenised + asset[len(concrete) :]
+            if "queryLines" in dataset:
+                dataset["queryLines"] = [
+                    line.replace(concrete, tokenised) for line in dataset["queryLines"]
+                ]
     return dashboard
 
 

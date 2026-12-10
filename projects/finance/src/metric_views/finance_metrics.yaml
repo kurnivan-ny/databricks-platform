@@ -1,5 +1,7 @@
 # Unity Catalog metric view: store P&L KPIs by store, region and month.
-# Published by publish_metric_views as <catalog>.<gold_schema>.finance_metrics.
+# Published by publish_metric_views as <catalog>.<semantic_schema>.finance_metrics.
+# Star schema: the fact carries keys, measures and region (ABAC row filter); store name
+# and city come from core's current dim_store (join).
 # Costs, margins and profit are confidential: the ABAC mask empties them (and every
 # ratio built on them) for users without cost access.
 # Last year: `compare:` generates *_py (same store, month one year earlier), *_yoy =
@@ -8,7 +10,11 @@ version: 1.1
 comment: >-
   Store P&L per month: net sales against budget, gross margin, operating expenses by
   category, operating profit and margins, rent per m2. Costs and profit are confidential.
-source: ${catalog}.${gold_schema}.finance_store_monthly
+source: ${catalog}.${gold_schema}.fct_finance_store_month
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
 
 dimensions:
   - name: month
@@ -21,10 +27,10 @@ dimensions:
     expr: region
     display_name: Region
   - name: store_name
-    expr: store_name
+    expr: store.store_name
     display_name: Store
   - name: city
-    expr: city
+    expr: store.city
     display_name: City
   - name: month_status
     expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END

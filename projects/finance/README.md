@@ -14,11 +14,11 @@ bash scripts/bundle.sh finance dev verify   # every dashboard query + governance
 .venv/Scripts/python -m pytest projects/finance
 ```
 
-Needs the `sales` job first: finance reads revenue and COGS from sales gold.
+Needs the `core` and `sales` jobs first: finance reads revenue and COGS from `gold.fct_sales_store_month` and store attributes from `gold.dim_store`.
 
 ## What runs
 
-**Job `finance_daily`**: 06:45 UTC (after `sales_daily`; paused in DEV). Failures email the
+**Job `finance_daily`**: 06:45 UTC (after `core` and `sales_daily`; paused in DEV). Failures email the
 deploying user.
 
 `ingest_neon` → `build_silver` → `dq_silver` (gate) → `build_gold` → `data_quality` +
@@ -29,8 +29,8 @@ deploying user.
 | bronze | `finance_store_expenses` | update by `updated_at` (store, month, category); the current month accrues |
 | bronze | `finance_sales_budget` | update by `updated_at` (store, month) |
 | silver | same two tables | merge on keys |
-| gold | `finance_store_monthly` | replace: one P&L row per store and month, with last year (`*_py`) |
-| gold | metric view `finance_metrics` | all KPI formulas |
+| gold | `fct_finance_store_month` | replace: one P&L row per store and month (keys, measures, `region`), reads `fct_sales_store_month`, with last year (`*_py`); store name and city come from core's `dim_store` via a metric-view join |
+| semantic | metric view `finance_metrics` | all KPI formulas |
 
 **Checks that stop the job:** finance net sales = sales net sales; operating expenses = expenses
 booked in the source.

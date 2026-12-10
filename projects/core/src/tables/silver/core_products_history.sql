@@ -9,4 +9,4 @@ SELECT
   unit_cost,
   is_deleted,
   updated_at
-FROM ${catalog}.${bronze_schema}.sales_pos_products
+FROM ${catalog}.${bronze_schema}.core_pos_products

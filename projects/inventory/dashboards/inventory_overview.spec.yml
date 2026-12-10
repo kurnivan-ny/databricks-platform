@@ -115,46 +115,22 @@ datasets:
     SELECT category, units_sold_yoy, CASE WHEN units_sold_yoy >= 0 THEN 'Growing' ELSE 'Declining' END AS direction
     FROM per_category
     WHERE units_sold_yoy IS NOT NULL
-- name: data_freshness
-  display: Data freshness
-  sql: |-
-    SELECT
-      MAX(last_altered) AS refreshed_at,
-      concat(date_format(MAX(last_altered), 'd MMM yyyy, HH:mm'), ' UTC') AS refreshed_label,
-      ROUND((unix_timestamp(current_timestamp()) - unix_timestamp(MAX(last_altered))) / 3600, 1) AS hours_since_refresh
-    FROM information_schema.tables
-    WHERE table_schema = current_schema()
-      AND table_name = 'inventory_store_product_daily'
-- name: data_status
-  display: Data status
-  sql: |-
-    WITH refresh AS (
-      SELECT MAX(last_altered) AS refreshed_at
-      FROM information_schema.tables
-      WHERE table_schema = current_schema() AND table_name = 'inventory_store_product_daily'
-    ),
-    coverage AS (
-      SELECT MIN(business_date) AS data_from, MAX(business_date) AS data_through,
-             COUNT(DISTINCT store_id) AS stores, COUNT(DISTINCT product_id) AS products
-      FROM inventory_store_product_daily
-    )
-    SELECT 1 AS sort_order, 'Last refresh (UTC)' AS item, date_format(refreshed_at, 'yyyy-MM-dd HH:mm') AS detail FROM refresh
+- data_status: inventory
+  extra: |
+    SELECT 5 AS sort_order, 'Data from' AS item, CAST(MIN(business_date) AS STRING) AS detail
+    FROM __CATALOG__.__GOLD_SCHEMA__.fct_inventory_stock_day
     UNION ALL
-    SELECT 2, 'Refresh status',
-           CASE WHEN timestampdiff(HOUR, refreshed_at, current_timestamp()) <= 26 THEN 'On schedule'
-                ELSE concat('Late: last refresh ', CAST(timestampdiff(HOUR, refreshed_at, current_timestamp()) AS STRING), ' h ago. Check the inventory_daily job.') END
-    FROM refresh
+    SELECT 6, 'Data through', CAST(MAX(business_date) AS STRING)
+    FROM __CATALOG__.__GOLD_SCHEMA__.fct_inventory_stock_day
     UNION ALL
-    SELECT 3, 'Data from', CAST(data_from AS STRING) FROM coverage
+    SELECT 7, 'Stores and products',
+           concat(CAST(COUNT(DISTINCT store_id) AS STRING), ' stores, ',
+                  CAST(COUNT(DISTINCT product_id) AS STRING), ' products')
+    FROM __CATALOG__.__GOLD_SCHEMA__.fct_inventory_stock_day
     UNION ALL
-    SELECT 4, 'Data through', CAST(data_through AS STRING) FROM coverage
+    SELECT 8, 'Refresh schedule', 'Daily at 06:30 UTC (job inventory_daily), after sales_daily'
     UNION ALL
-    SELECT 5, 'Stores and products', concat(CAST(stores AS STRING), ' stores, ', CAST(products AS STRING), ' products') FROM coverage
-    UNION ALL
-    SELECT 6, 'Refresh schedule', 'Daily at 06:30 UTC (job inventory_daily), after sales_daily'
-    UNION ALL
-    SELECT 7, 'Source', concat(current_catalog(), '.', current_schema(), '.inventory_metrics (metric view)')
-    ORDER BY sort_order
+    SELECT 9, 'Source', 'inventory_metrics (metric view, semantic schema)'
 pages:
 - name: stock
   title: Stock

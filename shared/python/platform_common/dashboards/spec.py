@@ -18,8 +18,8 @@ from platform_common.dashboards.sql import parameter, query_lines
 from platform_common.dashboards.status import data_status_datasets
 from platform_common.dashboards.theme import UI_SETTINGS, colour
 
-# Metric views live next to the gold tables; the tokens are rendered per target.
-METRIC_VIEW_PREFIX = "__CATALOG__.__GOLD_SCHEMA__."
+# Metric views live in the semantic schema; the tokens are rendered per target.
+METRIC_VIEW_PREFIX = "__CATALOG__.__SEMANTIC_SCHEMA__."
 
 PAGE_TYPES = {"canvas": "PAGE_TYPE_CANVAS", "filters": "PAGE_TYPE_GLOBAL_FILTERS"}
 
@@ -88,11 +88,15 @@ def _widget(entry: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
 
 
 def _expand_datasets(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """``- {data_status: sales}`` stands for the two datasets of ``ops.data_status``."""
+    """``- {data_status: sales}`` stands for the two datasets of ``ops.data_status``;
+    an optional ``extra:`` adds dashboard-only status rows (see ``status.py``)."""
     expanded: list[dict[str, Any]] = []
     for entry in entries:
-        if set(entry) == {"data_status"}:
-            expanded += data_status_datasets(entry["data_status"])
+        if "data_status" in entry:
+            unknown = set(entry) - {"data_status", "extra"}
+            if unknown:
+                raise ValueError(f"data_status dataset: unknown keys {sorted(unknown)}")
+            expanded += data_status_datasets(entry["data_status"], entry.get("extra"))
         else:
             expanded.append(entry)
     return expanded

@@ -1,7 +1,7 @@
 # DQX rules of the inventory project (platform_common.dq): dq_silver runs bronze + silver
 # right after build_silver, data_quality runs gold. enforce: true stops the job when the
 # rule fails (error rules in silver or gold only); bronze is report-only.
-# Store and product references point at the sales project's silver master data.
+# Store and product references point at core's shared dimensions (gold.dim_store, dim_product).
 
 settings:
   catalog: catalog
@@ -64,7 +64,7 @@ tables:
         enforce: true
         check:
           function: foreign_key
-          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${silver_schema}.sales_stores"}
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
       - name: product_exists
         description: Every movement is for a known product
         dimension: integrity
@@ -72,10 +72,10 @@ tables:
         enforce: true
         check:
           function: foreign_key
-          arguments: {columns: [product_id], ref_columns: [product_id], ref_table: "${catalog}.${silver_schema}.sales_products"}
+          arguments: {columns: [product_id], ref_columns: [product_id], ref_table: "${catalog}.${gold_schema}.dim_product"}
 
   # ------------------------------------------------------------------ gold: business sanity
-  - table: inventory_store_product_daily
+  - table: fct_inventory_stock_day
     layer: gold
     checks:
       - name: store_product_day_unique

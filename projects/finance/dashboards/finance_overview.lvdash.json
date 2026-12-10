@@ -3,12 +3,12 @@
     {
       "name": "fin_metrics",
       "displayName": "Finance metrics (metric view)",
-      "asset_name": "__CATALOG__.__GOLD_SCHEMA__.finance_metrics"
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.finance_metrics"
     },
     {
       "name": "fin_all_months",
       "displayName": "Finance metrics, all months (trends)",
-      "asset_name": "__CATALOG__.__GOLD_SCHEMA__.finance_metrics"
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.finance_metrics"
     },
     {
       "name": "scorecard_pnl",
@@ -253,45 +253,41 @@
       "displayName": "Data freshness",
       "queryLines": [
         "SELECT\n",
-        "  MAX(last_altered) AS refreshed_at,\n",
-        "  concat(date_format(MAX(last_altered), 'd MMM yyyy, HH:mm'), ' UTC') AS refreshed_label,\n",
-        "  ROUND((unix_timestamp(current_timestamp()) - unix_timestamp(MAX(last_altered))) / 3600, 1) AS hours_since_refresh\n",
-        "FROM information_schema.tables\n",
-        "WHERE table_schema = current_schema()\n",
-        "  AND table_name = 'finance_store_monthly'"
+        "  refreshed_at,\n",
+        "  concat(date_format(refreshed_at, 'd MMM yyyy, HH:mm'), ' UTC') AS refreshed_label,\n",
+        "  ROUND((unix_timestamp(current_timestamp()) - unix_timestamp(refreshed_at)) / 3600, 1) AS hours_since_refresh\n",
+        "FROM __CATALOG__.ops.data_status\n",
+        "WHERE project = 'finance' AND sort_order = 1\n"
       ]
     },
     {
       "name": "data_status",
       "displayName": "Data status",
       "queryLines": [
-        "WITH refresh AS (\n",
-        "  SELECT MAX(last_altered) AS refreshed_at\n",
-        "  FROM information_schema.tables\n",
-        "  WHERE table_schema = current_schema() AND table_name = 'finance_store_monthly'\n",
+        "WITH generic AS (\n",
+        "SELECT sort_order, item, detail\n",
+        "FROM __CATALOG__.ops.data_status\n",
+        "WHERE project = 'finance'\n",
         "),\n",
-        "coverage AS (\n",
-        "  SELECT MIN(month) AS data_from, MAX(month) AS data_through, COUNT(DISTINCT store_id) AS stores,\n",
-        "         COUNT(budget_net_sales) AS budgeted, COUNT(*) AS store_months\n",
-        "  FROM finance_store_monthly\n",
+        "extra AS (\n",
+        "SELECT 5 AS sort_order, 'Months from' AS item, CAST(MIN(month) AS STRING) AS detail\n",
+        "FROM __CATALOG__.__GOLD_SCHEMA__.fct_finance_store_month\n",
+        "UNION ALL\n",
+        "SELECT 6, 'Months through', concat(CAST(MAX(month) AS STRING), ' (month to date)')\n",
+        "FROM __CATALOG__.__GOLD_SCHEMA__.fct_finance_store_month\n",
+        "UNION ALL\n",
+        "SELECT 7, 'Store-months with a budget',\n",
+        "       concat(CAST(COUNT(budget_net_sales) AS STRING), ' of ', CAST(COUNT(*) AS STRING))\n",
+        "FROM __CATALOG__.__GOLD_SCHEMA__.fct_finance_store_month\n",
+        "UNION ALL\n",
+        "SELECT 8, 'Refresh schedule', 'Daily at 06:45 UTC (job finance_daily), after sales_daily'\n",
+        "UNION ALL\n",
+        "SELECT 9, 'Source', 'finance_metrics (metric view, semantic schema)'\n",
         ")\n",
-        "SELECT 1 AS sort_order, 'Last refresh (UTC)' AS item, date_format(refreshed_at, 'yyyy-MM-dd HH:mm') AS detail FROM refresh\n",
+        "SELECT sort_order, item, detail FROM generic\n",
         "UNION ALL\n",
-        "SELECT 2, 'Refresh status',\n",
-        "       CASE WHEN timestampdiff(HOUR, refreshed_at, current_timestamp()) <= 26 THEN 'On schedule'\n",
-        "            ELSE concat('Late: last refresh ', CAST(timestampdiff(HOUR, refreshed_at, current_timestamp()) AS STRING), ' h ago. Check the finance_daily job.') END\n",
-        "FROM refresh\n",
-        "UNION ALL\n",
-        "SELECT 3, 'Months from', CAST(data_from AS STRING) FROM coverage\n",
-        "UNION ALL\n",
-        "SELECT 4, 'Months through', concat(CAST(data_through AS STRING), ' (month to date)') FROM coverage\n",
-        "UNION ALL\n",
-        "SELECT 5, 'Store-months with a budget', concat(CAST(budgeted AS STRING), ' of ', CAST(store_months AS STRING)) FROM coverage\n",
-        "UNION ALL\n",
-        "SELECT 6, 'Refresh schedule', 'Daily at 06:45 UTC (job finance_daily), after sales_daily'\n",
-        "UNION ALL\n",
-        "SELECT 7, 'Source', concat(current_catalog(), '.', current_schema(), '.finance_metrics (metric view)')\n",
-        "ORDER BY sort_order"
+        "SELECT sort_order, item, detail FROM extra WHERE sort_order >= 5\n",
+        "ORDER BY sort_order\n"
       ]
     }
   ],

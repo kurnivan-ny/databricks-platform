@@ -82,9 +82,15 @@ def test_consumers_deploy_after_producers():
     from changed_projects import deploy_order
 
     assert deploy_order(["sales", "platform_ops", "governance", "finance"]) == [
-        "finance",
         "sales",
+        "finance",
         "governance",
         "platform_ops",
+    ]
+    assert deploy_order(["inventory", "core", "finance", "sales"]) == [
+        "core",
+        "sales",
+        "finance",
+        "inventory",
     ]
     assert deploy_order(["sales"]) == ["sales"]

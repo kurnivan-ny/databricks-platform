@@ -65,6 +65,6 @@ def test_build_checks_targets_catalog_and_metric_views():
     checks = build_checks("prod", "silver", "gold")
     assert len({c.name for c in checks}) == len(checks)
     sql = "\n".join(c.sql for c in checks)
-    assert "`prod`.`gold`.`sales_store_metrics`" in sql
-    assert "`prod`.`gold`.`sales_category_metrics`" in sql
+    assert "`prod`.`semantic`.`sales_store_metrics`" in sql
+    assert "`prod`.`semantic`.`sales_category_metrics`" in sql
     assert "dev" not in sql

@@ -1,4 +1,4 @@
-# JDBC ingestion of the Neon POS database (schema pos) into bronze Delta tables.
+# JDBC ingestion of the Neon POS database (schema pos: facts) into bronze Delta tables.
 # Executed by platform_common.ingestion (entrypoint command: ingest).
 #
 # * Credentials come from the Databricks secret scope passed as --secret-scope
@@ -26,18 +26,7 @@ target:
   ops_schema: ops_schema
 
 tables:
-  # Master data -------------------------------------------------------------
-  - source: stores
-    target: sales_pos_stores
-    load: overwrite
-    comment: POS store master data from Neon (full snapshot each run, soft-deleted rows included).
-
-  - source: products
-    target: sales_pos_products
-    load: update
-    keys: [product_id]
-    watermark: updated_at
-    comment: POS product master data from Neon (changed rows merged by product_id; soft deletes via is_deleted).
+  # Stores and products are ingested by the core project (core_pos_stores, core_pos_products).
 
   # Facts -------------------------------------------------------------------
   - source: store_traffic

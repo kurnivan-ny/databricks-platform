@@ -299,7 +299,7 @@ dashboards:
 
 * The dashboard design is a JSON file. The committed template,
   `dashboards/sales_overview.lvdash.json`, contains placeholders like
-  `__CATALOG__.__GOLD_SCHEMA__.sales_store_metrics`.
+  `__CATALOG__.__SEMANTIC_SCHEMA__.sales_store_metrics`.
 * Before each deploy, `scripts/bundle.sh` fills them in (`dev.gold...` or `prod.gold...`)
   and writes the result to `.build/`, which is not committed. The bundle deploys that
   filled-in copy.

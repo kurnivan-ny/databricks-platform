@@ -1,6 +1,6 @@
 # Unity Catalog metric view: sales + store-performance KPIs by store and month.
 # Published by the job task `publish_metric_views` as
-#   CREATE OR REPLACE VIEW <catalog>.<gold_schema>.sales_store_metrics WITH METRICS ...
+#   CREATE OR REPLACE VIEW <catalog>.<semantic_schema>.sales_store_metrics WITH METRICS ...
 # This is the single source of truth for KPI formulas (docs/kpi-definitions.md);
 # src/sales/kpis.py restates them so quality checks can verify the results.
 #
@@ -13,7 +13,13 @@ comment: >-
   Sales and store-performance KPIs per store and month (net sales, same-store sales
   growth, gross margin, sales per m2, traffic, conversion, ATV, UPT, ASP, return and
   discount rates) with prior-year values and year-on-year changes.
-source: ${catalog}.${gold_schema}.sales_store_monthly
+source: ${catalog}.${gold_schema}.fct_sales_store_month
+
+# Store attributes come from the core dimension (current version): one row per store.
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
 
 dimensions:
   - name: month
@@ -24,16 +30,16 @@ dimensions:
     expr: YEAR(month)
     display_name: Year
   - name: region
-    expr: region
+    expr: store.region
     display_name: Region
   - name: city
-    expr: city
+    expr: store.city
     display_name: City
   - name: store_id
-    expr: store_id
+    expr: source.store_id
     display_name: Store ID
   - name: store_name
-    expr: store_name
+    expr: store.store_name
     display_name: Store
   - name: comparable_status
     expr: CASE WHEN is_comparable THEN 'Comparable' ELSE 'Non-comparable' END

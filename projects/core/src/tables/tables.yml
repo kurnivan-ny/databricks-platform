@@ -1,0 +1,95 @@
+# Table registry for the core project (shared master data), executed by
+# platform_common.tables. Logic lives in the SQL files (SELECT only); tables build top to
+# bottom. Write modes: merge (silver, on keys), scd2 (history), replace (gold).
+#
+# core owns the dimensions every domain joins: gold.dim_store, dim_product, dim_date.
+# Domains read only these gold tables, never core's silver (docs/data-contracts.md).
+
+settings:
+  catalog: catalog
+  schemas:
+    bronze: bronze_schema
+    silver: silver_schema
+    gold: gold_schema
+
+tables:
+  # Bronze is loaded from Neon over JDBC by the ingest task (src/ingestion/sources.yml):
+  # core_pos_stores, core_pos_products.
+
+  # ------------------------------------------------------------------ silver (clean)
+  - name: core_stores
+    layer: silver
+    comment: Store master data, one row per store, with selling area (m2), open date and soft-delete flag.
+    sql: silver/core_stores.sql
+    write: merge
+    keys: [store_id]
+    expect_or_fail:
+      store_id_present: store_id IS NOT NULL
+      open_date_present: open_date IS NOT NULL
+      selling_area_positive: selling_area_m2 > 0
+
+  - name: core_products
+    layer: silver
+    comment: Product master data, one row per product, with category, list price, unit cost and soft-delete flag.
+    sql: silver/core_products.sql
+    write: merge
+    keys: [product_id]
+    expect_or_fail:
+      product_id_present: product_id IS NOT NULL
+      category_present: category IS NOT NULL
+      cost_not_above_price: unit_cost <= unit_price
+
+  # SCD Type 2 history (plain Delta tables, no streaming): one row per version with
+  # valid_from / valid_to / is_current.
+  - name: core_stores_history
+    layer: silver
+    comment: Store master data history (SCD Type 2), one row per store version with valid_from, valid_to and is_current.
+    sql: silver/core_stores_history.sql
+    write: scd2
+    keys: [store_id]
+    effective_from: updated_at
+    expect_or_fail:
+      store_id_present: store_id IS NOT NULL
+
+  - name: core_products_history
+    layer: silver
+    comment: Product master data history (SCD Type 2), one row per product version with valid_from, valid_to and is_current.
+    sql: silver/core_products_history.sql
+    write: scd2
+    keys: [product_id]
+    effective_from: updated_at
+    expect_or_fail:
+      product_id_present: product_id IS NOT NULL
+
+  # ------------------------------------------------------------------ gold (dimensions)
+  # column_tags are the ABAC attributes (platform_common.governance): region rows are
+  # filtered by the user's regions, unit cost masked unless the user may see costs.
+  - name: dim_store
+    layer: gold
+    comment: Store dimension (SCD Type 2) shared by every domain; join is_current for current attributes.
+    sql: gold/dim_store.sql
+    write: replace
+    column_tags:
+      region: {row_scope: region}
+    expect_or_fail:
+      store_id_present: store_id IS NOT NULL
+      selling_area_positive: selling_area_m2 > 0
+
+  - name: dim_product
+    layer: gold
+    comment: Product dimension (SCD Type 2) shared by every domain; join is_current for current attributes.
+    sql: gold/dim_product.sql
+    write: replace
+    column_tags:
+      unit_cost: {sensitivity: confidential}
+    expect_or_fail:
+      product_id_present: product_id IS NOT NULL
+      category_present: category IS NOT NULL
+
+  - name: dim_date
+    layer: gold
+    comment: Calendar 2024-2027, one row per day, with month, ISO week, weekend flag and the like-for-like last-year date.
+    sql: gold/dim_date.sql
+    write: replace
+    expect_or_fail:
+      date_present: date IS NOT NULL

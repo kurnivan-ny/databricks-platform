@@ -1,0 +1,129 @@
+# DQX rules of the core project (platform_common.dq): dq_silver runs bronze + silver right
+# after build_silver, data_quality runs gold. enforce: true (error rules in silver or gold
+# only) stops the job when the rule fails; bronze is report-only.
+# SCD2 "one current version": is_unique on [key, valid_to] with nulls_distinct: false.
+
+settings:
+  catalog: catalog
+  schemas:
+    bronze: bronze_schema
+    silver: silver_schema
+    gold: gold_schema
+
+tables:
+  # ------------------------------------------------------------------ bronze: source quality
+  - table: core_pos_stores
+    layer: bronze
+    checks:
+      - name: store_id_unique
+        description: Each store appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [store_id]}}
+      - name: selling_area_positive
+        description: Selling area is at least 1 m²
+        dimension: validity
+        criticality: error
+        check: {function: is_not_less_than, arguments: {column: selling_area_m2, limit: 1}}
+      - name: valid_region
+        description: Region is North, South, East or West
+        dimension: validity
+        criticality: error
+        check:
+          function: is_in_list
+          arguments: {column: region, allowed: ["'North'", "'South'", "'East'", "'West'"]}
+      - name: open_date_not_in_future
+        description: Opening date is not in the future
+        dimension: accuracy
+        criticality: warn
+        check: {function: is_not_in_future, arguments: {column: open_date, offset: 0}}
+
+  - table: core_pos_products
+    layer: bronze
+    checks:
+      - name: product_id_unique
+        description: Each product appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [product_id]}}
+      - name: valid_category
+        description: Category is one of the five known categories
+        dimension: validity
+        criticality: error
+        check:
+          function: is_in_list
+          arguments:
+            column: category
+            allowed: ["'Accessories'", "'Apparel'", "'Beauty'", "'Footwear'", "'Home'"]
+      - name: price_positive
+        description: List price is above zero
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: unit_price > 0, msg: unit_price must be positive}}
+      - name: cost_not_above_price
+        description: Unit cost is not above the list price (no negative margin)
+        dimension: accuracy
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: unit_cost <= unit_price, msg: unit_cost is above unit_price (negative margin)}}
+      - name: deleted_has_timestamp
+        description: A soft-deleted product has a deletion time
+        dimension: consistency
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: NOT is_deleted OR deleted_at IS NOT NULL, msg: soft-deleted product without deleted_at}}
+
+  # ------------------------------------------------------------------ silver: after cleaning
+  - table: core_stores_history
+    layer: silver
+    checks:
+      - name: one_current_version
+        description: Each store has exactly one current version
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, valid_to], nulls_distinct: false}}
+
+  - table: core_products_history
+    layer: silver
+    checks:
+      - name: one_current_version
+        description: Each product has exactly one current version
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [product_id, valid_to], nulls_distinct: false}}
+      - name: valid_range_ordered
+        description: A closed version ends after it starts
+        dimension: consistency
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: valid_to IS NULL OR valid_to >= valid_from, msg: version ends before it starts}}
+
+  # ------------------------------------------------------------------ gold: the dimensions
+  - table: dim_store
+    layer: gold
+    checks:
+      - name: one_current_version
+        description: Each store has exactly one current version
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, valid_to], nulls_distinct: false}}
+
+  - table: dim_product
+    layer: gold
+    checks:
+      - name: one_current_version
+        description: Each product has exactly one current version
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [product_id, valid_to], nulls_distinct: false}}
+
+  - table: dim_date
+    layer: gold
+    checks:
+      - name: date_unique
+        description: One row per calendar day
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [date]}}

@@ -140,3 +140,29 @@ def test_load_definitions_expands_only_views_that_use_compare(tmp_path):
     assert [m["name"] for m in spec["measures"]] == ["units", "units_py", "units_yoy"]
     assert "compare" not in by["kpis"]
     assert spec["source"] == "${catalog}.${gold_schema}.t"
+
+
+def test_expanded_yaml_keeps_the_join_on_key():
+    import yaml
+    from platform_common.metric_views import expand_yaml
+
+    text = """version: 1.1
+source: cat.gold.fct
+joins:
+  - name: store
+    source: cat.gold.dim_store
+    on: source.store_id = store.store_id
+    joins:
+      - name: region
+        source: cat.gold.dim_region
+        on: store.region_id = region.region_id
+dimensions:
+  - {name: month, expr: month}
+measures:
+  - {name: net_sales, expr: SUM(net_sales), compare: py}
+"""
+    out = expand_yaml(text)
+    assert "true:" not in out
+    join = yaml.safe_load(out.replace("on:", "'on':"))["joins"][0]
+    assert join["on"] == "source.store_id = store.store_id"
+    assert join["joins"][0]["on"] == "store.region_id = region.region_id"

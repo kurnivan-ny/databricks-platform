@@ -1,0 +1,34 @@
+# JDBC ingestion of the shared master data (Neon schema pos) into bronze Delta tables.
+# Executed by platform_common.ingestion (entrypoint command: ingest).
+#
+# * Credentials come from the Databricks secret scope passed as --secret-scope (neon-prod:
+#   the read-only lakehouse_ro login on Neon branch main). Nothing secret lives here.
+# * core owns stores and products for every domain; other domains read gold.dim_* only.
+# * Phase 3 moves the source to the mdm schema; bronze names stay core_<schema>_<table>.
+
+source:
+  system: neon_pos
+  schema: pos
+  # The simulator writes each batch in one transaction stamped with its start time;
+  # rows younger than this are picked up by the next run instead of being missed.
+  watermark_lag_minutes: 10
+  fetch_size: 10000
+  on_schema_change: add_columns
+
+target:
+  catalog: catalog
+  schema: bronze_schema
+  ops_schema: ops_schema
+
+tables:
+  - source: stores
+    target: core_pos_stores
+    load: overwrite
+    comment: POS store master data from Neon (full snapshot each run, soft-deleted rows included).
+
+  - source: products
+    target: core_pos_products
+    load: update
+    keys: [product_id]
+    watermark: updated_at
+    comment: POS product master data from Neon (changed rows merged by product_id; soft deletes via is_deleted).

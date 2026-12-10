@@ -167,12 +167,16 @@ def inserts(spark, table):
 # ------------------------------------------------------------------ config
 
 
-def test_repo_config_is_valid():
+def test_repo_configs_are_valid():
     repo_root = Path(__file__).resolve().parents[2]
-    config = load_sources(repo_root / "projects/sales/src/ingestion/sources.yml")
-    assert validate_sources(config) == []
-    loads = {t.source: t.load for t in config.tables}
-    assert set(loads.values()) == {"append", "update", "overwrite"}
+    paths = sorted(repo_root.glob("projects/*/src/ingestion/sources.yml"))
+    assert paths
+    loads = set()
+    for path in paths:
+        config = load_sources(path)
+        assert validate_sources(config) == [], path
+        loads |= {t.load for t in config.tables}
+    assert loads == {"append", "update", "overwrite"}
 
 
 @pytest.mark.parametrize(

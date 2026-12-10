@@ -10,4 +10,4 @@ SELECT
   open_date,
   is_deleted,
   updated_at
-FROM ${catalog}.${bronze_schema}.sales_pos_stores
+FROM ${catalog}.${bronze_schema}.core_pos_stores

@@ -183,3 +183,19 @@ def test_registry_reads_only_tables_built_before_or_by_other_projects(project_di
 def test_sql_has_no_hardcoded_catalogs(project_dir):
     for path in (project_dir / "src").rglob("*.sql"):
         assert not HARDCODED_CATALOG.search(path.read_text(encoding="utf-8")), path
+
+
+@pytest.mark.parametrize("project_dir", PROJECTS, ids=_ids(PROJECTS))
+def test_every_referenced_variable_is_defined(project_dir):
+    """A ${var.x} without a variable fails only at deploy; catch it here. Projects with
+    Python resources also need every variable the shared daily job uses."""
+    defined = set(_bundle(project_dir).get("variables") or {})
+    sources = [project_dir / "databricks.yml", *(project_dir / "resources").glob("*.yml")]
+    if project_dir in DATA_PROJECTS:
+        sources.append(REPO / "shared" / "python" / "platform_common" / "bundle.py")
+    used = {
+        name
+        for path in sources
+        for name in re.findall(r"\$\{var\.([A-Za-z_][A-Za-z0-9_]*)\}", path.read_text("utf-8"))
+    }
+    assert used <= defined, sorted(used - defined)
