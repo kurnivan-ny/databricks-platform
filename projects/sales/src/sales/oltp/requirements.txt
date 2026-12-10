@@ -1,2 +1,0 @@
-# Only for the OLTP simulator (GitHub Actions). The Databricks jobs do not import it.
-psycopg[binary]==3.2.3

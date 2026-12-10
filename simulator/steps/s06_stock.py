@@ -1,0 +1,92 @@
+"""Step 6: stock movements of the day, shrink and damage, weekly cycle counts, stock on hand.
+
+* Shrink (theft, loss) and damage: store level, about 1.25 % and 0.4 % of the units sold,
+  as SHRINK / DAMAGE movements (one row per store, product and day).
+* Cycle counts: every store counts one weekday a week, a quarter of its range each time
+  (``inventory.stock_counts``); about 3 in 10 counted lines differ (mostly missing units) and
+  the difference is booked as a COUNT_ADJ movement (``source_ref`` = ``count_id``).
+* ``persist`` turns what the ledger recorded into rows: SALE / RETURN as one row per location,
+  product and day, every other movement as the step that made it described it, the touched
+  ``stock_on_hand`` rows, and the day's lost sales. It is safe to call more than once a day; the
+  engine calls it again after step 12 so movements of steps 7-10 are never lost. Nothing is
+  written for a day that is not over (``ctx.complete``): those rows are day aggregates.
+"""
+
+from __future__ import annotations
+
+from simulator import reference as ref
+from simulator import schedule
+from simulator.config import START_DATE
+from simulator.model import DayContext
+
+SHRINK_RATE, DAMAGE_RATE = 0.0125, 0.004  # of units sold
+COUNT_DIFF_CHANCE = 0.28
+COUNT_DIFFS = (-3, -2, -1, -1, -1, 1, 1, 2)
+
+
+def persist(ctx: DayContext) -> None:
+    if not ctx.complete:
+        return
+    ledger, out, day = ctx.world.ledger, ctx.out, ctx.day
+    moves, touched = ledger.drain(day)
+    for move in moves:
+        out.insert("inventory.stock_movements", move.as_row())
+    for location, product in touched:
+        key = (location, product)
+        out.upsert(
+            "inventory.stock_on_hand",
+            (location, product, ledger.qty[key], ledger.on_order.get(key, 0), day),
+        )
+    for (store, product), units in sorted(ctx.data.lost_units.items()):
+        out.insert("inventory.lost_sales", (store, product, day, units))
+    ctx.data.lost_units.clear()
+
+
+def run(ctx: DayContext) -> None:
+    if ctx.complete:
+        _shrink(ctx)
+        _cycle_counts(ctx)
+    persist(ctx)
+
+
+def _shrink(ctx: DayContext) -> None:
+    ledger, day = ctx.world.ledger, ctx.day
+    rng = ctx.rng(6, "shrink")
+    for (location, product), units in sorted(ledger.sold_today().items()):
+        if location not in ref.STORE_BY_ID:
+            continue
+        for movement_type, rate in (("SHRINK", SHRINK_RATE), ("DAMAGE", DAMAGE_RATE)):
+            if rng.random() < units * rate:
+                ledger.remove(location, product, 1, movement_type, f"{day:%Y%m%d}")
+
+
+def _cycle_counts(ctx: DayContext) -> None:
+    day, world = ctx.day, ctx.world
+    week = (day - START_DATE).days // 7
+    for store in ref.STORES:
+        if not schedule.store_open(store, day) or day.weekday() != int(store.store_id[1:]) % 6:
+            continue
+        rng = ctx.rng(6, "count", store.store_id)
+        listed = [
+            p for p in ref.PRODUCTS
+            if world.listed.get((store.store_id, p.product_id)) and schedule.product_sellable(p, day)  # noqa: E501
+        ]  # fmt: skip
+        for index, product in enumerate(listed):
+            if index % 4 != week % 4:
+                continue
+            system = world.ledger.on_hand(store.store_id, product.product_id)
+            diff = rng.choice(COUNT_DIFFS) if rng.random() < COUNT_DIFF_CHANCE else 0
+            diff = max(diff, -system)
+            count_id = f"CNT-{day:%Y%m%d}-{store.store_id}-{product.product_id}"
+            ctx.out.insert(
+                "inventory.stock_counts",
+                (count_id, store.store_id, product.product_id, day, system, system + diff),
+            )
+            if diff > 0:
+                world.ledger.receive(
+                    store.store_id, product.product_id, diff, "COUNT_ADJ", count_id
+                )
+            elif diff < 0:
+                world.ledger.remove(
+                    store.store_id, product.product_id, -diff, "COUNT_ADJ", count_id
+                )

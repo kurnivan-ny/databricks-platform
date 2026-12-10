@@ -71,8 +71,16 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
           cache-dependency-path: requirements-dev.txt
-      - run: pip install -r requirements-dev.txt -r projects/sales/src/sales/oltp/requirements.txt
-      - run: pytest projects/sales/tests/integration
+      - run: pip install -r requirements-dev.txt -r simulator/requirements.txt
+      - run: pytest simulator
+      - name: Size gate (full seed 2025-01-01 to 2026-12-10 must stay under 300 MB)
+        # A real full seed (about 3 min): extrapolating a short run was too noisy.
+        env:
+          NEON_DATABASE_URL: ${{ env.PG_TEST_URL }}
+        run: |
+          python -m simulator reseed --database postgres --yes-i-mean-it
+          python -m simulator seed --start-date 2025-01-01 --now 2026-12-10T23:00
+          python -m simulator size --max-full-mb 300 --days 1 --full-days 1
 
   validate:
     name: Validate bundle · ${{ matrix.project }}
