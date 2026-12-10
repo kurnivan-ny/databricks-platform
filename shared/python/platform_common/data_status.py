@@ -13,6 +13,7 @@ Ingestion and data quality come from ``ingestion_runs`` and ``dq_results`` (the 
 run of the project).
 Dashboards read it through ``platform_common.dashboards.data_status_datasets``.
 
+Every project's publish-metric-views step and the governance job (re)create it.
 It lives in the semantic schema (the only one business users read) and runs with its
 owner's rights, so dashboard viewers need no access to ops or gold. It is created by the
 governance job, which CI runs after every deploy and which runs daily,

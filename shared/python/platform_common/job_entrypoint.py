@@ -169,6 +169,11 @@ def cmd_publish_metric_views(args: argparse.Namespace, project: Path, spark: Any
     for name, select in plain_views:
         spark.sql(plain_view_statement(name, select, args.catalog, schema, values(args)))
         print(f"published view {args.catalog}.{schema}.{name}")
+    # The dashboards' status datasets read it: (re)create it here so a project never
+    # waits for the governance job (which CI runs last) or a fresh catalog lacks it.
+    from platform_common.data_status import create_view
+
+    create_view(spark, args.catalog, args.ops_schema, args.gold_schema, schema)
     drop_retired(spark, retired, args.catalog, values(args))
 
 
