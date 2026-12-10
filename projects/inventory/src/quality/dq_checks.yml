@@ -60,11 +60,11 @@ tables:
         enforce: true
         check: {function: is_unique, arguments: {columns: [movement_id]}}
       - name: location_matches_movement_type
-        description: Sales, returns and store receipts happen at a known store; DC receipts and issues at a DC
+        description: Store receipts happen at a store, DC receipts and issues at a DC; sales and returns at a store or, for online orders shipped from a DC, at the DC
         dimension: integrity
         criticality: error
         enforce: true
-        check: {function: sql_expression, arguments: {expression: "CASE WHEN movement_type IN ('SALE', 'RETURN', 'RECEIPT') THEN location_type = 'STORE' WHEN movement_type IN ('DC_RECEIPT', 'DC_ISSUE') THEN location_type = 'DC' ELSE TRUE END", msg: movement type does not fit the location (store or DC)}}
+        check: {function: sql_expression, arguments: {expression: "CASE WHEN movement_type = 'RECEIPT' THEN location_type = 'STORE' WHEN movement_type IN ('DC_RECEIPT', 'DC_ISSUE') THEN location_type = 'DC' WHEN movement_type IN ('SALE', 'RETURN') THEN location_type IN ('STORE', 'DC') ELSE TRUE END", msg: movement type does not fit the location (store or DC)}}
       - name: product_exists
         description: Every movement is for a known product
         dimension: integrity

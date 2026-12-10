@@ -1,10 +1,11 @@
 -- One row per receipt line: POS lines joined to their receipt header, with line amounts.
 -- Amounts are positive for both SALE and RETURN lines; txn_type distinguishes them.
 -- channel: STORE (till) or ONLINE. An online order without a fulfilling store books to the
--- virtual store S900 Online. customer_id is NULL for anonymous receipts.
+-- virtual store S900 Online; a store receipt without store_id stays NULL (a source defect,
+-- quarantined by the store_id_present check). customer_id is NULL for anonymous receipts.
 SELECT
   h.txn_id,
-  COALESCE(h.store_id, 'S900') AS store_id,
+  CASE WHEN h.store_id IS NULL AND h.channel = 'ONLINE' THEN 'S900' ELSE h.store_id END AS store_id,
   COALESCE(h.channel, 'STORE') AS channel,
   h.customer_id,
   h.fulfillment_type,
