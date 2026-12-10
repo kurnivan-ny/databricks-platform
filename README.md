@@ -36,6 +36,9 @@ New here? Read **[How it works](docs/how-it-works.md)** to understand the platfo
 | [Runbook](docs/runbook.md) | Local setup, deploy/run/verify, rollback, Neon source, ingestion, data quality, troubleshooting |
 | [Secrets](docs/secrets.md) | Every credential: where it lives, how to check and rotate it, what to do if one leaks |
 | [Dashboard guide](docs/dashboards.md) | How to read the Sales, Inventory and Finance dashboards (cards, filters, access) and how to change them |
+| [Target architecture](docs/target-architecture.md) | **Next:** all retail domains in one connected loop, the refactor, spike results, roadmap |
+| [Data contracts](docs/data-contracts.md) | Planned source tables per domain, the daily simulation loop, gold facts, job DAG, ABAC tags |
+| [KPI catalog](docs/kpi-catalog.md) | Every KPI (existing and planned) with owner, target and KPI tree; source: `catalog/kpis.yml` |
 | [KPI definitions](docs/kpi-definitions.md) | Formulas for net sales, SSSG, gross margin, sales/m², traffic, conversion, ATV, UPT, ASP, … |
 | [Sales project](projects/sales/README.md) | What the `sales` bundle contains |
 | [Finance project](projects/finance/README.md) | Store P&L: net sales vs budget, margins, operating expenses and profit |

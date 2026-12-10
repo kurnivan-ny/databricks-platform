@@ -1,0 +1,216 @@
+# KPI catalog
+
+One list of every business KPI, for all divisions: [`catalog/kpis.yml`](../catalog/kpis.yml).
+Each KPI is defined **once** there; the rest of the platform is generated from it.
+
+![KPI tree](diagrams/kpi-tree.svg)
+
+## What it is used for
+
+| Consumer | Takes from the catalog |
+|---|---|
+| Metric views | the measure, plus `_py` and `_yoy` (or `_yoy_pts` for rates) from `compare` |
+| Dashboard KPI cards | title (`label`), subtitle (`definition`), colour of the change (`better`), comparison (LY or `target`) |
+| About pages | the KPI definitions table |
+| Genie | the instructions that explain each measure |
+| ABAC | `confidential` measures are masked for users without cost access |
+
+Until phase 1 adds the generators, the metric views stay the source; phase 1 also adds a
+test that every `existing` KPI in the catalog matches them.
+
+## Fields in one minute
+
+| Field | Meaning |
+|---|---|
+| `better` | `up` = higher is good (green ▲), `down` = lower is good (opex, stockouts), `neutral` = grey |
+| `compare` | `yoy` = relative change vs last year, `yoy_pts` = change in points (for rates), empty = no comparison |
+| `target` | a fixed number, or a table with a target per month (budget, SCM plan) |
+| `confidential` 🔒 | cost or profit: hidden in PROD without cost access |
+| `status` | `existing` = in a metric view today, `planned` = comes with its division |
+
+## Rules
+
+* **Ratios are ratios of sums**, computed at the level you query; never averages of ratios.
+* **Closed items only** for on-time and lead-time rates; open items show up in *aging*.
+* **Shortage and over-delivery are separate**, so they cannot cancel out.
+* **One name, one meaning.** A KPI used by several divisions (`net_sales`, `cogs`) has one
+  entry and lists every metric view that exposes it.
+* Changing a definition: edit the catalog, the metric view and its test in the same pull
+  request. Details per KPI for sales: [KPI definitions](kpi-definitions.md).
+
+## KPIs by division
+
+🔒 = confidential (cost access needed) · *(planned)* = arrives with its division.
+
+### Sales (incl. online channel)
+
+| KPI | Definition | Better | Target |
+|---|---|---|---|
+| **Gross sales** `gross_sales` | Sales value at list price before discounts and returns | ↑ higher |  |
+| **Discounts** `discounts` | Price reductions given on sale lines | – neutral |  |
+| **Returns** `returns` | Net value refunded on return receipts | ↓ lower |  |
+| **Net sales** `net_sales` | Revenue excluding VAT after discounts and returns | ↑ higher | per month (`finance.sales_budget`) |
+| **Same-store sales growth** `same_store_sales_growth` | Net sales growth of stores open 12+ full months, same days last year | ↑ higher |  |
+| **COGS** `cogs` 🔒 | Cost of the units sold minus cost of units returned | – neutral |  |
+| **Gross margin** `gross_margin` 🔒 | Net sales left after the cost of goods | ↑ higher |  |
+| **Gross margin %** `gross_margin_pct` 🔒 | Share of net sales kept as gross margin | ↑ higher |  |
+| **Sales per m²** `sales_per_m2` | Monthly net sales per m² of selling area | ↑ higher |  |
+| **Traffic** `traffic` | Visitors counted by the door counters | ↑ higher |  |
+| **Transactions** `transactions` | Sale receipts (returns excluded) | ↑ higher |  |
+| **Units sold** `units_sold` | Units on sale receipts | ↑ higher |  |
+| **Conversion rate** `conversion_rate` | Share of visitors who buy | ↑ higher |  |
+| **ATV** `atv` | Average transaction value | ↑ higher |  |
+| **UPT** `upt` | Units per transaction | ↑ higher |  |
+| **ASP** `asp` | Average selling price per unit (ATV = UPT × ASP) | ↑ higher |  |
+| **Return rate** `return_rate` | Share of gross sales refunded | ↓ lower |  |
+| **Discount rate** `discount_rate` | Share of gross sales given as discount | ↓ lower |  |
+| **Online net sales** `online_net_sales` *(planned)* | Net sales of the online channel | ↑ higher |  |
+| **Online share** `online_share` *(planned)* | Share of net sales sold online | ↑ higher |  |
+| **Web sessions** `web_sessions` *(planned)* | Visits to the web shop | ↑ higher |  |
+| **Online conversion** `online_conversion_rate` *(planned)* | Share of web sessions that order | ↑ higher |  |
+| **Online AOV** `online_aov` *(planned)* | Average online order value | ↑ higher |  |
+| **Online cancel rate** `online_cancel_rate` *(planned)* | Share of online orders cancelled | ↓ lower |  |
+
+### Merchandising & pricing
+
+| KPI | Definition | Better | Target |
+|---|---|---|---|
+| **Sell-through %** `sell_through_pct` *(planned)* | Share of units available in the period that were sold | ↑ higher |  |
+| **Promo net sales** `promo_net_sales` *(planned)* | Net sales of lines sold on promotion | – neutral |  |
+| **Promo share** `promo_share` *(planned)* | Share of net sales sold on promotion | – neutral |  |
+| **Promo uplift** `promo_uplift_pct` *(planned)* | Extra units sold during a promotion versus the forecast baseline | ↑ higher |  |
+| **Promo ROI** `promo_roi` 🔒 *(planned)* | Incremental gross margin per dollar of promotion cost | ↑ higher |  |
+| **Markdowns** `markdown_amount` *(planned)* | Value of permanent price reductions | ↓ lower |  |
+| **Markdown %** `markdown_pct` *(planned)* | Markdowns as a share of gross sales | ↓ lower |  |
+| **Price changes** `price_change_count` *(planned)* | Number of list-price changes | – neutral |  |
+| **Listed SKUs** `assortment_breadth` *(planned)* | Products listed per store (average) | – neutral |  |
+| **GMROI** `gmroi` 🔒 *(planned)* | Gross margin earned per dollar of average stock at cost | ↑ higher |  |
+
+### CRM & customer service
+
+| KPI | Definition | Better | Target |
+|---|---|---|---|
+| **Active members** `active_members` *(planned)* | Members who bought in the last 12 months | ↑ higher |  |
+| **New members** `new_members` *(planned)* | Members who signed up in the period | ↑ higher |  |
+| **Member sales share** `member_sales_share` *(planned)* | Share of net sales made by members | ↑ higher |  |
+| **Repeat rate** `repeat_rate` *(planned)* | Share of buying members who bought more than once | ↑ higher |  |
+| **Churn rate** `churn_rate` *(planned)* | Share of last year's active members who did not return | ↓ lower |  |
+| **Customer lifetime value** `clv` 🔒 *(planned)* | Expected gross margin from a member over 3 years | ↑ higher |  |
+| **Points liability** `points_liability` 🔒 *(planned)* | Value of loyalty points not yet redeemed | – neutral |  |
+| **Campaign response** `campaign_response_rate` *(planned)* | Share of contacted members who bought | ↑ higher |  |
+| **Campaign ROI** `campaign_roi` 🔒 *(planned)* | Incremental gross margin per dollar of campaign cost | ↑ higher |  |
+| **Service tickets** `tickets` *(planned)* | Complaints and questions opened | ↓ lower |  |
+| **Resolution time** `avg_resolution_hours` *(planned)* | Average hours to close a ticket | ↓ lower |  |
+| **CSAT** `csat` *(planned)* | Share of satisfied ticket ratings (4–5 of 5) | ↑ higher | 90 % |
+
+### Inventory (incl. loss prevention)
+
+| KPI | Definition | Better | Target |
+|---|---|---|---|
+| **Units received** `units_received` | Units added by opening stock and deliveries | – neutral |  |
+| **Stock on hand** `current_stock` | Closing stock on the latest day | – neutral |  |
+| **Stock value** `current_stock_value` 🔒 | Stock on hand at current unit cost | – neutral |  |
+| **Average stock** `avg_stock` | Daily closing stock averaged over the days | – neutral |  |
+| **Units sold per day** `avg_daily_units_sold` | Units sold per day on average | ↑ higher |  |
+| **Days of cover** `days_of_cover` | Days the average stock lasts at current sales | – neutral |  |
+| **Stockout rate** `stockout_rate` | Share of store-product-days with no stock | ↓ lower |  |
+| **Inventory turnover** `inventory_turnover` | How often the average stock sells | ↑ higher |  |
+| **Units on order** `units_on_order` *(planned)* | Units ordered from the DC, not yet received | – neutral |  |
+| **Lost sales** `lost_sales` *(planned)* | Estimated net sales missed on stockout days | ↓ lower |  |
+| **Shrinkage** `shrinkage` 🔒 *(planned)* | Stock value lost to theft, damage and errors | ↓ lower |  |
+| **Shrinkage % of sales** `shrinkage_pct` 🔒 *(planned)* | Shrinkage as a share of net sales | ↓ lower | 1.5 % |
+| **Count accuracy** `count_accuracy` *(planned)* | Share of counted store-products where system stock matched the count | ↑ higher | 97 % |
+| **Damaged units** `damaged_units` *(planned)* | Units written off as damaged | ↓ lower |  |
+
+### Supply chain (inbound, outbound, delivery & POD, online fulfillment)
+
+| KPI | Definition | Better | Target |
+|---|---|---|---|
+| **Inbound lead time** `inbound_lead_time_days` *(planned)* | Days from PO release to pre-putaway, closed PO lines | ↓ lower | 3 days |
+| **Inbound on time** `inbound_on_time_pct` *(planned)* | Closed PO lines within SLA | ↑ higher | per month (`scm.targets`) |
+| **Inbound over SLA** `inbound_over_sla_pct` *(planned)* | Closed PO lines over SLA | ↓ lower |  |
+| **PO aging** `po_aging_days` *(planned)* | Average days since release of POs not yet received | ↓ lower |  |
+| **Dock-to-stock** `dock_to_stock_hours` *(planned)* | Hours from arrival at the DC to putaway | ↓ lower |  |
+| **Received qty** `received_qty` *(planned)* | Units received at pre-putaway | – neutral |  |
+| **Quantity accuracy** `qty_accuracy_pct` *(planned)* | How closely received quantities match POs | ↑ higher | 99 % |
+| **Shortage qty** `shortage_qty` *(planned)* | PO units not received at GR | ↓ lower |  |
+| **Shortage rate** `shortage_rate` *(planned)* | Share of PO units not received | ↓ lower |  |
+| **Over-received qty** `over_receipt_qty` *(planned)* | Units received above the PO | ↓ lower |  |
+| **Supplier OTIF** `supplier_otif_pct` *(planned)* | PO lines delivered on time and in full | ↑ higher | 95 % |
+| **Outbound lead time** `outbound_lead_time_days` *(planned)* | Days from STO created to goods issue | ↓ lower | 2 days |
+| **Outbound on time** `outbound_on_time_pct` *(planned)* | Issued DOs within SLA | ↑ higher |  |
+| **Outbound over SLA** `outbound_over_sla_pct` *(planned)* | Issued DOs over SLA | ↓ lower |  |
+| **Aged open DOs** `do_aging_count` *(planned)* | Open DOs older than 3 days | ↓ lower | 0 |
+| **Fill rate** `fill_rate_pct` *(planned)* | Share of ordered units shipped to stores | ↑ higher | 98 % |
+| **Output per hour** `output_per_hour` *(planned)* | Units processed per manpower hour | ↑ higher | per month (`scm.targets`) |
+| **Productivity vs target** `productivity_achievement_pct` *(planned)* | Output per hour against the target per brand | ↑ higher | 100 % |
+| **Manpower cost per unit** `manpower_cost_per_unit` 🔒 *(planned)* | DC labour cost per unit processed | ↓ lower | $0.06 |
+| **Delivery orders** `do_count` *(planned)* | Delivery orders created | – neutral |  |
+| **Shipped qty** `gi_qty` *(planned)* | Units issued from the DC | ↑ higher | per month (`scm.targets`) |
+| **Order achievement** `order_achievement_pct` *(planned)* | Shipped units against the plan | ↑ higher | 100 % |
+| **Outstanding DO qty** `outstanding_do_qty` *(planned)* | Units on DOs not yet issued | ↓ lower | 0 |
+| **Delivery on time** `delivery_on_time_pct` *(planned)* | DOs arriving at the store by the ETA | ↑ higher | 97 % |
+| **Delivery late** `delivery_over_sla_pct` *(planned)* | DOs arriving after the ETA | ↓ lower |  |
+| **Store OTIF** `store_otif_pct` *(planned)* | DOs delivered on time and in full to the store | ↑ higher | 95 % |
+| **Perfect order** `perfect_order_pct` *(planned)* | OTIF DOs with no store feedback | ↑ higher |  |
+| **GR + POD complete** `pod_completeness_pct` *(planned)* | DOs with store GR and POD returned | ↑ higher | 100 % |
+| **Store feedback** `store_feedback_count` *(planned)* | DOs with shortage, mismatch, over or damage | ↓ lower |  |
+| **Transit lead time** `transit_lead_time_days` *(planned)* | Days from goods issue to store GR | ↓ lower |  |
+| **Transport cost per unit** `transport_cost_per_unit` 🔒 *(planned)* | Transport cost per unit delivered | ↓ lower |  |
+| **Online fulfillment time** `ecom_fulfillment_hours` *(planned)* | Hours from online order to dispatch or ready for pickup | ↓ lower | 24 hours |
+| **Click & collect pickup** `click_collect_pickup_hours` *(planned)* | Hours from ready for pickup to collected | ↓ lower |  |
+
+### Store operations & HR
+
+| KPI | Definition | Better | Target |
+|---|---|---|---|
+| **Labour hours** `labour_hours` *(planned)* | Hours worked in stores | – neutral |  |
+| **Sales per labour hour** `sales_per_labour_hour` *(planned)* | Net sales per hour worked | ↑ higher |  |
+| **Labour cost % of sales** `labour_cost_pct` 🔒 *(planned)* | Store staff cost as share of net sales | ↓ lower |  |
+| **Schedule adherence** `schedule_adherence_pct` *(planned)* | Share of scheduled hours actually worked | ↑ higher | 95 % |
+| **Absenteeism** `absenteeism_pct` *(planned)* | Share of scheduled shifts missed | ↓ lower | 3 % |
+| **Overtime** `overtime_pct` *(planned)* | Overtime hours as share of hours worked | ↓ lower |  |
+| **Headcount** `headcount` *(planned)* | Employees on the payroll at period end | – neutral |  |
+| **Staff turnover** `staff_turnover_pct` *(planned)* | Leavers in the last 12 months ÷ average headcount | ↓ lower |  |
+| **Training hours** `training_hours_per_employee` *(planned)* | Training hours per employee | ↑ higher |  |
+
+### Finance
+
+| KPI | Definition | Better | Target |
+|---|---|---|---|
+| **Budget** `budget_net_sales` | Net sales budget (last year's month × 1.05) | – neutral |  |
+| **Variance to budget** `budget_variance` | Net sales above or below budget | ↑ higher |  |
+| **Budget attainment** `budget_attainment` | Net sales as a share of budget | ↑ higher | 100 % |
+| **Rent** `rent` 🔒 | Store rent | ↓ lower |  |
+| **Staff cost** `staff_cost` 🔒 | Store staff cost | ↓ lower |  |
+| **Utilities** `utilities` 🔒 | Energy and water | ↓ lower |  |
+| **Marketing** `marketing` 🔒 | Marketing spend | – neutral |  |
+| **Operating expenses** `opex` 🔒 | Rent, staff, utilities and marketing | ↓ lower |  |
+| **Opex % of sales** `opex_pct` 🔒 | Operating expenses as share of net sales | ↓ lower |  |
+| **Staff cost % of sales** `staff_cost_pct` 🔒 | Staff cost as share of net sales | ↓ lower |  |
+| **Operating profit** `operating_profit` 🔒 | Gross margin minus operating expenses | ↑ higher |  |
+| **Operating margin %** `operating_margin_pct` 🔒 | Operating profit as share of net sales | ↑ higher |  |
+| **Rent per m²** `rent_per_m2` 🔒 | Monthly rent per m² of selling area | ↓ lower |  |
+| **Supply chain cost** `supply_chain_cost` 🔒 *(planned)* | DC labour plus transport cost | ↓ lower |  |
+| **Supply chain cost % of sales** `supply_chain_cost_pct` 🔒 *(planned)* | Supply chain cost as share of net sales | ↓ lower |  |
+| **Days inventory outstanding** `dio_days` 🔒 *(planned)* | Days of COGS held as stock | ↓ lower |  |
+| **Average inventory value** `inventory_value_avg` 🔒 *(planned)* | Working capital held in stock | ↓ lower |  |
+| **Contribution after supply chain** `net_profit_after_sc` 🔒 *(planned)* | Operating profit after supply chain, shrinkage and markdown costs | ↑ higher |  |
+
+### Forecasting
+
+| KPI | Definition | Better | Target |
+|---|---|---|---|
+| **Forecast units** `forecast_units` *(planned)* | Units the model expected to sell | – neutral |  |
+| **Forecast error (MAPE)** `forecast_mape` *(planned)* | Average absolute error of the weekly store-product forecast | ↓ lower | 25 % |
+| **Forecast bias** `forecast_bias` *(planned)* | Whether the forecast is too high or too low | – neutral | 0 % |
+| **Forecast accuracy** `forecast_accuracy` *(planned)* | One minus the weighted MAPE | ↑ higher | 75 % |
+
+### Retail overview (cross-domain)
+
+| KPI | Definition | Better | Target |
+|---|---|---|---|
+| **Lost sales % of sales** `lost_sales_pct` *(planned)* | Sales missed because shelves were empty | ↓ lower |  |
+| **Stockouts after late deliveries** `late_delivery_stockout_rate` *(planned)* | Stockout rate of store-products whose last delivery was late | ↓ lower |  |
+| **Promo margin after markdown** `net_promo_margin` 🔒 *(planned)* | Gross margin of promotions minus promo and markdown cost | ↑ higher |  |
+| **Member ATV index** `member_atv_index` *(planned)* | Member ATV versus non-member ATV | ↑ higher |  |
