@@ -221,8 +221,8 @@ python -m simulator reseed --database postgres --yes-i-mean-it
 ```
 
 Tests: `pytest simulator` (the Postgres tests need `PG_TEST_URL`, a throw-away Postgres 16; CI
-job *Simulator SQL (Postgres)*, which also runs a size gate: 60 days extrapolated to the full
-history must stay under 300 MB).
+job *Simulator SQL (Postgres)*, which also runs a size gate: a full seed from 2025-01-01 to 2026-12-10 must stay under
+300 MB; the source grows about 0.37 MB per simulated day after that).
 
 **Check from Databricks:** the `lakehouse_ro` login can be tested with
 `spark.read.format("jdbc")` and the `neon-prod` secret scope.
