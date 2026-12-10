@@ -2,7 +2,8 @@
 # Published by publish_metric_views as <catalog>.<gold_schema>.finance_metrics.
 # Costs, margins and profit are confidential: the ABAC mask empties them (and every
 # ratio built on them) for users without cost access.
-# Last year (like Sales): *_py, *_yoy = relative change, *_yoy_pts = change in points.
+# Last year: `compare:` generates *_py (same store, month one year earlier), *_yoy =
+# relative change and *_yoy_pts = change in points (platform_common.metric_views).
 version: 1.1
 comment: >-
   Store P&L per month: net sales against budget, gross margin, operating expenses by
@@ -32,6 +33,7 @@ dimensions:
 measures:
   - name: net_sales
     expr: SUM(net_sales)
+    compare: yoy
     display_name: Net sales
   - name: budget_net_sales
     expr: SUM(budget_net_sales)
@@ -47,39 +49,51 @@ measures:
     display_name: Budget attainment
   - name: cogs
     expr: SUM(cogs)
+    compare: py
     display_name: Cost of goods sold
   - name: gross_margin
     expr: SUM(gross_margin)
+    compare: yoy
     display_name: Gross margin
   - name: gross_margin_pct
     expr: MEASURE(gross_margin) / NULLIF(MEASURE(net_sales), 0)
+    compare: yoy_pts
     display_name: Gross margin %
   - name: rent
     expr: SUM(rent)
+    compare: yoy
     display_name: Rent
   - name: staff_cost
     expr: SUM(staff_cost)
+    compare: yoy
     display_name: Staff cost
   - name: utilities
     expr: SUM(utilities)
+    compare: yoy
     display_name: Utilities
   - name: marketing
     expr: SUM(marketing)
+    compare: yoy
     display_name: Marketing
   - name: opex
     expr: SUM(opex)
+    compare: yoy
     display_name: Operating expenses
   - name: opex_pct
     expr: MEASURE(opex) / NULLIF(MEASURE(net_sales), 0)
+    compare: yoy_pts
     display_name: Operating expenses % of sales
   - name: staff_cost_pct
     expr: MEASURE(staff_cost) / NULLIF(MEASURE(net_sales), 0)
+    compare: yoy_pts
     display_name: Staff cost % of sales
   - name: operating_profit
     expr: SUM(operating_profit)
+    compare: yoy
     display_name: Operating profit
   - name: operating_margin_pct
     expr: MEASURE(operating_profit) / NULLIF(MEASURE(net_sales), 0)
+    compare: yoy_pts
     display_name: Operating margin %
   - name: selling_area_m2_months
     expr: SUM(selling_area_m2)
@@ -87,67 +101,3 @@ measures:
   - name: rent_per_m2
     expr: MEASURE(rent) / NULLIF(MEASURE(selling_area_m2_months), 0)
     display_name: Rent per m2 per month
-
-  # ---------------------------------------------------------------- last year
-  - name: net_sales_py
-    expr: SUM(net_sales_py)
-    display_name: Net sales LY
-  - name: cogs_py
-    expr: SUM(cogs_py)
-    display_name: COGS LY
-  - name: gross_margin_py
-    expr: SUM(gross_margin_py)
-    display_name: Gross margin LY
-  - name: gross_margin_pct_py
-    expr: MEASURE(gross_margin_py) / NULLIF(MEASURE(net_sales_py), 0)
-    display_name: Gross margin % LY
-  - name: rent_py
-    expr: SUM(rent_py)
-    display_name: Rent LY
-  - name: staff_cost_py
-    expr: SUM(staff_cost_py)
-    display_name: Staff cost LY
-  - name: utilities_py
-    expr: SUM(utilities_py)
-    display_name: Utilities LY
-  - name: marketing_py
-    expr: SUM(marketing_py)
-    display_name: Marketing LY
-  - name: opex_py
-    expr: SUM(opex_py)
-    display_name: Operating expenses LY
-  - name: opex_pct_py
-    expr: MEASURE(opex_py) / NULLIF(MEASURE(net_sales_py), 0)
-    display_name: Operating expenses % LY
-  - name: staff_cost_pct_py
-    expr: MEASURE(staff_cost_py) / NULLIF(MEASURE(net_sales_py), 0)
-    display_name: Staff cost % LY
-  - name: operating_profit_py
-    expr: SUM(operating_profit_py)
-    display_name: Operating profit LY
-  - name: operating_margin_pct_py
-    expr: MEASURE(operating_profit_py) / NULLIF(MEASURE(net_sales_py), 0)
-    display_name: Operating margin % LY
-
-  # ---------------------------------------------------------------- year on year
-  - name: net_sales_yoy
-    expr: MEASURE(net_sales) / NULLIF(MEASURE(net_sales_py), 0) - 1
-    display_name: Net sales YoY
-  - name: gross_margin_pct_yoy_pts
-    expr: MEASURE(gross_margin_pct) - MEASURE(gross_margin_pct_py)
-    display_name: Gross margin % YoY (pts)
-  - name: opex_yoy
-    expr: MEASURE(opex) / NULLIF(MEASURE(opex_py), 0) - 1
-    display_name: Operating expenses YoY
-  - name: opex_pct_yoy_pts
-    expr: MEASURE(opex_pct) - MEASURE(opex_pct_py)
-    display_name: Operating expenses % YoY (pts)
-  - name: staff_cost_pct_yoy_pts
-    expr: MEASURE(staff_cost_pct) - MEASURE(staff_cost_pct_py)
-    display_name: Staff cost % YoY (pts)
-  - name: operating_profit_yoy
-    expr: MEASURE(operating_profit) / NULLIF(MEASURE(operating_profit_py), 0) - 1
-    display_name: Operating profit YoY
-  - name: operating_margin_pct_yoy_pts
-    expr: MEASURE(operating_margin_pct) - MEASURE(operating_margin_pct_py)
-    display_name: Operating margin % YoY (pts)

@@ -1,0 +1,110 @@
+"""Dashboard spec (YAML) -> Lakeview dashboard JSON.
+
+A spec lists the datasets and, per page, the widgets with their grid position. Widget keys
+are the arguments of the builder in `widgets.py` (or `filters.py` on the filters page);
+`[field, label]` lists are field pairs. See docs/dashboards.md for an example.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from platform_common.dashboards import filters, widgets
+from platform_common.dashboards.sql import parameter, query_lines
+from platform_common.dashboards.theme import UI_SETTINGS, colour
+
+# Metric views live next to the gold tables; the tokens are rendered per target.
+METRIC_VIEW_PREFIX = "__CATALOG__.__GOLD_SCHEMA__."
+
+PAGE_TYPES = {"canvas": "PAGE_TYPE_CANVAS", "filters": "PAGE_TYPE_GLOBAL_FILTERS"}
+
+BUILDERS: dict[str, Callable[..., dict[str, Any]]] = {
+    "text": widgets.text,
+    "owner": widgets.owner,
+    "freshness": widgets.freshness,
+    "status": widgets.status_table,
+    "kpi": widgets.kpi,
+    "trend": widgets.trend,
+    "month_bars": widgets.month_bars,
+    "stacked_month_bars": widgets.stacked_month_bars,
+    "area": widgets.area,
+    "heatmap": widgets.heatmap,
+    "movers": widgets.movers,
+    "bars_cy_ly": widgets.bars_cy_ly,
+    "bars": widgets.bars,
+    "scatter": widgets.scatter,
+    "scorecard": widgets.scorecard,
+    "filter": filters.global_filter,
+}
+
+# Keys holding [field, label] pairs; turned into tuples.
+_PAIRS = {"measure", "colour_by", "x", "y", "category", "value", "current", "last_year"}
+
+
+def load(path: Path) -> dict[str, Any]:
+    spec = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(spec, dict):
+        raise ValueError(f"{path}: a dashboard spec must be a mapping")
+    return spec
+
+
+def _dataset(entry: dict[str, Any]) -> dict[str, Any]:
+    dataset: dict[str, Any] = {"name": entry["name"], "displayName": entry["display"]}
+    if "metric_view" in entry:
+        dataset["asset_name"] = METRIC_VIEW_PREFIX + entry["metric_view"]
+        return dataset
+    dataset["queryLines"] = query_lines(entry["sql"])
+    if entry.get("parameters"):
+        dataset["parameters"] = [parameter(p) for p in entry["parameters"]]
+    return dataset
+
+
+def _widget(entry: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
+    args = {k: v for k, v in entry.items() if k not in ("type", "at")}
+    kind = entry["type"]
+    if kind not in BUILDERS:
+        raise ValueError(f"widget {args.get('name')}: unknown type {kind!r}")
+    for key in _PAIRS & args.keys():
+        if isinstance(args[key], list):
+            args[key] = tuple(args[key])
+    if "series" in args:
+        args["series"] = [tuple(s) for s in args["series"]]
+    for key in ("colour", "colours"):
+        if key in args:
+            value = args[key]
+            args[key] = [colour(c) for c in value] if isinstance(value, list) else colour(value)
+    if kind == "freshness":
+        args.setdefault("schedule", spec["schedule"])
+    if kind == "owner":
+        args.setdefault("project", spec["project"])
+    widget = BUILDERS[kind](**args)
+    x, y, width, height = entry["at"]
+    return {"widget": widget, "position": {"x": x, "y": y, "width": width, "height": height}}
+
+
+def build(spec: dict[str, Any]) -> dict[str, Any]:
+    """The dashboard JSON for a spec (datasets, pages, the shared theme)."""
+    pages = []
+    for page in spec["pages"]:
+        built: dict[str, Any] = {
+            "name": page["name"],
+            "displayName": page["title"],
+            "pageType": PAGE_TYPES[page.get("type", "canvas")],
+        }
+        if spec.get("layout_version"):
+            built["layoutVersion"] = spec["layout_version"]
+        built["layout"] = [_widget(w, spec) for w in page["widgets"]]
+        pages.append(built)
+    return {
+        "datasets": [_dataset(d) for d in spec["datasets"]],
+        "pages": pages,
+        "uiSettings": UI_SETTINGS,
+    }
+
+
+def build_file(path: Path) -> dict[str, Any]:
+    return build(load(path))

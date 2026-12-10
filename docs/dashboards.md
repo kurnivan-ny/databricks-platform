@@ -54,18 +54,43 @@ always show the latest day and ignore the month filters.
 
 ## Change a dashboard
 
-1. Edit the `[dev]` dashboard in the Databricks UI.
-2. Save it to the template:
-   `bash scripts/bundle.sh <project> dev capture-dashboard <key>`
-   (keys: `sales_overview`, `inventory_overview`, `finance_overview`).
-3. A new field must exist in the metric view first (`src/metric_views/*.yaml`).
-4. Check and push:
+Each business dashboard is **generated** from a spec,
+`projects/<project>/dashboards/<name>.spec.yml`. The design (theme, cards, charts, filters)
+lives once in `shared/python/platform_common/dashboards`, so never edit the `.lvdash.json`
+by hand.
+
+1. A new field must exist in the metric view first (`src/metric_views/*.yaml`).
+2. Edit the spec: add or change a widget, a dataset or a filter.
+3. Generate, test, deploy and verify:
 
    ```bash
-   .venv/Scripts/python -m pytest projects/<project>   # fields exist, same design as Sales
+   .venv/Scripts/python scripts/build_dashboards.py generate   # spec -> .lvdash.json
+   .venv/Scripts/python -m pytest                              # design rules, fields exist
    bash scripts/bundle.sh <project> dev deploy
-   bash scripts/bundle.sh <project> dev verify          # runs every widget query
+   bash scripts/bundle.sh <project> dev verify                 # runs every widget query
    ```
+4. Commit the spec **and** the generated JSON. CI fails if they disagree.
+
+A widget in the spec, for example a KPI card:
+
+```yaml
+- type: kpi                    # kpi · trend · month_bars · stacked_month_bars · area · heatmap
+  name: kpi_net_sales          # movers · bars · bars_cy_ly · scatter · scorecard · text · owner
+  at: [0, 2, 2, 4]             # x, y, width, height on the 12-column grid
+  dataset: fin_metrics
+  measure: net_sales
+  target: net_sales_py         # last year by default; target_label: Budget for a budget
+  title: Net sales
+  description: Excl. VAT
+  format: usd                  # usd · pct · num · num2 · one · int
+  better: up                   # up · down (costs) · neutral: colour of the change %
+```
+
+Scorecard SQL can format text with macros: `@yoy(x)`, `@yoy_pts(x)`, `@money(x)`, `@pct(x)`.
+
+**Trying a layout in the UI?** Edit the `[dev]` dashboard, then
+`bash scripts/bundle.sh <project> dev capture-dashboard <key>` writes it back to the JSON.
+Copy what you like into the spec and run `generate`: the spec wins.
 
 The tests keep the three dashboards alike: same theme, page types, six KPI cards with a
 comparison, and an About page.

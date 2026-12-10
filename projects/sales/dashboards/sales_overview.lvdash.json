@@ -211,6 +211,18 @@
     {
       "name": "movers_store",
       "displayName": "Biggest movers by store",
+      "queryLines": [
+        "WITH per_store AS (\n",
+        "  SELECT store_name, region, CAST(MEASURE(net_sales_yoy) AS DOUBLE) AS net_sales_yoy\n",
+        "  FROM sales_store_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:store_type) = 0 OR array_contains(:store_type, comparable_status))\n",
+        "  GROUP BY store_name, region\n",
+        ")\n",
+        "SELECT store_name, region, net_sales_yoy, CASE WHEN net_sales_yoy >= 0 THEN 'Growing' ELSE 'Declining' END AS direction\n",
+        "FROM per_store\n",
+        "WHERE net_sales_yoy IS NOT NULL\n"
+      ],
       "parameters": [
         {
           "displayName": "period",
@@ -241,23 +253,32 @@
             }
           }
         }
-      ],
-      "queryLines": [
-        "WITH per_store AS (\n",
-        "  SELECT store_name, region, CAST(MEASURE(net_sales_yoy) AS DOUBLE) AS net_sales_yoy\n",
-        "  FROM sales_store_metrics\n",
-        "  WHERE month BETWEEN :period.min AND :period.max\n",
-        "    AND (size(:store_type) = 0 OR array_contains(:store_type, comparable_status))\n",
-        "  GROUP BY store_name, region\n",
-        ")\n",
-        "SELECT store_name, region, net_sales_yoy, CASE WHEN net_sales_yoy >= 0 THEN 'Growing' ELSE 'Declining' END AS direction\n",
-        "FROM per_store\n",
-        "WHERE net_sales_yoy IS NOT NULL\n"
       ]
     },
     {
       "name": "movers_category",
       "displayName": "Biggest movers by category",
+      "queryLines": [
+        "WITH cells AS (\n",
+        "  SELECT category, store_name,\n",
+        "         CAST(MEASURE(net_sales) AS DOUBLE) AS net_sales,\n",
+        "         CAST(MEASURE(net_sales_py) AS DOUBLE) AS net_sales_py\n",
+        "  FROM sales_category_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:region) = 0 OR array_contains(:region, region))\n",
+        "    AND (size(:store) = 0 OR array_contains(:store, store_name))\n",
+        "  GROUP BY category, store_name\n",
+        "),\n",
+        "per_category AS (\n",
+        "  SELECT category, SUM(net_sales) / NULLIF(SUM(net_sales_py), 0) - 1 AS net_sales_yoy\n",
+        "  FROM cells\n",
+        "  WHERE net_sales_py IS NOT NULL\n",
+        "  GROUP BY category\n",
+        ")\n",
+        "SELECT category, net_sales_yoy, CASE WHEN net_sales_yoy >= 0 THEN 'Growing' ELSE 'Declining' END AS direction\n",
+        "FROM per_category\n",
+        "WHERE net_sales_yoy IS NOT NULL\n"
+      ],
       "parameters": [
         {
           "displayName": "period",
@@ -300,27 +321,6 @@
             }
           }
         }
-      ],
-      "queryLines": [
-        "WITH cells AS (\n",
-        "  SELECT category, store_name,\n",
-        "         CAST(MEASURE(net_sales) AS DOUBLE) AS net_sales,\n",
-        "         CAST(MEASURE(net_sales_py) AS DOUBLE) AS net_sales_py\n",
-        "  FROM sales_category_metrics\n",
-        "  WHERE month BETWEEN :period.min AND :period.max\n",
-        "    AND (size(:region) = 0 OR array_contains(:region, region))\n",
-        "    AND (size(:store) = 0 OR array_contains(:store, store_name))\n",
-        "  GROUP BY category, store_name\n",
-        "),\n",
-        "per_category AS (\n",
-        "  SELECT category, SUM(net_sales) / NULLIF(SUM(net_sales_py), 0) - 1 AS net_sales_yoy\n",
-        "  FROM cells\n",
-        "  WHERE net_sales_py IS NOT NULL\n",
-        "  GROUP BY category\n",
-        ")\n",
-        "SELECT category, net_sales_yoy, CASE WHEN net_sales_yoy >= 0 THEN 'Growing' ELSE 'Declining' END AS direction\n",
-        "FROM per_category\n",
-        "WHERE net_sales_yoy IS NOT NULL\n"
       ]
     }
   ],
@@ -357,7 +357,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "data_freshness",
-                  "disaggregated": true,
                   "fields": [
                     {
                       "name": "hours_since_refresh",
@@ -367,7 +366,8 @@
                       "name": "refreshed_label",
                       "expression": "`refreshed_label`"
                     }
-                  ]
+                  ],
+                  "disaggregated": true
                 }
               }
             ],
@@ -1253,7 +1253,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "movers_store",
-                  "disaggregated": true,
                   "fields": [
                     {
                       "name": "store_name",
@@ -1267,7 +1266,8 @@
                       "name": "direction",
                       "expression": "`direction`"
                     }
-                  ]
+                  ],
+                  "disaggregated": true
                 }
               }
             ],
@@ -1349,7 +1349,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "movers_category",
-                  "disaggregated": true,
                   "fields": [
                     {
                       "name": "category",
@@ -1363,7 +1362,8 @@
                       "name": "direction",
                       "expression": "`direction`"
                     }
-                  ]
+                  ],
+                  "disaggregated": true
                 }
               }
             ],
@@ -1590,16 +1590,16 @@
                   "show": true
                 }
               },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
               "frame": {
                 "showTitle": true,
                 "title": "Gross margin % by category",
                 "showDescription": true,
                 "description": "Highest first"
-              },
-              "mark": {
-                "colors": [
-                  "#2563EB"
-                ]
               }
             }
           },
@@ -1618,7 +1618,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "scorecard_sales",
-                  "disaggregated": true,
                   "fields": [
                     {
                       "name": "store_name",
@@ -1668,7 +1667,8 @@
                       "name": "discount_rate",
                       "expression": "`discount_rate`"
                     }
-                  ]
+                  ],
+                  "disaggregated": true
                 }
               }
             ],
@@ -1924,7 +1924,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "data_freshness",
-                  "disaggregated": true,
                   "fields": [
                     {
                       "name": "hours_since_refresh",
@@ -1934,7 +1933,8 @@
                       "name": "refreshed_label",
                       "expression": "`refreshed_label`"
                     }
-                  ]
+                  ],
+                  "disaggregated": true
                 }
               }
             ],
@@ -2665,7 +2665,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "store_metrics",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "store_name",
@@ -2679,7 +2678,8 @@
                       "name": "conversion_rate",
                       "expression": "MEASURE(`conversion_rate`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -2750,7 +2750,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "store_metrics",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "store_name",
@@ -2760,7 +2759,8 @@
                       "name": "conversion_rate",
                       "expression": "MEASURE(`conversion_rate`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -2830,7 +2830,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "store_metrics",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "store_name",
@@ -2840,7 +2839,8 @@
                       "name": "traffic",
                       "expression": "MEASURE(`traffic`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -2911,7 +2911,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "store_metrics",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "store_name",
@@ -2921,7 +2920,8 @@
                       "name": "net_sales",
                       "expression": "MEASURE(`net_sales`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -2993,7 +2993,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "scorecard_store",
-                  "disaggregated": true,
                   "fields": [
                     {
                       "name": "store_name",
@@ -3043,7 +3042,8 @@
                       "name": "asp_yoy",
                       "expression": "`asp_yoy`"
                     }
-                  ]
+                  ],
+                  "disaggregated": true
                 }
               }
             ],
@@ -3317,7 +3317,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "data_freshness",
-                  "disaggregated": true,
                   "fields": [
                     {
                       "name": "hours_since_refresh",
@@ -3327,7 +3326,8 @@
                       "name": "refreshed_label",
                       "expression": "`refreshed_label`"
                     }
-                  ]
+                  ],
+                  "disaggregated": true
                 }
               }
             ],
@@ -3831,7 +3831,7 @@
             "name": "filter_store",
             "queries": [
               {
-                "name": "filter_store_name_store_metrics",
+                "name": "filter_store_store_metrics",
                 "query": {
                   "datasetName": "store_metrics",
                   "fields": [
@@ -3844,7 +3844,7 @@
                 }
               },
               {
-                "name": "filter_store_name_category_metrics",
+                "name": "filter_store_category_metrics",
                 "query": {
                   "datasetName": "category_metrics",
                   "fields": [
@@ -3857,7 +3857,7 @@
                 }
               },
               {
-                "name": "filter_store_name_store_trend",
+                "name": "filter_store_store_trend",
                 "query": {
                   "datasetName": "store_trend",
                   "fields": [
@@ -3930,17 +3930,17 @@
                   {
                     "fieldName": "store_name",
                     "displayName": "Store",
-                    "queryName": "filter_store_name_store_metrics"
+                    "queryName": "filter_store_store_metrics"
                   },
                   {
                     "fieldName": "store_name",
                     "displayName": "Store",
-                    "queryName": "filter_store_name_category_metrics"
+                    "queryName": "filter_store_category_metrics"
                   },
                   {
                     "fieldName": "store_name",
                     "displayName": "Store",
-                    "queryName": "filter_store_name_store_trend"
+                    "queryName": "filter_store_store_trend"
                   },
                   {
                     "fieldName": "store_name",
@@ -3984,26 +3984,26 @@
                 "name": "filter_comparable_store_metrics",
                 "query": {
                   "datasetName": "store_metrics",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "comparable_status",
                       "expression": "`comparable_status`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "filter_comparable_store_trend",
                 "query": {
                   "datasetName": "store_trend",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "comparable_status",
                       "expression": "`comparable_status`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {

@@ -5,6 +5,7 @@ import json
 import re
 
 import yaml
+from platform_common.bundle import project_jobs
 from platform_common.governance import REQUIRED_TAGS
 from platform_common.metric_views import dimension_names, measure_names
 from platform_common.tables import load_registry
@@ -112,8 +113,7 @@ def test_reads_only_its_own_bronze_and_the_declared_sales_tables(project_dir):
 
 
 def test_job_runs_after_sales_and_ends_with_the_reconciliation(project_dir):
-    job = yaml.safe_load((project_dir / "resources" / "job.yml").read_text(encoding="utf-8"))
-    job = job["resources"]["jobs"]["finance_daily"]
+    job = project_jobs(project_dir)["finance_daily"]
     assert job["schedule"]["quartz_cron_expression"] == "0 45 6 * * ?"
     last = job["tasks"][-1]
     assert last["task_key"] == "quality_checks"

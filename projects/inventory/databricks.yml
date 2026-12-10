@@ -6,6 +6,13 @@ bundle:
 include:
   - resources/*.yml
 
+# The daily job is defined in Python (resources/__init__.py -> platform_common.bundle),
+# so every project shares one definition. The CLI runs it with this interpreter.
+python:
+  venv_path: ../../.venv
+  resources:
+    - "resources:load_resources"
+
 sync:
   # Ship the shared Python package with the bundle (files land under
   # ${workspace.file_path}/projects/inventory/... and .../shared/python/...).
@@ -77,13 +84,6 @@ targets:
       neon_secret_scope: neon-prod
     run_as:
       user_name: ${workspace.current_user.userName}
-    # Failures email the deploying user (no address in the public repository).
-    resources:
-      jobs:
-        inventory_daily:
-          email_notifications:
-            on_failure:
-              - ${workspace.current_user.userName}
     permissions:
       - level: CAN_MANAGE
         user_name: ${workspace.current_user.userName}

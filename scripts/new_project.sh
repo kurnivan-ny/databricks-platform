@@ -6,14 +6,15 @@
 # <name>: lower-case letters, digits and underscores (e.g. finance). It becomes the bundle
 # name, the job <name>_daily, the folder projects/<name> and the prefix of its tables.
 # The new project already has the platform's shape (shared job entrypoint, DEV snapshot of
-# PROD bronze, DQ gate, metric views, failure email, tests); every place to fill in is
-# marked TODO(new-project), and its test test_scaffold_is_filled_in lists what is left.
+# PROD bronze, DQ gate, metric views, failure email: the daily job comes from the shared
+# factory platform_common.bundle); every place to fill in is marked TODO(new-project), and
+# the shared test shared/tests/test_projects.py::test_scaffold_is_filled_in lists what is left.
 # CI picks the project up automatically: changed_projects.py discovers projects/*/databricks.yml.
 set -euo pipefail
 
 die() { echo "error: $*" >&2; exit 1; }
 
-[[ $# -eq 1 ]] || { sed -n '2,12p' "$0" >&2; exit 2; }
+[[ $# -eq 1 ]] || { sed -n '2,13p' "$0" >&2; exit 2; }
 name="$1"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 template="$ROOT/templates/project"
@@ -44,7 +45,7 @@ if grep -rq '__PROJECT__' "$target"; then
   die "unreplaced __PROJECT__ tokens left in projects/$name"
 fi
 
-todo=$(grep -rl 'TODO(new-project)' "$target" | sed "s|$ROOT/||" | grep -v 'test_project_config.py' || true)
+todo=$(grep -rl 'TODO(new-project)' "$target" | sed "s|$ROOT/||" || true)
 cat <<MSG
 created projects/$name
 
@@ -54,7 +55,7 @@ $(echo "$todo" | sed 's/^/       /')
   2. Source tables: add a migration and grants for the read-only login if the data is new
      (see docs/runbook.md, "Neon OLTP source").
   3. Gold columns named region or cogs* need ABAC column_tags (governance job).
-  4. .venv/Scripts/python -m pytest projects/$name
+  4. .venv/Scripts/python -m pytest shared/tests/test_projects.py projects/$name
   5. bash scripts/bundle.sh $name dev validate && bash scripts/bundle.sh $name dev deploy
   6. Open a pull request: CI deploys the project to DEV, merging deploys it to PROD.
 MSG

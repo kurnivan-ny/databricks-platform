@@ -2,8 +2,9 @@
 # Published by publish_metric_views as <catalog>.<gold_schema>.inventory_metrics.
 # Stock is semi-additive: averages over days (avg_stock) or the latest day
 # (current_stock), never a sum over days.
-# Last year (like Sales): *_py = the same store, product and day one year earlier;
-# *_yoy = relative change (0.05 = +5 %); *_yoy_pts = change of a rate in points.
+# Last year: `compare:` generates *_py (same store, product and day one year earlier),
+# *_yoy = relative change (0.05 = +5 %) and *_yoy_pts = change of a rate in points;
+# `py_expr` where *_py cannot be derived from `expr` (platform_common.metric_views).
 version: 1.1
 comment: >-
   Inventory KPIs per store, product and day: current and average stock, units received
@@ -40,104 +41,61 @@ dimensions:
 measures:
   - name: units_received
     expr: SUM(units_received)
+    compare: yoy
     display_name: Units received
   - name: units_sold
     expr: SUM(units_sold)
+    compare: yoy
     display_name: Units sold
   - name: units_returned
     expr: SUM(units_returned)
     display_name: Units returned
   - name: current_stock
     expr: SUM(closing_stock) FILTER (WHERE is_latest)
+    compare: yoy
+    py_expr: SUM(closing_stock_py) FILTER (WHERE is_latest)
     display_name: Current stock (units)
   - name: current_stock_value
     expr: SUM(stock_value) FILTER (WHERE is_latest)
+    compare: py
+    py_expr: SUM(stock_value_py) FILTER (WHERE is_latest)
     display_name: Current stock value (cost)
   - name: stock_unit_days
     expr: SUM(closing_stock)
     display_name: Stock unit-days
   - name: days
     expr: COUNT(DISTINCT business_date)
+    compare: py
+    py_expr: COUNT(DISTINCT business_date) FILTER (WHERE closing_stock_py IS NOT NULL)
     display_name: Days
   - name: item_days
     expr: COUNT(1)
+    compare: py
+    py_expr: COUNT(1) FILTER (WHERE closing_stock_py IS NOT NULL)
     display_name: Store-product-days
   - name: stockout_days
     expr: COUNT(1) FILTER (WHERE closing_stock <= 0)
+    compare: py
+    py_expr: COUNT(1) FILTER (WHERE closing_stock_py <= 0)
     display_name: Stockout store-product-days
   - name: avg_stock
     expr: MEASURE(stock_unit_days) / NULLIF(MEASURE(days), 0)
+    compare: yoy
+    py_expr: SUM(closing_stock_py) / NULLIF(MEASURE(days_py), 0)
     display_name: Average stock (units)
   - name: avg_daily_units_sold
     expr: MEASURE(units_sold) / NULLIF(MEASURE(days), 0)
+    compare: py
     display_name: Average units sold per day
   - name: days_of_cover
     expr: MEASURE(avg_stock) / NULLIF(MEASURE(avg_daily_units_sold), 0)
+    compare: yoy
     display_name: Days of cover
   - name: stockout_rate
     expr: MEASURE(stockout_days) / NULLIF(MEASURE(item_days), 0)
+    compare: yoy_pts
     display_name: Stockout rate
   - name: inventory_turnover
     expr: MEASURE(units_sold) / NULLIF(MEASURE(avg_stock), 0)
+    compare: yoy
     display_name: Inventory turnover
-
-  # ---------------------------------------------------------------- last year
-  - name: units_received_py
-    expr: SUM(units_received_py)
-    display_name: Units received LY
-  - name: units_sold_py
-    expr: SUM(units_sold_py)
-    display_name: Units sold LY
-  - name: current_stock_py
-    expr: SUM(closing_stock_py) FILTER (WHERE is_latest)
-    display_name: Stock on hand LY (same day)
-  - name: current_stock_value_py
-    expr: SUM(stock_value_py) FILTER (WHERE is_latest)
-    display_name: Stock value LY (cost)
-  - name: days_py
-    expr: COUNT(DISTINCT business_date) FILTER (WHERE closing_stock_py IS NOT NULL)
-    display_name: Days with last-year data
-  - name: item_days_py
-    expr: COUNT(1) FILTER (WHERE closing_stock_py IS NOT NULL)
-    display_name: Store-product-days LY
-  - name: stockout_days_py
-    expr: COUNT(1) FILTER (WHERE closing_stock_py <= 0)
-    display_name: Stockout store-product-days LY
-  - name: avg_stock_py
-    expr: SUM(closing_stock_py) / NULLIF(MEASURE(days_py), 0)
-    display_name: Average stock LY
-  - name: avg_daily_units_sold_py
-    expr: MEASURE(units_sold_py) / NULLIF(MEASURE(days_py), 0)
-    display_name: Average units sold per day LY
-  - name: days_of_cover_py
-    expr: MEASURE(avg_stock_py) / NULLIF(MEASURE(avg_daily_units_sold_py), 0)
-    display_name: Days of cover LY
-  - name: stockout_rate_py
-    expr: MEASURE(stockout_days_py) / NULLIF(MEASURE(item_days_py), 0)
-    display_name: Stockout rate LY
-  - name: inventory_turnover_py
-    expr: MEASURE(units_sold_py) / NULLIF(MEASURE(avg_stock_py), 0)
-    display_name: Inventory turnover LY
-
-  # ---------------------------------------------------------------- year on year
-  - name: units_sold_yoy
-    expr: MEASURE(units_sold) / NULLIF(MEASURE(units_sold_py), 0) - 1
-    display_name: Units sold YoY
-  - name: units_received_yoy
-    expr: MEASURE(units_received) / NULLIF(MEASURE(units_received_py), 0) - 1
-    display_name: Units received YoY
-  - name: current_stock_yoy
-    expr: MEASURE(current_stock) / NULLIF(MEASURE(current_stock_py), 0) - 1
-    display_name: Stock on hand YoY
-  - name: avg_stock_yoy
-    expr: MEASURE(avg_stock) / NULLIF(MEASURE(avg_stock_py), 0) - 1
-    display_name: Average stock YoY
-  - name: days_of_cover_yoy
-    expr: MEASURE(days_of_cover) / NULLIF(MEASURE(days_of_cover_py), 0) - 1
-    display_name: Days of cover YoY
-  - name: stockout_rate_yoy_pts
-    expr: MEASURE(stockout_rate) - MEASURE(stockout_rate_py)
-    display_name: Stockout rate YoY (pts)
-  - name: inventory_turnover_yoy
-    expr: MEASURE(inventory_turnover) / NULLIF(MEASURE(inventory_turnover_py), 0) - 1
-    display_name: Inventory turnover YoY

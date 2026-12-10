@@ -1,0 +1,569 @@
+# Dashboard spec: projects/finance/dashboards/finance_overview.lvdash.json is generated from this file.
+#   python scripts/build_dashboards.py generate   (check: verify the JSON is up to date)
+# Widget types and keys: shared/python/platform_common/dashboards (docs/dashboards.md).
+project: finance
+schedule: Daily 06:45 UTC
+datasets:
+- {name: fin_metrics, display: Finance metrics (metric view), metric_view: finance_metrics}
+- {name: fin_all_months, display: 'Finance metrics, all months (trends)', metric_view: finance_metrics}
+- name: scorecard_pnl
+  display: Store P&L scorecard
+  parameters: [period, month_status]
+  sql: |-
+    WITH per_store AS (
+      SELECT
+        store_name,
+        region,
+        MEASURE(net_sales) AS net_sales,
+        MEASURE(net_sales_yoy) AS net_sales_yoy,
+        MEASURE(budget_net_sales) AS budget_net_sales,
+        MEASURE(budget_attainment) AS budget_attainment,
+        MEASURE(gross_margin_pct) AS gross_margin_pct,
+        MEASURE(gross_margin_pct_yoy_pts) AS gross_margin_pct_yoy_pts,
+        MEASURE(opex_pct) AS opex_pct,
+        MEASURE(operating_profit) AS operating_profit,
+        MEASURE(operating_profit_yoy) AS operating_profit_yoy,
+        MEASURE(operating_margin_pct) AS operating_margin_pct,
+        MEASURE(operating_margin_pct_yoy_pts) AS operating_margin_pct_yoy_pts
+      FROM finance_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      GROUP BY store_name, region
+    )
+    SELECT
+      store_name,
+      region,
+      net_sales,
+      @yoy(net_sales_yoy),
+      @money(budget_net_sales),
+      @pct(budget_attainment),
+      gross_margin_pct,
+      @yoy_pts(gross_margin_pct_yoy_pts),
+      opex_pct,
+      operating_profit,
+      @yoy(operating_profit_yoy),
+      operating_margin_pct,
+      @yoy_pts(operating_margin_pct_yoy_pts)
+    FROM per_store
+    ORDER BY net_sales DESC
+- name: scorecard_costs
+  display: Store cost scorecard
+  parameters: [period, month_status]
+  sql: |-
+    WITH per_store AS (
+      SELECT
+        store_name,
+        region,
+        MEASURE(rent) AS rent,
+        MEASURE(staff_cost) AS staff_cost,
+        MEASURE(utilities) AS utilities,
+        MEASURE(marketing) AS marketing,
+        MEASURE(opex) AS opex,
+        MEASURE(opex_yoy) AS opex_yoy,
+        MEASURE(opex_pct) AS opex_pct,
+        MEASURE(opex_pct_yoy_pts) AS opex_pct_yoy_pts,
+        MEASURE(staff_cost_pct) AS staff_cost_pct,
+        MEASURE(rent_per_m2) AS rent_per_m2
+      FROM finance_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      GROUP BY store_name, region
+    )
+    SELECT
+      store_name,
+      region,
+      rent,
+      staff_cost,
+      utilities,
+      marketing,
+      opex,
+      @yoy(opex_yoy),
+      opex_pct,
+      @yoy_pts(opex_pct_yoy_pts),
+      staff_cost_pct,
+      rent_per_m2
+    FROM per_store
+    ORDER BY opex DESC
+- name: movers_store
+  display: Biggest movers by store (operating profit)
+  parameters: [period, month_status]
+  sql: |-
+    WITH per_store AS (
+      SELECT store_name, region, CAST(MEASURE(operating_profit_yoy) AS DOUBLE) AS operating_profit_yoy
+      FROM finance_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      GROUP BY store_name, region
+    )
+    SELECT store_name, region, operating_profit_yoy, CASE WHEN operating_profit_yoy >= 0 THEN 'Growing' ELSE 'Declining' END AS direction
+    FROM per_store
+    WHERE operating_profit_yoy IS NOT NULL
+- name: budget_by_store
+  display: Budget gap by store
+  parameters: [period, month_status]
+  sql: |-
+    WITH per_store AS (
+      SELECT store_name, region, CAST(MEASURE(budget_attainment) AS DOUBLE) - 1 AS budget_gap
+      FROM finance_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      GROUP BY store_name, region
+    )
+    SELECT store_name, region, budget_gap, CASE WHEN budget_gap >= 0 THEN 'Above budget' ELSE 'Below budget' END AS direction
+    FROM per_store
+    WHERE budget_gap IS NOT NULL
+- name: data_freshness
+  display: Data freshness
+  sql: |-
+    SELECT
+      MAX(last_altered) AS refreshed_at,
+      concat(date_format(MAX(last_altered), 'd MMM yyyy, HH:mm'), ' UTC') AS refreshed_label,
+      ROUND((unix_timestamp(current_timestamp()) - unix_timestamp(MAX(last_altered))) / 3600, 1) AS hours_since_refresh
+    FROM information_schema.tables
+    WHERE table_schema = current_schema()
+      AND table_name = 'finance_store_monthly'
+- name: data_status
+  display: Data status
+  sql: |-
+    WITH refresh AS (
+      SELECT MAX(last_altered) AS refreshed_at
+      FROM information_schema.tables
+      WHERE table_schema = current_schema() AND table_name = 'finance_store_monthly'
+    ),
+    coverage AS (
+      SELECT MIN(month) AS data_from, MAX(month) AS data_through, COUNT(DISTINCT store_id) AS stores,
+             COUNT(budget_net_sales) AS budgeted, COUNT(*) AS store_months
+      FROM finance_store_monthly
+    )
+    SELECT 1 AS sort_order, 'Last refresh (UTC)' AS item, date_format(refreshed_at, 'yyyy-MM-dd HH:mm') AS detail FROM refresh
+    UNION ALL
+    SELECT 2, 'Refresh status',
+           CASE WHEN timestampdiff(HOUR, refreshed_at, current_timestamp()) <= 26 THEN 'On schedule'
+                ELSE concat('Late: last refresh ', CAST(timestampdiff(HOUR, refreshed_at, current_timestamp()) AS STRING), ' h ago. Check the finance_daily job.') END
+    FROM refresh
+    UNION ALL
+    SELECT 3, 'Months from', CAST(data_from AS STRING) FROM coverage
+    UNION ALL
+    SELECT 4, 'Months through', concat(CAST(data_through AS STRING), ' (month to date)') FROM coverage
+    UNION ALL
+    SELECT 5, 'Store-months with a budget', concat(CAST(budgeted AS STRING), ' of ', CAST(store_months AS STRING)) FROM coverage
+    UNION ALL
+    SELECT 6, 'Refresh schedule', 'Daily at 06:45 UTC (job finance_daily), after sales_daily'
+    UNION ALL
+    SELECT 7, 'Source', concat(current_catalog(), '.', current_schema(), '.finance_metrics (metric view)')
+    ORDER BY sort_order
+pages:
+- name: pnl
+  title: Profit & loss
+  widgets:
+  - type: text
+    name: pnl_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Profit & loss
+
+      Net sales against last year and budget, margins and operating profit per store. Every comparison is against the same months last year. Use the filter panel to narrow by month, region or store.
+  - type: freshness
+    name: pnl_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_net_sales
+    at: [0, 2, 2, 4]
+    dataset: fin_metrics
+    measure: net_sales
+    target: net_sales_py
+    title: Net sales
+    description: Excl. VAT
+    format: usd
+  - type: kpi
+    name: kpi_vs_budget
+    at: [2, 2, 2, 4]
+    dataset: fin_metrics
+    measure: net_sales_budgeted
+    target: budget_net_sales
+    title: Net sales vs budget
+    description: Budgeted months · change % = gap to budget
+    format: usd
+    target_label: Budget
+  - type: kpi
+    name: kpi_gross_margin_pct
+    at: [4, 2, 2, 4]
+    dataset: fin_metrics
+    measure: gross_margin_pct
+    target: gross_margin_pct_py
+    title: Gross margin %
+    description: Margin ÷ net sales
+    format: pct
+  - type: kpi
+    name: kpi_opex_pct
+    at: [6, 2, 2, 4]
+    dataset: fin_metrics
+    measure: opex_pct
+    target: opex_pct_py
+    title: Opex % of sales
+    description: Lower is better
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_operating_profit
+    at: [8, 2, 2, 4]
+    dataset: fin_metrics
+    measure: operating_profit
+    target: operating_profit_py
+    title: Operating profit
+    description: Gross margin − opex
+    format: usd
+  - type: kpi
+    name: kpi_operating_margin
+    at: [10, 2, 2, 4]
+    dataset: fin_metrics
+    measure: operating_margin_pct
+    target: operating_margin_pct_py
+    title: Operating margin %
+    description: Profit ÷ net sales
+    format: pct
+  - type: trend
+    name: net_sales_trend
+    at: [0, 6, 8, 6]
+    dataset: fin_all_months
+    series:
+    - [net_sales, Net sales]
+    - [net_sales_py, Net sales LY]
+    - [budget_net_sales, Budget]
+    title: Net sales vs last year and budget
+    description: 'All months · blue: this year, grey: last year, orange: budget'
+    format: usd
+    colours: [blue, grey, orange]
+  - type: month_bars
+    name: operating_margin_trend
+    at: [8, 6, 4, 6]
+    dataset: fin_all_months
+    measure: [operating_margin_pct, Operating margin %]
+    title: Operating margin by month
+    description: All months · current month is month to date
+    format: pct
+    colour: green
+  - type: area
+    name: profit_by_region
+    at: [0, 12, 6, 6]
+    dataset: fin_all_months
+    measure: [operating_profit, Operating profit]
+    colour_by: [region, Region]
+    title: Operating profit by region
+    description: All months · stacked, top edge = total
+    format: usd
+  - type: heatmap
+    name: margin_store_month
+    at: [6, 12, 6, 6]
+    dataset: fin_all_months
+    x: [month, Month]
+    y: [store_name, Store]
+    measure: [operating_margin_pct, Operating margin %]
+    title: Operating margin by store × month
+    description: Darker = higher margin
+    format: pct
+  - type: movers
+    name: movers_by_store
+    at: [0, 18, 6, 6]
+    dataset: movers_store
+    category: [store_name, Store]
+    value: [operating_profit_yoy, Operating profit YoY]
+    title: 'Biggest movers: operating profit'
+    description: Operating profit YoY · stores without LY hidden
+  - type: movers
+    name: budget_gap_by_store
+    at: [6, 18, 6, 6]
+    dataset: budget_by_store
+    category: [store_name, Store]
+    value: [budget_gap, Gap to budget]
+    title: Budget gap by store
+    description: Net sales ÷ budget − 1 · stores without budget hidden
+    labels: [Above budget, Below budget]
+  - type: bars_cy_ly
+    name: net_sales_by_store
+    at: [0, 24, 6, 6]
+    dataset: fin_metrics
+    category: [store_name, Store]
+    current: [net_sales, Net sales]
+    last_year: [net_sales_py, Net sales LY]
+    title: Net sales by store
+    description: Largest first · blue CY, grey LY
+    format: usd
+  - type: bars
+    name: margin_by_store
+    at: [6, 24, 6, 6]
+    dataset: fin_metrics
+    category: [store_name, Store]
+    measure: [operating_margin_pct, Operating margin %]
+    title: Operating margin by store
+    description: Highest first
+    format: pct
+  - type: scorecard
+    name: store_pnl_scorecard
+    at: [0, 30, 12, 5]
+    dataset: scorecard_pnl
+    columns:
+    - [store_name, Store]
+    - [region, Region]
+    - [net_sales, Net sales, usd]
+    - [net_sales_yoy, Net sales YoY, null, yoy]
+    - [budget_net_sales, Budget]
+    - [budget_attainment, Attainment]
+    - [gross_margin_pct, Gross margin %, pct]
+    - [gross_margin_pct_yoy_pts, GM % YoY, null, yoy]
+    - [opex_pct, Opex %, pct]
+    - [operating_profit, Operating profit, usd]
+    - [operating_profit_yoy, Profit YoY, null, yoy]
+    - [operating_margin_pct, Op. margin %, pct]
+    - [operating_margin_pct_yoy_pts, Op. margin YoY, null, yoy]
+    title: Store P&L scorecard
+    description: Filtered months · — = no data for the same months last year · costs need cost access
+- name: costs
+  title: Costs
+  widgets:
+  - type: text
+    name: costs_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Costs
+
+      Operating expenses per store: rent, staff, utilities and marketing, against last year and as a share of sales.
+  - type: freshness
+    name: costs_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_opex
+    at: [0, 2, 2, 4]
+    dataset: fin_metrics
+    measure: opex
+    target: opex_py
+    title: Operating expenses
+    description: Lower is better
+    format: usd
+    better: down
+  - type: kpi
+    name: kpi_rent
+    at: [2, 2, 2, 4]
+    dataset: fin_metrics
+    measure: rent
+    target: rent_py
+    title: Rent
+    description: 25 per m² per month
+    format: usd
+    better: down
+  - type: kpi
+    name: kpi_staff
+    at: [4, 2, 2, 4]
+    dataset: fin_metrics
+    measure: staff_cost
+    target: staff_cost_py
+    title: Staff cost
+    description: Base + per visitor
+    format: usd
+    better: down
+  - type: kpi
+    name: kpi_utilities
+    at: [6, 2, 2, 4]
+    dataset: fin_metrics
+    measure: utilities
+    target: utilities_py
+    title: Utilities
+    description: Per m², seasonal
+    format: usd
+    better: down
+  - type: kpi
+    name: kpi_marketing
+    at: [8, 2, 2, 4]
+    dataset: fin_metrics
+    measure: marketing
+    target: marketing_py
+    title: Marketing
+    description: 2 % of net sales
+    format: usd
+    better: down
+  - type: kpi
+    name: kpi_staff_pct
+    at: [10, 2, 2, 4]
+    dataset: fin_metrics
+    measure: staff_cost_pct
+    target: staff_cost_pct_py
+    title: Staff cost % of sales
+    description: Lower is better
+    format: pct
+    better: down
+  - type: trend
+    name: opex_trend
+    at: [0, 6, 6, 6]
+    dataset: fin_all_months
+    series:
+    - [opex, Operating expenses]
+    - [opex_py, Operating expenses LY]
+    title: Operating expenses vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: usd
+  - type: stacked_month_bars
+    name: opex_by_category
+    at: [6, 6, 6, 6]
+    dataset: fin_all_months
+    series:
+    - [rent, Rent]
+    - [staff_cost, Staff]
+    - [utilities, Utilities]
+    - [marketing, Marketing]
+    title: Operating expenses by category
+    description: All months · stacked, top edge = total
+    format: usd
+  - type: scatter
+    name: cost_matrix
+    at: [0, 12, 6, 7]
+    dataset: fin_metrics
+    x: [net_sales, Net sales]
+    y: [opex_pct, Opex % of sales]
+    colour_by: [store_name, Store]
+    title: Sales vs cost ratio
+    description: High sales with a low ratio = efficient store
+    x_format: usd
+    y_format: pct
+  - type: bars
+    name: opex_pct_by_store
+    at: [6, 12, 6, 7]
+    dataset: fin_metrics
+    category: [store_name, Store]
+    measure: [opex_pct, Opex % of sales]
+    title: Opex % of sales by store
+    description: Highest first
+    format: pct
+    colour: amber
+  - type: bars
+    name: staff_pct_by_store
+    at: [0, 19, 6, 6]
+    dataset: fin_metrics
+    category: [store_name, Store]
+    measure: [staff_cost_pct, Staff cost % of sales]
+    title: Staff cost % of sales by store
+    description: Highest first
+    format: pct
+  - type: bars_cy_ly
+    name: opex_by_store
+    at: [6, 19, 6, 6]
+    dataset: fin_metrics
+    category: [store_name, Store]
+    current: [opex, Operating expenses]
+    last_year: [opex_py, Operating expenses LY]
+    title: Operating expenses by store
+    description: Largest first · blue CY, grey LY
+    format: usd
+  - type: scorecard
+    name: store_cost_scorecard
+    at: [0, 25, 12, 5]
+    dataset: scorecard_costs
+    columns:
+    - [store_name, Store]
+    - [region, Region]
+    - [rent, Rent, usd]
+    - [staff_cost, Staff, usd]
+    - [utilities, Utilities, usd]
+    - [marketing, Marketing, usd]
+    - [opex, Opex, usd]
+    - [opex_yoy, Opex YoY, null, yoy_inverted]
+    - [opex_pct, Opex %, pct]
+    - [opex_pct_yoy_pts, Opex % YoY, null, yoy_inverted]
+    - [staff_cost_pct, Staff %, pct]
+    title: Store cost scorecard
+    description: Filtered months · — = no data for the same months last year · needs cost access
+- name: about
+  title: About
+  widgets:
+  - type: text
+    name: about_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## About this dashboard
+
+      What the dashboard shows, where the numbers come from, and how fresh they are. All data is synthetic: the simulator books expenses and budgets from the POS data.
+  - type: freshness
+    name: about_freshness
+    at: [9, 0, 3, 2]
+  - type: status
+    name: data_status_table
+    at: [0, 2, 6, 6]
+  - type: text
+    name: about_how_to_read
+    at: [6, 2, 6, 6]
+    markdown: |
+      ### How to read it
+
+      - **Filters** (month, region, store, month status) sit in the filter panel and apply to every page.
+      - **Period:** KPI cards, store charts and scorecards follow the month filter (default: the last 3 complete months). Trend charts always show every month.
+      - **Month status** starts at *Closed month*: the running month (its sales and costs change daily) does not pull the trends down. Add *Month to date* to see it.
+      - **CY vs LY:** every KPI card shows the current value, last year (**LY**) and the change %. LY sales are the same stores and calendar days one year earlier; LY costs are last year's booked month. *Net sales vs budget* compares with the budget instead.
+      - **Charts:** blue is this year, grey is last year, orange is budget.
+      - **Access:** you see only your regions; COGS, costs, margins and profit need cost access (ABAC).
+  - type: text
+    name: about_kpis_pnl
+    at: [0, 8, 6, 3]
+    markdown: |
+      ### KPI definitions: P&L
+
+      - **Net sales:** gross sales − discounts − returns, excl. VAT (the sales project's number).
+      - **Budget:** last year's net sales of the month × 1.05; the first year has none.
+      - **Gross margin %:** (net sales − COGS) ÷ net sales.
+      - **Operating profit:** gross margin − operating expenses. **Operating margin %:** ÷ net sales.
+  - type: text
+    name: about_kpis_costs
+    at: [6, 8, 6, 3]
+    markdown: |
+      ### KPI definitions: costs
+
+      - **Operating expenses:** rent + staff + utilities + marketing.
+      - **Rent:** 25 per m² per month. **Utilities:** 4 per m², higher in winter and summer.
+      - **Staff:** 4,500 per month + 0.35 per visitor. **Marketing:** 2 % of net sales.
+      - **Opex % / staff cost %:** the cost ÷ net sales.
+  - type: text
+    name: about_lineage
+    at: [0, 11, 12, 2]
+    markdown: |
+      ### Where the data comes from
+
+      Back-office expenses and budgets in Neon → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (P&L per store and month, with net sales and COGS from the sales project) → **metric view** (`finance_metrics`) → this dashboard. Every run checks that finance revenue equals sales revenue and that operating expenses equal the booked expenses.
+  - type: owner
+    name: about_owner
+    at: [0, 13, 12, 2]
+- name: filters
+  title: Filters
+  type: filters
+  widgets:
+  - type: filter
+    name: filter_month
+    at: [0, 0, 3, 2]
+    title: Month
+    widget: date_range
+    field: month
+    fields_on: [fin_metrics]
+    params_on: [scorecard_pnl, scorecard_costs, movers_store, budget_by_store]
+    param: period
+    default: last_3_complete_months
+  - type: filter
+    name: filter_region
+    at: [3, 0, 3, 2]
+    title: Region
+    widget: multi_select
+    field: region
+    fields_on: [fin_metrics, fin_all_months, scorecard_pnl, scorecard_costs, movers_store, budget_by_store]
+  - type: filter
+    name: filter_store
+    at: [6, 0, 3, 2]
+    title: Store
+    widget: multi_select
+    field: store_name
+    fields_on: [fin_metrics, fin_all_months, scorecard_pnl, scorecard_costs, movers_store, budget_by_store]
+  - type: filter
+    name: filter_month_status
+    at: [9, 0, 3, 2]
+    title: Month status
+    widget: multi_select
+    field: month_status
+    fields_on: [fin_metrics, fin_all_months]
+    params_on: [scorecard_pnl, scorecard_costs, movers_store, budget_by_store]
+    param: month_status
+    default: closed_month

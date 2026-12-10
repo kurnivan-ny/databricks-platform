@@ -41,6 +41,24 @@ Expectations (SQL boolean expressions; NULL counts as a violation)
 
 Column tags (``column_tags``) are Unity Catalog governed tags set after every build; ABAC
 policies (``platform_common.governance``) match them. Tags survive ``CREATE OR REPLACE``.
+Tag the generated ``*_py`` columns too when their source column is tagged.
+
+Last year (``prior_year``) adds ``<column>_py`` for the listed columns, so no SELECT has to
+hand-write a self-join::
+
+      - name: fct_sales_store_day
+        layer: gold
+        sql: gold/fct_sales_store_day.sql
+        write: replace
+        prior_year:
+          keys: [store_id, channel]     # the row's identity apart from the date
+          date: business_date           # the column shifted back
+          offset: 364 days              # or "12 months"; 364 days keeps the weekday
+          columns: [net_sales, cogs]    # each gets <column>_py
+
+The builder wraps the SELECT: ``WITH _cur AS (<select>) SELECT c.*, p.<col> AS <col>_py``
+``FROM _cur c LEFT JOIN _cur p`` on equal keys and ``p.date = c.date - offset``. A row with
+no match one year earlier gets NULL, which the metric views read as "no last-year data".
 
 SQL files may use ``${catalog}`` and ``${<schema key>}`` placeholders, rendered from the
 values passed in (identifiers only). Tables are built in registry order, so a table may
@@ -64,6 +82,38 @@ EXPECTATION_KEYS = ("expect", "expect_or_drop", "expect_or_fail")
 FAILED_RULES_COLUMN = "_failed_rules"
 _LINE_COMMENT = re.compile(r"--[^\n]*")
 _TAG_TEXT = re.compile(r"[A-Za-z0-9_.-]+")
+_OFFSET = re.compile(r"^\s*(\d+)\s+(month|months|day|days)\s*$")
+PRIOR_YEAR_KEYS = frozenset({"keys", "date", "offset", "columns"})
+
+
+@dataclass(frozen=True)
+class PriorYear:
+    """``prior_year`` of a table: which columns get a last-year value and how to find it."""
+
+    keys: tuple[str, ...]
+    date: str
+    offset: str
+    columns: tuple[str, ...]
+
+    @classmethod
+    def parse(cls, raw: Mapping[str, Any]) -> PriorYear:
+        unknown = set(raw) - PRIOR_YEAR_KEYS
+        if unknown:
+            raise ValueError(f"prior_year: unknown keys {sorted(unknown)}")
+        return cls(
+            keys=tuple(raw.get("keys") or ()),
+            date=str(raw.get("date") or ""),
+            offset=str(raw.get("offset") or "12 months"),
+            columns=tuple(raw.get("columns") or ()),
+        )
+
+    def shifted_date(self, alias: str) -> str:
+        """``alias.date`` moved back by the offset (``add_months`` or ``date_add``)."""
+        amount, unit = _OFFSET.match(self.offset).groups()  # validated before use
+        column = f"{alias}.`{self.date}`"
+        if unit.startswith("month"):
+            return f"add_months({column}, -{amount})"
+        return f"date_add({column}, -{amount})"
 
 
 @dataclass(frozen=True)
@@ -80,6 +130,7 @@ class TableSpec:
     expect_or_drop: dict[str, str] = field(default_factory=dict)
     expect_or_fail: dict[str, str] = field(default_factory=dict)
     column_tags: dict[str, dict[str, str]] = field(default_factory=dict)
+    prior_year: PriorYear | None = None
 
 
 @dataclass(frozen=True)
@@ -128,6 +179,8 @@ def parse_registry(data: Mapping[str, Any], base_dir: str | Path) -> Registry:
         values["column_tags"] = {
             column: dict(tags or {}) for column, tags in (values.get("column_tags") or {}).items()
         }
+        if values.get("prior_year") is not None:
+            values["prior_year"] = PriorYear.parse(values["prior_year"])
         tables.append(TableSpec(**values))
     return Registry(
         base_dir=Path(base_dir),
@@ -207,7 +260,25 @@ def validate_registry(registry: Registry) -> list[str]:
                 _check_identifier(f"{label} rule", rule, problems)
                 if not isinstance(constraint, str) or not constraint.strip():
                     problems.append(f"{label}: expectation {rule!r} has an empty constraint")
+        if spec.prior_year:
+            _validate_prior_year(label, spec.prior_year, problems)
     return problems
+
+
+def _validate_prior_year(label: str, prior: PriorYear, problems: list[str]) -> None:
+    label = f"{label} prior_year"
+    if not prior.date:
+        problems.append(f"{label}: 'date' is required")
+    else:
+        _check_identifier(f"{label} date", prior.date, problems)
+    if not prior.columns:
+        problems.append(f"{label}: 'columns' is required")
+    if not _OFFSET.match(prior.offset):
+        problems.append(f"{label}: offset must look like '12 months' or '364 days'")
+    for column in (*prior.keys, *prior.columns):
+        _check_identifier(f"{label} column", column, problems)
+    if prior.date in prior.keys or prior.date in prior.columns:
+        problems.append(f"{label}: the date column must not be a key or a column")
 
 
 # --------------------------------------------------------------------------- SQL text
@@ -221,7 +292,21 @@ def table_name(registry: Registry, spec: TableSpec, values: Mapping[str, str]) -
 
 def render_select(registry: Registry, spec: TableSpec, values: Mapping[str, str]) -> str:
     text = (registry.base_dir / str(spec.sql)).read_text(encoding="utf-8")
-    return render(text, values).strip().rstrip(";")
+    select = render(text, values).strip().rstrip(";")
+    return prior_year_sql(select, spec.prior_year) if spec.prior_year else select
+
+
+def prior_year_sql(select: str, prior: PriorYear) -> str:
+    """Wrap ``select`` so each ``prior.columns`` gets ``<column>_py`` from one year earlier."""
+    on = [f"c.`{k}` <=> p.`{k}`" for k in prior.keys]
+    on.append(f"p.`{prior.date}` = {prior.shifted_date('c')}")
+    py_columns = ", ".join(f"p.`{c}` AS `{c}_py`" for c in prior.columns)
+    return (
+        f"WITH _cur AS (\n{select}\n)\n"
+        f"SELECT c.*, {py_columns}\n"
+        "FROM _cur AS c\n"
+        f"LEFT JOIN _cur AS p ON {' AND '.join(on)}"
+    )
 
 
 def column_tag_sql(target: str, column: str, tags: Mapping[str, str]) -> str:
