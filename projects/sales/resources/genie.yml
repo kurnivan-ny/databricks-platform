@@ -1,5 +1,5 @@
 # AI/BI Genie space: ask the sales metric views questions in plain language.
-# The committed template (genie/*.geniespace.json) uses __CATALOG__/__GOLD_SCHEMA__ tokens
+# The committed template (genie/*.geniespace.json) uses __CATALOG__/__SEMANTIC_SCHEMA__ tokens
 # like the dashboard; scripts/bundle.sh renders it per target into .build/genie/.
 # Genie runs queries as the person asking, so the ABAC row filter and cost mask apply.
 resources:

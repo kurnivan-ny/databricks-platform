@@ -8,51 +8,23 @@ datasets:
 - {name: store_metrics, display: Store metrics (metric view), metric_view: sales_store_metrics}
 - {name: store_trend, display: 'Store metrics, all months (trend charts)', metric_view: sales_store_metrics}
 - {name: category_metrics, display: Category metrics (metric view), metric_view: sales_category_metrics}
-- name: data_freshness
-  display: Data freshness
-  sql: |
-    SELECT
-      MAX(last_altered) AS refreshed_at,
-      concat(date_format(MAX(last_altered), 'd MMM yyyy, HH:mm'), ' UTC') AS refreshed_label,
-      ROUND((unix_timestamp(current_timestamp()) - unix_timestamp(MAX(last_altered))) / 3600, 1) AS hours_since_refresh
-    FROM information_schema.tables
-    WHERE table_schema = current_schema()
-      AND table_name IN ('sales_store_daily', 'sales_store_monthly', 'sales_category_monthly')
-- name: data_status
-  display: Data status
-  sql: |
-    WITH refresh AS (
-      SELECT MAX(last_altered) AS refreshed_at
-      FROM information_schema.tables
-      WHERE table_schema = current_schema() AND table_name IN ('sales_store_daily', 'sales_store_monthly', 'sales_category_monthly')
-    ),
-    coverage AS (
-      SELECT MIN(business_date) AS data_from, MAX(business_date) AS data_through,
-             COUNT(DISTINCT store_id) AS stores
-      FROM sales_store_daily
-    ),
-    latest AS (
-      SELECT COUNT(DISTINCT store_id) AS stores_reporting
-      FROM sales_store_daily
-      WHERE business_date = (SELECT MAX(business_date) FROM sales_store_daily)
-    )
-    SELECT 1 AS sort_order, 'Last refresh (UTC)' AS item, date_format(refreshed_at, 'yyyy-MM-dd HH:mm') AS detail FROM refresh
+- data_status: sales
+  extra: |
+    SELECT 5 AS sort_order, 'Data from' AS item, CAST(MIN(business_date) AS STRING) AS detail
+    FROM __CATALOG__.__GOLD_SCHEMA__.fct_sales_store_day
     UNION ALL
-    SELECT 2, 'Refresh status',
-           CASE WHEN timestampdiff(HOUR, refreshed_at, current_timestamp()) <= 26 THEN 'On schedule'
-                ELSE concat('Late: last refresh ', CAST(timestampdiff(HOUR, refreshed_at, current_timestamp()) AS STRING), ' h ago. Check the sales_daily job.') END
-    FROM refresh
+    SELECT 6, 'Data through', CAST(MAX(business_date) AS STRING)
+    FROM __CATALOG__.__GOLD_SCHEMA__.fct_sales_store_day
     UNION ALL
-    SELECT 3, 'Data from', CAST(data_from AS STRING) FROM coverage
+    SELECT 7, 'Stores reporting on the latest day',
+           concat(CAST(COUNT(DISTINCT CASE WHEN business_date = latest THEN store_id END) AS STRING),
+                  ' of ', CAST(COUNT(DISTINCT store_id) AS STRING))
+    FROM (SELECT store_id, business_date, MAX(business_date) OVER () AS latest
+          FROM __CATALOG__.__GOLD_SCHEMA__.fct_sales_store_day)
     UNION ALL
-    SELECT 4, 'Data through', CAST(data_through AS STRING) FROM coverage
+    SELECT 8, 'Refresh schedule', 'Daily at 06:00 UTC (job sales_daily)'
     UNION ALL
-    SELECT 5, 'Stores reporting on the latest day', concat(CAST(stores_reporting AS STRING), ' of ', CAST(stores AS STRING)) FROM latest CROSS JOIN coverage
-    UNION ALL
-    SELECT 6, 'Refresh schedule', 'Daily at 06:00 UTC (job sales_daily)'
-    UNION ALL
-    SELECT 7, 'Source', concat(current_catalog(), '.', current_schema(), '.sales_store_metrics and .sales_category_metrics (metric views)')
-    ORDER BY sort_order
+    SELECT 9, 'Source', 'sales_store_metrics and sales_category_metrics (metric views, semantic schema)'
 - name: scorecard_sales
   display: Store sales scorecard
   parameters: [period, store_type]
@@ -531,7 +503,7 @@ pages:
     markdown: |
       ### Where the data comes from
 
-      The point-of-sale database in Neon (receipts, door counters, stores, products) → **bronze** (JDBC, incremental) → **silver** (cleaned, invalid rows quarantined) → **gold** (daily and monthly store tables) → **metric views** (`sales_store_metrics`, `sales_category_metrics`) → this dashboard.
+      The point-of-sale database in Neon (receipts and door counters; stores and products come from the shared core dimensions) → **bronze** (JDBC, incremental) → **silver** (cleaned, invalid rows quarantined) → **gold** (sales facts per store and day, store and month, category and month) → **metric views** (`sales_store_metrics`, `sales_category_metrics`) → this dashboard.
 
       Every KPI is defined once, in the metric views, so this dashboard, SQL and Genie return the same numbers. Full definitions: `docs/kpi-definitions.md` in the [databricks-platform repository](https://github.com/kurnivan-ny/databricks-platform).
   - type: text

@@ -16,55 +16,11 @@ settings:
 
 tables:
   # Bronze is loaded from Neon over JDBC by the ingest task (src/ingestion/sources.yml),
-  # not by this registry: sales_pos_stores, _products, _store_traffic, _transactions,
-  # _transaction_lines.
+  # not by this registry: sales_pos_store_traffic, _transactions, _transaction_lines.
+  # Stores and products belong to the core project: read gold.dim_store / gold.dim_product
+  # (built by core_daily at 05:45 UTC, before this job).
 
   # ------------------------------------------------------------------ silver (clean)
-  - name: sales_stores
-    layer: silver
-    comment: Store master data, one row per store, with selling area (m2), open date and soft-delete flag.
-    sql: silver/sales_stores.sql
-    write: merge
-    keys: [store_id]
-    expect_or_fail:
-      store_id_present: store_id IS NOT NULL
-      open_date_present: open_date IS NOT NULL
-      selling_area_positive: selling_area_m2 > 0
-
-  - name: sales_products
-    layer: silver
-    comment: Product master data, one row per product, with category, list price, unit cost and soft-delete flag.
-    sql: silver/sales_products.sql
-    write: merge
-    keys: [product_id]
-    expect_or_fail:
-      product_id_present: product_id IS NOT NULL
-      category_present: category IS NOT NULL
-      cost_not_above_price: unit_cost <= unit_price
-
-  # SCD Type 2 history of the master data (plain Delta tables, no streaming): one row per
-  # version with valid_from / valid_to / is_current. The tables above keep the current
-  # state for gold; these answer "what was the price / region on a given day?".
-  - name: sales_stores_history
-    layer: silver
-    comment: Store master data history (SCD Type 2), one row per store version with valid_from, valid_to and is_current.
-    sql: silver/sales_stores_history.sql
-    write: scd2
-    keys: [store_id]
-    effective_from: updated_at
-    expect_or_fail:
-      store_id_present: store_id IS NOT NULL
-
-  - name: sales_products_history
-    layer: silver
-    comment: Product master data history (SCD Type 2), one row per product version with valid_from, valid_to and is_current.
-    sql: silver/sales_products_history.sql
-    write: scd2
-    keys: [product_id]
-    effective_from: updated_at
-    expect_or_fail:
-      product_id_present: product_id IS NOT NULL
-
   - name: sales_transaction_lines
     layer: silver
     comment: One row per receipt line; amounts are positive for sales and returns, txn_type tells them apart.
@@ -94,10 +50,10 @@ tables:
   # Additive measures only. KPI ratios live in the metric views (src/metric_views).
   # column_tags are the ABAC attributes (platform_common.governance): region columns are
   # filtered by the user's regions, cost columns masked unless the user may see costs.
-  - name: sales_store_daily
+  - name: fct_sales_store_day
     layer: gold
     comment: Additive sales and footfall measures per store and business day.
-    sql: gold/sales_store_daily.sql
+    sql: gold/fct_sales_store_day.sql
     write: replace
     column_tags:
       region: {row_scope: region}
@@ -105,10 +61,10 @@ tables:
     expect_or_fail:
       net_sales_reconciles: abs(net_sales - (gross_sales - discounts - returns)) < 0.005
 
-  - name: sales_store_monthly
+  - name: fct_sales_store_month
     layer: gold
-    comment: Base measures per store and month with comparable flag and like-for-like prior-year measures. Source of the sales_store_metrics metric view.
-    sql: gold/sales_store_monthly.sql
+    comment: Month fact kept for like-for-like last year and the comparable-store rule, with base measures per store and month with comparable flag and like-for-like prior-year measures. Source of the sales_store_metrics metric view.
+    sql: gold/fct_sales_store_month.sql
     write: replace
     column_tags:
       region: {row_scope: region}
@@ -118,12 +74,30 @@ tables:
       selling_area_positive: selling_area_m2 > 0
       comparable_flag_present: is_comparable IS NOT NULL
 
-  - name: sales_category_monthly
+  - name: fct_sales_category_month
     layer: gold
     comment: Base measures per store, product category and month with like-for-like prior-year measures. Source of the sales_category_metrics metric view.
-    sql: gold/sales_category_monthly.sql
+    sql: gold/fct_sales_category_month.sql
     write: replace
     column_tags:
       region: {row_scope: region}
       cogs: {sensitivity: confidential}
       cogs_py: {sensitivity: confidential}
+
+# ---------------------------------------------------------------------- retire (phase 2.3)
+# Objects replaced by the core dimensions and the fct_* facts. Enable in phase 2.3, after
+# the old and new numbers are reconciled (the registry then drops them once).
+# retire:
+#   tables:
+#     - gold.sales_store_daily
+#     - gold.sales_store_monthly
+#     - gold.sales_category_monthly
+#     - silver.sales_stores
+#     - silver.sales_stores_history
+#     - silver.sales_products
+#     - silver.sales_products_history
+#     - bronze.sales_pos_stores
+#     - bronze.sales_pos_products
+#   views:
+#     - gold.sales_store_metrics      # now published to the semantic schema
+#     - gold.sales_category_metrics

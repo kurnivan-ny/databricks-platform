@@ -73,7 +73,22 @@ def expand_yaml(text: str) -> str:
     if not any(_is_generator(item) for item in spec.get("measures") or []):
         return text
     spec = dict(spec, measures=expand_measures(spec["measures"]))
+    if spec.get("joins"):
+        spec["joins"] = _join_keys(spec["joins"])
     return yaml.safe_dump(spec, sort_keys=False, allow_unicode=True, width=1000)
+
+
+def _join_keys(joins: list[object]) -> list[object]:
+    """YAML 1.1 reads an unquoted ``on:`` key as the boolean True; dumped back it would
+    become ``true:``, which metric views reject. Restore it (nested joins included)."""
+    fixed: list[object] = []
+    for join in joins:
+        if isinstance(join, Mapping):
+            join = {("on" if key is True else key): value for key, value in join.items()}
+            if join.get("joins"):
+                join["joins"] = _join_keys(join["joins"])
+        fixed.append(join)
+    return fixed
 
 
 def _is_generator(item: object) -> bool:

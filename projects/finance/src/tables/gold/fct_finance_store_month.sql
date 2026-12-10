@@ -1,5 +1,7 @@
--- Store P&L per month. Revenue and COGS come from the sales project's gold table (one
--- definition of net sales); expenses and budget from the back office. Months are the
+-- Store P&L per month. Revenue and COGS come from the sales fact gold.fct_sales_store_month
+-- (one definition of net sales); expenses and budget from the back office. Keys, measures
+-- and region only (region for the ABAC row filter); store name and city come from core's
+-- gold.dim_store through the metric-view join. Months are the
 -- store's trading months; the current month is month-to-date (expenses accrue too).
 --   gross_margin     = net_sales - cogs
 --   opex             = rent + staff_cost + utilities + marketing
@@ -20,9 +22,7 @@ WITH expenses AS (
 SELECT
   s.month,
   s.store_id,
-  s.store_name,
   s.region,
-  s.city,
   s.selling_area_m2,
   s.trading_days,
   s.last_business_date,
@@ -52,7 +52,7 @@ SELECT
     AS DECIMAL(16, 2)
   ) AS operating_profit_py,
   s.month = MAX(s.month) OVER () AS is_current_month
-FROM ${catalog}.${gold_schema}.sales_store_monthly AS s
+FROM ${catalog}.${gold_schema}.fct_sales_store_month AS s
 LEFT JOIN expenses AS e ON e.store_id = s.store_id AND e.month = s.month
 LEFT JOIN expenses AS ly ON ly.store_id = s.store_id AND ly.month = add_months(s.month, -12)
 LEFT JOIN ${catalog}.${silver_schema}.finance_sales_budget AS b

@@ -7,4 +7,4 @@ SELECT
   unit_price,
   unit_cost,
   is_deleted
-FROM ${catalog}.${bronze_schema}.sales_pos_products
+FROM ${catalog}.${bronze_schema}.core_pos_products

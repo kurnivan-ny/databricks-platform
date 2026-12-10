@@ -47,12 +47,18 @@ source table with its load type. Every bronze row carries `_ingested_at`, `_run_
 | Layer | Tables | Write mode |
 |---|---|---|
 | bronze | `sales_pos_transactions`, `sales_pos_transaction_lines` | **append**: new rows by `created_at`, insert-only on keys |
-| bronze | `sales_pos_products`, `sales_pos_store_traffic` | **update**: changed rows by `updated_at`, merged on keys |
-| bronze | `sales_pos_stores` | **overwrite**: full snapshot |
-| silver | `sales_stores`, `sales_products`, `sales_transaction_lines`, `sales_store_traffic` | merge on keys (+ `*_quarantine`) |
-| silver | `sales_stores_history`, `sales_products_history` | **scd2**: one row per version, `valid_from` (source `updated_at`) / `valid_to` / `is_current` |
-| gold | `sales_store_daily`, `sales_store_monthly`, `sales_category_monthly` | replace |
-| gold | metric views `sales_store_metrics`, `sales_category_metrics` | `CREATE OR REPLACE VIEW … WITH METRICS` |
+| bronze | `sales_pos_store_traffic` | **update**: changed rows by `updated_at`, merged on keys |
+| silver | `sales_transaction_lines`, `sales_store_traffic` | merge on keys (+ `*_quarantine`) |
+| gold | `fct_sales_store_day`, `fct_sales_store_month`, `fct_sales_category_month` | replace |
+| semantic | metric views `sales_store_metrics`, `sales_category_metrics` | `CREATE OR REPLACE VIEW … WITH METRICS` (published by the platform) |
+
+Stores and products belong to the [core project](../core/README.md). Sales reads
+`gold.dim_store` and `gold.dim_product` (current version) and the metric views join
+`dim_store` for region, city and store name. The month facts stay because they hold the
+like-for-like last year (`*_py`, same calendar days) and the comparable-store flag, which a
+daily fact cannot express in a metric view. The old tables (`sales_store_daily`, ...,
+`silver.sales_stores`, ...) are no longer built and not yet dropped: they are listed in the
+commented `retire:` block of `tables.yml` for phase 2.3.
 
 **Data quality** (`src/quality/dq_checks.yml`, run by `platform_common.dq` with
 [DQX](https://databrickslabs.github.io/dqx/) 0.17.0): rules per table with level `error` or
@@ -62,13 +68,12 @@ source table with its load type. Every bronze row carries `_ingested_at`, `_run_
 rest are report-only. The silver expectations in `tables.yml` still decide which rows are
 dropped.
 
-**Master data history (SCD Type 2).** `sales_products_history` and `sales_stores_history`
-keep every version of a product or store: a change in any column opens a new version valid
-from the source `updated_at` and closes the previous one. History starts at the first build
-(bronze keeps only the latest state). Gold uses the current tables. Price on a given day:
+**Master data history (SCD Type 2)** lives in core: `gold.dim_product` and `gold.dim_store`
+keep every version (`valid_from` / `valid_to` / `is_current`). Sales facts use the current
+version. Price on a given day:
 
 ```sql
-SELECT product_id, unit_price FROM prod.silver.sales_products_history
+SELECT product_id, unit_price FROM prod.gold.dim_product
 WHERE TIMESTAMP'2026-12-01' >= valid_from AND (valid_to IS NULL OR TIMESTAMP'2026-12-01' < valid_to);
 ```
 

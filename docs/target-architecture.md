@@ -80,7 +80,7 @@ before `gold` is revoked.
 |---|---|---|
 | 0. Design | this document, data contracts, KPI catalog, spikes | 1 |
 | 1. Framework | dashboard library + specs in the repo, metric-view generator, `prior_year:` in the builder, Python `daily_job()`, shared tests | 3 |
-| 2. Refactor | `core` (dim_*); sales, inventory, finance on `fct_*` + star metric views + generated dashboards; `ops.data_status` + `semantic` schema grants; a reconciliation test proves every KPI is unchanged before PROD switches. **Status:** 2.1 platform done (`semantic` schema and grants, `retire:`, `ops.data_status`, reconcile script) | 3 |
+| 2. Refactor | `core` (dim_*); sales, inventory, finance on `fct_*` + star metric views + generated dashboards; `ops.data_status` + `semantic` schema grants; a reconciliation test proves every KPI is unchanged before PROD switches. **Status:** 2.1 platform done (`semantic` schema and grants, `retire:`, `ops.data_status`, reconcile script); 2.2 core + sales + inventory + finance on `dim_*`/`fct_*`, dashboards on `semantic` (DEV reconciliation: 0 mismatches in 4 views) | 3 |
 | 3. Simulator | `simulator/`, all domains, daily loop; re-seed Neon once, full reload of PROD bronze | 4 |
 | 4–8. Domains | scm, merchandising, crm, store_ops, then inventory/sales extensions (shrink, lost sales, online) | 8 |
 | 9. Forecasting | weekly training and scoring with MLflow and Unity Catalog models, accuracy dashboard | 2 |

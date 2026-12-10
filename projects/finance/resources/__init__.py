@@ -1,8 +1,8 @@
 """Python-defined resources of the finance bundle: the daily job (shared factory).
 
 Neon finance schema (JDBC; DEV: frozen copy of PROD bronze) -> bronze -> silver -> DQ gate
--> gold P&L -> DQ + metric views -> reconciliation. Runs after sales_daily (revenue and COGS
-come from the sales gold table). CI runs it after every deploy.
+-> gold P&L -> DQ + metric views -> reconciliation. Runs after core and sales_daily (revenue
+and COGS come from the sales fact gold.fct_sales_store_month). CI runs it after every deploy.
 """
 
 import sys

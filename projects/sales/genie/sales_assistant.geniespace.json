@@ -37,10 +37,10 @@
   "data_sources": {
     "tables": [
       {
-        "identifier": "__CATALOG__.__GOLD_SCHEMA__.sales_category_metrics"
+        "identifier": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_category_metrics"
       },
       {
-        "identifier": "__CATALOG__.__GOLD_SCHEMA__.sales_store_metrics"
+        "identifier": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_store_metrics"
       }
     ]
   },
@@ -72,7 +72,7 @@
           "  MEASURE(net_sales) AS net_sales,\n",
           "  MEASURE(net_sales_yoy) AS net_sales_yoy,\n",
           "  MEASURE(same_store_sales_growth) AS same_store_sales_growth\n",
-          "FROM __CATALOG__.__GOLD_SCHEMA__.sales_store_metrics\n",
+          "FROM __CATALOG__.__SEMANTIC_SCHEMA__.sales_store_metrics\n",
           "WHERE month = add_months(date_trunc('MONTH', current_date()), -1)\n",
           "GROUP BY region\n",
           "ORDER BY net_sales DESC"
@@ -90,7 +90,7 @@
           "  MEASURE(conversion_rate) AS conversion_rate,\n",
           "  MEASURE(traffic) AS traffic,\n",
           "  MEASURE(transactions) AS transactions\n",
-          "FROM __CATALOG__.__GOLD_SCHEMA__.sales_store_metrics\n",
+          "FROM __CATALOG__.__SEMANTIC_SCHEMA__.sales_store_metrics\n",
           "WHERE year = year(current_date())\n",
           "GROUP BY store_name, region\n",
           "ORDER BY conversion_rate DESC"
@@ -106,7 +106,7 @@
           "  month,\n",
           "  MEASURE(net_sales) AS net_sales,\n",
           "  MEASURE(net_sales_py) AS net_sales_last_year\n",
-          "FROM __CATALOG__.__GOLD_SCHEMA__.sales_store_metrics\n",
+          "FROM __CATALOG__.__SEMANTIC_SCHEMA__.sales_store_metrics\n",
           "GROUP BY month\n",
           "ORDER BY month"
         ]
@@ -122,7 +122,7 @@
           "  MEASURE(gross_margin_pct) AS gross_margin_pct,\n",
           "  MEASURE(gross_margin_pct_py) AS gross_margin_pct_last_year,\n",
           "  MEASURE(gross_margin_pct_yoy_pts) AS change_pts\n",
-          "FROM __CATALOG__.__GOLD_SCHEMA__.sales_category_metrics\n",
+          "FROM __CATALOG__.__SEMANTIC_SCHEMA__.sales_category_metrics\n",
           "WHERE year = year(current_date())\n",
           "GROUP BY category\n",
           "ORDER BY gross_margin_pct DESC"

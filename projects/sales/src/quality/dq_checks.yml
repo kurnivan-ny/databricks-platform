@@ -30,65 +30,6 @@ settings:
 tables:
   # ------------------------------------------------------------------ bronze: source quality
   # What the POS system sends, before any cleaning.
-  - table: sales_pos_stores
-    layer: bronze
-    checks:
-      - name: store_id_unique
-        description: Each store appears once
-        dimension: uniqueness
-        criticality: error
-        check: {function: is_unique, arguments: {columns: [store_id]}}
-      - name: selling_area_positive
-        description: Selling area is at least 1 m²
-        dimension: validity
-        criticality: error
-        check: {function: is_not_less_than, arguments: {column: selling_area_m2, limit: 1}}
-      - name: valid_region
-        description: Region is North, South, East or West
-        dimension: validity
-        criticality: error
-        check:
-          function: is_in_list
-          arguments: {column: region, allowed: ["'North'", "'South'", "'East'", "'West'"]}
-      - name: open_date_not_in_future
-        description: Opening date is not in the future
-        dimension: accuracy
-        criticality: warn
-        check: {function: is_not_in_future, arguments: {column: open_date, offset: 0}}
-
-  - table: sales_pos_products
-    layer: bronze
-    checks:
-      - name: product_id_unique
-        description: Each product appears once
-        dimension: uniqueness
-        criticality: error
-        check: {function: is_unique, arguments: {columns: [product_id]}}
-      - name: valid_category
-        description: Category is one of the five known categories
-        dimension: validity
-        criticality: error
-        check:
-          function: is_in_list
-          arguments:
-            column: category
-            allowed: ["'Accessories'", "'Apparel'", "'Beauty'", "'Footwear'", "'Home'"]
-      - name: price_positive
-        description: List price is above zero
-        dimension: validity
-        criticality: error
-        check: {function: sql_expression, arguments: {expression: unit_price > 0, msg: unit_price must be positive}}
-      - name: cost_not_above_price
-        description: Unit cost is not above the list price (no negative margin)
-        dimension: accuracy
-        criticality: warn
-        check: {function: sql_expression, arguments: {expression: unit_cost <= unit_price, msg: unit_cost is above unit_price (negative margin)}}
-      - name: deleted_has_timestamp
-        description: A soft-deleted product has a deletion time
-        dimension: consistency
-        criticality: warn
-        check: {function: sql_expression, arguments: {expression: NOT is_deleted OR deleted_at IS NOT NULL, msg: soft-deleted product without deleted_at}}
-
   - table: sales_pos_store_traffic
     layer: bronze
     checks:
@@ -108,7 +49,7 @@ tables:
         criticality: error
         check:
           function: foreign_key
-          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${bronze_schema}.sales_pos_stores"}
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
 
   - table: sales_pos_transactions
     layer: bronze
@@ -129,7 +70,7 @@ tables:
         criticality: error
         check:
           function: foreign_key
-          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${bronze_schema}.sales_pos_stores"}
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
       - name: valid_txn_type
         description: Receipt type is SALE or RETURN
         dimension: validity
@@ -167,7 +108,7 @@ tables:
         criticality: error
         check:
           function: foreign_key
-          arguments: {columns: [product_id], ref_columns: [product_id], ref_table: "${catalog}.${bronze_schema}.sales_pos_products"}
+          arguments: {columns: [product_id], ref_columns: [product_id], ref_table: "${catalog}.${gold_schema}.dim_product"}
       - name: positive_quantity
         description: Quantity is at least 1
         dimension: validity
@@ -208,7 +149,7 @@ tables:
         enforce: true
         check:
           function: foreign_key
-          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${silver_schema}.sales_stores"}
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
       - name: product_exists
         description: Every cleaned line sells a known product
         dimension: integrity
@@ -216,7 +157,7 @@ tables:
         enforce: true
         check:
           function: foreign_key
-          arguments: {columns: [product_id], ref_columns: [product_id], ref_table: "${catalog}.${silver_schema}.sales_products"}
+          arguments: {columns: [product_id], ref_columns: [product_id], ref_table: "${catalog}.${gold_schema}.dim_product"}
       - name: net_amount_consistent
         description: Net amount equals gross amount minus discount
         dimension: consistency
@@ -224,33 +165,8 @@ tables:
         enforce: true
         check: {function: sql_expression, arguments: {expression: net_amount = gross_amount - discount_amount, msg: net_amount is not gross_amount minus discount}}
 
-  - table: sales_products_history
-    layer: silver
-    checks:
-      - name: one_current_version
-        description: Each product has exactly one current version
-        dimension: uniqueness
-        criticality: error
-        enforce: true
-        check: {function: is_unique, arguments: {columns: [product_id, valid_to], nulls_distinct: false}}
-      - name: valid_range_ordered
-        description: A closed version ends after it starts
-        dimension: consistency
-        criticality: error
-        check: {function: sql_expression, arguments: {expression: valid_to IS NULL OR valid_to >= valid_from, msg: version ends before it starts}}
-
-  - table: sales_stores_history
-    layer: silver
-    checks:
-      - name: one_current_version
-        description: Each store has exactly one current version
-        dimension: uniqueness
-        criticality: error
-        enforce: true
-        check: {function: is_unique, arguments: {columns: [store_id, valid_to], nulls_distinct: false}}
-
   # ------------------------------------------------------------------ gold: business sanity
-  - table: sales_store_daily
+  - table: fct_sales_store_day
     layer: gold
     checks:
       - name: store_day_unique

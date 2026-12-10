@@ -101,7 +101,7 @@ def test_every_sales_widget_produces_a_statement():
     )
     assert len(statements) >= widgets
     asset_sql = [sql for _, sql in statements if " FROM (" not in sql]  # metric-view datasets
-    assert asset_sql and all("__CATALOG__.__GOLD_SCHEMA__." in sql for sql in asset_sql)
+    assert asset_sql and all("__CATALOG__.__SEMANTIC_SCHEMA__." in sql for sql in asset_sql)
     assert not any(":period" in sql or ":store_type" in sql for _, sql in statements)
 
 

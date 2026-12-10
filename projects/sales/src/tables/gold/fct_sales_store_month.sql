@@ -1,4 +1,6 @@
 -- Base measures per store and month (source of the sales_store_metrics metric view).
+--   Kept as a month fact for the like-for-like last year (*_py) and the comparable-store rule;
+--   store_name and city come from gold.dim_store through the metric view.
 --   is_comparable : store has traded >= 12 full months before the month
 --   *_py          : same store, same calendar days one year earlier (like-for-like, so the
 --                   current partial month is compared with the same days last year)
@@ -6,9 +8,7 @@ WITH monthly AS (
   SELECT
     store_id,
     month,
-    store_name,
     region,
-    city,
     selling_area_m2,
     open_date,
     MAX(business_date) AS last_business_date,
@@ -23,8 +23,8 @@ WITH monthly AS (
     SUM(transactions) AS transactions,
     SUM(return_transactions) AS return_transactions,
     SUM(traffic) AS traffic
-  FROM ${catalog}.${gold_schema}.sales_store_daily
-  GROUP BY store_id, month, store_name, region, city, selling_area_m2, open_date
+  FROM ${catalog}.${gold_schema}.fct_sales_store_day
+  GROUP BY store_id, month, region, selling_area_m2, open_date
 ),
 flagged AS (
   SELECT
@@ -48,7 +48,7 @@ prior_year AS (
     SUM(d.transactions) AS transactions_py,
     SUM(d.traffic) AS traffic_py
   FROM monthly AS m
-  JOIN ${catalog}.${gold_schema}.sales_store_daily AS d
+  JOIN ${catalog}.${gold_schema}.fct_sales_store_day AS d
     ON d.store_id = m.store_id
    AND d.business_date BETWEEN ADD_MONTHS(m.month, -12) AND ADD_MONTHS(m.last_business_date, -12)
   GROUP BY m.store_id, m.month

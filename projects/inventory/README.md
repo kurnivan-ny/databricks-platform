@@ -14,12 +14,12 @@ bash scripts/bundle.sh inventory dev verify   # every dashboard query + governan
 .venv/Scripts/python -m pytest projects/inventory
 ```
 
-Needs the `sales` job first: inventory reads stores and products (with unit cost) from sales
-silver.
+Needs the `core` job first: inventory reads stores and products (with unit cost) from
+`gold.dim_store` / `gold.dim_product`.
 
 ## What runs
 
-**Job `inventory_daily`**: 06:30 UTC (after `sales_daily`; paused in DEV). Failures email the
+**Job `inventory_daily`**: 06:30 UTC (after `core` and `sales_daily`; paused in DEV). Failures email the
 deploying user.
 
 `ingest_neon` → `build_silver` → `dq_silver` (gate) → `build_gold` → `data_quality` +
@@ -30,8 +30,8 @@ deploying user.
 | bronze | `inventory_stock_movements` | append by `created_at`, insert-only on `movement_id` |
 | bronze | `inventory_stock_on_hand` | update by `updated_at` (store, product) |
 | silver | same two tables | merge on keys |
-| gold | `inventory_store_product_daily` | replace: closing stock per store, product and day, with last year (`*_py`) |
-| gold | metric view `inventory_metrics` | all KPI formulas |
+| gold | `fct_inventory_stock_day` | replace: closing stock per store, product and day (keys, measures, `region`), with last year (`*_py`); store and product attributes come from core's `dim_store` / `dim_product` via metric-view joins |
+| semantic | metric view `inventory_metrics` | all KPI formulas |
 
 **Check that stops the job:** gold closing stock = stock on hand in the source.
 

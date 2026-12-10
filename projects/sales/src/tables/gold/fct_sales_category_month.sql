@@ -1,5 +1,6 @@
 -- Base measures per store, product category and month (source of the
--- sales_category_metrics metric view). Prior-year values reuse the store-month
+-- sales_category_metrics metric view). Store and product attributes: current version in
+-- gold.dim_store / dim_product (core project); store_name and city via the metric view. Prior-year values reuse the store-month
 -- like-for-like window so category and store figures always cover the same days.
 WITH daily AS (
   SELECT
@@ -12,8 +13,8 @@ WITH daily AS (
     SUM(CASE WHEN l.txn_type = 'SALE' THEN l.cost_amount ELSE -l.cost_amount END) AS cogs,
     SUM(CASE WHEN l.txn_type = 'SALE' THEN l.quantity ELSE 0 END) AS units_sold
   FROM ${catalog}.${silver_schema}.sales_transaction_lines AS l
-  JOIN ${catalog}.${silver_schema}.sales_products AS p
-    ON p.product_id = l.product_id
+  JOIN ${catalog}.${gold_schema}.dim_product AS p
+    ON p.product_id = l.product_id AND p.is_current
   GROUP BY l.store_id, l.business_date, p.category
 ),
 monthly AS (
@@ -39,7 +40,7 @@ prior_year AS (
     SUM(d.cogs) AS cogs_py,
     SUM(d.units_sold) AS units_sold_py
   FROM monthly AS m
-  JOIN ${catalog}.${gold_schema}.sales_store_monthly AS sm
+  JOIN ${catalog}.${gold_schema}.fct_sales_store_month AS sm
     ON sm.store_id = m.store_id AND sm.month = m.month
   JOIN daily AS d
     ON d.store_id = m.store_id
@@ -51,9 +52,7 @@ SELECT
   m.store_id,
   m.month,
   m.category,
-  s.store_name,
   s.region,
-  s.city,
   m.gross_sales,
   m.discounts,
   m.returns,
@@ -64,7 +63,7 @@ SELECT
   p.cogs_py,
   p.units_sold_py
 FROM monthly AS m
-JOIN ${catalog}.${silver_schema}.sales_stores AS s
-  ON s.store_id = m.store_id
+JOIN ${catalog}.${gold_schema}.dim_store AS s
+  ON s.store_id = m.store_id AND s.is_current
 LEFT JOIN prior_year AS p
   ON p.store_id = m.store_id AND p.month = m.month AND p.category = m.category

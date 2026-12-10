@@ -27,6 +27,10 @@ from pathlib import Path
 PROJECTS_DIR = "projects"
 GLOBAL_PATHS = ("shared/",)
 DEPLOY_TAG = "deploy/{env}/{project}"
+# Projects that others read deploy first, in this order: core owns the shared dimensions
+# (dim_store, dim_product, dim_date) and sales owns fct_sales_store_month, which finance
+# and inventory read.
+DEPLOY_FIRST = ("core", "sales")
 # Projects that read what the others produce deploy last, in this order: governance checks
 # the column tags the project jobs set before it grants access, and platform_ops reads the
 # ops tables the project jobs write.
@@ -93,10 +97,12 @@ def select(repo: Path, requested: str) -> list[str]:
 
 
 def deploy_order(projects: Iterable[str]) -> list[str]:
-    """Alphabetical, except DEPLOY_LAST projects go at the end (in DEPLOY_LAST order)."""
+    """Alphabetical, except DEPLOY_FIRST projects go first and DEPLOY_LAST ones at the end
+    (each in its own order)."""
     names = sorted(set(projects))
+    first = [p for p in DEPLOY_FIRST if p in names]
     last = [p for p in DEPLOY_LAST if p in names]
-    return [p for p in names if p not in last] + last
+    return first + [p for p in names if p not in first and p not in last] + last
 
 
 def main(argv: list[str] | None = None) -> int:

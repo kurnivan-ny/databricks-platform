@@ -89,10 +89,10 @@ def test_metric_view_sources_are_gold_registry_tables(metric_views, project_dir)
 def test_dashboard_datasets_are_tokenised_metric_views(dashboard):
     assets = {d["name"]: d["asset_name"] for d in dashboard["datasets"] if "asset_name" in d}
     assert assets == {
-        "store_metrics": "__CATALOG__.__GOLD_SCHEMA__.sales_store_metrics",
+        "store_metrics": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_store_metrics",
         # same metric view, not bound to the month filter: trend charts keep every month
-        "store_trend": "__CATALOG__.__GOLD_SCHEMA__.sales_store_metrics",
-        "category_metrics": "__CATALOG__.__GOLD_SCHEMA__.sales_category_metrics",
+        "store_trend": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_store_metrics",
+        "category_metrics": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_category_metrics",
     }
 
 
@@ -120,15 +120,13 @@ def test_month_filter_defaults_to_recent_months_and_skips_trend_dataset(dashboar
     )
 
 
-def test_dashboard_sql_datasets_use_bare_names(dashboard):
-    """SQL datasets (freshness) must not hard-code a catalog: the bundle's dataset_catalog /
-    dataset_schema resolve them per target."""
+def test_dashboard_sql_datasets_do_not_hard_code_a_catalog(dashboard):
+    """SQL datasets address tables through the render tokens (or bare metric-view names,
+    resolved by the bundle's dataset_catalog / dataset_schema), never dev. or prod."""
     for dataset in dashboard["datasets"]:
         if "queryLines" in dataset:
             sql = "".join(dataset["queryLines"])
-            assert "__CATALOG__" not in sql and not re.search(r"\b(dev|prod)\.", sql), dataset[
-                "name"
-            ]
+            assert not re.search(r"\b(dev|prod)\.", sql), dataset["name"]
             assert all(line.endswith("\n") for line in dataset["queryLines"]), dataset["name"]
 
 
@@ -289,3 +287,40 @@ def test_scorecard_yoy_text_is_coloured_by_sign(dashboard):
                     if r["condition"]["operator"] == "startswith"
                 }
                 assert rules == {"-": "#E5484D", "+": "#00A972"}, column["fieldName"]
+
+
+# ------------------------------------------------------------------ core dimensions
+
+
+def test_sales_does_not_own_or_read_store_and_product_master_data(project_dir):
+    """Stores and products belong to core: sales reads gold.dim_store / dim_product only."""
+    old = re.compile(r"sales_(stores|products)|sales_pos_(stores|products)")
+    for path in (project_dir / "src").rglob("*"):
+        if path.suffix in {".sql", ".yml", ".yaml", ".py"} and path.is_file():
+            text = path.read_text(encoding="utf-8")
+            if path.name == "tables.yml":  # the commented retire: list names the old objects
+                lines = text.splitlines()
+                text = " ".join(x for x in lines if not x.lstrip().startswith("#"))
+            assert not old.search(text), path
+    for path in (project_dir / "src" / "tables").rglob("*.sql"):
+        assert "silver_schema}.sales_stores" not in path.read_text(encoding="utf-8")
+        assert "silver_schema}.sales_products" not in path.read_text(encoding="utf-8")
+
+
+def test_gold_facts_are_named_fct_and_read_the_dimensions(project_dir):
+    registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
+    gold = {t.name: t for t in registry.tables if t.layer == "gold"}
+    assert set(gold) == {"fct_sales_store_day", "fct_sales_store_month", "fct_sales_category_month"}
+    sql = {n: (registry.base_dir / t.sql).read_text(encoding="utf-8") for n, t in gold.items()}
+    assert "gold_schema}.dim_store" in sql["fct_sales_store_day"]
+    assert "gold_schema}.dim_product" in sql["fct_sales_category_month"]
+    assert "store_name" not in sql["fct_sales_store_month"].split("SELECT")[-1]
+
+
+def test_metric_views_join_the_current_store_version(metric_views):
+    for spec in metric_views.values():
+        (join,) = spec["joins"]
+        assert join["source"] == "dev.gold.dim_store"
+        assert "store.is_current" in join["on"]
+        dims = {d["name"]: d["expr"] for d in spec["dimensions"]}
+        assert dims["region"] == "store.region" and dims["store_name"] == "store.store_name"

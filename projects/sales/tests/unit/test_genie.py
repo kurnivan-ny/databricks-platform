@@ -23,7 +23,7 @@ def test_data_sources_are_this_projects_metric_views_with_tokens(project_dir):
     space = load(project_dir)
     names = [t["identifier"] for t in space["data_sources"]["tables"]]
     assert names == sorted(names)
-    assert {n.removeprefix("__CATALOG__.__GOLD_SCHEMA__.") for n in names} == set(
+    assert {n.removeprefix("__CATALOG__.__SEMANTIC_SCHEMA__.") for n in names} == set(
         metric_views(project_dir)
     )
 
@@ -46,7 +46,7 @@ def test_example_sql_uses_only_existing_measures_and_dimensions(project_dir):
     views = metric_views(project_dir)
     for example in load(project_dir)["instructions"]["example_question_sqls"]:
         sql = "".join(example["sql"])
-        view = re.search(r"__GOLD_SCHEMA__\.(\w+)", sql).group(1)
+        view = re.search(r"__CATALOG__\.__SEMANTIC_SCHEMA__\.(\w+)", sql).group(1)
         spec = views[view]
         for measure in re.findall(r"MEASURE\((\w+)\)", sql):
             assert measure in measure_names(spec), (view, measure)

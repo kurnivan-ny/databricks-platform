@@ -54,7 +54,12 @@ def cmd_quality_checks(args, project: Path) -> None:
 
     spark = spark_session()
     results = run_checks(
-        build_checks(args.catalog, args.silver_schema, args.gold_schema),
+        build_checks(
+            args.catalog,
+            args.silver_schema,
+            args.gold_schema,
+            getattr(args, "semantic_schema", "semantic"),
+        ),
         lambda sql: [tuple(row) for row in spark.sql(sql).collect()],
     )
     print(format_report(results))

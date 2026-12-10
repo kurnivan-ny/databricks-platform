@@ -1,5 +1,7 @@
 # Unity Catalog metric view: inventory KPIs by store, product, category and day/month.
-# Published by publish_metric_views as <catalog>.<gold_schema>.inventory_metrics.
+# Published by publish_metric_views as <catalog>.<semantic_schema>.inventory_metrics.
+# Star schema: the fact carries keys, measures and region (ABAC row filter); store and
+# product attributes come from core's current dim_store / dim_product (joins).
 # Stock is semi-additive: averages over days (avg_stock) or the latest day
 # (current_stock), never a sum over days.
 # Last year: `compare:` generates *_py (same store, product and day one year earlier),
@@ -10,7 +12,14 @@ comment: >-
   Inventory KPIs per store, product and day: current and average stock, units received
   and sold, days of cover, stockout rate and inventory turnover; stock value at cost is
   confidential (masked by ABAC unless the user may see costs).
-source: ${catalog}.${gold_schema}.inventory_store_product_daily
+source: ${catalog}.${gold_schema}.fct_inventory_stock_day
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+  - name: product
+    source: ${catalog}.${gold_schema}.dim_product
+    "on": source.product_id = product.product_id AND product.is_current
 
 dimensions:
   - name: business_date
@@ -23,16 +32,16 @@ dimensions:
     expr: region
     display_name: Region
   - name: store_name
-    expr: store_name
+    expr: store.store_name
     display_name: Store
   - name: category
-    expr: category
+    expr: product.category
     display_name: Category
   - name: product_name
-    expr: product_name
+    expr: product.product_name
     display_name: Product
   - name: city
-    expr: city
+    expr: store.city
     display_name: City
   - name: month_status
     expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END

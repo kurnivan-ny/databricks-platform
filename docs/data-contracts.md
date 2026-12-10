@@ -191,8 +191,8 @@ same rows (`ON CONFLICT DO NOTHING`).
 
 | Domain | Tables (grain → key) |
 |---|---|
-| core | `dim_store` (SCD2), `dim_product` (SCD2), `dim_brand`, `dim_supplier`, `dim_dc`, `dim_transporter`, `dim_customer` (pseudonymous, no PII), `dim_date` (`ly_date`, `retail_week`, holiday, peak) |
-| sales | `fct_sales_store_day` (store, date, channel), `fct_sales_product_day` (store, product, date, channel) |
+| core | `dim_store` (SCD2), `dim_product` (SCD2) (built in phase 2.2 with `dim_date`), `dim_brand`, `dim_supplier`, `dim_dc`, `dim_transporter`, `dim_customer` (pseudonymous, no PII), `dim_date` (`ly_date`, `retail_week`, holiday, peak) |
+| sales | `fct_sales_store_day` (store, date, channel), `fct_sales_product_day` (store, product, date, channel); phase 2.2 builds `fct_sales_store_day`, `fct_sales_store_month` and `fct_sales_category_month`. The month facts are kept to hold the like-for-like last year (`*_py`, same days) and the comparable-store rule (`is_comparable`), which a daily fact cannot express in a metric view |
 | merchandising | `fct_merch_promo_product_day` (promo, store, product, date: actual vs forecast baseline), `fct_merch_price_change` (product, valid_from), `fct_merch_assortment_month` (store, product, month) |
 | crm | `fct_crm_customer_month` (customer, month: spend, visits, RFM), `fct_crm_campaign` (campaign), `fct_crm_service_ticket` (ticket) |
 | inventory | `fct_inventory_stock_day` (location, product, date), `fct_inventory_adjustment` (location, product, date, type), `fct_inventory_count` (count), `fct_inventory_lost_sales_day` (store, product, date) |

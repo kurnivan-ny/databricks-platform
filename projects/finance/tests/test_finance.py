@@ -92,7 +92,7 @@ def test_month_filter_leaves_trends_alone(project_dir):
 
 def test_costs_and_profit_are_confidential_and_region_is_filtered(project_dir):
     registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
-    gold = next(t for t in registry.tables if t.name == "finance_store_monthly")
+    gold = next(t for t in registry.tables if t.name == "fct_finance_store_month")
     (r_key, r_value) = next(k for k in REQUIRED_TAGS if k[0] == "row_scope")
     assert gold.column_tags["region"] == {r_key: r_value}
     confidential = {c for c, tags in gold.column_tags.items() if tags.get("sensitivity")}
@@ -101,8 +101,9 @@ def test_costs_and_profit_are_confidential_and_region_is_filtered(project_dir):
     assert not {"net_sales", "budget_net_sales"} & set(gold.column_tags)
 
 
-def test_reads_only_its_own_bronze_and_the_declared_sales_tables(project_dir):
-    allowed = {("gold_schema", "sales_store_monthly")}
+def test_reads_only_its_own_tables_and_the_sales_fact(project_dir):
+    """Other domains are read only through gold fct_* / dim_* - never their silver."""
+    allowed = {("gold_schema", "fct_sales_store_month")}
     for sql_file in (project_dir / "src" / "tables").rglob("*.sql"):
         text = sql_file.read_text(encoding="utf-8")
         for schema, table in re.findall(r"\$\{\w+\}\.\$\{(\w+)\}\.(\w+)", text):
@@ -123,3 +124,19 @@ def test_job_runs_after_sales_and_ends_with_the_reconciliation(project_dir):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     assert module.PROJECT == "finance" and "quality-checks" in module.EXTRA
+
+
+def test_no_reference_to_the_retired_sales_tables(project_dir):
+    """Phase 2: silver.sales_* and the old gold tables are no longer read anywhere."""
+    retired = re.compile(
+        r"\bsales_(stores|products)\b|\bsales_store_monthly\b|\bfinance_store_monthly\b"
+    )
+    files = [*project_dir.joinpath("src").rglob("*"), *project_dir.joinpath("dashboards").glob("*")]
+    for path in files:
+        if path.is_file() and path.suffix in {".sql", ".yml", ".yaml", ".py", ".json"}:
+            text = "\n".join(
+                line
+                for line in path.read_text(encoding="utf-8").splitlines()
+                if not line.lstrip().startswith("#")
+            )
+            assert not retired.search(text), path

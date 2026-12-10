@@ -63,7 +63,7 @@ tables:
         enforce: true
         check:
           function: foreign_key
-          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${silver_schema}.sales_stores"}
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
 
   - table: finance_sales_budget
     layer: silver
@@ -75,10 +75,10 @@ tables:
         enforce: true
         check:
           function: foreign_key
-          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${silver_schema}.sales_stores"}
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
 
   # ------------------------------------------------------------------ gold: business sanity
-  - table: finance_store_monthly
+  - table: fct_finance_store_month
     layer: gold
     checks:
       - name: store_month_unique

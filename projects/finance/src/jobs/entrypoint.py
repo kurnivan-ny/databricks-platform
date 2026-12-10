@@ -59,8 +59,8 @@ def cmd_quality_checks(args, project: Path) -> None:
         run_checks,
     )
 
-    gold = qualified_name(args.catalog, args.gold_schema, "finance_store_monthly")
-    sales = qualified_name(args.catalog, args.gold_schema, "sales_store_monthly")
+    gold = qualified_name(args.catalog, args.gold_schema, "fct_finance_store_month")
+    sales = qualified_name(args.catalog, args.gold_schema, "fct_sales_store_month")
     expenses = qualified_name(args.catalog, args.silver_schema, "finance_store_expenses")
     checks = [
         Check("gold_pnl_not_empty", f"SELECT COUNT(*) FROM {gold}", expect_positive()),

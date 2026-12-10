@@ -3,17 +3,17 @@
     {
       "name": "inv_metrics",
       "displayName": "Inventory metrics (metric view)",
-      "asset_name": "__CATALOG__.__GOLD_SCHEMA__.inventory_metrics"
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.inventory_metrics"
     },
     {
       "name": "inv_all_months",
       "displayName": "Inventory metrics, all months (trends)",
-      "asset_name": "__CATALOG__.__GOLD_SCHEMA__.inventory_metrics"
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.inventory_metrics"
     },
     {
       "name": "inv_current",
       "displayName": "Inventory metrics, latest day (stock on hand)",
-      "asset_name": "__CATALOG__.__GOLD_SCHEMA__.inventory_metrics"
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.inventory_metrics"
     },
     {
       "name": "scorecard_store",
@@ -332,45 +332,42 @@
       "displayName": "Data freshness",
       "queryLines": [
         "SELECT\n",
-        "  MAX(last_altered) AS refreshed_at,\n",
-        "  concat(date_format(MAX(last_altered), 'd MMM yyyy, HH:mm'), ' UTC') AS refreshed_label,\n",
-        "  ROUND((unix_timestamp(current_timestamp()) - unix_timestamp(MAX(last_altered))) / 3600, 1) AS hours_since_refresh\n",
-        "FROM information_schema.tables\n",
-        "WHERE table_schema = current_schema()\n",
-        "  AND table_name = 'inventory_store_product_daily'"
+        "  refreshed_at,\n",
+        "  concat(date_format(refreshed_at, 'd MMM yyyy, HH:mm'), ' UTC') AS refreshed_label,\n",
+        "  ROUND((unix_timestamp(current_timestamp()) - unix_timestamp(refreshed_at)) / 3600, 1) AS hours_since_refresh\n",
+        "FROM __CATALOG__.ops.data_status\n",
+        "WHERE project = 'inventory' AND sort_order = 1\n"
       ]
     },
     {
       "name": "data_status",
       "displayName": "Data status",
       "queryLines": [
-        "WITH refresh AS (\n",
-        "  SELECT MAX(last_altered) AS refreshed_at\n",
-        "  FROM information_schema.tables\n",
-        "  WHERE table_schema = current_schema() AND table_name = 'inventory_store_product_daily'\n",
+        "WITH generic AS (\n",
+        "SELECT sort_order, item, detail\n",
+        "FROM __CATALOG__.ops.data_status\n",
+        "WHERE project = 'inventory'\n",
         "),\n",
-        "coverage AS (\n",
-        "  SELECT MIN(business_date) AS data_from, MAX(business_date) AS data_through,\n",
-        "         COUNT(DISTINCT store_id) AS stores, COUNT(DISTINCT product_id) AS products\n",
-        "  FROM inventory_store_product_daily\n",
+        "extra AS (\n",
+        "SELECT 5 AS sort_order, 'Data from' AS item, CAST(MIN(business_date) AS STRING) AS detail\n",
+        "FROM __CATALOG__.__GOLD_SCHEMA__.fct_inventory_stock_day\n",
+        "UNION ALL\n",
+        "SELECT 6, 'Data through', CAST(MAX(business_date) AS STRING)\n",
+        "FROM __CATALOG__.__GOLD_SCHEMA__.fct_inventory_stock_day\n",
+        "UNION ALL\n",
+        "SELECT 7, 'Stores and products',\n",
+        "       concat(CAST(COUNT(DISTINCT store_id) AS STRING), ' stores, ',\n",
+        "              CAST(COUNT(DISTINCT product_id) AS STRING), ' products')\n",
+        "FROM __CATALOG__.__GOLD_SCHEMA__.fct_inventory_stock_day\n",
+        "UNION ALL\n",
+        "SELECT 8, 'Refresh schedule', 'Daily at 06:30 UTC (job inventory_daily), after sales_daily'\n",
+        "UNION ALL\n",
+        "SELECT 9, 'Source', 'inventory_metrics (metric view, semantic schema)'\n",
         ")\n",
-        "SELECT 1 AS sort_order, 'Last refresh (UTC)' AS item, date_format(refreshed_at, 'yyyy-MM-dd HH:mm') AS detail FROM refresh\n",
+        "SELECT sort_order, item, detail FROM generic\n",
         "UNION ALL\n",
-        "SELECT 2, 'Refresh status',\n",
-        "       CASE WHEN timestampdiff(HOUR, refreshed_at, current_timestamp()) <= 26 THEN 'On schedule'\n",
-        "            ELSE concat('Late: last refresh ', CAST(timestampdiff(HOUR, refreshed_at, current_timestamp()) AS STRING), ' h ago. Check the inventory_daily job.') END\n",
-        "FROM refresh\n",
-        "UNION ALL\n",
-        "SELECT 3, 'Data from', CAST(data_from AS STRING) FROM coverage\n",
-        "UNION ALL\n",
-        "SELECT 4, 'Data through', CAST(data_through AS STRING) FROM coverage\n",
-        "UNION ALL\n",
-        "SELECT 5, 'Stores and products', concat(CAST(stores AS STRING), ' stores, ', CAST(products AS STRING), ' products') FROM coverage\n",
-        "UNION ALL\n",
-        "SELECT 6, 'Refresh schedule', 'Daily at 06:30 UTC (job inventory_daily), after sales_daily'\n",
-        "UNION ALL\n",
-        "SELECT 7, 'Source', concat(current_catalog(), '.', current_schema(), '.inventory_metrics (metric view)')\n",
-        "ORDER BY sort_order"
+        "SELECT sort_order, item, detail FROM extra WHERE sort_order >= 5\n",
+        "ORDER BY sort_order\n"
       ]
     }
   ],

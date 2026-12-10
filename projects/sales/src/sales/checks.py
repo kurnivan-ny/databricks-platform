@@ -112,17 +112,20 @@ def _as_date(value: object) -> date:
     return date.fromisoformat(str(value)[:10])
 
 
-def build_checks(catalog: str, silver_schema: str, gold_schema: str) -> list[Check]:
+def build_checks(
+    catalog: str, silver_schema: str, gold_schema: str, semantic_schema: str = "semantic"
+) -> list[Check]:
     silver = lambda t: qualified_name(catalog, silver_schema, t)  # noqa: E731
     gold = lambda t: qualified_name(catalog, gold_schema, t)  # noqa: E731
-    store_mv, category_mv = gold("sales_store_metrics"), gold("sales_category_metrics")
+    semantic = lambda t: qualified_name(catalog, semantic_schema, t)  # noqa: E731
+    store_mv, category_mv = semantic("sales_store_metrics"), semantic("sales_category_metrics")
     kpi_select = ", ".join(f"MEASURE({k}) AS {k}" for k in KPI_COLUMNS)
     kpi_cols = ", ".join(f"mv.{k}" for k in KPI_COLUMNS)
 
     return [
         Check(
             "gold_store_monthly_not_empty",
-            f"SELECT COUNT(*) FROM {gold('sales_store_monthly')}",
+            f"SELECT COUNT(*) FROM {gold('fct_sales_store_month')}",
             expect_positive(),
         ),
         Check(
@@ -139,26 +142,26 @@ def build_checks(catalog: str, silver_schema: str, gold_schema: str) -> list[Che
         ),
         Check(
             "every_store_has_traffic_and_sales",
-            f"SELECT COUNT(*) FROM {gold('sales_store_monthly')} "
+            f"SELECT COUNT(*) FROM {gold('fct_sales_store_month')} "
             "WHERE traffic = 0 OR transactions = 0",
             expect_zero(),
         ),
         Check(
             "category_totals_reconcile_with_store_totals",
-            f"SELECT ABS((SELECT SUM(net_sales) FROM {gold('sales_category_monthly')}) "
-            f"- (SELECT SUM(net_sales) FROM {gold('sales_store_monthly')}))",
+            f"SELECT ABS((SELECT SUM(net_sales) FROM {gold('fct_sales_category_month')}) "
+            f"- (SELECT SUM(net_sales) FROM {gold('fct_sales_store_month')}))",
             expect_at_most(0.01),
         ),
         Check(
             "metric_view_net_sales_matches_gold",
             f"SELECT ABS((SELECT MEASURE(net_sales) FROM {store_mv}) "
-            f"- (SELECT SUM(net_sales) FROM {gold('sales_store_monthly')}))",
+            f"- (SELECT SUM(net_sales) FROM {gold('fct_sales_store_month')}))",
             expect_at_most(0.01),
         ),
         Check(
             "category_metric_view_matches_gold",
             f"SELECT ABS((SELECT MEASURE(net_sales) FROM {category_mv}) "
-            f"- (SELECT SUM(net_sales) FROM {gold('sales_category_monthly')}))",
+            f"- (SELECT SUM(net_sales) FROM {gold('fct_sales_category_month')}))",
             expect_at_most(0.01),
         ),
         Check(
@@ -167,7 +170,7 @@ def build_checks(catalog: str, silver_schema: str, gold_schema: str) -> list[Che
             "SELECT g.store_id, g.month, g.open_date, g.is_comparable, g.gross_sales, "
             "g.discounts, g.returns, g.cogs, g.traffic, g.transactions, g.units_sold, "
             f"g.selling_area_m2, {kpi_cols} "
-            f"FROM {gold('sales_store_monthly')} AS g JOIN mv USING (store_id, month)",
+            f"FROM {gold('fct_sales_store_month')} AS g JOIN mv USING (store_id, month)",
             evaluate_store_kpis,
         ),
         Check(
@@ -175,7 +178,7 @@ def build_checks(catalog: str, silver_schema: str, gold_schema: str) -> list[Che
             f"WITH mv AS (SELECT month, MEASURE(same_store_sales_growth) AS sssg "
             f"FROM {store_mv} GROUP BY ALL) "
             "SELECT g.month, g.store_id, g.open_date, g.net_sales, g.net_sales_py, mv.sssg "
-            f"FROM {gold('sales_store_monthly')} AS g JOIN mv USING (month)",
+            f"FROM {gold('fct_sales_store_month')} AS g JOIN mv USING (month)",
             evaluate_sssg,
         ),
         Check(

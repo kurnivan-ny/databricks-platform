@@ -1,7 +1,9 @@
 -- Closing stock per store, product and day: the running sum of movements, on every day
 -- from the pair's first movement to the latest movement day (days without movements keep
--- the previous closing stock). Store and product attributes come from the sales project's
--- current master data. stock_value uses the current unit cost (confidential: ABAC mask).
+-- the previous closing stock). Only keys, measures and region live here: store and product
+-- attributes come from core's gold.dim_store / gold.dim_product through the metric-view
+-- joins. region stays on the fact because the ABAC row filter works per table.
+-- stock_value uses the current unit cost (confidential: ABAC mask).
 -- *_py: the same store, product and calendar day one year earlier (like-for-like; NULL
 -- when the pair has no movements on that day yet, e.g. the first year of data).
 WITH moves AS (
@@ -49,12 +51,8 @@ SELECT
   d.business_date,
   CAST(date_trunc('MONTH', d.business_date) AS DATE) AS month,
   d.store_id,
-  s.store_name,
   s.region,
-  s.city,
   d.product_id,
-  pr.product_name,
-  pr.category,
   d.units_received,
   d.units_sold,
   d.units_returned,
@@ -71,5 +69,5 @@ CROSS JOIN latest AS l
 LEFT JOIN daily AS p
   ON p.store_id = d.store_id AND p.product_id = d.product_id
  AND p.business_date = add_months(d.business_date, -12)
-JOIN ${catalog}.${silver_schema}.sales_stores AS s ON s.store_id = d.store_id
-JOIN ${catalog}.${silver_schema}.sales_products AS pr ON pr.product_id = d.product_id
+JOIN ${catalog}.${gold_schema}.dim_store AS s ON s.store_id = d.store_id AND s.is_current
+JOIN ${catalog}.${gold_schema}.dim_product AS pr ON pr.product_id = d.product_id AND pr.is_current

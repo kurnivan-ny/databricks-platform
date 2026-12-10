@@ -1,8 +1,8 @@
 """Python-defined resources of the inventory bundle: the daily job (shared factory).
 
 Neon inventory schema (JDBC; DEV: frozen copy of PROD bronze) -> bronze -> silver -> DQ gate
--> gold -> DQ + metric views -> reconciliation. Runs after sales_daily (it reads the sales
-store and product master data). CI runs it after every deploy.
+-> gold -> DQ + metric views -> reconciliation. Runs after core and sales_daily (it reads
+the shared dimensions gold.dim_store and gold.dim_product). CI runs it after every deploy.
 """
 
 import sys

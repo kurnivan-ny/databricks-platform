@@ -6,9 +6,11 @@ project and status item (long form, so a new item needs no new column)::
     project, sort_order, item, detail, refreshed_at
 
 Items (``sort_order``): 1 last refresh, 2 refresh status, 3 last ingestion, 4 data quality.
-A project is the prefix of its gold table names (``sales_store_daily`` -> ``sales``), and
-its refresh time is the latest ``last_altered`` of those gold tables. Ingestion and data
-quality come from ``ingestion_runs`` and ``dq_results`` (the latest run of the project).
+A project is one that has written to ``ingestion_runs`` or ``dq_results``; its gold tables
+are ``fct_<project>_*``, ``agg_<project>_*`` or the older ``<project>_*`` (``dim_*`` belong
+to ``core``), and its refresh time is the latest ``last_altered`` of those tables.
+Ingestion and data quality come from ``ingestion_runs`` and ``dq_results`` (the latest
+run of the project).
 Dashboards read it through ``platform_common.dashboards.data_status_datasets``.
 
 It is created by the governance job, which CI runs after every deploy and which runs daily,
@@ -34,11 +36,19 @@ def view_sql(catalog: str, ops_schema: str = "ops", gold_schema: str = "gold") -
     return f"""CREATE OR REPLACE VIEW {qualified_name(catalog, ops_schema, VIEW)}
 COMMENT 'Freshness, last ingestion and data quality per project; one row per project and item.'
 AS
-WITH refresh AS (
-  SELECT split_part(table_name, '_', 1) AS project, MAX(last_altered) AS refreshed_at
-  FROM {tables}
-  WHERE table_schema = '{gold_schema}' AND table_type IN ('MANAGED', 'EXTERNAL')
-  GROUP BY 1
+WITH projects AS (
+  SELECT DISTINCT project FROM {runs}
+  UNION
+  SELECT DISTINCT project FROM {dq}
+),
+refresh AS (
+  SELECT p.project, MAX(t.last_altered) AS refreshed_at
+  FROM {tables} t
+  JOIN projects p
+    ON t.table_name RLIKE concat('^(fct_|agg_)?', p.project, '_')
+    OR (p.project = 'core' AND t.table_name RLIKE '^dim_')
+  WHERE t.table_schema = '{gold_schema}' AND t.table_type IN ('MANAGED', 'EXTERNAL')
+  GROUP BY p.project
 ),
 last_run AS (
   SELECT project, run_id,

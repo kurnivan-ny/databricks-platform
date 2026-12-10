@@ -64,7 +64,7 @@ def test_build_minimal_spec():
     board = build(MINIMAL)
     assert board["uiSettings"] == UI_SETTINGS
     metric, sql = board["datasets"]
-    assert metric["asset_name"] == "__CATALOG__.__GOLD_SCHEMA__.demo_metrics"
+    assert metric["asset_name"] == "__CATALOG__.__SEMANTIC_SCHEMA__.demo_metrics"
     assert sql["queryLines"] == ["SELECT 1\n"]
     assert [p["keyword"] for p in sql["parameters"]] == ["period", "region"]
     main, filters = board["pages"]
