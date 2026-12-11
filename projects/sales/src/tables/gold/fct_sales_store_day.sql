@@ -6,6 +6,8 @@
 --   channel: STORE or ONLINE (online orders book to the fulfilling store, or S900 Online);
 --   is_virtual flags the online store. Door counters exist for the STORE channel only, so
 --   traffic is 0 on ONLINE rows. The month facts (and so every store KPI) read STORE only.
+--   click_collect_transactions: SALE receipts of online orders collected in store (the rest of
+--   the online orders are home deliveries); read by fct_sales_channel_month.
 WITH line_totals AS (
   SELECT
     store_id,
@@ -18,7 +20,9 @@ WITH line_totals AS (
     SUM(CASE WHEN txn_type = 'SALE' THEN quantity ELSE 0 END) AS units_sold,
     SUM(CASE WHEN txn_type = 'RETURN' THEN quantity ELSE 0 END) AS units_returned,
     COUNT(DISTINCT CASE WHEN txn_type = 'SALE' THEN txn_id END) AS transactions,
-    COUNT(DISTINCT CASE WHEN txn_type = 'RETURN' THEN txn_id END) AS return_transactions
+    COUNT(DISTINCT CASE WHEN txn_type = 'RETURN' THEN txn_id END) AS return_transactions,
+    COUNT(DISTINCT CASE WHEN txn_type = 'SALE' AND fulfillment_type = 'CLICK_COLLECT' THEN txn_id END)
+      AS click_collect_transactions
   FROM ${catalog}.${silver_schema}.sales_transaction_lines
   GROUP BY store_id, business_date, channel
 ),
@@ -47,6 +51,7 @@ SELECT
   COALESCE(l.units_returned, 0) AS units_returned,
   COALESCE(l.transactions, 0) AS transactions,
   COALESCE(l.return_transactions, 0) AS return_transactions,
+  COALESCE(l.click_collect_transactions, 0) AS click_collect_transactions,
   COALESCE(t.visitors, 0) AS traffic
 FROM store_days AS d
 JOIN ${catalog}.${gold_schema}.dim_store AS s

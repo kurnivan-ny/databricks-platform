@@ -53,7 +53,7 @@ tables:
   # filtered by the user's regions, cost columns masked unless the user may see costs.
   - name: fct_sales_store_day
     layer: gold
-    comment: Additive sales and footfall measures per store, business day and channel (STORE or ONLINE; traffic is STORE only). Online without a fulfilling store books to the virtual store S900.
+    comment: Additive sales and footfall measures per store, business day and channel (STORE or ONLINE; traffic is STORE only), with click-and-collect receipts. Online without a fulfilling store books to the virtual store S900.
     sql: gold/fct_sales_store_day.sql
     write: replace
     column_tags:
@@ -61,6 +61,30 @@ tables:
       cogs: {sensitivity: confidential}
     expect_or_fail:
       net_sales_reconciles: abs(net_sales - (gross_sales - discounts - returns)) < 0.005
+
+  # Phase 8: product level (merchandising and inventory read it) and the channel month fact
+  # (online measures; fct_sales_store_month stays STORE only).
+  - name: fct_sales_product_day
+    layer: gold
+    comment: Additive sales measures per store, product, business day and channel (STORE or ONLINE; online without a fulfilling store books to S900). One row per combination with sales or returns; promo_* columns hold the promoted part of the sales (read by merchandising). Keys, measures and region only; attributes in gold.dim_store / dim_product.
+    sql: gold/fct_sales_product_day.sql
+    write: replace
+    column_tags:
+      region: {row_scope: region}
+      cogs: {sensitivity: confidential}
+    expect_or_fail:
+      net_sales_reconciles: abs(net_sales - (gross_sales - discounts - returns)) < 0.005
+      promo_within_sales: promo_units <= units_sold AND promo_gross_sales <= gross_sales + 0.005
+
+  - name: fct_sales_channel_month
+    layer: gold
+    comment: Base measures per store, month and channel (STORE and ONLINE side by side; online books to the fulfilling store or the virtual store S900) with click-and-collect receipts and like-for-like prior-year measures. Source of the sales_channel_metrics metric view; no traffic, area or comparable flag.
+    sql: gold/fct_sales_channel_month.sql
+    write: replace
+    column_tags:
+      region: {row_scope: region}
+    expect_or_fail:
+      channel_present: channel IN ('STORE', 'ONLINE')
 
   - name: fct_sales_store_month
     layer: gold

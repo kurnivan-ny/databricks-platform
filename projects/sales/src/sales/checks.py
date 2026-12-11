@@ -119,6 +119,7 @@ def build_checks(
     gold = lambda t: qualified_name(catalog, gold_schema, t)  # noqa: E731
     semantic = lambda t: qualified_name(catalog, semantic_schema, t)  # noqa: E731
     store_mv, category_mv = semantic("sales_store_metrics"), semantic("sales_category_metrics")
+    channel_mv = semantic("sales_channel_metrics")
     kpi_select = ", ".join(f"MEASURE({k}) AS {k}" for k in KPI_COLUMNS)
     kpi_cols = ", ".join(f"mv.{k}" for k in KPI_COLUMNS)
 
@@ -186,5 +187,41 @@ def build_checks(
             f"SELECT region, month, MEASURE(atv), MEASURE(upt), MEASURE(asp) "
             f"FROM {store_mv} GROUP BY ALL",
             evaluate_atv_identity,
+        ),
+        # Phase 8: the product-day and channel-month facts add up to the day fact, online
+        # stays out of the store month fact, and the online metric view matches gold.
+        Check(
+            "product_day_matches_store_day",
+            f"SELECT ABS((SELECT SUM(net_sales) FROM {gold('fct_sales_product_day')}) "
+            f"- (SELECT SUM(net_sales) FROM {gold('fct_sales_store_day')})) "
+            f"+ ABS((SELECT SUM(units_sold) FROM {gold('fct_sales_product_day')}) "
+            f"- (SELECT SUM(units_sold) FROM {gold('fct_sales_store_day')}))",
+            expect_at_most(0.01),
+            "net sales and units per product and day = per store and day (all channels)",
+        ),
+        Check(
+            "channel_month_matches_store_day",
+            f"SELECT ABS((SELECT SUM(net_sales) FROM {gold('fct_sales_channel_month')}) "
+            f"- (SELECT SUM(net_sales) FROM {gold('fct_sales_store_day')})) "
+            f"+ ABS((SELECT SUM(transactions) FROM {gold('fct_sales_channel_month')}) "
+            f"- (SELECT SUM(transactions) FROM {gold('fct_sales_store_day')}))",
+            expect_at_most(0.01),
+            "net sales and receipts per store, month and channel = per store and day",
+        ),
+        Check(
+            "store_month_excludes_online",
+            f"SELECT ABS((SELECT SUM(net_sales) FROM {gold('fct_sales_store_month')}) "
+            f"- (SELECT SUM(net_sales) FROM {gold('fct_sales_store_day')} "
+            "WHERE channel = 'STORE' AND NOT is_virtual))",
+            expect_at_most(0.01),
+            "store KPIs read physical stores in the STORE channel only; online never enters them",
+        ),
+        Check(
+            "online_metric_view_matches_gold",
+            f"SELECT ABS((SELECT MEASURE(online_net_sales) FROM {channel_mv}) "
+            f"- (SELECT COALESCE(SUM(net_sales), 0) FROM {gold('fct_sales_channel_month')} "
+            "WHERE channel = 'ONLINE'))",
+            expect_at_most(0.01),
+            "online net sales in the metric view = ONLINE rows of the channel month fact",
         ),
     ]

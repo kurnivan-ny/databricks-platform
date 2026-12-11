@@ -11,12 +11,9 @@ from platform_common.metric_views import dimension_names, measure_names
 from platform_common.tables import load_registry
 
 
-def metric_view(project_dir):
-    return yaml.safe_load(
-        (project_dir / "src" / "metric_views" / "inventory_metrics.yaml").read_text(
-            encoding="utf-8"
-        )
-    )
+def metric_view(project_dir, name="inventory_metrics"):
+    path = project_dir / "src" / "metric_views" / f"{name}.yaml"
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
 def dashboard(project_dir):
@@ -25,15 +22,26 @@ def dashboard(project_dir):
 
 
 def test_dashboard_fields_exist_in_the_metric_view(project_dir):
-    spec = metric_view(project_dir)
     board = dashboard(project_dir)
-    metric_sets = {d["name"] for d in board["datasets"] if "asset_name" in d}
-    assert metric_sets == {"inv_metrics", "inv_all_months", "inv_current"}
+    view_of = {
+        d["name"]: d["asset_name"].rsplit(".", 1)[1] for d in board["datasets"] if "asset_name" in d
+    }
+    specs = {name: metric_view(project_dir, name) for name in set(view_of.values())}
+    assert set(specs) == {"inventory_metrics", "inventory_loss_metrics"}
+    metric_sets = set(view_of)
+    assert metric_sets == {
+        "inv_metrics",
+        "inv_all_months",
+        "inv_current",
+        "loss_metrics",
+        "loss_trend",
+    }
     for page in board["pages"]:
         for item in page["layout"]:
             for query in item["widget"].get("queries", []):
                 if query["query"]["datasetName"] not in metric_sets:
                     continue
+                spec = specs[view_of[query["query"]["datasetName"]]]
                 for field in query["query"].get("fields", []):
                     expr = field["expression"]
                     measure = re.fullmatch(r"MEASURE\(`(\w+)`\)", expr)
@@ -43,8 +51,12 @@ def test_dashboard_fields_exist_in_the_metric_view(project_dir):
                         assert expr.strip("`") in dimension_names(spec), expr
     # SQL datasets (scorecards, movers) may only call measures that exist
     for dataset in board["datasets"]:
-        for measure in re.findall(r"MEASURE\((\w+)\)", "".join(dataset.get("queryLines", []))):
-            assert measure in measure_names(spec), (dataset["name"], measure)
+        sql = "".join(dataset.get("queryLines", []))
+        for measure in re.findall(r"MEASURE\((\w+)\)", sql):
+            view = (
+                "inventory_loss_metrics" if "inventory_loss_metrics" in sql else "inventory_metrics"
+            )
+            assert measure in measure_names(specs[view]), (dataset["name"], measure)
 
 
 def test_design_matches_the_sales_dashboard(project_dir, repo_root):
@@ -55,10 +67,12 @@ def test_design_matches_the_sales_dashboard(project_dir, repo_root):
     )
     board = dashboard(project_dir)
     assert board["uiSettings"] == sales["uiSettings"]
-    assert [p["pageType"] for p in board["pages"]] == [p["pageType"] for p in sales["pages"]]
+    types = [p["pageType"] for p in board["pages"]]  # canvas pages, then the filters page
+    assert types[-1] == sales["pages"][-1]["pageType"]
+    assert set(types[:-1]) == {sales["pages"][0]["pageType"]}
     assert board["pages"][-2]["name"] == "about"
     widgets = {i["widget"]["name"]: i["widget"] for p in board["pages"] for i in p["layout"]}
-    for page in board["pages"][:2]:
+    for page in board["pages"][:3]:  # stock, products, loss prevention
         kpis = [i for i in page["layout"] if i["widget"]["name"].startswith("kpi_")]
         assert len(kpis) == 6, page["name"]  # a row of six cards, as on Sales
         for item in kpis:
@@ -98,6 +112,9 @@ def test_reads_only_its_own_tables_and_core_dimensions(project_dir):
         ("gold_schema", "dim_store"),
         ("gold_schema", "dim_product"),
         ("gold_schema", "dim_dc"),
+        # phase 8: the loss fact sits on the stock-day calendar and reads sales' product day
+        ("gold_schema", "fct_inventory_stock_day"),
+        ("gold_schema", "fct_sales_product_day"),
     }
     for sql_file in (project_dir / "src" / "tables").rglob("*.sql"):
         refs = set(
@@ -139,3 +156,75 @@ def test_job_runs_after_sales_and_ends_with_the_reconciliation(project_dir):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     assert module.PROJECT == "inventory" and "quality-checks" in module.EXTRA
+
+
+# ------------------------------------------------------------------ phase 8: loss prevention
+
+
+def test_loss_fact_has_abac_tags_and_last_year_columns(project_dir):
+    registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
+    fact = next(t for t in registry.tables if t.name == "fct_inventory_loss_day")
+    (r_key, r_value) = next(k for k in REQUIRED_TAGS if k[0] == "row_scope")
+    assert fact.column_tags["region"] == {r_key: r_value}
+    costs = {c for c in fact.column_tags if c.endswith("_cost") or c.endswith("_cost_py")}
+    assert costs == {
+        "shrink_cost",
+        "damage_cost",
+        "count_adj_cost",
+        "shrink_cost_py",
+        "damage_cost_py",
+        "count_adj_cost_py",
+    }
+    assert all(fact.column_tags[c] == {"sensitivity": "confidential"} for c in costs)
+    # every cost column the fact selects is tagged, with its last-year twin
+    sql = (registry.base_dir / fact.sql).read_text(encoding="utf-8")
+    selected = set(re.findall(r"AS (\w+_cost)\b", sql))
+    assert selected == {c for c in costs if not c.endswith("_py")}
+    assert fact.prior_year and set(selected) <= set(fact.prior_year.columns)
+    assert fact.prior_year.offset == "364 days"  # same weekday: weekly counts line up
+
+
+def test_loss_sources_are_ingested_and_built(project_dir):
+    from platform_common.ingestion import load_sources
+
+    sources = load_sources(project_dir / "src" / "ingestion" / "sources.yml")
+    assert {"stock_counts", "lost_sales"} <= {t.source for t in sources.tables}
+    registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
+    names = [t.name for t in registry.tables]
+    assert {"inventory_stock_counts", "inventory_lost_sales", "fct_inventory_loss_day"} <= set(
+        names
+    )
+    # the fact reads the silver tables and the stock-day fact, so they are built before it
+    last = names.index("fct_inventory_loss_day")
+    for table in ("inventory_stock_counts", "inventory_lost_sales", "fct_inventory_stock_day"):
+        assert names.index(table) < last
+
+
+def test_loss_metric_view_measures_have_last_year(project_dir):
+    spec = metric_view(project_dir, "inventory_loss_metrics")
+    measures = measure_names(spec)
+    for kpi in (
+        "shrinkage_pct",
+        "shrinkage",
+        "count_accuracy",
+        "lost_sales",
+        "lost_sales_pct",
+        "availability_rate",
+    ):
+        assert {kpi, f"{kpi}_py"} <= measures, kpi
+    assert "shrinkage_pct_yoy_pts" in measures and "shrinkage_yoy" in measures
+
+
+def test_loss_reconciliation_checks_are_built_for_the_target_catalog(project_dir):
+    spec = importlib.util.spec_from_file_location(
+        "inventory_entrypoint_loss", project_dir / "src" / "jobs" / "entrypoint.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    checks = module.loss_checks("prod", "silver", "gold")
+    assert len({c.name for c in checks}) == len(checks)
+    sql = "\n".join(c.sql for c in checks)
+    assert "`prod`.`gold`.`fct_inventory_loss_day`" in sql
+    assert "`prod`.`silver`.`inventory_lost_sales`" in sql
+    assert "`prod`.`silver`.`inventory_stock_counts`" in sql
+    assert "dev" not in sql

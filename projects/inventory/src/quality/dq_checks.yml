@@ -49,6 +49,39 @@ tables:
         criticality: error
         check: {function: is_unique, arguments: {columns: [location_id, product_id]}}
 
+  - table: inventory_stock_counts
+    layer: bronze
+    checks:
+      - name: count_id_unique
+        description: Each cycle count line appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [count_id]}}
+      - name: quantities_not_negative
+        description: System and counted quantities are not below zero
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: system_qty >= 0 AND counted_qty >= 0, msg: negative system or counted quantity}}
+      - name: count_date_not_in_future
+        description: Count date is not in the future
+        dimension: accuracy
+        criticality: warn
+        check: {function: is_not_in_future, arguments: {column: count_date, offset: 86400}}
+
+  - table: inventory_lost_sales
+    layer: bronze
+    checks:
+      - name: store_product_day_unique
+        description: One lost-sales row per selling store, product and day
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [store_id, product_id, business_date]}}
+      - name: lost_units_positive
+        description: Lost units are at least 1
+        dimension: validity
+        criticality: error
+        check: {function: is_not_less_than, arguments: {column: lost_units, limit: 1}}
+
   # ------------------------------------------------------------------ silver: after cleaning
   - table: inventory_stock_movements
     layer: silver
@@ -67,6 +100,55 @@ tables:
         check: {function: sql_expression, arguments: {expression: "CASE WHEN movement_type = 'RECEIPT' THEN location_type = 'STORE' WHEN movement_type IN ('DC_RECEIPT', 'DC_ISSUE') THEN location_type = 'DC' WHEN movement_type IN ('SALE', 'RETURN') THEN location_type IN ('STORE', 'DC') ELSE TRUE END", msg: movement type does not fit the location (store or DC)}}
       - name: product_exists
         description: Every movement is for a known product
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [product_id], ref_columns: [product_id], ref_table: "${catalog}.${gold_schema}.dim_product"}
+
+  - table: inventory_stock_counts
+    layer: silver
+    checks:
+      - name: count_id_unique
+        description: One row per count line after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [count_id]}}
+      - name: counted_at_a_store
+        description: Cycle counts happen at stores
+        dimension: integrity
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: location_type = 'STORE', msg: count at a location that is not a store}}
+      - name: product_exists
+        description: Every count is for a known product
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [product_id], ref_columns: [product_id], ref_table: "${catalog}.${gold_schema}.dim_product"}
+
+  - table: inventory_lost_sales
+    layer: silver
+    checks:
+      - name: store_product_day_unique
+        description: One lost-sales row per selling store, product and day after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, product_id, business_date]}}
+      - name: store_exists
+        description: Lost sales belong to a known store (the online store S900 included)
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
+      - name: product_exists
+        description: Lost sales are for a known product
         dimension: integrity
         criticality: error
         enforce: true
@@ -99,3 +181,28 @@ tables:
         criticality: error
         enforce: true
         check: {function: is_unique, arguments: {columns: [dc_id, product_id, business_date]}}
+
+  - table: fct_inventory_loss_day
+    layer: gold
+    checks:
+      - name: store_product_day_unique
+        description: One row per store, product and day
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, product_id, business_date]}}
+      - name: units_not_negative
+        description: Shrink, damage and lost units are not below zero
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: shrink_units >= 0 AND damage_units >= 0 AND lost_units >= 0, msg: "negative shrink, damage or lost units"}}
+      - name: matched_within_counted
+        description: Matched count lines never exceed counted lines
+        dimension: consistency
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: count_matched_lines <= count_lines, msg: more matched lines than counted lines}}
+      - name: lost_units_have_value
+        description: Every lost unit has a retail value
+        dimension: completeness
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: lost_units = 0 OR lost_value > 0, msg: lost units without a retail value}}

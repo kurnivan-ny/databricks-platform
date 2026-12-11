@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1064 420" width="1064" height="420" role="img" aria-label="Loss prevention and online flow: the Neon inventory schema (stock movements, stock counts, lost sales) and the pos schema (receipts) are loaded into silver. Sales builds the product-day fact and the channel-month fact; inventory builds the loss fact on the stock-day calendar and reads the sales product-day fact for demand and net sales. Two new metric views, inventory_loss_metrics and sales_channel_metrics, feed the Loss prevention page of the Inventory dashboard and the Online page of the Sales dashboard." font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+  <title>Loss prevention and online flow</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+    <marker id="arrow-dep" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#c2410c"/>
+    </marker>
+  </defs>
+  <rect width="1064" height="420" rx="16" fill="#ffffff"/>
+  <text x="24" y="40" font-size="18" font-weight="700" fill="#0f172a">Loss prevention and online flow (phase 8)</text>
+  <text x="24" y="60" font-size="12" fill="#64748b">sales_daily (06:00) builds the product and channel facts · inventory_daily (06:30) reads the product-day fact · 2 metric views · 2 dashboard pages</text>
+
+  <g font-size="13" font-weight="700" fill="#0f172a">
+    <text x="24" y="96">Neon back office</text>
+    <text x="250" y="96">silver</text>
+    <text x="476" y="96">gold</text>
+    <text x="716" y="96">Metric views</text>
+    <text x="890" y="96">Dashboard pages</text>
+  </g>
+
+  <!-- Neon -->
+  <g fill="#f8fafc" stroke="#94a3b8">
+    <rect x="24" y="112" width="190" height="84" rx="10"/>
+    <rect x="24" y="250" width="190" height="84" rx="10"/>
+  </g>
+  <g font-size="13" font-weight="700" fill="#0f172a">
+    <text x="40" y="136">schema inventory</text>
+    <text x="40" y="274">schema pos</text>
+  </g>
+  <g font-size="12" fill="#475569">
+    <text x="40" y="156">stock movements (SHRINK, DAMAGE,</text>
+    <text x="40" y="172">COUNT_ADJ), stock counts, lost sales</text>
+    <text x="40" y="294">receipts with channel, fulfilment</text>
+    <text x="40" y="310">type, customer and promo</text>
+  </g>
+
+  <!-- silver -->
+  <g fill="#eff6ff" stroke="#60a5fa">
+    <rect x="250" y="112" width="190" height="84" rx="10"/>
+    <rect x="250" y="250" width="190" height="84" rx="10"/>
+  </g>
+  <g font-size="13" font-weight="700" fill="#0f172a">
+    <text x="266" y="136">inventory_*</text>
+    <text x="266" y="274">sales_transaction_lines</text>
+  </g>
+  <g font-size="12" fill="#475569">
+    <text x="266" y="156">movements, stock counts,</text>
+    <text x="266" y="172">lost sales (new: counts, lost)</text>
+    <text x="266" y="294">one row per receipt line,</text>
+    <text x="266" y="310">channel S900 for DC orders</text>
+  </g>
+
+  <!-- gold -->
+  <g fill="#ecfdf5" stroke="#34d399">
+    <rect x="476" y="112" width="200" height="84" rx="10"/>
+    <rect x="476" y="226" width="200" height="56" rx="10"/>
+    <rect x="476" y="296" width="200" height="56" rx="10"/>
+  </g>
+  <g font-size="13" font-weight="700" fill="#0f172a">
+    <text x="492" y="136">fct_inventory_loss_day</text>
+    <text x="492" y="250">fct_sales_product_day</text>
+    <text x="492" y="320">fct_sales_channel_month</text>
+  </g>
+  <g font-size="12" fill="#475569">
+    <text x="492" y="156">store, product, day: shrink, damage,</text>
+    <text x="492" y="172">counts, lost sales, in stock</text>
+    <text x="492" y="266">store, product, day, channel</text>
+    <text x="492" y="336">store, month, channel (STORE, ONLINE)</text>
+  </g>
+
+  <!-- metric views -->
+  <g fill="#fff7ed" stroke="#fb923c">
+    <rect x="716" y="112" width="150" height="84" rx="10"/>
+    <rect x="716" y="296" width="150" height="56" rx="10"/>
+  </g>
+  <g font-size="12" font-weight="700" fill="#0f172a">
+    <text x="728" y="138">inventory_loss_</text>
+    <text x="728" y="154">metrics</text>
+    <text x="728" y="322">sales_channel_</text>
+    <text x="728" y="338">metrics</text>
+  </g>
+
+  <!-- dashboards -->
+  <g fill="#f5f3ff" stroke="#a78bfa">
+    <rect x="890" y="112" width="150" height="84" rx="10"/>
+    <rect x="890" y="296" width="150" height="56" rx="10"/>
+  </g>
+  <g font-size="12" fill="#0f172a">
+    <text x="902" y="138" font-weight="700">Inventory</text>
+    <text x="902" y="156">Loss prevention</text>
+    <text x="902" y="172">&amp; availability</text>
+    <text x="902" y="322" font-weight="700">Sales</text>
+    <text x="902" y="338">Online page</text>
+  </g>
+
+  <!-- arrows -->
+  <g stroke="#475569" stroke-width="1.6" fill="none" marker-end="url(#arrow)">
+    <path d="M214,154 L248,154"/>
+    <path d="M214,292 L248,292"/>
+    <path d="M440,154 L474,154"/>
+    <path d="M440,284 L474,254"/>
+    <path d="M440,300 L474,324"/>
+    <path d="M676,154 L714,154"/>
+    <path d="M676,324 L714,324"/>
+    <path d="M866,154 L888,154"/>
+    <path d="M866,324 L888,324"/>
+  </g>
+  <!-- cross-project read: inventory reads the sales product-day fact -->
+  <path d="M576,226 L576,198" stroke="#c2410c" stroke-width="1.8" stroke-dasharray="5 4" fill="none" marker-end="url(#arrow-dep)"/>
+  <text x="586" y="216" font-size="11" fill="#c2410c">demand and net sales</text>
+
+  <text x="24" y="388" font-size="12" fill="#64748b">Dashed orange: cross-project read of a gold fact (docs/data-contracts.md). Cost columns of the loss fact are confidential; region is the row scope.</text>
+</svg>

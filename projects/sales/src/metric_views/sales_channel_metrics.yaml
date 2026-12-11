@@ -1,0 +1,121 @@
+# Unity Catalog metric view: online / omnichannel sales by store and month (phase 8).
+# Published by publish_metric_views as <catalog>.<semantic_schema>.sales_channel_metrics.
+# Fact: gold.fct_sales_channel_month (store x month x channel; STORE and ONLINE side by side).
+# The store KPIs (sales per m2, conversion, ATV, SSSG) stay in sales_store_metrics and read the
+# STORE channel only; online has its own measures here and never enters a comparable-store
+# figure. Online orders book to the fulfilling store, or to the virtual store S900 Online (no
+# region, so a region-restricted user does not see those rows).
+# Last year: `compare:` generates *_py (same store, channel and calendar days one year earlier),
+# *_yoy = relative change and *_yoy_pts = change of a rate in points.
+version: 1.1
+comment: >-
+  Online and omnichannel sales per store and month: online net sales, online share of net sales,
+  online orders, online average order value, click-and-collect share and online return rate,
+  with prior-year values and year-on-year changes. Store KPIs stay in sales_store_metrics.
+source: ${catalog}.${gold_schema}.fct_sales_channel_month
+
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+    comment: First day of the calendar month.
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: channel
+    expr: channel
+    display_name: Channel
+    comment: STORE (till) or ONLINE.
+  - name: region
+    expr: store.region
+    display_name: Region
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: store_id
+    expr: source.store_id
+    display_name: Store ID
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+  - name: fulfilment_source
+    expr: CASE WHEN store.is_virtual THEN 'Shipped from DC' ELSE 'Store' END
+    display_name: Fulfilled from
+    comment: Online orders served from a store (pickup or ship-from-store) or shipped from a DC (S900 Online).
+
+measures:
+  # ---------------------------------------------------------------- all channels
+  - name: total_net_sales
+    expr: SUM(net_sales)
+    compare: yoy
+    py_expr: SUM(net_sales_py)
+    display_name: Net sales, all channels
+    comment: Gross sales minus discounts minus returns of stores and online, excluding VAT.
+  # ---------------------------------------------------------------- online
+  - name: online_gross_sales
+    expr: SUM(gross_sales) FILTER (WHERE channel = 'ONLINE')
+    compare: py
+    py_expr: SUM(gross_sales_py) FILTER (WHERE channel = 'ONLINE')
+    display_name: Online gross sales
+  - name: online_returns
+    expr: SUM(returns) FILTER (WHERE channel = 'ONLINE')
+    compare: py
+    py_expr: SUM(returns_py) FILTER (WHERE channel = 'ONLINE')
+    display_name: Online returns
+  - name: online_net_sales
+    expr: SUM(net_sales) FILTER (WHERE channel = 'ONLINE')
+    compare: yoy
+    py_expr: SUM(net_sales_py) FILTER (WHERE channel = 'ONLINE')
+    display_name: Online net sales
+    comment: Net sales of the online channel, excluding VAT.
+    synonyms: [e-commerce sales, web sales]
+  - name: online_sales_orders
+    expr: SUM(transactions) FILTER (WHERE channel = 'ONLINE')
+    compare: yoy
+    py_expr: SUM(transactions_py) FILTER (WHERE channel = 'ONLINE')
+    display_name: Online orders
+    comment: Online sales receipts that have lines (returns excluded).
+    synonyms: [web orders]
+  - name: online_units
+    expr: SUM(units_sold) FILTER (WHERE channel = 'ONLINE')
+    compare: py
+    py_expr: SUM(units_sold_py) FILTER (WHERE channel = 'ONLINE')
+    display_name: Online units sold
+  - name: click_collect_orders
+    expr: SUM(click_collect_transactions) FILTER (WHERE channel = 'ONLINE')
+    compare: py
+    py_expr: SUM(click_collect_transactions_py) FILTER (WHERE channel = 'ONLINE')
+    display_name: Click and collect orders
+  - name: online_return_receipts
+    expr: SUM(return_transactions) FILTER (WHERE channel = 'ONLINE')
+    compare: py
+    py_expr: SUM(return_transactions_py) FILTER (WHERE channel = 'ONLINE')
+    display_name: Online return receipts
+
+  # ---------------------------------------------------------------- KPIs
+  - name: online_share
+    expr: MEASURE(online_net_sales) / NULLIF(MEASURE(total_net_sales), 0)
+    compare: yoy_pts
+    display_name: Online share of net sales
+    synonyms: [online penetration, e-commerce share]
+  - name: online_aov
+    expr: MEASURE(online_net_sales) / NULLIF(MEASURE(online_sales_orders), 0)
+    compare: yoy
+    display_name: Online AOV
+    comment: Average online order value = online net sales / online orders.
+    synonyms: [average order value, online basket value]
+  - name: click_collect_share
+    expr: MEASURE(click_collect_orders) / NULLIF(MEASURE(online_sales_orders), 0)
+    compare: yoy_pts
+    display_name: Click and collect share
+    comment: Share of online orders collected in store (the rest are home deliveries).
+  - name: online_return_rate
+    expr: MEASURE(online_returns) / NULLIF(MEASURE(online_gross_sales), 0)
+    compare: yoy_pts
+    display_name: Online return rate
+    comment: Online returns divided by online gross sales.

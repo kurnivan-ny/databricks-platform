@@ -6,9 +6,12 @@
 # and sales_daily (06:30 UTC).
 #
 # Phase 3: the source keys stock by location_id (store or DC). Store KPIs read stores only
-# (silver location_type = 'STORE'); stock_counts and lost_sales are not ingested yet.
+# (silver location_type = 'STORE').
 # Phase 4: fct_inventory_dc_stock_day holds the DC rows (silver location_type = 'DC'); it also
 # reads core's gold.dim_dc.
+# Phase 8: stock_counts and lost_sales are ingested; fct_inventory_loss_day (shrink, damage,
+# counts, lost sales, availability) also reads sales' gold.fct_sales_product_day for the
+# demand and sales denominators, so the job runs after sales_daily.
 #
 # Retired in phase 2.3 (retire: list at the end; reconciled in DEV and PROD):
 #   gold.inventory_store_product_daily  -> replaced by gold.fct_inventory_stock_day
@@ -44,6 +47,28 @@ tables:
     expect_or_fail:
       key_present: location_id IS NOT NULL AND product_id IS NOT NULL
 
+  - name: inventory_stock_counts
+    layer: silver
+    comment: One row per cycle count line (store, product, count date) with the system quantity, the counted quantity and the difference (counted minus system). location_type tells STORE from DC.
+    sql: silver/inventory_stock_counts.sql
+    write: merge
+    keys: [count_id]
+    expect_or_drop:
+      quantities_not_negative: system_qty >= 0 AND counted_qty >= 0
+    expect_or_fail:
+      count_id_present: count_id IS NOT NULL
+
+  - name: inventory_lost_sales
+    layer: silver
+    comment: Demand that could not be served because stock was 0, in units per selling store, product and day (the virtual online store S900 for online orders shipped from a DC).
+    sql: silver/inventory_lost_sales.sql
+    write: merge
+    keys: [store_id, product_id, business_date]
+    expect_or_drop:
+      positive_lost_units: lost_units > 0
+    expect_or_fail:
+      key_present: store_id IS NOT NULL AND product_id IS NOT NULL AND business_date IS NOT NULL
+
   # ------------------------------------------------------------------ gold (measures)
   # Stock is semi-additive: one closing quantity per store, product and day; the metric
   # view averages it over days instead of summing it.
@@ -76,6 +101,28 @@ tables:
       stock_value_py: {sensitivity: confidential}
     expect_or_fail:
       closing_stock_present: closing_stock IS NOT NULL
+
+  # Phase 8: loss prevention and availability on the stock-day calendar (stores only).
+  - name: fct_inventory_loss_day
+    layer: gold
+    comment: Shrink, damage and count adjustments (units, cost, retail), cycle counts, lost sales from stockouts (units, value) and the in-stock flag per store, product and day (every day of the stock fact, zero-filled), with the sales denominators and last year (*_py, same weekday). Keys, measures and region only; attributes in gold.dim_store / dim_product.
+    sql: gold/fct_inventory_loss_day.sql
+    write: replace
+    prior_year:
+      keys: [store_id, product_id]
+      date: business_date
+      offset: 364 days
+      columns: [is_in_stock, shrink_units, damage_units, count_adj_units, shrink_cost, damage_cost, count_adj_cost, shrink_retail, damage_retail, count_adj_retail, count_lines, count_matched_lines, count_abs_diff_units, lost_units, lost_value, sold_units, net_sales]
+    column_tags:
+      region: {row_scope: region}
+      shrink_cost: {sensitivity: confidential}
+      damage_cost: {sensitivity: confidential}
+      count_adj_cost: {sensitivity: confidential}
+      shrink_cost_py: {sensitivity: confidential}
+      damage_cost_py: {sensitivity: confidential}
+      count_adj_cost_py: {sensitivity: confidential}
+    expect_or_fail:
+      in_stock_flag_present: is_in_stock IS NOT NULL
 
 # ---------------------------------------------------------------------- retire (phase 2.3)
 # Replaced by fct_* (reconciled in DEV and PROD, 0 mismatches); remove once PROD ran it.

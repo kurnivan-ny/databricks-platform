@@ -15,7 +15,7 @@ bash scripts/bundle.sh inventory dev verify   # every dashboard query + governan
 ```
 
 Needs the `core` job first: inventory reads stores and products (with unit cost) from
-`gold.dim_store` / `gold.dim_product`.
+`gold.dim_store` / `gold.dim_product`. Since phase 8 it also needs `sales_daily` (reads `gold.fct_sales_product_day`).
 
 ## What runs
 
@@ -32,11 +32,16 @@ deploying user.
 | silver | same two tables | merge on keys |
 | gold | `fct_inventory_dc_stock_day` | replace: closing stock per DC, product and day, with last year (`*_py`); read by the SCM metric view `scm_dc_stock_metrics` |
 | gold | `fct_inventory_stock_day` | replace: closing stock per store, product and day (keys, measures, `region`), with last year (`*_py`); store and product attributes come from core's `dim_store` / `dim_product` via metric-view joins |
-| semantic | metric view `inventory_metrics` | all KPI formulas |
+| bronze / silver | `inventory_stock_counts`, `inventory_lost_sales` | append by `created_at` (bronze), merge (silver) |
+| gold | `fct_inventory_loss_day` | replace: shrink, damage, count adjustments, cycle counts, lost sales and an in-stock flag per store, product and day (every day of the stock fact), with last year (`*_py`, same weekday) |
+| semantic | metric view `inventory_metrics` | stock KPIs |
+| semantic | metric view `inventory_loss_metrics` | loss prevention and availability KPIs |
 
-**Locations (phase 3).** The source keys stock by `location_id` (store or DC) and has nine movement types (`DC_RECEIPT`, `DC_ISSUE`, `SHRINK`, `DAMAGE`, `COUNT_ADJ` are new). Silver keeps every location with `location_type`; `fct_inventory_stock_day` and every KPI read **stores only**, so their meaning is unchanged (shrink, damage and count adjustments lower closing stock). Phase 4 adds `fct_inventory_dc_stock_day` (closing stock per DC, product and day, no region) for the SCM dashboard's DC stock page; `stock_counts` and `lost_sales` are not ingested yet.
+**Locations (phase 3).** The source keys stock by `location_id` (store or DC) and has nine movement types (`DC_RECEIPT`, `DC_ISSUE`, `SHRINK`, `DAMAGE`, `COUNT_ADJ` are new). Silver keeps every location with `location_type`; `fct_inventory_stock_day` and every KPI read **stores only**, so their meaning is unchanged (shrink, damage and count adjustments lower closing stock). Phase 4 adds `fct_inventory_dc_stock_day` (closing stock per DC, product and day, no region) for the SCM dashboard's DC stock page; `stock_counts` and `lost_sales` are ingested since phase 8 (below).
 
-**Check that stops the job:** gold closing stock = stock on hand in the source.
+**Loss prevention (phase 8).** `fct_inventory_loss_day` reads silver movements (`SHRINK`, `DAMAGE`, `COUNT_ADJ`), cycle counts and lost sales, plus sales' `fct_sales_product_day` for the demand and net-sales denominators, so the job runs after `sales_daily`. Cost columns (`*_cost`) are **confidential** (ABAC mask), `region` is the row scope. Lost units of online orders shipped from a DC are booked to the online store `S900` in the source and are not store stockouts, so they are not in the fact. Targets (shrink 1.5 % of sales, count accuracy 97 %) are placeholders. Flow: [loss prevention and online flow](../../docs/diagrams/loss-and-online-flow.svg).
+
+**Checks that stop the job:** gold closing stock = stock on hand in the source; gold shrink, damage, count adjustments, counted lines and lost units = silver (`loss_checks` in `entrypoint.py`); units counted above or below the system = the `COUNT_ADJ` movements booked.
 
 ## Dashboard *Inventory*
 
@@ -46,6 +51,7 @@ Same layout as *Sales & Store Performance*; see the [dashboard guide](../../docs
 |---|---|
 | Stock | 6 KPI cards vs last year, average stock and stockout trends, units sold by region, days-of-cover heatmap, store and category movers, category charts, store scorecard |
 | Products & replenishment | 6 KPI cards, units received vs sold, units sold vs LY, sales pace vs cover, stockouts by product, store charts, product scorecard |
+| Loss prevention & availability | 6 KPI cards (shrink % of sales, shrink and damage at cost, count accuracy, lost sales, lost sales % of demand, on-shelf availability), four trends vs last year, shrink by store × category and category, lost sales by product and store, store scorecard |
 | About | freshness, how to read, KPI formulas, lineage, owner |
 
 Filters: month (last 3 complete months), region, store, category, month status (*Closed
@@ -66,8 +72,18 @@ Stock is a level, not a flow: it is averaged over days, never summed.
 
 Every KPI also has a last-year version (`*_py`) and a change (`*_yoy`).
 
+Loss prevention and availability (metric view `inventory_loss_metrics`; last year = same weekday, 364 days earlier):
+
+| KPI | Formula |
+|---|---|
+| Shrink % of sales | (shrink + damage units × list price) ÷ net sales of the store channel (target 1.5 %, placeholder) |
+| Shrink and damage | the same units × unit cost (**confidential**) |
+| Count accuracy | counted lines where counted = system ÷ lines counted (target 97 %, placeholder) |
+| Lost sales / % of demand | lost units × shelf price; lost units ÷ (sold + lost units) |
+| On-shelf availability | store-product-days in stock ÷ store-product-days |
+
 ## Access (PROD)
 
-`region` limits rows to your regions. `stock_value` (and `stock_value_py`) is
+`region` limits rows to your regions. `stock_value`, `shrink_cost`, `damage_cost` and `count_adj_cost` (and their `*_py`) are
 **confidential**: empty without cost access.
 How to grant: [runbook](../../docs/runbook.md#grant-or-revoke-data-access).

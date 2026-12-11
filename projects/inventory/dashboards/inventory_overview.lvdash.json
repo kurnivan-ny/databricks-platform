@@ -16,6 +16,16 @@
       "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.inventory_metrics"
     },
     {
+      "name": "loss_metrics",
+      "displayName": "Loss prevention and availability (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.inventory_loss_metrics"
+    },
+    {
+      "name": "loss_trend",
+      "displayName": "Loss prevention and availability, all months (trends)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.inventory_loss_metrics"
+    },
+    {
       "name": "scorecard_store",
       "displayName": "Store stock scorecard",
       "queryLines": [
@@ -171,6 +181,88 @@
         {
           "displayName": "store",
           "keyword": "store",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "scorecard_loss",
+      "displayName": "Store loss prevention scorecard",
+      "queryLines": [
+        "WITH per_store AS (\n",
+        "  SELECT\n",
+        "    store_name,\n",
+        "    region,\n",
+        "    MEASURE(shrinkage_retail) AS shrinkage_retail,\n",
+        "    MEASURE(shrinkage_pct) AS shrinkage_pct,\n",
+        "    MEASURE(shrinkage_pct_yoy_pts) AS shrinkage_pct_yoy_pts,\n",
+        "    MEASURE(damaged_units) AS damaged_units,\n",
+        "    MEASURE(count_accuracy) AS count_accuracy,\n",
+        "    MEASURE(lost_sales) AS lost_sales,\n",
+        "    MEASURE(lost_sales_pct) AS lost_sales_pct,\n",
+        "    MEASURE(lost_sales_pct_yoy_pts) AS lost_sales_pct_yoy_pts,\n",
+        "    MEASURE(availability_rate) AS availability_rate\n",
+        "  FROM inventory_loss_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "    AND (size(:category) = 0 OR array_contains(:category, category))\n",
+        "  GROUP BY store_name, region\n",
+        ")\n",
+        "SELECT\n",
+        "  store_name,\n",
+        "  region,\n",
+        "  shrinkage_retail,\n",
+        "  shrinkage_pct,\n",
+        "  CASE WHEN shrinkage_pct_yoy_pts IS NULL THEN '—' ELSE format_string('%+.1f pts', ROUND(CAST(shrinkage_pct_yoy_pts AS DOUBLE) * 100, 1) + 0.0) END AS shrinkage_pct_yoy_pts,\n",
+        "  damaged_units,\n",
+        "  count_accuracy,\n",
+        "  lost_sales,\n",
+        "  lost_sales_pct,\n",
+        "  CASE WHEN lost_sales_pct_yoy_pts IS NULL THEN '—' ELSE format_string('%+.1f pts', ROUND(CAST(lost_sales_pct_yoy_pts AS DOUBLE) * 100, 1) + 0.0) END AS lost_sales_pct_yoy_pts,\n",
+        "  availability_rate\n",
+        "FROM per_store\n",
+        "ORDER BY shrinkage_pct DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "category",
+          "keyword": "category",
           "dataType": "STRING",
           "complexType": "MULTI",
           "defaultSelection": {
@@ -3122,6 +3214,1496 @@
       ]
     },
     {
+      "name": "loss",
+      "displayName": "Loss prevention & availability",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "loss_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Loss prevention & availability\n",
+                "\n",
+                "Shrink and damage, cycle-count accuracy, sales lost to empty shelves and on-shelf availability, against the same weekdays last year. Targets (placeholders): shrink 1.5 % of sales, count accuracy 97 %.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "loss_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_freshness",
+                  "fields": [
+                    {
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
+                    {
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{refreshed_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Daily 06:30 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_shrinkage_pct",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "loss_metrics",
+                  "fields": [
+                    {
+                      "name": "shrinkage_pct",
+                      "expression": "MEASURE(`shrinkage_pct`)"
+                    },
+                    {
+                      "name": "shrinkage_pct_py",
+                      "expression": "MEASURE(`shrinkage_pct_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "shrinkage_pct",
+                  "displayName": "Shrink % of sales",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "shrinkage_pct_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Shrink % of sales",
+                "showDescription": true,
+                "description": "Shrink and damage at retail · target 1.5 %"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_shrinkage_cost",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "loss_metrics",
+                  "fields": [
+                    {
+                      "name": "shrinkage",
+                      "expression": "MEASURE(`shrinkage`)"
+                    },
+                    {
+                      "name": "shrinkage_py",
+                      "expression": "MEASURE(`shrinkage_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "shrinkage",
+                  "displayName": "Shrink and damage",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "shrinkage_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Shrink and damage",
+                "showDescription": true,
+                "description": "At cost · needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_count_accuracy",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "loss_metrics",
+                  "fields": [
+                    {
+                      "name": "count_accuracy",
+                      "expression": "MEASURE(`count_accuracy`)"
+                    },
+                    {
+                      "name": "count_accuracy_py",
+                      "expression": "MEASURE(`count_accuracy_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "count_accuracy",
+                  "displayName": "Count accuracy",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "count_accuracy_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Count accuracy",
+                "showDescription": true,
+                "description": "Counted lines that matched · target 97 %"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_lost_sales",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "loss_metrics",
+                  "fields": [
+                    {
+                      "name": "lost_sales",
+                      "expression": "MEASURE(`lost_sales`)"
+                    },
+                    {
+                      "name": "lost_sales_py",
+                      "expression": "MEASURE(`lost_sales_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "lost_sales",
+                  "displayName": "Lost sales",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "lost_sales_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Lost sales",
+                "showDescription": true,
+                "description": "At shelf price · empty shelves"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_lost_sales_pct",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "loss_metrics",
+                  "fields": [
+                    {
+                      "name": "lost_sales_pct",
+                      "expression": "MEASURE(`lost_sales_pct`)"
+                    },
+                    {
+                      "name": "lost_sales_pct_py",
+                      "expression": "MEASURE(`lost_sales_pct_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "lost_sales_pct",
+                  "displayName": "Lost sales % of demand",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "lost_sales_pct_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Lost sales % of demand",
+                "showDescription": true,
+                "description": "Lost units ÷ (sold + lost)"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_availability",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "loss_metrics",
+                  "fields": [
+                    {
+                      "name": "availability_rate",
+                      "expression": "MEASURE(`availability_rate`)"
+                    },
+                    {
+                      "name": "availability_rate_py",
+                      "expression": "MEASURE(`availability_rate_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "availability_rate",
+                  "displayName": "On-shelf availability",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "availability_rate_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "On-shelf availability",
+                "showDescription": true,
+                "description": "Store-product-days in stock"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "shrinkage_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "loss_trend",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "shrinkage_pct",
+                      "expression": "MEASURE(`shrinkage_pct`)"
+                    },
+                    {
+                      "name": "shrinkage_pct_py",
+                      "expression": "MEASURE(`shrinkage_pct_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "shrinkage_pct",
+                      "displayName": "Shrink % of sales"
+                    },
+                    {
+                      "fieldName": "shrinkage_pct_py",
+                      "displayName": "Shrink % LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Shrink % of sales vs last year",
+                "showDescription": true,
+                "description": "All months · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "count_accuracy_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "loss_trend",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "count_accuracy",
+                      "expression": "MEASURE(`count_accuracy`)"
+                    },
+                    {
+                      "name": "count_accuracy_py",
+                      "expression": "MEASURE(`count_accuracy_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "count_accuracy",
+                      "displayName": "Count accuracy"
+                    },
+                    {
+                      "fieldName": "count_accuracy_py",
+                      "displayName": "Count accuracy LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Count accuracy vs last year",
+                "showDescription": true,
+                "description": "All months · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "lost_sales_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "loss_trend",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "lost_sales_pct",
+                      "expression": "MEASURE(`lost_sales_pct`)"
+                    },
+                    {
+                      "name": "lost_sales_pct_py",
+                      "expression": "MEASURE(`lost_sales_pct_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "lost_sales_pct",
+                      "displayName": "Lost sales % of demand"
+                    },
+                    {
+                      "fieldName": "lost_sales_pct_py",
+                      "displayName": "Lost sales % LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Lost sales % of demand vs last year",
+                "showDescription": true,
+                "description": "All months · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "availability_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "loss_trend",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "availability_rate",
+                      "expression": "MEASURE(`availability_rate`)"
+                    },
+                    {
+                      "name": "availability_rate_py",
+                      "expression": "MEASURE(`availability_rate_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "availability_rate",
+                      "displayName": "On-shelf availability"
+                    },
+                    {
+                      "fieldName": "availability_rate_py",
+                      "displayName": "Availability LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "On-shelf availability vs last year",
+                "showDescription": true,
+                "description": "All months · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "shrinkage_store_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "loss_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "shrinkage_pct",
+                      "expression": "MEASURE(`shrinkage_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "heatmap",
+              "encodings": {
+                "x": {
+                  "fieldName": "category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "shrinkage_pct",
+                  "displayName": "Shrink % of sales",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "scale": {
+                    "type": "quantitative",
+                    "colorRamp": {
+                      "mode": "custom-sequential",
+                      "colors": {
+                        "start": "#DBEAFE",
+                        "end": "#1E40AF"
+                      }
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Shrink % of sales by store × category",
+                "showDescription": true,
+                "description": "Darker = more shrink"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "shrinkage_by_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "loss_metrics",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "shrinkage_pct",
+                      "expression": "MEASURE(`shrinkage_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "shrinkage_pct",
+                  "displayName": "Shrink % of sales",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Shrink % of sales by category",
+                "showDescription": true,
+                "description": "Highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 18,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "lost_sales_by_product",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "loss_metrics",
+                  "fields": [
+                    {
+                      "name": "product_name",
+                      "expression": "`product_name`"
+                    },
+                    {
+                      "name": "lost_sales",
+                      "expression": "MEASURE(`lost_sales`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "lost_sales",
+                  "displayName": "Lost sales",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "product_name",
+                  "displayName": "Product",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Lost sales by product",
+                "showDescription": true,
+                "description": "Highest first · at shelf price"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 24,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "lost_sales_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "loss_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "lost_sales_pct",
+                      "expression": "MEASURE(`lost_sales_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "lost_sales_pct",
+                  "displayName": "Lost sales % of demand",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Lost sales % of demand by store",
+                "showDescription": true,
+                "description": "Highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 24,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "loss_scorecard",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "scorecard_loss",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "shrinkage_retail",
+                      "expression": "`shrinkage_retail`"
+                    },
+                    {
+                      "name": "shrinkage_pct",
+                      "expression": "`shrinkage_pct`"
+                    },
+                    {
+                      "name": "shrinkage_pct_yoy_pts",
+                      "expression": "`shrinkage_pct_yoy_pts`"
+                    },
+                    {
+                      "name": "damaged_units",
+                      "expression": "`damaged_units`"
+                    },
+                    {
+                      "name": "count_accuracy",
+                      "expression": "`count_accuracy`"
+                    },
+                    {
+                      "name": "lost_sales",
+                      "expression": "`lost_sales`"
+                    },
+                    {
+                      "name": "lost_sales_pct",
+                      "expression": "`lost_sales_pct`"
+                    },
+                    {
+                      "name": "lost_sales_pct_yoy_pts",
+                      "expression": "`lost_sales_pct_yoy_pts`"
+                    },
+                    {
+                      "name": "availability_rate",
+                      "expression": "`availability_rate`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region"
+                  },
+                  {
+                    "fieldName": "shrinkage_retail",
+                    "displayName": "Shrink and damage (retail)",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "shrinkage_pct",
+                    "displayName": "Shrink % of sales",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "shrinkage_pct_yoy_pts",
+                    "displayName": "Shrink YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "damaged_units",
+                    "displayName": "Damaged units",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "count_accuracy",
+                    "displayName": "Count accuracy",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "lost_sales",
+                    "displayName": "Lost sales",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "lost_sales_pct",
+                    "displayName": "Lost % of demand",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "lost_sales_pct_yoy_pts",
+                    "displayName": "Lost YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "availability_rate",
+                    "displayName": "Availability",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Store loss prevention scorecard",
+                "showDescription": true,
+                "description": "Filtered months · — = no data for the same weekdays last year"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 30,
+            "width": 12,
+            "height": 5
+          }
+        }
+      ]
+    },
+    {
       "name": "about",
       "displayName": "About",
       "pageType": "PAGE_TYPE_CANVAS",
@@ -3319,18 +4901,41 @@
         },
         {
           "widget": {
-            "name": "about_lineage",
+            "name": "about_kpis_loss",
             "multilineTextboxSpec": {
               "lines": [
-                "### Where the data comes from\n",
+                "### KPI definitions: loss prevention and availability\n",
                 "\n",
-                "Back-office stock movements in Neon (opening, deliveries, sales, returns) → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (closing stock per store, product and day, with the sales project's store and product data) → **metric view** (`inventory_metrics`) → this dashboard. Every run checks the gold closing stock against the source's stock on hand.\n"
+                "- **Shrink % of sales:** (shrink + damage units × list price) ÷ net sales of the store channel. Target 1.5 % (placeholder). Count adjustments are shown separately.\n",
+                "- **Shrink and damage (cost):** the same units × current unit cost (cost access needed).\n",
+                "- **Count accuracy:** cycle-count lines where the count equalled system stock ÷ lines counted. Target 97 % (placeholder).\n",
+                "- **Lost sales:** units the shelf could not serve × the shelf price of the day. **Lost sales % of demand:** lost units ÷ (units sold + lost units).\n",
+                "- **On-shelf availability:** store-product-days with stock on hand ÷ all store-product-days (1 − stockout rate).\n",
+                "- **LY** on this page is the same store, product and weekday one year earlier (364 days). Online orders shipped from a DC are not store stockouts and are not included.\n"
               ]
             }
           },
           "position": {
             "x": 0,
             "y": 11,
+            "width": 12,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "about_lineage",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Where the data comes from\n",
+                "\n",
+                "Back-office stock movements in Neon (opening, deliveries, sales, returns) → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (closing stock per store, product and day, with the sales project's store and product data) → **metric views** (`inventory_metrics`; `inventory_loss_metrics` from stock counts, lost sales, shrink movements and the sales project's product-day sales) → this dashboard. Every run checks the gold closing stock against the source's stock on hand.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
             "width": 12,
             "height": 2
           }
@@ -3350,7 +4955,7 @@
           },
           "position": {
             "x": 0,
-            "y": 13,
+            "y": 16,
             "width": 12,
             "height": 2
           }
@@ -3380,6 +4985,19 @@
                 }
               },
               {
+                "name": "filter_month_loss_metrics",
+                "query": {
+                  "datasetName": "loss_metrics",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_month_scorecard_store",
                 "query": {
                   "datasetName": "scorecard_store",
@@ -3396,6 +5014,19 @@
                 "name": "filter_month_scorecard_product",
                 "query": {
                   "datasetName": "scorecard_product",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_scorecard_loss",
+                "query": {
+                  "datasetName": "scorecard_loss",
                   "parameters": [
                     {
                       "name": "period",
@@ -3443,12 +5074,21 @@
                     "queryName": "filter_month_inv_metrics"
                   },
                   {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_loss_metrics"
+                  },
+                  {
                     "parameterName": "period",
                     "queryName": "filter_month_scorecard_store"
                   },
                   {
                     "parameterName": "period",
                     "queryName": "filter_month_scorecard_product"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_loss"
                   },
                   {
                     "parameterName": "period",
@@ -3530,9 +5170,48 @@
                 }
               },
               {
+                "name": "filter_region_loss_metrics",
+                "query": {
+                  "datasetName": "loss_metrics",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_loss_trend",
+                "query": {
+                  "datasetName": "loss_trend",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_region_scorecard_store",
                 "query": {
                   "datasetName": "scorecard_store",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_scorecard_loss",
+                "query": {
+                  "datasetName": "scorecard_loss",
                   "fields": [
                     {
                       "name": "region",
@@ -3605,7 +5284,22 @@
                   {
                     "fieldName": "region",
                     "displayName": "Region",
+                    "queryName": "filter_region_loss_metrics"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_loss_trend"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
                     "queryName": "filter_region_scorecard_store"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_scorecard_loss"
                   },
                   {
                     "fieldName": "region",
@@ -3679,9 +5373,48 @@
                 }
               },
               {
+                "name": "filter_store_loss_metrics",
+                "query": {
+                  "datasetName": "loss_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_loss_trend",
+                "query": {
+                  "datasetName": "loss_trend",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_store_scorecard_store",
                 "query": {
                   "datasetName": "scorecard_store",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_scorecard_loss",
+                "query": {
+                  "datasetName": "scorecard_loss",
                   "fields": [
                     {
                       "name": "store_name",
@@ -3754,7 +5487,22 @@
                   {
                     "fieldName": "store_name",
                     "displayName": "Store",
+                    "queryName": "filter_store_loss_metrics"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_loss_trend"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
                     "queryName": "filter_store_scorecard_store"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_scorecard_loss"
                   },
                   {
                     "fieldName": "store_name",
@@ -3828,6 +5576,32 @@
                 }
               },
               {
+                "name": "filter_category_loss_metrics",
+                "query": {
+                  "datasetName": "loss_metrics",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_loss_trend",
+                "query": {
+                  "datasetName": "loss_trend",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_category_scorecard_product",
                 "query": {
                   "datasetName": "scorecard_product",
@@ -3857,6 +5631,19 @@
                 "name": "filter_category_scorecard_store",
                 "query": {
                   "datasetName": "scorecard_store",
+                  "parameters": [
+                    {
+                      "name": "category",
+                      "keyword": "category"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_scorecard_loss",
+                "query": {
+                  "datasetName": "scorecard_loss",
                   "parameters": [
                     {
                       "name": "category",
@@ -3903,6 +5690,16 @@
                   {
                     "fieldName": "category",
                     "displayName": "Category",
+                    "queryName": "filter_category_loss_metrics"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_loss_trend"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
                     "queryName": "filter_category_scorecard_product"
                   },
                   {
@@ -3913,6 +5710,10 @@
                   {
                     "parameterName": "category",
                     "queryName": "filter_category_scorecard_store"
+                  },
+                  {
+                    "parameterName": "category",
+                    "queryName": "filter_category_scorecard_loss"
                   },
                   {
                     "parameterName": "category",
@@ -3964,6 +5765,32 @@
                 }
               },
               {
+                "name": "filter_month_status_loss_metrics",
+                "query": {
+                  "datasetName": "loss_metrics",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_loss_trend",
+                "query": {
+                  "datasetName": "loss_trend",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_month_status_scorecard_store",
                 "query": {
                   "datasetName": "scorecard_store",
@@ -3980,6 +5807,19 @@
                 "name": "filter_month_status_scorecard_product",
                 "query": {
                   "datasetName": "scorecard_product",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_scorecard_loss",
+                "query": {
+                  "datasetName": "scorecard_loss",
                   "parameters": [
                     {
                       "name": "month_status",
@@ -4032,12 +5872,26 @@
                     "queryName": "filter_month_status_inv_all_months"
                   },
                   {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_loss_metrics"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_loss_trend"
+                  },
+                  {
                     "parameterName": "month_status",
                     "queryName": "filter_month_status_scorecard_store"
                   },
                   {
                     "parameterName": "month_status",
                     "queryName": "filter_month_status_scorecard_product"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_scorecard_loss"
                   },
                   {
                     "parameterName": "month_status",

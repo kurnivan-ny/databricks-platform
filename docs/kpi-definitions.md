@@ -111,3 +111,46 @@ purchase orders, DC stock and DC labour are network-level.
 | | Productivity vs target (`productivity_achievement_pct`) | units processed ÷ (hours × the month's target output per hour) |
 | | Order achievement (`order_achievement_pct`) | units shipped (DC labour log, OUTBOUND) ÷ the monthly plan spread over its days |
 | | DC stock, days of cover, stockout rate (`dc_stock`, `dc_days_of_cover`, `dc_stockout_rate`) | latest-day stock; average stock ÷ average units out per day; DC-product-days with no stock ÷ all |
+
+## Online / omnichannel KPIs (sales project, phase 8)
+
+Implemented once in the metric view `sales_channel_metrics`
+(`projects/sales/src/metric_views/`), on the month fact `fct_sales_channel_month` (store, month,
+channel). The store KPIs above stay in `sales_store_metrics` and read the `STORE` channel of
+physical stores only; online never enters sales per m2, conversion, ATV, UPT, ASP or
+same-store sales growth. Online orders book to the fulfilling store, or to the virtual store
+`S900 Online` (no region: a region-restricted user does not see those rows). Last year is the
+same store, channel and calendar days one year earlier.
+
+| KPI (measure) | Formula |
+|---|---|
+| Online net sales (`online_net_sales`) | net sales of the `ONLINE` channel (gross − discounts − returns, excl. VAT) |
+| Online share (`online_share`) | online net sales ÷ net sales of all channels |
+| Online orders (`online_sales_orders`) | online sales receipts with lines (returns excluded) |
+| Online AOV (`online_aov`) | online net sales ÷ online orders |
+| Click & collect share (`click_collect_share`) | online orders with `fulfillment_type = CLICK_COLLECT` ÷ online orders |
+| Online return rate (`online_return_rate`) | online returns ÷ online gross sales |
+
+Not built yet: web sessions, online conversion and online cancel rate (no cancellations in the
+source).
+
+## Loss prevention and availability KPIs (inventory project, phase 8)
+
+Implemented once in the metric view `inventory_loss_metrics` on `fct_inventory_loss_day` (store,
+product, day; stores only). Every ratio is a ratio of sums. Cost values are confidential
+(ABAC mask); retail values use the current list price. **Last year** here is the same store,
+product and **weekday** one year earlier (364 days), so a weekly count day lines up with last
+year's count day.
+
+| KPI (measure) | Formula |
+|---|---|
+| Shrink / damage units (`shrink_units`, `damaged_units`) | units of `SHRINK` / `DAMAGE` stock movements |
+| Shrinkage (`shrinkage`, confidential) | (shrink + damage units) × current unit cost |
+| Shrinkage % of sales (`shrinkage_pct`) | (shrink + damage units) × list price ÷ net sales of the store channel; **target 1.5 % (placeholder)**. Count adjustments are shown separately (`count_adj_units`, `count_adj_value`) |
+| Count accuracy (`count_accuracy`) | cycle-count lines with counted = system quantity ÷ lines counted; **target 97 % (placeholder)** |
+| Lost sales (`lost_sales`) | lost units × shelf price of the day (list price when nothing sold that day) |
+| Lost sales % of demand (`lost_sales_pct`) | lost units ÷ (units sold + lost units), demand per selling store in all channels |
+| On-shelf availability (`availability_rate`) | store-product-days with closing stock > 0 ÷ store-product-days (1 − stockout rate) |
+
+Lost units of online orders shipped from a DC are booked to `S900` and are not store stockouts,
+so they are not in this view.
