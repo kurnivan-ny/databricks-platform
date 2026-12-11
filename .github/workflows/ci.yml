@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       run_all:
-        description: Run the DEV job of every affected project (default: own changes + core, sales).
+        description: "Run the DEV job of every affected project (default: own changes + core, sales)."
         type: boolean
         default: false
 
