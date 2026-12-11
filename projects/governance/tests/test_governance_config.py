@@ -46,7 +46,7 @@ def _output_columns(sql: str) -> set[str]:
     """Aliases (`AS name`) and bare select-list names of a gold SELECT, comments removed."""
     sql = re.sub(r"--[^\n]*", "", sql.lower())
     aliases = set(re.findall(r"\bas\s+`?(\w+)`?", sql))
-    bare = set(re.findall(r"^\s*(\w+),?\s*$", sql, re.M))
+    bare = set(re.findall(r"^\s*(?:\w+\.)?(\w+),?\s*$", sql, re.M))
     return aliases | bare
 
 
