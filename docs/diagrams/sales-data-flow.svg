@@ -27,22 +27,22 @@
 
     <rect x="376" y="112" width="120" height="88" rx="10" fill="#f6e7d8" stroke="#a0693a"/>
     <text x="436" y="146" font-size="13" font-weight="700" fill="#0f172a">Bronze</text>
-    <text x="436" y="168">5 sales_pos tables</text>
+    <text x="436" y="168">sales_pos tables</text>
     <text x="436" y="186">append · merge · snapshot</text>
 
     <rect x="552" y="112" width="120" height="88" rx="10" fill="#eceff4" stroke="#7b8494"/>
     <text x="612" y="146" font-size="13" font-weight="700" fill="#0f172a">Silver</text>
-    <text x="612" y="168">4 clean tables</text>
+    <text x="612" y="168">clean tables</text>
     <text x="612" y="186">expectations</text>
 
     <rect x="728" y="112" width="120" height="88" rx="10" fill="#fbf0c9" stroke="#b8901a"/>
     <text x="788" y="146" font-size="13" font-weight="700" fill="#0f172a">Gold</text>
-    <text x="788" y="168">3 measure tables</text>
+    <text x="788" y="168">measure tables</text>
     <text x="788" y="186">full rebuild</text>
 
     <rect x="904" y="112" width="120" height="88" rx="10" fill="#e6eefc" stroke="#3563c9"/>
     <text x="964" y="146" font-size="13" font-weight="700" fill="#0f172a">Metric views</text>
-    <text x="964" y="168">2 views</text>
+    <text x="964" y="168">semantic layer</text>
     <text x="964" y="186">all KPI formulas</text>
   </g>
 
@@ -82,7 +82,7 @@
 
     <rect x="904" y="248" width="120" height="56" rx="10" fill="#e7f6ee" stroke="#2a8c55"/>
     <text x="964" y="272" font-size="13" font-weight="700" fill="#0f172a">AI/BI dashboard</text>
-    <text x="964" y="292">29 widgets</text>
+    <text x="964" y="292">dashboard widgets</text>
   </g>
   <g stroke="#475569" stroke-width="1.6" fill="none">
     <path d="M612 200 V246" marker-end="url(#arrow)"/>

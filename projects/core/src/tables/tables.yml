@@ -164,10 +164,3 @@ tables:
     write: replace
     expect_or_fail:
       date_present: date IS NOT NULL
-
-# ---------------------------------------------------------------------- retire (phase 3)
-# Master data moved from the till's copy (pos) to mdm; the new bronze tables load in full
-# on their first run. Dropped IF EXISTS with the silver build; remove once PROD has run it.
-retire:
-  - {schema: bronze, name: core_pos_stores, type: table}
-  - {schema: bronze, name: core_pos_products, type: table}

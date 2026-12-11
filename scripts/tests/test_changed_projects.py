@@ -2,7 +2,14 @@ import json
 import subprocess
 
 import pytest
-from changed_projects import affected_by_paths, deploy_candidates, discover_projects, main, select
+from changed_projects import (
+    affected_by_paths,
+    deploy_candidates,
+    discover_projects,
+    main,
+    run_selection,
+    select,
+)
 
 PROJECTS = ["finance", "sales"]
 
@@ -104,3 +111,38 @@ def test_consumers_deploy_after_producers():
         "platform_ops",
     ]
     assert deploy_order(["sales"]) == ["sales"]
+
+
+ALL = ["core", "finance", "sales", "scm"]
+
+
+def test_run_selection_shared_change_runs_representatives_only():
+    assert run_selection(["shared/python/x.py"], ALL) == ["core", "sales"]
+    assert run_selection(["shared/python/x.py", "projects/scm/a.sql"], ALL) == [
+        "core",
+        "sales",
+        "scm",
+    ]
+    assert run_selection(["projects/finance/a.sql"], ALL) == ["finance"]
+    assert run_selection(["docs/x.md"], ALL) == []
+    assert run_selection(["shared/x.py"], ["finance"]) == []
+
+
+def test_diff_mode_writes_run_output(repo, tmp_path, monkeypatch):
+    git(repo, "checkout", "-q", "-b", "feature")
+    commit(repo, "shared/python/x.py")
+    output = tmp_path / "out.txt"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    args = ["diff", "--base", "main", "--repo", str(repo), "--github-output"]
+    main(args)
+    assert output.read_text() == 'projects=["sales", "finance"]\nrun=["sales"]\n'
+    output.write_text("")
+    main([*args, "--run-all"])
+    assert output.read_text() == 'projects=["sales", "finance"]\nrun=["sales", "finance"]\n'
+
+
+def test_prod_deploy_still_selects_every_project_on_shared_change(repo):
+    git(repo, "tag", "deploy/prod/sales")
+    git(repo, "tag", "deploy/prod/finance")
+    commit(repo, "shared/python/x.py")
+    assert deploy_candidates(repo, "prod") == PROJECTS

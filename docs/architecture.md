@@ -71,7 +71,7 @@ On the GitHub **free plan**, environment secrets and required reviewers work onl
 
 ## Data and transformation design
 
-![Sales data flow](diagrams/data-flow.svg)
+![Sales data flow](diagrams/sales-data-flow.svg)
 
 *Each arrow is one job task step. Ingestion copies the Neon POS tables into bronze over JDBC
 (incremental by watermark) and logs every load in `ops`; silver merges on keys and
@@ -105,7 +105,7 @@ approval.*
   * A pull request deploys the projects it changes to DEV.
   * A PROD deploy compares each project with its tag `deploy/prod/<project>`, which moves
     only after success, so a failed or cancelled run never hides a change.
-  * Changes under `shared/` affect every project.
+  * Changes under `shared/` affect every project: all are deployed to DEV, but only projects with own changes plus `core` and `sales` run their DEV job (manual CI run with `run_all` runs every job). PROD runs every changed project.
 * **Each deploy is also the integration test.** It runs `bundle validate`, then
   `bundle deploy`, then the project job (data → tables → metric views → quality checks).
   Finally `verify_dashboards.py` runs every widget query of the deployed dashboard.

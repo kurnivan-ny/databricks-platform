@@ -12,10 +12,6 @@
 # Phase 8: stock_counts and lost_sales are ingested; fct_inventory_loss_day (shrink, damage,
 # counts, lost sales, availability) also reads sales' gold.fct_sales_product_day for the
 # demand and sales denominators, so the job runs after sales_daily.
-#
-# Retired in phase 2.3 (retire: list at the end; reconciled in DEV and PROD):
-#   gold.inventory_store_product_daily  -> replaced by gold.fct_inventory_stock_day
-#   gold.inventory_metrics (metric view) -> replaced by <semantic>.inventory_metrics
 
 settings:
   catalog: catalog
@@ -123,8 +119,3 @@ tables:
       count_adj_cost_py: {sensitivity: confidential}
     expect_or_fail:
       in_stock_flag_present: is_in_stock IS NOT NULL
-
-# ---------------------------------------------------------------------- retire (phase 2.3)
-# Replaced by fct_* (reconciled in DEV and PROD, 0 mismatches); remove once PROD ran it.
-retire:
-  - {schema: gold, name: inventory_store_product_daily, type: table}

@@ -68,7 +68,7 @@ before `gold` is revoked.
 
 | Area | Change |
 |---|---|
-| Simulator | moves to `simulator/` (top level), one module per domain, one daily loop; Neon is re-seeded **once** from 2025-08-01 after all domains exist |
+| Simulator | moves to `simulator/` (top level), one module per domain, one daily loop; Neon is re-seeded **once** from 2025-01-01 after all domains exist |
 | Orchestration | bundle `orchestrator` with job `retail_daily`: runs the domain jobs in dependency order ([DAG](data-contracts.md#4-lakehouse-contracts)), at most 3 at once; each domain job checks its inputs are fresh and still runs alone |
 | Governance | new tag value `sensitivity = pii` (customer contact, employee names), access column `can_see_pii`; region filter on CRM and HR tables; salaries and costs confidential |
 | Platform Ops | new page *Dependencies*: which domain is late |

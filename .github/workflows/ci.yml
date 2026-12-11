@@ -1,5 +1,7 @@
 # CI for pull requests into main: lint, unit tests, bundle validation, then DEV deploy.
-# Validation and the DEV deploy run only for the projects the PR touches. DEV is shared:
+# Validation and the DEV deploy run for the projects the PR touches (every project when
+# shared/ changes); the DEV job runs only for projects with own changes plus core and sales
+# (manual run with run_all: every job). DEV is shared:
 # the most recent PR deploy wins, and merging to main deploys PROD (deploy-prod.yml).
 name: CI
 
@@ -7,6 +9,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      run_all:
+        description: Run the DEV job of every affected project (default: own changes + core, sales).
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -24,6 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       projects: ${{ steps.detect.outputs.projects }}
+      run: ${{ steps.detect.outputs.run }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -32,7 +40,9 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - id: detect
-        run: python scripts/changed_projects.py diff --base "origin/${{ github.base_ref || 'main' }}" --github-output
+        env:
+          RUN_ALL: ${{ inputs.run_all && '--run-all' || '' }}
+        run: python scripts/changed_projects.py diff --base "origin/${{ github.base_ref || 'main' }}" $RUN_ALL --github-output
 
   lint-test:
     name: Lint and unit tests
@@ -119,8 +129,8 @@ jobs:
     needs: [changes, lint-test, validate]
     # Same-repo PRs only (forks get no secrets); one DEV deploy at a time across PRs.
     if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event_name == 'workflow_dispatch' ||
+       github.event.pull_request.head.repo.full_name == github.repository) &&
       needs.changes.outputs.projects != '[]'
     concurrency:
       group: deploy-dev
@@ -129,4 +139,5 @@ jobs:
     with:
       target: dev
       projects: ${{ needs.changes.outputs.projects }}
+      run_projects: ${{ needs.changes.outputs.run }}
     secrets: inherit

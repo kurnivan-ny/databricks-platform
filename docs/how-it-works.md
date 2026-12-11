@@ -320,7 +320,7 @@ Design rules that are easy to break when editing:
 * **KPI card = CY, LY and change %.** The change is coloured by direction; for return rate and
   discount rate, where lower is better, the colours are inverted.
 * **The month filter defaults to the last 3 complete months** (`now-3M/M` to `now-1M/M`). A
-  period without last-year data inflates growth (history starts Aug 2025), so the default
+  period without last-year data inflates growth (history starts Jan 2025), so the default
   always has LY.
 * **Trend charts ignore the month filter.** They read `store_trend`, a second dataset on the
   same metric view that the month filter is not bound to, so they always show every month.

@@ -1,5 +1,0 @@
-# Metric views that moved from gold to the semantic schema in phase 2 (reconciled, 0
-# mismatches). Dropped IF EXISTS by publish-metric-views; remove once PROD has run it.
-retire:
-  - {schema: gold, name: sales_store_metrics, type: view}
-  - {schema: gold, name: sales_category_metrics, type: view}

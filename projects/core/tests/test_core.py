@@ -73,7 +73,7 @@ def test_quality_checks_cover_every_scd2_dimension(project_dir):
     assert all("`prod`.`gold`." in c.sql for c in checks)
 
 
-def test_bronze_reads_mdm_and_old_pos_tables_are_retired(project_dir):
+def test_bronze_reads_mdm_and_nothing_is_left_to_retire(project_dir):
     import yaml
 
     sources = yaml.safe_load((project_dir / "src/ingestion/sources.yml").read_text("utf-8"))
@@ -87,4 +87,4 @@ def test_bronze_reads_mdm_and_old_pos_tables_are_retired(project_dir):
         "core_mdm_transporters": "update",
     }
     registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
-    assert {r.name for r in registry.retire} == {"core_pos_stores", "core_pos_products"}
+    assert registry.retire == ()

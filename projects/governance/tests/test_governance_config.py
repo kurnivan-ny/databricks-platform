@@ -1,6 +1,7 @@
 """Static checks of the governance bundle and the tags it relies on (no workspace needed)."""
 
 import importlib.util
+import re
 from pathlib import Path
 
 import pytest
@@ -33,23 +34,52 @@ def test_job_passes_the_target_settings():
     assert "--catalog=${var.catalog}" in params
 
 
-def test_every_gold_cost_and_region_column_of_sales_is_tagged():
+def _like(pattern: str) -> re.Pattern:
+    return re.compile(
+        "^"
+        + "".join(".*" if c == "%" else "." if c == "_" else re.escape(c) for c in pattern)
+        + "$"
+    )
+
+
+def _output_columns(sql: str) -> set[str]:
+    """Aliases (`AS name`) and bare select-list names of a gold SELECT, comments removed."""
+    sql = re.sub(r"--[^\n]*", "", sql.lower())
+    aliases = set(re.findall(r"\bas\s+`?(\w+)`?", sql))
+    bare = set(re.findall(r"^\s*(\w+),?\s*$", sql, re.M))
+    return aliases | bare
+
+
+def test_every_gold_cost_and_region_column_is_tagged():
     """The job refuses to grant if a tag is missing; catch it before deploying."""
-    registry = load_registry(REPO / "projects" / "sales" / "src" / "tables" / "tables.yml")
-    gold = [t for t in registry.tables if t.layer == "gold"]
-    assert gold
-    for table in gold:
-        sql = (registry.base_dir / table.sql).read_text(encoding="utf-8").lower()
-        for (key, value), patterns in REQUIRED_TAGS.items():
-            for pattern in patterns:
-                column = pattern.rstrip("%")
-                names = [column, f"{column}_py"] if pattern.endswith("%") else [column]
-                for name in names:
-                    if f"as {name}" in sql or f" {name}," in sql or f".{name}," in sql:
+    checked = 0
+    for path in sorted((REPO / "projects").glob("*/src/tables/tables.yml")):
+        registry = load_registry(path)
+        for table in (t for t in registry.tables if t.layer == "gold"):
+            columns = _output_columns((registry.base_dir / table.sql).read_text("utf-8"))
+            for (key, value), patterns in REQUIRED_TAGS.items():
+                for name in sorted(columns):
+                    if any(_like(p).match(name) for p in patterns):
+                        checked += 1
                         assert table.column_tags.get(name, {}).get(key) == value, (
+                            path.parent.parent.parent.name,
                             table.name,
                             name,
                         )
+    assert checked > 30
+
+
+def test_required_tag_patterns_cover_the_confidential_measures():
+    patterns = REQUIRED_TAGS[("sensitivity", "confidential")]
+    for name in (
+        "cogs", "cogs_py", "gross_margin", "operating_profit_py", "opex", "opex_py", "rent",
+        "rent_py", "staff_cost", "staff_cost_py", "utilities", "marketing", "stock_value_py",
+        "funding_amount", "hourly_rate", "markdown_amount", "points_balance", "transport_cost",
+        "manpower_cost", "labour_cost", "unit_cost",
+    ):  # fmt: skip
+        assert any(_like(p).match(name) for p in patterns), name
+    for name in ("net_sales", "rental_type", "marketing_channel", "units", "region"):
+        assert not any(_like(p).match(name) for p in patterns), name
 
 
 def test_entrypoint_runs_apply_with_parsed_settings():

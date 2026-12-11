@@ -33,39 +33,6 @@ Install: `pip install -r simulator/requirements.txt`. Tests: `pytest simulator`
   `public.schema_migrations` once before the first run. `lakehouse_ro` grants are in V009; if
   the role does not exist the migration warns and skips them.
 
-## Interface for part B (steps 6-10)
-
-Write rows with `ctx.out` (`out.insert(table, row)` for insert-only tables, `out.upsert(...)`
-for mutable ones; column order in `simulator/tables.py`). Random numbers: `ctx.rng(step, *parts)`.
-State: `ctx.world`. Hand-over from step 4: `ctx.data.online_orders` (online SALE `Txn`s:
-`stock_location` = DC id or store id whose stock was already taken, `fulfillment_type`,
-`store_id` = fulfilling store or `S900`).
-
-**Stock ledger** `ctx.world.ledger` (`simulator/ledger.py`), one balance per (location, product);
-location = store id (`S001`) or DC id (`DC01`). **Signs: + into stock, - out of stock**:
-OPENING +, RECEIPT +, DC_RECEIPT +, RETURN +, SALE -, DC_ISSUE -, SHRINK -, DAMAGE -,
-COUNT_ADJ +/-.
-
-| Call | Use |
-|---|---|
-| `on_hand(loc, product)`, `has(...)`, `avg_daily_sales(loc, product)` (28-day mean) | read |
-| `sell(loc, product, qty) -> granted` | step 4: capped by stock |
-| `restock_return(loc, product, qty)` | step 4: RETURN |
-| `receive(loc, product, qty>0, type, source_ref)` | OPENING, RECEIPT (`do_id`), DC_RECEIPT (`po_id`), COUNT_ADJ |
-| `remove(loc, product, qty>0, type, source_ref) -> removed` | DC_ISSUE (`do_id`), SHRINK, DAMAGE, COUNT_ADJ; never below 0 |
-| `on_order[(loc, product)]` | part B maintains; written to `stock_on_hand.on_order` |
-
-`source_ref` must be unique per movement type (it is the idempotency key). SALE and RETURN
-are aggregated to one row per location, product and day by `steps.s06_stock.persist`, which
-writes movements, `stock_on_hand` and `lost_sales`. It is safe to call repeatedly; the engine
-calls it again after step 12, so steps 7-10 only need `receive` / `remove`.
-
-Stubs (marked `# PART B`): step 6 shrink/damage/counts, step 7 (`s07_replenish`: weekly
-Sunday top-up out of thin air with `STUB-...` receipts; delete it), steps 8, 9, 10, and DC
-labour in `s11_labour.run_dc_labour` (DC employees already exist in `hr.employees`; their
-`hr.shifts` are not written). All `scm.*` tables and `inventory.stock_counts` exist and have
-column specs in `tables.py`.
-
 ## Decisions
 
 * `S900 Online` is a virtual store: `is_virtual = true`, region/city/area NULL, `dc_id` NULL.
