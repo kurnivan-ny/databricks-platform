@@ -16,12 +16,11 @@
 #   compare       yoy (relative change) | yoy_pts (rates: change in points) | none
 #   target        optional: a number, or {table: <source table>} for per-month targets
 #   confidential  true = ABAC cost mask (sensitivity = confidential)
-#   pii           true = ABAC PII mask (sensitivity = pii)
 #   owner_role    who answers for the number
 #   status        existing (in a metric view today) | planned
 #   views         existing only: metric views that define the measure
 #
-# Defaults when a field is left out: compare none, confidential false, pii false,
+# Defaults when a field is left out: compare none, confidential false,
 # status planned. Currency: USD. All data is synthetic.
 
 kpis:
@@ -343,39 +342,72 @@ kpis:
     listed SKU, formula: average stock units of listed SKUs ÷ listed SKU-months, unit: units, better: neutral,
   compare: yoy, owner_role: Head of Merchandising, status: existing, views: [merchandising_range_metrics]}
 - {name: active_members, domain: crm, label: Active members, definition: Members who bought in the last
-    12 months, formula: COUNT(DISTINCT customer_id) with a purchase in 12 months, unit: count, better: up,
-  compare: yoy, owner_role: Head of CRM}
+    12 months (average month-end count over the period), formula: SUM(members with a purchase in 12 months)
+    ÷ months, unit: count, better: up, compare: yoy, owner_role: Head of CRM, status: existing, views: [
+    crm_member_metrics]}
 - {name: new_members, domain: crm, label: New members, definition: Members who signed up in the period,
-  formula: COUNT(customers WHERE signup in period), unit: count, better: up, compare: yoy, owner_role: Head
-    of CRM}
+  formula: SUM(members joined in the month), unit: count, better: up, compare: yoy, owner_role: Head
+    of CRM, status: existing, views: [crm_member_metrics]}
+- {name: members, domain: crm, label: Members, definition: Loyalty members at month end (average month-end
+    count over the period; erased members leave), formula: SUM(members at month end) ÷ months, unit: count,
+  better: up, compare: yoy, owner_role: Head of CRM, status: existing, views: [crm_member_metrics]}
 - {name: member_sales_share, domain: crm, label: Member sales share, definition: Share of net sales made
     by members, formula: net_sales of members ÷ net_sales, unit: pct, better: up, compare: yoy_pts, owner_role: Head
-    of CRM}
-- {name: repeat_rate, domain: crm, label: Repeat rate, definition: Share of buying members who bought
-    more than once, formula: members with ≥ 2 receipts ÷ buying members, unit: pct, better: up, compare: yoy_pts,
-  owner_role: Head of CRM}
-- {name: churn_rate, domain: crm, label: Churn rate, definition: Share of last year's active members who
-    did not return, formula: lost members ÷ active members 12 months ago, unit: pct, better: down, compare: yoy_pts,
-  owner_role: Head of CRM}
+    of CRM, status: existing, views: [crm_store_metrics]}
+- {name: repeat_rate, domain: crm, label: Repeat rate, definition: Share of active members who bought
+    at least twice in the last 12 months, formula: members with ≥ 2 receipts in 12 months ÷ active members,
+  unit: pct, better: up, compare: yoy_pts, owner_role: Head of CRM, status: existing, views: [crm_member_metrics]}
+- {name: churn_rate, domain: crm, label: Churn rate (monthly), definition: Share of the previous month's
+    active members who dropped out this month (no purchase for 12 months, or erased); a monthly proxy,
+    the yearly rate needs 24 months of history, formula: lost members ÷ active members a month earlier,
+  unit: pct, better: down, compare: yoy_pts, owner_role: Head of CRM, status: existing, views: [crm_member_metrics]}
 - {name: clv, domain: crm, label: Customer lifetime value, definition: Expected gross margin from a member
     over 3 years, formula: avg yearly gross margin per member × expected years, unit: usd, better: up,
   compare: yoy, confidential: true, owner_role: Head of CRM}
 - {name: points_liability, domain: crm, label: Points liability, definition: Value of loyalty points not
-    yet redeemed, formula: SUM(points earned − redeemed − expired) × point value, unit: usd, better: neutral,
-  confidential: true, owner_role: Head of CRM}
+    yet redeemed (average month-end balance over the period; assumed 1 point = 0.01), formula: SUM(points
+    earned − redeemed − expired − reversed) × 0.01, unit: usd, better: neutral, compare: yoy,
+  confidential: true, owner_role: Head of CRM, status: existing, views: [crm_member_metrics]}
 - {name: campaign_response_rate, domain: crm, label: Campaign response, definition: Share of contacted
-    members who bought, formula: responders ÷ contacted members, unit: pct, better: up, owner_role: Head
-    of CRM}
+    members who bought inside the 7-day response window, formula: responders ÷ contacted members, unit: pct,
+  better: up, compare: yoy_pts, owner_role: Head of CRM, status: existing, views: [crm_campaign_metrics]}
 - {name: campaign_roi, domain: crm, label: Campaign ROI, definition: Incremental gross margin per dollar
     of campaign cost, formula: (incremental gross margin − campaign cost) ÷ campaign cost, unit: ratio,
   better: up, confidential: true, owner_role: Head of CRM}
 - {name: tickets, domain: crm, label: Service tickets, definition: Complaints and questions opened, formula: COUNT(tickets),
-  unit: count, better: down, compare: yoy, owner_role: Head of CRM}
+  unit: count, better: down, compare: yoy, owner_role: Head of CRM, status: existing, views: [crm_service_metrics]}
 - {name: avg_resolution_hours, domain: crm, label: Resolution time, definition: Average hours to close
     a ticket, formula: AVG(closed_at − opened_at) of closed tickets, unit: hours, better: down, compare: yoy,
-  owner_role: Head of CRM}
+  owner_role: Head of CRM, status: existing, views: [crm_service_metrics]}
 - {name: csat, domain: crm, label: CSAT, definition: Share of satisfied ticket ratings (4–5 of 5), formula: ratings
-    ≥ 4 ÷ ratings, unit: pct, better: up, compare: yoy_pts, target: 0.9, owner_role: Head of CRM}
+    ≥ 4 ÷ ratings, unit: pct, better: up, compare: yoy_pts, target: 0.9, owner_role: Head of CRM, status: existing,
+  views: [crm_service_metrics]}
+- {name: sla_met_rate, domain: crm, label: Resolved within SLA, definition: Share of resolved tickets closed
+    within 48 hours (placeholder SLA), formula: tickets resolved in ≤ 48 h ÷ tickets resolved, unit: pct,
+  better: up, compare: yoy_pts, owner_role: Head of CRM, status: existing, views: [crm_service_metrics]}
+- {name: member_net_sales, domain: crm, label: Member net sales, definition: Net sales of receipts with a
+    member (same definition as net sales), formula: SUM(net sales of member receipts), unit: usd, better: up,
+  compare: yoy, owner_role: Head of CRM, status: existing, views: [crm_member_metrics, crm_store_metrics]}
+- {name: member_atv, domain: crm, label: Member ATV, definition: Average transaction value of member receipts,
+  formula: member net sales ÷ member transactions, unit: usd, better: up, compare: yoy, owner_role: Head
+    of CRM, status: existing, views: [crm_store_metrics]}
+- {name: non_member_atv, domain: crm, label: Non-member ATV, definition: Average transaction value of
+    receipts without a member, formula: (net sales − member net sales) ÷ (transactions − member transactions),
+  unit: usd, better: up, compare: yoy, owner_role: Head of CRM, status: existing, views: [crm_store_metrics]}
+- {name: points_earned, domain: crm, label: Points earned, definition: Loyalty points credited on purchases,
+  formula: SUM(points) of EARN entries, unit: count, better: up, compare: yoy, owner_role: Head of CRM,
+  status: existing, views: [crm_member_metrics]}
+- {name: points_redeemed, domain: crm, label: Points redeemed, definition: Loyalty points spent by members,
+  formula: SUM(-points) of REDEEM entries, unit: count, better: neutral, compare: yoy, owner_role: Head
+    of CRM, status: existing, views: [crm_member_metrics]}
+- {name: points_outstanding, domain: crm, label: Outstanding points, definition: Loyalty points not yet redeemed
+    or expired (average month-end balance over the period), formula: SUM(points) of the ledger ÷ months,
+  unit: count, better: neutral, compare: yoy, confidential: true, owner_role: Head of CRM, status: existing,
+  views: [crm_member_metrics]}
+- {name: campaign_roas, domain: crm, label: Campaign return on spend, definition: Net sales of responders'
+    first purchase inside the window per dollar of campaign cost (attributed, not incremental), formula:
+    attributed net sales ÷ campaign cost, unit: ratio, better: up, compare: yoy, confidential: true, owner_role: Head
+    of CRM, status: existing, views: [crm_campaign_metrics]}
 - name: units_received
   domain: inventory
   label: Units received

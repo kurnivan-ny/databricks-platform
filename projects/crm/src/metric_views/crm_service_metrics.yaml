@@ -1,0 +1,86 @@
+# Unity Catalog metric view: customer service tickets by store, region, channel, reason and
+# month opened.
+# Published by publish_metric_views as <catalog>.<semantic_schema>.crm_service_metrics.
+# Star schema: the fact carries keys, measures and region (ABAC row filter); store name and
+# city come from core's current dim_store (join). Phone and online tickets book to the
+# virtual store S900.
+# SLA: a ticket is within SLA when it was resolved in 48 hours or less (placeholder target).
+# CSAT: share of rated tickets with a rating of 4 or 5 (rated = resolved with a rating).
+# Last year: `compare:` generates *_py (same store, channel and reason, tickets opened on the
+# same calendar days one year earlier), *_yoy and *_yoy_pts (platform_common.metric_views).
+version: 1.1
+comment: >-
+  Customer service tickets opened, resolved and still open, average resolution time,
+  tickets resolved within SLA and CSAT, by store, region, channel, reason and month opened.
+source: ${catalog}.${gold_schema}.fct_crm_service_month
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month opened
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: channel
+    expr: channel
+    display_name: Channel
+  - name: reason
+    expr: reason
+    display_name: Reason
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: tickets
+    expr: SUM(tickets)
+    compare: yoy
+    display_name: Tickets opened
+  - name: resolved_tickets
+    expr: SUM(resolved_tickets)
+    compare: py
+    display_name: Tickets resolved
+  - name: open_tickets
+    expr: SUM(open_tickets)
+    display_name: Tickets still open
+  - name: resolution_hours
+    expr: SUM(resolution_hours)
+    compare: py
+    display_name: Resolution hours (resolved tickets)
+  - name: avg_resolution_hours
+    expr: MEASURE(resolution_hours) / NULLIF(MEASURE(resolved_tickets), 0)
+    compare: yoy
+    display_name: Average resolution time (hours)
+  - name: sla_met_tickets
+    expr: SUM(sla_met_tickets)
+    compare: py
+    display_name: Tickets resolved within SLA
+  - name: sla_met_rate
+    expr: MEASURE(sla_met_tickets) / NULLIF(MEASURE(resolved_tickets), 0)
+    compare: yoy_pts
+    display_name: Resolved within SLA
+  - name: rated_tickets
+    expr: SUM(rated_tickets)
+    compare: py
+    display_name: Rated tickets
+  - name: satisfied_tickets
+    expr: SUM(satisfied_tickets)
+    compare: py
+    display_name: Satisfied tickets (4-5)
+  - name: csat
+    expr: MEASURE(satisfied_tickets) / NULLIF(MEASURE(rated_tickets), 0)
+    compare: yoy_pts
+    display_name: CSAT

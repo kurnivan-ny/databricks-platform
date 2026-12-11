@@ -1,0 +1,69 @@
+# Unity Catalog metric view: one row per campaign (and region) for the campaign list.
+# Published by publish_metric_views as <catalog>.<semantic_schema>.crm_campaign_detail_metrics.
+# Star schema over fct_crm_campaign; region (ABAC row filter) is the contacted members' home
+# store region. Cost is confidential (ABAC mask). A campaign inside its 7-day response
+# window has no contacted members yet (response window = In 7-day window). No last-year
+# comparison: a campaign is a one-off event; see crm_campaign_metrics for trends and LY.
+version: 1.1
+comment: >-
+  Campaigns with channel, segment, sent date, members contacted, opens, responders,
+  response rate, attributed net sales, cost and return on spend. Cost is confidential.
+source: ${catalog}.${gold_schema}.fct_crm_campaign
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month sent
+  - name: region
+    expr: region
+    display_name: Region
+  - name: campaign_name
+    expr: campaign_name
+    display_name: Campaign
+  - name: channel
+    expr: channel
+    display_name: Channel
+  - name: segment
+    expr: segment
+    display_name: Segment
+  - name: sent_date
+    expr: sent_date
+    display_name: Sent on
+  - name: window_status
+    expr: CASE WHEN window_closed THEN 'Window closed' ELSE 'In 7-day window' END
+    display_name: Response window
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: campaigns
+    expr: COUNT(DISTINCT campaign_id)
+    display_name: Campaigns
+  - name: contacted_members
+    expr: SUM(contacted)
+    display_name: Members contacted
+  - name: opened_members
+    expr: SUM(opened)
+    display_name: Members who opened
+  - name: responders
+    expr: SUM(responded)
+    display_name: Members who bought
+  - name: open_rate
+    expr: MEASURE(opened_members) / NULLIF(MEASURE(contacted_members), 0)
+    display_name: Open rate
+  - name: response_rate
+    expr: MEASURE(responders) / NULLIF(MEASURE(contacted_members), 0)
+    display_name: Response rate
+  - name: attributed_net_sales
+    expr: SUM(attributed_net_sales)
+    display_name: Attributed net sales
+  - name: campaign_cost
+    expr: SUM(cost_allocated)
+    display_name: Campaign cost
+  - name: closed_campaign_cost
+    expr: SUM(cost_allocated) FILTER (WHERE window_closed)
+    display_name: Cost of closed campaigns
+  - name: return_on_spend
+    expr: MEASURE(attributed_net_sales) / NULLIF(MEASURE(closed_campaign_cost), 0)
+    display_name: Return on spend (attributed sales per cost)

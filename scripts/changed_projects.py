@@ -37,6 +37,8 @@ DEPLOY_TAG = "deploy/{env}/{project}"
 # and inventory read. Alphabetical order keeps the rest right: inventory builds the DC stock
 # fact that scm reads, so inventory deploys (and runs) before scm; merchandising reads the
 # sales gold product-day fact and the inventory stock fact, so it also stays behind inventory.
+# crm reads the sales member-receipt fact (fct_sales_member_txn) and dim_store, so it
+# also comes after sales.
 DEPLOY_FIRST = ("core", "sales")
 # Projects that read other business projects' gold deploy after all of them, in this order:
 # finance takes the P&L staff cost from store_ops (and, in the target design, reads scm,

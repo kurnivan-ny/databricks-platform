@@ -1,0 +1,75 @@
+# Unity Catalog metric view: campaign results by month sent, channel, segment and region.
+# Published by publish_metric_views as <catalog>.<semantic_schema>.crm_campaign_metrics.
+# Star schema over fct_crm_campaign_month; region (ABAC row filter) is the contacted members'
+# home store region. Cost is confidential: the ABAC mask empties it (and the ratios built on
+# it) for users without cost access.
+# The source writes a campaign's responses when its 7-day response window closes, so the
+# newest campaigns have no responders yet; return on spend uses closed campaigns only.
+# Attributed sales are the first purchase of a responder inside the window, not incremental
+# sales: there is no holdout group.
+# Last year: `compare:` generates *_py (campaigns sent on the same calendar days one year
+# earlier), *_yoy = relative change and *_yoy_pts = change of a rate in points
+# (platform_common.metric_views). The campaign list is in crm_campaign_detail_metrics.
+version: 1.1
+comment: >-
+  Members contacted, opens, responders, response rate, attributed net sales, campaign cost
+  and return on spend by month sent, channel, segment and region. Cost is confidential.
+source: ${catalog}.${gold_schema}.fct_crm_campaign_month
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month sent
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: region
+    expr: region
+    display_name: Region
+  - name: channel
+    expr: channel
+    display_name: Channel
+  - name: segment
+    expr: segment
+    display_name: Segment
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: contacted_members
+    expr: SUM(contacted)
+    compare: yoy
+    display_name: Members contacted
+  - name: opened_members
+    expr: SUM(opened)
+    compare: py
+    display_name: Members who opened
+  - name: responders
+    expr: SUM(responded)
+    compare: py
+    display_name: Members who bought
+  - name: open_rate
+    expr: MEASURE(opened_members) / NULLIF(MEASURE(contacted_members), 0)
+    compare: yoy_pts
+    display_name: Open rate
+  - name: campaign_response_rate
+    expr: MEASURE(responders) / NULLIF(MEASURE(contacted_members), 0)
+    compare: yoy_pts
+    display_name: Response rate
+  - name: attributed_net_sales
+    expr: SUM(attributed_net_sales)
+    compare: yoy
+    display_name: Attributed net sales
+  - name: campaign_cost
+    expr: SUM(cost_allocated)
+    compare: yoy
+    display_name: Campaign cost
+  - name: closed_campaign_cost
+    expr: SUM(closed_cost)
+    compare: py
+    display_name: Cost of closed campaigns
+  - name: campaign_roas
+    expr: MEASURE(attributed_net_sales) / NULLIF(MEASURE(closed_campaign_cost), 0)
+    compare: yoy
+    display_name: Return on spend (attributed sales per cost)

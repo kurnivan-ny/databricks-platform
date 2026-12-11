@@ -221,10 +221,11 @@ today, otherwise it stops with a clear message instead of building on stale data
 |---|---|---|
 | `row_scope = region` | `region` on every `dim_store`, every fact and `dim_customer` (home store's region) | users see only their regions |
 | `sensitivity = confidential` | costs and profit: `cogs`, `unit_cost`, `gross_margin`, `opex`, `operating_profit`, `stock_value`, `transport_cost`, `manpower_cost`, `labour_cost`, `hourly_rate`, `markdown_cost`, `promo_funding`, `campaign_cost`, and every `*_py` of them | empty without `can_see_cost` |
-| `sensitivity = pii` **new** | `silver.crm_customers`: `full_name`, `email`, `phone`, `birth_date`; `silver.hr_employees`: `full_name`, `email`, `phone` | empty without the new `can_see_pii` column in `prod.governance.user_access` |
 
-PII never reaches gold: `dim_customer` and the HR facts carry only IDs, so dashboards and
-Genie never show personal data. Only silver is masked, as a second line of defence.
+Personal data (`full_name`, `email`, `phone`, `birth_date` of customers and employees) stays
+in bronze: silver leaves those columns out and gold carries only IDs, so dashboards and Genie
+never show personal data. There is no `pii` tag; `shared/tests/test_projects.py` fails if a
+silver or gold SQL file reads one of those columns.
 
 ## Decisions and open questions
 
@@ -234,6 +235,20 @@ Genie never show personal data. Only silver is masked, as a second line of defen
 2. **Decided:** forecasting trains and scores **weekly**.
 3. **Decided:** business users are granted only `semantic` (checked in PROD with a second
    account in phase 2.3); `gold` is revoked from them.
+
+## Deviations in the built CRM project (phase 6)
+
+- `dim_customer` is built by `crm`, not `core`: a project ingests one Neon schema and core's
+  job reads only `mdm`. It stays pseudonymous (no name, e-mail, phone or birth date); it moves
+  to core together with its ingestion when core can read a second schema.
+- Personal data stays in bronze: `silver.crm_customers` carries no `full_name`, `email`,
+  `phone` or `birth_date` (no `pii` tag is needed).
+- `sales` adds `fct_sales_member_txn` (one row per member receipt), so crm reads sales gold only.
+- crm facts differ from the plan: `fct_crm_customer_month` (customer, month: sales, visits,
+  points; RFM scores are not built), `fct_crm_store_month` (member vs total sales),
+  `fct_crm_campaign` and `fct_crm_campaign_month` (campaign results), `fct_crm_service_month`
+  (tickets per store, month, channel, reason; month grain for last year).
+- Campaign results exist when the 7-day window closes. Attributed sales are not incremental.
 
 ## Deviations in the built simulator
 

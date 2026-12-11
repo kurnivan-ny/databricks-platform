@@ -1,0 +1,888 @@
+# Dashboard spec: projects/crm/dashboards/crm_overview.lvdash.json is generated from this file.
+#   python scripts/build_dashboards.py generate   (check: verify the JSON is up to date)
+# Widget types and keys: shared/python/platform_common/dashboards (docs/dashboards.md).
+project: crm
+schedule: Daily 07:00 UTC
+layout_version: GRID_V1
+datasets:
+- {name: mem_metrics, display: Member metrics (metric view), metric_view: crm_member_metrics}
+- {name: mem_all_months, display: 'Member metrics, all months (trends)', metric_view: crm_member_metrics}
+- {name: store_metrics, display: Member vs total sales (metric view), metric_view: crm_store_metrics}
+- {name: store_all_months, display: 'Member vs total sales, all months (trends)', metric_view: crm_store_metrics}
+- {name: camp_metrics, display: Campaign metrics (metric view), metric_view: crm_campaign_metrics}
+- {name: camp_all_months, display: 'Campaign metrics, all months (trends)', metric_view: crm_campaign_metrics}
+- {name: svc_metrics, display: Customer service metrics (metric view), metric_view: crm_service_metrics}
+- {name: svc_all_months, display: 'Customer service metrics, all months (trends)', metric_view: crm_service_metrics}
+- name: scorecard_sales_share
+  display: Member sales scorecard
+  parameters: [period, month_status]
+  sql: |-
+    WITH per_store AS (
+      SELECT
+        store_name,
+        region,
+        MEASURE(total_net_sales) AS total_net_sales,
+        MEASURE(member_net_sales) AS member_net_sales,
+        MEASURE(member_net_sales_yoy) AS member_net_sales_yoy,
+        MEASURE(member_sales_share) AS member_sales_share,
+        MEASURE(member_sales_share_yoy_pts) AS member_sales_share_yoy_pts,
+        MEASURE(member_transaction_share) AS member_transaction_share,
+        MEASURE(member_atv) AS member_atv,
+        MEASURE(non_member_atv) AS non_member_atv
+      FROM crm_store_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      GROUP BY store_name, region
+    )
+    SELECT
+      store_name,
+      region,
+      total_net_sales,
+      member_net_sales,
+      @yoy(member_net_sales_yoy),
+      member_sales_share,
+      @yoy_pts(member_sales_share_yoy_pts),
+      member_transaction_share,
+      member_atv,
+      non_member_atv
+    FROM per_store
+    ORDER BY member_net_sales DESC
+- name: movers_member_sales
+  display: Biggest movers by store (member net sales)
+  parameters: [period, month_status]
+  sql: |-
+    WITH per_store AS (
+      SELECT store_name, region, CAST(MEASURE(member_net_sales_yoy) AS DOUBLE) AS member_net_sales_yoy
+      FROM crm_store_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      GROUP BY store_name, region
+    )
+    SELECT store_name, region, member_net_sales_yoy, CASE WHEN member_net_sales_yoy >= 0 THEN 'Growing' ELSE 'Declining' END AS direction
+    FROM per_store
+    WHERE member_net_sales_yoy IS NOT NULL
+- name: scorecard_members
+  display: Member scorecard by home store
+  parameters: [period, month_status, tier]
+  sql: |-
+    WITH per_store AS (
+      SELECT
+        store_name,
+        region,
+        MEASURE(members) AS members,
+        MEASURE(members_yoy) AS members_yoy,
+        MEASURE(new_members) AS new_members,
+        MEASURE(new_members_yoy) AS new_members_yoy,
+        MEASURE(active_members) AS active_members,
+        MEASURE(repeat_rate) AS repeat_rate,
+        MEASURE(churn_rate) AS churn_rate,
+        MEASURE(churn_rate_yoy_pts) AS churn_rate_yoy_pts,
+        MEASURE(member_net_sales) AS member_net_sales,
+        MEASURE(member_net_sales_yoy) AS member_net_sales_yoy,
+        MEASURE(points_liability) AS points_liability
+      FROM crm_member_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+        AND (size(:tier) = 0 OR array_contains(:tier, tier))
+      GROUP BY store_name, region
+    )
+    SELECT
+      store_name,
+      region,
+      members,
+      @yoy(members_yoy),
+      new_members,
+      @yoy(new_members_yoy),
+      active_members,
+      repeat_rate,
+      churn_rate,
+      @yoy_pts(churn_rate_yoy_pts),
+      member_net_sales,
+      @yoy(member_net_sales_yoy),
+      points_liability
+    FROM per_store
+    ORDER BY members DESC
+- name: movers_new_members
+  display: Biggest movers by home store (new members)
+  parameters: [period, month_status, tier]
+  sql: |-
+    WITH per_store AS (
+      SELECT store_name, region, CAST(MEASURE(new_members_yoy) AS DOUBLE) AS new_members_yoy
+      FROM crm_member_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+        AND (size(:tier) = 0 OR array_contains(:tier, tier))
+      GROUP BY store_name, region
+    )
+    SELECT store_name, region, new_members_yoy, CASE WHEN new_members_yoy >= 0 THEN 'Growing' ELSE 'Declining' END AS direction
+    FROM per_store
+    WHERE new_members_yoy IS NOT NULL
+- name: campaign_list
+  display: Campaign list
+  parameters: [period, month_status, region]
+  sql: |-
+    SELECT
+      campaign_name,
+      sent_date,
+      channel,
+      segment,
+      window_status,
+      MEASURE(contacted_members) AS contacted_members,
+      MEASURE(open_rate) AS open_rate,
+      MEASURE(response_rate) AS response_rate,
+      MEASURE(attributed_net_sales) AS attributed_net_sales,
+      MEASURE(campaign_cost) AS campaign_cost,
+      MEASURE(return_on_spend) AS return_on_spend
+    FROM crm_campaign_detail_metrics
+    WHERE month BETWEEN :period.min AND :period.max
+      AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      AND (size(:region) = 0 OR array_contains(:region, region))
+    GROUP BY campaign_name, sent_date, channel, segment, window_status
+    ORDER BY sent_date DESC
+- name: scorecard_service
+  display: Customer service scorecard by store
+  parameters: [period, month_status]
+  sql: |-
+    WITH per_store AS (
+      SELECT
+        store_name,
+        region,
+        MEASURE(tickets) AS tickets,
+        MEASURE(tickets_yoy) AS tickets_yoy,
+        MEASURE(open_tickets) AS open_tickets,
+        MEASURE(avg_resolution_hours) AS avg_resolution_hours,
+        MEASURE(avg_resolution_hours_yoy) AS avg_resolution_hours_yoy,
+        MEASURE(sla_met_rate) AS sla_met_rate,
+        MEASURE(sla_met_rate_yoy_pts) AS sla_met_rate_yoy_pts,
+        MEASURE(csat) AS csat,
+        MEASURE(csat_yoy_pts) AS csat_yoy_pts
+      FROM crm_service_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      GROUP BY store_name, region
+    )
+    SELECT
+      store_name,
+      region,
+      tickets,
+      @yoy(tickets_yoy),
+      open_tickets,
+      avg_resolution_hours,
+      @yoy(avg_resolution_hours_yoy),
+      sla_met_rate,
+      @yoy_pts(sla_met_rate_yoy_pts),
+      csat,
+      @yoy_pts(csat_yoy_pts)
+    FROM per_store
+    ORDER BY tickets DESC
+- data_status: crm
+  extra: |
+    SELECT sort_order, item, detail FROM __CATALOG__.__SEMANTIC_SCHEMA__.crm_data_coverage
+pages:
+- name: overview
+  title: Overview
+  widgets:
+  - type: text
+    name: overview_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Customer & Loyalty
+
+      Loyalty members, the share of sales they make and how service answers customers. Every comparison is against the same months last year. Use the filter panel to narrow by month, region, store or tier.
+  - type: freshness
+    name: overview_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_members
+    at: [0, 2, 2, 4]
+    dataset: mem_metrics
+    measure: members
+    target: members_py
+    title: Members
+    description: Month-end average
+    format: num
+  - type: kpi
+    name: kpi_new_members
+    at: [2, 2, 2, 4]
+    dataset: mem_metrics
+    measure: new_members
+    target: new_members_py
+    title: New members
+    description: Joined in the period
+    format: num
+  - type: kpi
+    name: kpi_member_sales_share
+    at: [4, 2, 2, 4]
+    dataset: store_metrics
+    measure: member_sales_share
+    target: member_sales_share_py
+    title: Member sales share
+    description: Member net sales ÷ net sales
+    format: pct
+  - type: kpi
+    name: kpi_member_sales
+    at: [6, 2, 2, 4]
+    dataset: mem_metrics
+    measure: member_net_sales
+    target: member_net_sales_py
+    title: Member net sales
+    description: Excl. VAT
+    format: usd
+  - type: kpi
+    name: kpi_member_atv
+    at: [8, 2, 2, 4]
+    dataset: store_metrics
+    measure: member_atv
+    target: member_atv_py
+    title: Member ATV
+    description: Net sales ÷ member transactions
+    format: usd
+  - type: kpi
+    name: kpi_csat
+    at: [10, 2, 2, 4]
+    dataset: svc_metrics
+    measure: csat
+    target: csat_py
+    title: CSAT
+    description: Ratings of 4-5 · target 90 %
+    format: pct
+  - type: trend
+    name: members_trend
+    at: [0, 6, 6, 6]
+    dataset: mem_all_months
+    series:
+    - [members, Members]
+    - [members_py, Members LY]
+    title: Members vs last year
+    description: 'All months · month-end members · blue: this year, grey: last year'
+    format: num
+  - type: trend
+    name: member_share_trend
+    at: [6, 6, 6, 6]
+    dataset: store_all_months
+    series:
+    - [member_sales_share, Member sales share]
+    - [member_sales_share_py, Member sales share LY]
+    title: Member sales share vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: pct
+  - type: month_bars
+    name: member_sales_by_month
+    at: [0, 12, 6, 6]
+    dataset: mem_all_months
+    measure: [member_net_sales, Member net sales]
+    title: Member net sales by month
+    description: All months · current month is month to date
+    format: usd
+  - type: trend
+    name: atv_trend
+    at: [6, 12, 6, 6]
+    dataset: store_all_months
+    series:
+    - [member_atv, Member ATV]
+    - [non_member_atv, Non-member ATV]
+    title: ATV, members vs non-members
+    description: 'All months · blue: members, grey: non-members'
+    format: usd
+  - type: movers
+    name: movers_by_store
+    at: [0, 18, 6, 6]
+    dataset: movers_member_sales
+    category: [store_name, Store]
+    value: [member_net_sales_yoy, Member net sales YoY]
+    title: 'Biggest movers: member net sales'
+    description: Member net sales YoY · stores without LY hidden
+  - type: bars_cy_ly
+    name: member_sales_by_store
+    at: [6, 18, 6, 6]
+    dataset: store_metrics
+    category: [store_name, Store]
+    current: [member_net_sales, Member net sales]
+    last_year: [member_net_sales_py, Member net sales LY]
+    title: Member net sales by store
+    description: Largest first · blue CY, grey LY
+    format: usd
+  - type: scorecard
+    name: member_sales_scorecard
+    at: [0, 24, 12, 5]
+    dataset: scorecard_sales_share
+    columns:
+    - [store_name, Store]
+    - [region, Region]
+    - [total_net_sales, Net sales, usd]
+    - [member_net_sales, Member net sales, usd]
+    - [member_net_sales_yoy, Member YoY, null, yoy]
+    - [member_sales_share, Member share, pct]
+    - [member_sales_share_yoy_pts, Share YoY, null, yoy]
+    - [member_transaction_share, Member transactions share, pct]
+    - [member_atv, Member ATV, usd]
+    - [non_member_atv, Non-member ATV, usd]
+    title: Member sales scorecard
+    description: Filtered months · selling store, stores and online · — = no data for the same months last year
+- name: members
+  title: Members & loyalty
+  widgets:
+  - type: text
+    name: members_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Members & loyalty
+
+      Who the active members are, how many stay and the points they earn, spend and hold. Members are grouped by home store.
+  - type: freshness
+    name: members_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_active_members
+    at: [0, 2, 2, 4]
+    dataset: mem_metrics
+    measure: active_members
+    target: active_members_py
+    title: Active members
+    description: Bought in the last 12 months
+    format: num
+  - type: kpi
+    name: kpi_repeat_rate
+    at: [2, 2, 2, 4]
+    dataset: mem_metrics
+    measure: repeat_rate
+    target: repeat_rate_py
+    title: Repeat rate
+    description: Active members with 2+ receipts in 12 months
+    format: pct
+  - type: kpi
+    name: kpi_churn_rate
+    at: [4, 2, 2, 4]
+    dataset: mem_metrics
+    measure: churn_rate
+    target: churn_rate_py
+    title: Churn rate
+    description: Monthly · lower is better
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_points_earned
+    at: [6, 2, 2, 4]
+    dataset: mem_metrics
+    measure: points_earned
+    target: points_earned_py
+    title: Points earned
+    description: On purchases
+    format: num
+  - type: kpi
+    name: kpi_points_redeemed
+    at: [8, 2, 2, 4]
+    dataset: mem_metrics
+    measure: points_redeemed
+    target: points_redeemed_py
+    title: Points redeemed
+    description: Spent by members
+    format: num
+    better: neutral
+  - type: kpi
+    name: kpi_points_liability
+    at: [10, 2, 2, 4]
+    dataset: mem_metrics
+    measure: points_liability
+    target: points_liability_py
+    title: Points liability
+    description: Outstanding points × 0.01 · needs cost access
+    format: usd
+    better: neutral
+  - type: area
+    name: members_by_tier
+    at: [0, 6, 6, 6]
+    dataset: mem_all_months
+    measure: [members, Members]
+    colour_by: [tier, Tier in month]
+    title: Members by tier
+    description: All months · stacked, top edge = total
+    format: num
+  - type: trend
+    name: active_members_trend
+    at: [6, 6, 6, 6]
+    dataset: mem_all_months
+    series:
+    - [active_members, Active members]
+    - [active_members_py, Active members LY]
+    title: Active members vs last year
+    description: 'All months · from 12 months of history · blue: this year, grey: last year'
+    format: num
+  - type: month_bars
+    name: new_members_by_month
+    at: [0, 12, 4, 6]
+    dataset: mem_all_months
+    measure: [new_members, New members]
+    title: New members by month
+    description: All months · current month is month to date
+    format: num
+  - type: month_bars
+    name: churn_by_month
+    at: [4, 12, 4, 6]
+    dataset: mem_all_months
+    measure: [churn_rate, Churn rate]
+    title: Monthly churn rate
+    description: From 12 months of history · lower is better
+    format: pct
+    colour: amber
+  - type: stacked_month_bars
+    name: points_by_month
+    at: [8, 12, 4, 6]
+    dataset: mem_all_months
+    series:
+    - [points_earned, Earned]
+    - [points_redeemed, Redeemed]
+    - [points_expired, Expired]
+    title: Points earned, redeemed, expired
+    description: All months · stacked
+    format: num
+  - type: trend
+    name: liability_trend
+    at: [0, 18, 6, 6]
+    dataset: mem_all_months
+    series:
+    - [points_liability, Points liability]
+    - [points_liability_py, Points liability LY]
+    title: Points liability vs last year
+    description: 'All months · month-end · needs cost access'
+    format: usd
+  - type: bars
+    name: members_by_store
+    at: [6, 18, 6, 6]
+    dataset: mem_metrics
+    category: [store_name, Home store]
+    measure: [members, Members]
+    title: Members by home store
+    description: Highest first
+    format: num
+  - type: movers
+    name: movers_new_by_store
+    at: [0, 24, 6, 6]
+    dataset: movers_new_members
+    category: [store_name, Home store]
+    value: [new_members_yoy, New members YoY]
+    title: 'Biggest movers: new members'
+    description: New members YoY · stores without LY hidden
+  - type: bars
+    name: repeat_by_store
+    at: [6, 24, 6, 6]
+    dataset: mem_metrics
+    category: [store_name, Home store]
+    measure: [repeat_rate, Repeat rate]
+    title: Repeat rate by home store
+    description: Highest first
+    format: pct
+  - type: scorecard
+    name: member_scorecard
+    at: [0, 30, 12, 5]
+    dataset: scorecard_members
+    columns:
+    - [store_name, Home store]
+    - [region, Region]
+    - [members, Members, num]
+    - [members_yoy, Members YoY, null, yoy]
+    - [new_members, New, num]
+    - [new_members_yoy, New YoY, null, yoy]
+    - [active_members, Active, num]
+    - [repeat_rate, Repeat rate, pct]
+    - [churn_rate, Churn, pct]
+    - [churn_rate_yoy_pts, Churn YoY, null, yoy_inverted]
+    - [member_net_sales, Member net sales, usd]
+    - [member_net_sales_yoy, Sales YoY, null, yoy]
+    - [points_liability, Points liability, usd]
+    title: Member scorecard by home store
+    description: Filtered months and tiers · — = no data for the same months last year · liability needs cost access
+- name: campaigns
+  title: Campaigns
+  widgets:
+  - type: text
+    name: campaigns_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Campaigns
+
+      E-mail and SMS campaigns to members: who was contacted, who bought within 7 days and what it cost. Results appear when a campaign's 7-day window closes.
+  - type: freshness
+    name: campaigns_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_contacted
+    at: [0, 2, 2, 4]
+    dataset: camp_metrics
+    measure: contacted_members
+    target: contacted_members_py
+    title: Members contacted
+    description: Messages delivered
+    format: num
+  - type: kpi
+    name: kpi_response_rate
+    at: [2, 2, 2, 4]
+    dataset: camp_metrics
+    measure: campaign_response_rate
+    target: campaign_response_rate_py
+    title: Response rate
+    description: Bought within 7 days ÷ contacted
+    format: pct
+  - type: kpi
+    name: kpi_open_rate
+    at: [4, 2, 2, 4]
+    dataset: camp_metrics
+    measure: open_rate
+    target: open_rate_py
+    title: Open rate
+    description: Opened ÷ contacted
+    format: pct
+  - type: kpi
+    name: kpi_attributed_sales
+    at: [6, 2, 2, 4]
+    dataset: camp_metrics
+    measure: attributed_net_sales
+    target: attributed_net_sales_py
+    title: Attributed net sales
+    description: First purchase in the window
+    format: usd
+  - type: kpi
+    name: kpi_campaign_cost
+    at: [8, 2, 2, 4]
+    dataset: camp_metrics
+    measure: campaign_cost
+    target: campaign_cost_py
+    title: Campaign cost
+    description: Needs cost access
+    format: usd
+    better: neutral
+  - type: kpi
+    name: kpi_roas
+    at: [10, 2, 2, 4]
+    dataset: camp_metrics
+    measure: campaign_roas
+    target: campaign_roas_py
+    title: Return on spend
+    description: Attributed sales ÷ cost · needs cost access
+    format: num2
+  - type: trend
+    name: response_trend
+    at: [0, 6, 6, 6]
+    dataset: camp_all_months
+    series:
+    - [campaign_response_rate, Response rate]
+    - [campaign_response_rate_py, Response rate LY]
+    title: Response rate vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: pct
+  - type: month_bars
+    name: attributed_sales_by_month
+    at: [6, 6, 6, 6]
+    dataset: camp_all_months
+    measure: [attributed_net_sales, Attributed net sales]
+    title: Attributed net sales by month
+    description: All months · campaigns still in their window count later
+    format: usd
+  - type: bars
+    name: response_by_channel
+    at: [0, 12, 4, 6]
+    dataset: camp_metrics
+    category: [channel, Channel]
+    measure: [campaign_response_rate, Response rate]
+    title: Response rate by channel
+    description: Highest first
+    format: pct
+  - type: bars
+    name: response_by_segment
+    at: [4, 12, 4, 6]
+    dataset: camp_metrics
+    category: [segment, Segment]
+    measure: [campaign_response_rate, Response rate]
+    title: Response rate by segment
+    description: Highest first
+    format: pct
+  - type: trend
+    name: cost_trend
+    at: [8, 12, 4, 6]
+    dataset: camp_all_months
+    series:
+    - [campaign_cost, Campaign cost]
+    - [campaign_cost_py, Campaign cost LY]
+    title: Campaign cost vs last year
+    description: 'All months · needs cost access'
+    format: usd
+  - type: scorecard
+    name: campaign_scorecard
+    at: [0, 18, 12, 7]
+    dataset: campaign_list
+    columns:
+    - [campaign_name, Campaign]
+    - [sent_date, Sent on]
+    - [channel, Channel]
+    - [segment, Segment]
+    - [window_status, Response window]
+    - [contacted_members, Contacted, num]
+    - [open_rate, Open rate, pct]
+    - [response_rate, Response rate, pct]
+    - [attributed_net_sales, Attributed sales, usd]
+    - [campaign_cost, Cost, usd]
+    - [return_on_spend, Return on spend, num2]
+    title: Campaign list
+    description: Filtered months, latest first · cost and return need cost access · attributed sales are not incremental
+- name: service
+  title: Customer service
+  widgets:
+  - type: text
+    name: service_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Customer service
+
+      Tickets from returns, deliveries and complaints: how many, how fast they close and how satisfied customers are. Tickets belong to the month they were opened.
+  - type: freshness
+    name: service_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_tickets
+    at: [0, 2, 2, 4]
+    dataset: svc_metrics
+    measure: tickets
+    target: tickets_py
+    title: Tickets opened
+    description: Lower is better
+    format: num
+    better: down
+  - type: kpi
+    name: kpi_resolved
+    at: [2, 2, 2, 4]
+    dataset: svc_metrics
+    measure: resolved_tickets
+    target: resolved_tickets_py
+    title: Tickets resolved
+    description: Closed so far
+    format: num
+  - type: kpi
+    name: kpi_resolution_hours
+    at: [4, 2, 2, 4]
+    dataset: svc_metrics
+    measure: avg_resolution_hours
+    target: avg_resolution_hours_py
+    title: Resolution time
+    description: Hours · lower is better
+    format: one
+    better: down
+  - type: kpi
+    name: kpi_sla
+    at: [6, 2, 2, 4]
+    dataset: svc_metrics
+    measure: sla_met_rate
+    target: sla_met_rate_py
+    title: Resolved within SLA
+    description: 48 hours or less
+    format: pct
+  - type: kpi
+    name: kpi_csat_service
+    at: [8, 2, 2, 4]
+    dataset: svc_metrics
+    measure: csat
+    target: csat_py
+    title: CSAT
+    description: Ratings of 4-5 · target 90 %
+    format: pct
+  - type: kpi
+    name: kpi_rated
+    at: [10, 2, 2, 4]
+    dataset: svc_metrics
+    measure: rated_tickets
+    target: rated_tickets_py
+    title: Rated tickets
+    description: Resolved with a rating
+    format: num
+  - type: trend
+    name: tickets_trend
+    at: [0, 6, 6, 6]
+    dataset: svc_all_months
+    series:
+    - [tickets, Tickets opened]
+    - [tickets_py, Tickets opened LY]
+    title: Tickets opened vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: num
+  - type: trend
+    name: csat_trend
+    at: [6, 6, 6, 6]
+    dataset: svc_all_months
+    series:
+    - [csat, CSAT]
+    - [csat_py, CSAT LY]
+    title: CSAT vs last year
+    description: 'All months · target 90 % · blue: this year, grey: last year'
+    format: pct
+  - type: area
+    name: tickets_by_reason
+    at: [0, 12, 4, 6]
+    dataset: svc_all_months
+    measure: [tickets, Tickets opened]
+    colour_by: [reason, Reason]
+    title: Tickets by reason
+    description: All months · stacked, top edge = total
+    format: num
+  - type: month_bars
+    name: resolution_by_month
+    at: [4, 12, 4, 6]
+    dataset: svc_all_months
+    measure: [avg_resolution_hours, Resolution time]
+    title: Resolution time by month
+    description: Hours · all months · lower is better
+    format: one
+    colour: amber
+  - type: bars
+    name: csat_by_channel
+    at: [8, 12, 4, 6]
+    dataset: svc_metrics
+    category: [channel, Channel]
+    measure: [csat, CSAT]
+    title: CSAT by channel
+    description: Highest first
+    format: pct
+  - type: bars
+    name: tickets_by_store
+    at: [0, 18, 6, 6]
+    dataset: svc_metrics
+    category: [store_name, Store]
+    measure: [tickets, Tickets opened]
+    title: Tickets opened by store
+    description: Highest first · phone and online tickets sit on S900 Online
+    format: num
+    colour: amber
+  - type: bars
+    name: csat_by_store
+    at: [6, 18, 6, 6]
+    dataset: svc_metrics
+    category: [store_name, Store]
+    measure: [csat, CSAT]
+    title: CSAT by store
+    description: Highest first
+    format: pct
+  - type: scorecard
+    name: service_scorecard
+    at: [0, 24, 12, 5]
+    dataset: scorecard_service
+    columns:
+    - [store_name, Store]
+    - [region, Region]
+    - [tickets, Tickets, num]
+    - [tickets_yoy, Tickets YoY, null, yoy_inverted]
+    - [open_tickets, Still open, num]
+    - [avg_resolution_hours, Resolution (h), one]
+    - [avg_resolution_hours_yoy, Resolution YoY, null, yoy_inverted]
+    - [sla_met_rate, Within SLA, pct]
+    - [sla_met_rate_yoy_pts, SLA YoY, null, yoy]
+    - [csat, CSAT, pct]
+    - [csat_yoy_pts, CSAT YoY, null, yoy]
+    title: Customer service scorecard
+    description: Filtered months · — = no data for the same months last year
+- name: about
+  title: About
+  widgets:
+  - type: text
+    name: about_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## About this dashboard
+
+      What the dashboard shows, where the numbers come from, and how fresh they are. All data is synthetic: the simulator books members, points, campaigns and tickets around the point-of-sale data. Members appear as pseudonymous IDs only.
+  - type: freshness
+    name: about_freshness
+    at: [9, 0, 3, 2]
+  - type: status
+    name: data_status_table
+    at: [0, 2, 6, 6]
+  - type: text
+    name: about_how_to_read
+    at: [6, 2, 6, 6]
+    markdown: |
+      ### How to read it
+
+      - **Filters** (month, region, store, tier, month status) sit in the filter panel and apply to every page. A member's store is their **home store**; sales are on the store that sold.
+      - **Period:** KPI cards, store charts and scorecards follow the month filter (default: the last 3 complete months). Trend charts always show every month.
+      - **Month status** starts at *Closed month*: the running month changes daily. Add *Month to date* to see it.
+      - **CY vs LY:** every card shows the current value, last year (**LY**) and the change %. LY flows use the same calendar days one year earlier.
+      - **Member counts** are month-end values, averaged over the months you filter to. **Active** and **churn** need 12 months of history, so they start a year in.
+      - **Campaigns** show results when the 7-day response window closes; newer campaigns are in the list without responses.
+      - **Charts:** blue is this year, grey is last year. Money is USD, net of VAT.
+      - **Access:** you see only your regions; points liability and campaign cost need cost access (ABAC).
+  - type: text
+    name: about_kpis_members
+    at: [0, 8, 6, 3]
+    markdown: |
+      ### KPI definitions: members and sales
+
+      - **Members:** joined and not erased. **Active:** bought in the last 12 months. **Repeat rate:** active members with 2+ receipts in those months.
+      - **Churn (monthly):** active members of last month who are no longer active (no purchase for 12 months, or erased) ÷ last month's active members.
+      - **Member sales share:** member net sales ÷ net sales (the sales project's number). **ATV:** net sales ÷ transactions.
+      - **Points liability:** earned − redeemed − expired − reversed points × 0.01.
+  - type: text
+    name: about_kpis_campaigns
+    at: [6, 8, 6, 3]
+    markdown: |
+      ### KPI definitions: campaigns and service
+
+      - **Response rate:** members who bought within 7 days ÷ members contacted. **Attributed sales** are that first purchase, not incremental sales.
+      - **Return on spend:** attributed net sales ÷ campaign cost (closed campaigns).
+      - **Resolution time:** hours from opening to resolution. **Within SLA:** resolved in 48 hours or less.
+      - **CSAT:** share of rated tickets scored 4 or 5 (target 90 %).
+  - type: text
+    name: about_lineage
+    at: [0, 11, 12, 2]
+    markdown: |
+      ### Where the data comes from
+
+      Members, points, campaigns and tickets in Neon → **bronze** (JDBC, incremental; personal data stays here) → **silver** (cleaned, pseudonymous, DQ gate) → **gold** (member and month, store and month, campaign, service facts, with member receipts from the sales project) → **metric views** (`crm_member_metrics`, `crm_store_metrics`, `crm_campaign_metrics`, `crm_service_metrics`) → this dashboard. Every run checks that member sales equal the sales project's member receipts and that points balances equal the ledger.
+  - type: owner
+    name: about_owner
+    at: [0, 13, 12, 2]
+- name: filters
+  title: Filters
+  type: filters
+  widgets:
+  - type: filter
+    name: filter_month
+    at: [0, 0, 3, 2]
+    title: Month
+    widget: date_range
+    field: month
+    fields_on: [mem_metrics, store_metrics, camp_metrics, svc_metrics]
+    params_on: [scorecard_sales_share, movers_member_sales, scorecard_members, movers_new_members, campaign_list, scorecard_service]
+    param: period
+    default: last_3_complete_months
+  - type: filter
+    name: filter_region
+    at: [3, 0, 3, 2]
+    title: Region
+    widget: multi_select
+    field: region
+    fields_on: [mem_metrics, mem_all_months, store_metrics, store_all_months, camp_metrics, camp_all_months, svc_metrics, svc_all_months, scorecard_sales_share, movers_member_sales, scorecard_members, movers_new_members, scorecard_service]
+    params_on: [campaign_list]
+    param: region
+  - type: filter
+    name: filter_store
+    at: [6, 0, 3, 2]
+    title: Store
+    widget: multi_select
+    field: store_name
+    fields_on: [mem_metrics, mem_all_months, store_metrics, store_all_months, svc_metrics, svc_all_months, scorecard_sales_share, movers_member_sales, scorecard_members, movers_new_members, scorecard_service]
+  - type: filter
+    name: filter_month_status
+    at: [9, 0, 3, 2]
+    title: Month status
+    widget: multi_select
+    field: month_status
+    fields_on: [mem_metrics, store_metrics, camp_metrics, svc_metrics]
+    params_on: [scorecard_sales_share, movers_member_sales, scorecard_members, movers_new_members, campaign_list, scorecard_service]
+    param: month_status
+    default: closed_month
+  - type: filter
+    name: filter_tier
+    at: [0, 2, 3, 2]
+    title: Tier
+    widget: multi_select
+    field: tier
+    fields_on: [mem_metrics, mem_all_months]
+    params_on: [scorecard_members, movers_new_members]
+    param: tier

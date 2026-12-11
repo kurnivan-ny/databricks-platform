@@ -1,0 +1,60 @@
+# JDBC ingestion of the Neon CRM schema `crm` into bronze (platform_common.ingestion).
+# The simulator writes members, loyalty ledger, campaigns and service tickets
+# (simulator/steps/s05_crm.py). Credentials: the read-only lakehouse_ro login in the secret
+# scope passed as --secret-scope (neon-prod); nothing secret here.
+#
+# Load types: update = merge changed rows by updated_at (soft deletes arrive as updates);
+# append = insert-only ledgers and events by created_at.
+#
+# crm.customers carries personal data (name, e-mail, phone, birth date). Bronze is a raw copy
+# and is never granted to business users; silver keeps only the pseudonymous columns.
+
+source:
+  system: neon_pos
+  schema: crm
+  # The simulator writes each batch in one transaction stamped with its start time;
+  # rows younger than this are picked up by the next run instead of being missed.
+  watermark_lag_minutes: 10
+  fetch_size: 10000
+  on_schema_change: add_columns
+
+target:
+  catalog: catalog
+  schema: bronze_schema
+  ops_schema: ops_schema
+
+tables:
+  - source: customers
+    target: crm_customers
+    load: update
+    keys: [customer_id]
+    watermark: updated_at
+    comment: Loyalty members from Neon crm (changed rows merged by customer_id; the tier is re-rated on the 1st of each month; an erasure request blanks the personal data and sets is_deleted). Raw copy including personal data; never exposed.
+
+  - source: loyalty_ledger
+    target: crm_loyalty_ledger
+    load: append
+    keys: [entry_id]
+    watermark: created_at
+    comment: Loyalty points ledger from Neon (insert-only, appended by created_at). points is + for EARN and - for REDEEM, EXPIRE and REVERSAL.
+
+  - source: campaigns
+    target: crm_campaigns
+    load: update
+    keys: [campaign_id]
+    watermark: updated_at
+    comment: Marketing campaigns from Neon (EMAIL or SMS to a segment, with cost; merged by campaign_id).
+
+  - source: campaign_responses
+    target: crm_campaign_responses
+    load: append
+    keys: [campaign_id, customer_id]
+    watermark: created_at
+    comment: Campaign responses from Neon, one row per contacted member, written when the 7-day response window closes (insert-only, appended by created_at).
+
+  - source: service_tickets
+    target: crm_service_tickets
+    load: update
+    keys: [ticket_id]
+    watermark: updated_at
+    comment: Customer service tickets from Neon (written open, updated when resolved with the CSAT rating; merged by ticket_id).

@@ -148,6 +148,14 @@ def build_checks(
             expect_zero(),
         ),
         Check(
+            "member_receipts_equal_silver_member_lines",
+            f"SELECT ABS((SELECT SUM(net_sales) FROM {gold('fct_sales_member_txn')}) "
+            "- (SELECT SUM(CASE WHEN txn_type = 'SALE' THEN net_amount ELSE -net_amount END) "
+            f"FROM {silver('sales_transaction_lines')} WHERE customer_id IS NOT NULL))",
+            expect_at_most(0.01),
+            "member net sales (gold, per receipt) = member lines in silver",
+        ),
+        Check(
             "category_totals_reconcile_with_store_totals",
             f"SELECT ABS((SELECT SUM(net_sales) FROM {gold('fct_sales_category_month')}) "
             f"- (SELECT SUM(net_sales) FROM {gold('fct_sales_store_month')}))",

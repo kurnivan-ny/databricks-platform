@@ -97,6 +97,35 @@ days before the promotion started, leaving out days under any promotion; empty w
 than 14 days exist. It ignores season, weekday and stockouts. The weekly forecast of phase 9
 fills `forecast_baseline_units` and the metric view uses it first.
 
+## CRM and customer service
+
+Metric views `crm_member_metrics`, `crm_store_metrics`, `crm_campaign_metrics`,
+`crm_service_metrics` (project `crm`). Customers appear only as pseudonymous IDs. Money is USD.
+
+| KPI | Definition |
+|---|---|
+| Members | members at month end (joined, not erased); averaged over the months you filter to |
+| New members | members whose join month is in the period |
+| Active members | members who bought in the last 12 months (month end, averaged); empty for the first 11 months of history |
+| Repeat rate | active members with 2 or more receipts in those 12 months ÷ active members |
+| Churn rate | **monthly**: last month's active members who are not active this month (no purchase for 12 months, or erased) ÷ last month's active members. The yearly rate in the KPI catalog needs 24 months of history |
+| Member net sales / share | net sales of receipts with a member (same definition as net sales); share = ÷ net sales of all receipts |
+| Member ATV, non-member ATV | net sales ÷ transactions, for member and for other receipts (returns lower net sales, only sales count as transactions) |
+| Points earned, redeemed, expired | ledger points by entry type (`EARN`, `REDEEM`, `EXPIRE`); returns book a `REVERSAL` |
+| Outstanding points, points liability | month-end balance (sum of the ledger), averaged over the period; liability = points × 0.01 (assumed value of a point) |
+| Response rate | members who bought within 7 days of a campaign ÷ members contacted; counted when the window closes |
+| Return on spend | net sales of those first purchases ÷ campaign cost (closed campaigns). Attributed, **not incremental**: there is no holdout group |
+| Tickets, resolution time | tickets opened in the month; hours from opening to resolution, resolved tickets only |
+| Resolved within SLA | resolved tickets closed in 48 hours or less (placeholder SLA) ÷ resolved tickets |
+| CSAT | rated tickets scored 4 or 5 ÷ rated tickets (target 90 %) |
+
+* **Tier in month** is rebuilt from the net points earned in the 12 months before the month
+  (SILVER from 1,250, GOLD from 2,900), because the source keeps only today's tier.
+  `current_tier` is today's source tier.
+* `*_py` is last year: flows (sales, visits, points, tickets, campaigns) cover the same
+  calendar days one year earlier; counts and balances are the value 12 months earlier.
+  No `*_py` before 12 months of history exist.
+
 ## Changing a definition
 
 1. Change the measure in the metric view YAML.
