@@ -366,7 +366,8 @@ def ingest_table(
         stage_columns = list(spark.table(stage.replace("`", "")).dtypes)
         exists = spark.catalog.tableExists(target.replace("`", ""))
 
-        if exists and spec.load != "overwrite":
+        replace = not exists or spec.load == "overwrite" or ctx.full_refresh
+        if exists and not replace:
             target_columns = list(spark.table(target.replace("`", "")).dtypes)
             drift = detect_schema_changes(stage_columns, target_columns)
             blocking = [c for c in drift if c[0] == "TYPE_CHANGED"]
@@ -393,7 +394,7 @@ def ingest_table(
                 change(kind, column, old, new, "target replaced with the new schema")
 
         names = [name for name, _ in stage_columns]
-        if not exists or spec.load == "overwrite":
+        if replace:
             spark.sql(f"CREATE OR REPLACE TABLE {target} AS SELECT * FROM {stage}")
             inserted, updated = rows_read, 0
         elif rows_read == 0:

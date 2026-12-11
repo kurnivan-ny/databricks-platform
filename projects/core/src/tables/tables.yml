@@ -14,23 +14,23 @@ settings:
 
 tables:
   # Bronze is loaded from Neon over JDBC by the ingest task (src/ingestion/sources.yml):
-  # core_pos_stores, core_pos_products.
+  # core_mdm_stores, core_mdm_products (Neon schema mdm).
 
   # ------------------------------------------------------------------ silver (clean)
   - name: core_stores
     layer: silver
-    comment: Store master data, one row per store, with selling area (m2), open date and soft-delete flag.
+    comment: Store master data, one row per store, with selling area (m2), open date, serving DC, virtual (online) flag and soft-delete flag.
     sql: silver/core_stores.sql
     write: merge
     keys: [store_id]
     expect_or_fail:
       store_id_present: store_id IS NOT NULL
-      open_date_present: open_date IS NOT NULL
-      selling_area_positive: selling_area_m2 > 0
+      open_date_present: is_virtual OR open_date IS NOT NULL
+      selling_area_positive: is_virtual OR selling_area_m2 > 0
 
   - name: core_products
     layer: silver
-    comment: Product master data, one row per product, with category, list price, unit cost and soft-delete flag.
+    comment: Product master data, one row per product, with category, subcategory, brand, list price, unit cost, case size and soft-delete flag.
     sql: silver/core_products.sql
     write: merge
     keys: [product_id]
@@ -66,14 +66,14 @@ tables:
   # filtered by the user's regions, unit cost masked unless the user may see costs.
   - name: dim_store
     layer: gold
-    comment: Store dimension (SCD Type 2) shared by every domain; join is_current for current attributes.
+    comment: Store dimension (SCD Type 2) shared by every domain; join is_current for current attributes. is_virtual marks the online store S900 (never comparable).
     sql: gold/dim_store.sql
     write: replace
     column_tags:
       region: {row_scope: region}
     expect_or_fail:
       store_id_present: store_id IS NOT NULL
-      selling_area_positive: selling_area_m2 > 0
+      selling_area_positive: is_virtual OR selling_area_m2 > 0
 
   - name: dim_product
     layer: gold
@@ -93,3 +93,10 @@ tables:
     write: replace
     expect_or_fail:
       date_present: date IS NOT NULL
+
+# ---------------------------------------------------------------------- retire (phase 3)
+# Master data moved from the till's copy (pos) to mdm; the new bronze tables load in full
+# on their first run. Dropped IF EXISTS with the silver build; remove once PROD has run it.
+retire:
+  - {schema: bronze, name: core_pos_stores, type: table}
+  - {schema: bronze, name: core_pos_products, type: table}

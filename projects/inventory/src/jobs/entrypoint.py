@@ -61,17 +61,20 @@ def cmd_quality_checks(args, project: Path) -> None:
 
     gold = qualified_name(args.catalog, args.gold_schema, "fct_inventory_stock_day")
     on_hand = qualified_name(args.catalog, args.silver_schema, "inventory_stock_on_hand")
+    stores = qualified_name(args.catalog, args.gold_schema, "dim_store")
     checks = [
         Check("gold_daily_not_empty", f"SELECT COUNT(*) FROM {gold}", expect_positive()),
         Check(
             "latest_stock_matches_source",
             # the gold running sum on the latest day must equal what the source keeps
-            f"SELECT COUNT(*) FROM {on_hand} AS h FULL OUTER JOIN "
+            f"SELECT COUNT(*) FROM (SELECT h0.* FROM {on_hand} AS h0 JOIN {stores} AS s "
+            "ON s.store_id = h0.location_id AND s.is_current AND NOT s.is_virtual) AS h "
+            "FULL OUTER JOIN "
             f"(SELECT store_id, product_id, closing_stock FROM {gold} WHERE is_latest) AS g "
-            "ON g.store_id = h.store_id AND g.product_id = h.product_id "
+            "ON g.store_id = h.location_id AND g.product_id = h.product_id "
             "WHERE g.closing_stock IS DISTINCT FROM h.quantity",
             expect_zero(),
-            "gold closing stock on the latest day = source stock_on_hand, per store and product",
+            "gold closing stock on the latest day = source stock_on_hand per store and product",
         ),
     ]
     spark = spark_session()

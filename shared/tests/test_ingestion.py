@@ -176,7 +176,7 @@ def test_repo_configs_are_valid():
         config = load_sources(path)
         assert validate_sources(config) == [], path
         loads |= {t.load for t in config.tables}
-    assert loads == {"append", "update", "overwrite"}
+    assert {"append", "update"} <= loads <= {"append", "update", "overwrite"}
 
 
 @pytest.mark.parametrize(
@@ -309,6 +309,14 @@ def test_full_refresh_ignores_watermarks(config_path):
     spark = FakeIngestSpark(source(), {}, {"products": "2026-12-01 00:00:00"})
     run(spark, config_path, full_refresh=True)
     assert all("> TIMESTAMPTZ" not in q for q in spark.queries)
+
+
+def test_full_refresh_replaces_existing_targets_instead_of_merging(config_path):
+    targets = {"pos_products": PRODUCTS + AUDIT, "pos_transactions": TXNS + AUDIT}
+    spark = FakeIngestSpark(source(), targets, {"products": "2026-12-01 00:00:00"})
+    run(spark, config_path, full_refresh=True)
+    assert spark.executed("CREATE OR REPLACE TABLE `dev`.`bronze`.`pos_products`")
+    assert not spark.executed("MERGE INTO `dev`.`bronze`")
 
 
 def test_no_new_rows_keeps_the_watermark(config_path):

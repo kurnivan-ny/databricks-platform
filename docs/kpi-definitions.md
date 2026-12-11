@@ -57,6 +57,8 @@ that month.
 | S006 Airport Outlet | 2026-03-01 | 2026-03 | 2027-03 |
 
 SSSG includes only comparable stores that have prior-year data, on both sides of the ratio.
+Only physical stores count: the virtual online store `S900` (`dim_store.is_virtual`) and online
+sales (`channel = 'ONLINE'`) are never part of the store KPIs.
 
 ## Prior year and year-on-year
 

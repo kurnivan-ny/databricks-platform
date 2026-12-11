@@ -36,7 +36,8 @@ class FakeSpark:
         self.columns = list(columns)  # what spark.table(<view>).columns returns
 
     def table(self, name: str):
-        return type("Frame", (), {"columns": self.columns})()
+        dtypes = [(c, "string") for c in self.columns]
+        return type("Frame", (), {"columns": self.columns, "dtypes": dtypes})()
 
     def sql(self, statement: str) -> FakeResult:
         self.statements.append(statement)

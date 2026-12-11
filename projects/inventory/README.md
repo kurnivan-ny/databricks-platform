@@ -28,10 +28,12 @@ deploying user.
 | Layer | Table | How it is written |
 |---|---|---|
 | bronze | `inventory_stock_movements` | append by `created_at`, insert-only on `movement_id` |
-| bronze | `inventory_stock_on_hand` | update by `updated_at` (store, product) |
+| bronze | `inventory_stock_on_hand` | update by `updated_at` (location, product; `on_order` quantity) |
 | silver | same two tables | merge on keys |
 | gold | `fct_inventory_stock_day` | replace: closing stock per store, product and day (keys, measures, `region`), with last year (`*_py`); store and product attributes come from core's `dim_store` / `dim_product` via metric-view joins |
 | semantic | metric view `inventory_metrics` | all KPI formulas |
+
+**Locations (phase 3).** The source keys stock by `location_id` (store or DC) and has nine movement types (`DC_RECEIPT`, `DC_ISSUE`, `SHRINK`, `DAMAGE`, `COUNT_ADJ` are new). Silver keeps every location with `location_type`; `fct_inventory_stock_day` and every KPI read **stores only**, so their meaning is unchanged (shrink, damage and count adjustments lower closing stock). DC stock comes with the SCM domain; `stock_counts` and `lost_sales` are not ingested yet.
 
 **Check that stops the job:** gold closing stock = stock on hand in the source.
 

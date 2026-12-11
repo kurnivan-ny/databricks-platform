@@ -61,6 +61,7 @@ def daily_tasks(quality_checks: bool = True) -> list[dict[str, object]]:
                 "--secret-scope=${var.neon_secret_scope}",
                 "--snapshot-from=${var.bronze_snapshot_from}",
                 "--refresh-snapshot={{job.parameters.refresh_bronze_snapshot}}",
+                "--full-refresh={{job.parameters.full_refresh}}",
                 run_id,
             ],
             None,
@@ -121,7 +122,11 @@ def daily_job(
         "description": description,
         "max_concurrent_runs": 1,
         # DEV only: true re-copies the frozen bronze snapshot from PROD.
-        "parameters": [{"name": "refresh_bronze_snapshot", "default": "false"}],
+        # full_refresh: true reloads every bronze table from the source (after a re-seed).
+        "parameters": [
+            {"name": "refresh_bronze_snapshot", "default": "false"},
+            {"name": "full_refresh", "default": "false"},
+        ],
         # dev: paused by the target preset; prod: active.
         "schedule": {"quartz_cron_expression": cron, "timezone_id": "UTC"},
         "environments": [

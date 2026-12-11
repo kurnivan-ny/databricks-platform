@@ -23,7 +23,7 @@ tables:
   # ------------------------------------------------------------------ silver (clean)
   - name: sales_transaction_lines
     layer: silver
-    comment: One row per receipt line; amounts are positive for sales and returns, txn_type tells them apart.
+    comment: One row per receipt line; amounts are positive for sales and returns, txn_type tells them apart. Carries channel (STORE or ONLINE; online without a store books to S900), customer_id, fulfillment_type and promo_id.
     sql: silver/sales_transaction_lines.sql
     write: merge
     keys: [txn_id, line_no]
@@ -31,6 +31,7 @@ tables:
       txn_id_present: txn_id IS NOT NULL
       store_id_present: store_id IS NOT NULL
       valid_txn_type: txn_type IN ('SALE', 'RETURN')
+      valid_channel: channel IN ('STORE', 'ONLINE')
       positive_quantity: quantity > 0
       valid_discount: discount_amount BETWEEN 0 AND gross_amount
       return_has_original: txn_type <> 'RETURN' OR original_txn_id IS NOT NULL
@@ -52,7 +53,7 @@ tables:
   # filtered by the user's regions, cost columns masked unless the user may see costs.
   - name: fct_sales_store_day
     layer: gold
-    comment: Additive sales and footfall measures per store and business day.
+    comment: Additive sales and footfall measures per store, business day and channel (STORE or ONLINE; traffic is STORE only). Online without a fulfilling store books to the virtual store S900.
     sql: gold/fct_sales_store_day.sql
     write: replace
     column_tags:
@@ -63,7 +64,7 @@ tables:
 
   - name: fct_sales_store_month
     layer: gold
-    comment: Month fact kept for like-for-like last year and the comparable-store rule, with base measures per store and month with comparable flag and like-for-like prior-year measures. Source of the sales_store_metrics metric view.
+    comment: Month fact (STORE channel only, physical stores) kept for like-for-like last year and the comparable-store rule, with base measures per store and month with comparable flag and like-for-like prior-year measures. Source of the sales_store_metrics metric view.
     sql: gold/fct_sales_store_month.sql
     write: replace
     column_tags:

@@ -59,6 +59,13 @@ daily fact cannot express in a metric view. The old tables (`sales_store_daily`,
 `silver.sales_stores`, ...) are no longer built and not yet dropped: they are listed in the
 commented `retire:` block of `tables.yml` for phase 2.3.
 
+**Channels (phase 3).** Receipts carry `channel` (`STORE`/`ONLINE`), `customer_id`,
+`fulfillment_type`, and lines `promo_id`. An online order without a fulfilling store books to
+the virtual store `S900 Online`. `fct_sales_store_day` has one row per store, day and channel;
+the month facts and so every store KPI (sales per m2, conversion, ATV, same-store sales
+growth) read the `STORE` channel only, and virtual stores are never comparable. Online sales
+are in the day fact until a channel view is added.
+
 **Data quality** (`src/quality/dq_checks.yml`, run by `platform_common.dq` with
 [DQX](https://databrickslabs.github.io/dqx/) 0.17.0): rules per table with level `error` or
 `warn`. Results per rule land in `<catalog>.ops.dq_results`, sample failing rows in
