@@ -225,6 +225,14 @@ def validate_dq_config(config: DQConfig) -> list[str]:
                         f"{label} {name}: is_in_list reads bare strings as columns; "
                         f"quote literals like \"'{bare[0]}'\""
                     )
+            # An unquoted comma in a YAML flow mapping (msg: a, b) silently becomes an extra
+            # argument with no value; DQX then rejects the whole table at run time.
+            empty = [k for k, v in (body.get("arguments") or {}).items() if v is None]
+            if empty:
+                problems.append(
+                    f"{label} {name}: argument {empty[0]!r} has no value "
+                    "(quote text that contains a comma)"
+                )
     return problems
 
 

@@ -8,6 +8,8 @@ datasets:
 - {name: store_metrics, display: Store metrics (metric view), metric_view: sales_store_metrics}
 - {name: store_trend, display: 'Store metrics, all months (trend charts)', metric_view: sales_store_metrics}
 - {name: category_metrics, display: Category metrics (metric view), metric_view: sales_category_metrics}
+- {name: online_metrics, display: Online metrics (metric view), metric_view: sales_channel_metrics}
+- {name: online_trend, display: 'Online metrics, all months (trend charts)', metric_view: sales_channel_metrics}
 - data_status: sales
   extra: |
     SELECT sort_order, item, detail FROM __CATALOG__.__SEMANTIC_SCHEMA__.sales_data_coverage
@@ -87,6 +89,38 @@ datasets:
       @yoy(asp_yoy)
     FROM per_store
     ORDER BY traffic DESC
+- name: scorecard_online
+  display: Online sales scorecard
+  parameters: [period]
+  sql: |
+    WITH per_store AS (
+      SELECT
+        store_name,
+        region,
+        MEASURE(online_net_sales) AS online_net_sales,
+        MEASURE(online_net_sales_yoy) AS online_net_sales_yoy,
+        MEASURE(online_sales_orders) AS online_sales_orders,
+        MEASURE(online_aov) AS online_aov,
+        MEASURE(online_aov_yoy) AS online_aov_yoy,
+        MEASURE(click_collect_share) AS click_collect_share,
+        MEASURE(online_return_rate) AS online_return_rate
+      FROM sales_channel_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+      GROUP BY store_name, region
+    )
+    SELECT
+      store_name,
+      region,
+      online_net_sales,
+      @yoy(online_net_sales_yoy),
+      online_sales_orders,
+      online_aov,
+      @yoy(online_aov_yoy),
+      click_collect_share,
+      online_return_rate
+    FROM per_store
+    WHERE online_net_sales IS NOT NULL
+    ORDER BY online_net_sales DESC
 - name: movers_store
   display: Biggest movers by store
   parameters: [period, store_type]
@@ -429,6 +463,146 @@ pages:
     - [asp_yoy, ASP YoY, null, yoy]
     title: Store performance scorecard
     description: Filtered months · — = no data for the same months last year
+- name: online
+  title: Online
+  widgets:
+  - type: text
+    name: online_header
+    at: [0, 0, 9, 2]
+    markdown: |-
+      ## Online
+
+      Web orders by delivery or click and collect, against the same months last year. Online sales never enter sales per m², conversion, ATV or same-store sales growth. Orders shipped from a DC book to the virtual store *S900 Online*.
+  - type: freshness
+    name: online_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_online_net_sales
+    at: [0, 2, 2, 4]
+    dataset: online_metrics
+    measure: online_net_sales
+    target: online_net_sales_py
+    title: Online net sales
+    description: Excl. VAT
+    format: usd
+  - type: kpi
+    name: kpi_online_share
+    at: [2, 2, 2, 4]
+    dataset: online_metrics
+    measure: online_share
+    target: online_share_py
+    title: Online share
+    description: Share of net sales, all channels
+    format: pct
+  - type: kpi
+    name: kpi_online_orders
+    at: [4, 2, 2, 4]
+    dataset: online_metrics
+    measure: online_sales_orders
+    target: online_sales_orders_py
+    title: Online orders
+    description: Receipts with lines
+    format: num2
+  - type: kpi
+    name: kpi_online_aov
+    at: [6, 2, 2, 4]
+    dataset: online_metrics
+    measure: online_aov
+    target: online_aov_py
+    title: Online AOV
+    description: Net sales ÷ orders
+    format: usd
+  - type: kpi
+    name: kpi_click_collect_share
+    at: [8, 2, 2, 4]
+    dataset: online_metrics
+    measure: click_collect_share
+    target: click_collect_share_py
+    title: Click & collect share
+    description: Share of online orders
+    format: pct
+  - type: kpi
+    name: kpi_online_return_rate
+    at: [10, 2, 2, 4]
+    dataset: online_metrics
+    measure: online_return_rate
+    target: online_return_rate_py
+    title: Online return rate
+    description: Lower is better
+    format: pct
+    better: down
+  - type: trend
+    name: online_net_sales_trend
+    at: [0, 6, 8, 6]
+    dataset: online_trend
+    series:
+    - [online_net_sales, Online net sales]
+    - [online_net_sales_py, Online net sales LY]
+    title: Online net sales vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: usd
+  - type: month_bars
+    name: online_share_trend
+    at: [8, 6, 4, 6]
+    dataset: online_trend
+    measure: [online_share, Online share]
+    title: Online share by month
+    description: All months · share of net sales
+    format: pct
+  - type: trend
+    name: online_orders_trend
+    at: [0, 12, 6, 6]
+    dataset: online_trend
+    series:
+    - [online_sales_orders, Online orders]
+    - [online_sales_orders_py, Online orders LY]
+    title: Online orders vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: num2
+  - type: trend
+    name: online_aov_trend
+    at: [6, 12, 6, 6]
+    dataset: online_trend
+    series:
+    - [online_aov, Online AOV]
+    - [online_aov_py, Online AOV LY]
+    title: Online AOV vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: usd
+  - type: area
+    name: online_by_source
+    at: [0, 18, 6, 6]
+    dataset: online_trend
+    measure: [online_net_sales, Online net sales]
+    colour_by: [fulfilment_source, Fulfilled from]
+    title: Online net sales by fulfilment
+    description: All months · stacked, store vs shipped from a DC
+    format: usd
+  - type: bars
+    name: online_net_sales_by_store
+    at: [6, 18, 6, 6]
+    dataset: online_metrics
+    category: [store_name, Store]
+    measure: [online_net_sales, Online net sales]
+    title: Online net sales by store
+    description: Highest first · fulfilling store or S900 Online
+    format: usd
+  - type: scorecard
+    name: online_scorecard
+    at: [0, 24, 12, 5]
+    dataset: scorecard_online
+    columns:
+    - [store_name, Store]
+    - [region, Region]
+    - [online_net_sales, Online net sales, usd]
+    - [online_net_sales_yoy, Online net sales YoY, null, yoy]
+    - [online_sales_orders, Orders, num2]
+    - [online_aov, AOV, usd]
+    - [online_aov_yoy, AOV YoY, null, yoy]
+    - [click_collect_share, Click & collect, pct]
+    - [online_return_rate, Return rate, pct]
+    title: Online sales scorecard
+    description: Filtered months · — = no data for the same months last year
 - name: about
   title: About
   widgets:
@@ -457,6 +631,7 @@ pages:
       - **CY vs LY:** every KPI card shows the current value, last year (**LY**) and the change %. LY means the same stores and the same calendar days one year earlier.
       - **Charts:** blue is this year, grey is last year.
       - **Comparable stores** have traded 12 full calendar months; only they count towards SSSG.
+      - **Online page:** follows month, region and store, not store type (online has no comparable-store rule). Orders shipped from a DC book to *S900 Online*, which has no region and shows only without a region filter.
       - **Money** is in USD, net of VAT.
       - **Ratios** are ratios of sums at the level you filter to, never averages of per-store ratios.
   - type: text
@@ -484,17 +659,30 @@ pages:
       - **UPT:** units sold ÷ transactions.
       - **ASP:** net sales ÷ units sold, so ATV = UPT × ASP.
   - type: text
+    name: about_kpis_online
+    at: [0, 11, 12, 3]
+    markdown: |
+      ### KPI definitions: online
+
+      - **Online net sales:** net sales of the online channel (orders and their returns), excl. VAT.
+      - **Online share:** online net sales ÷ net sales of all channels.
+      - **Online orders:** online sales receipts with lines (returns excluded).
+      - **Online AOV:** online net sales ÷ online orders.
+      - **Click & collect share:** online orders collected in store ÷ online orders (the rest are home deliveries).
+      - **Online return rate:** online returns ÷ online gross sales.
+      - Online sales stay out of the store KPIs (sales per m², conversion, ATV, UPT, ASP) and of same-store sales growth.
+  - type: text
     name: about_lineage
-    at: [0, 11, 12, 2]
+    at: [0, 14, 12, 2]
     markdown: |
       ### Where the data comes from
 
-      The point-of-sale database in Neon (receipts and door counters; stores and products come from the shared core dimensions) → **bronze** (JDBC, incremental) → **silver** (cleaned, invalid rows quarantined) → **gold** (sales facts per store and day, store and month, category and month) → **metric views** (`sales_store_metrics`, `sales_category_metrics`) → this dashboard.
+      The point-of-sale database in Neon (receipts and door counters; stores and products come from the shared core dimensions) → **bronze** (JDBC, incremental) → **silver** (cleaned, invalid rows quarantined) → **gold** (sales facts per store and day, store and month, category and month, product and day, channel and month) → **metric views** (`sales_store_metrics`, `sales_category_metrics`, `sales_channel_metrics`) → this dashboard.
 
       Every KPI is defined once, in the metric views, so this dashboard, SQL and Genie return the same numbers. Full definitions: `docs/kpi-definitions.md` in the [databricks-platform repository](https://github.com/kurnivan-ny/databricks-platform).
   - type: text
     name: about_owner
-    at: [0, 13, 12, 2]
+    at: [0, 16, 12, 2]
     markdown: |
       ### Owner & support
 
@@ -511,8 +699,8 @@ pages:
     title: Month
     widget: date_range
     field: month
-    fields_on: [store_metrics, category_metrics]
-    params_on: [scorecard_sales, scorecard_store, movers_store, movers_category]
+    fields_on: [store_metrics, category_metrics, online_metrics]
+    params_on: [scorecard_sales, scorecard_store, scorecard_online, movers_store, movers_category]
     param: period
     default: last_3_complete_months
   - type: filter
@@ -521,7 +709,7 @@ pages:
     title: Region
     widget: multi_select
     field: region
-    fields_on: [store_metrics, category_metrics, store_trend, scorecard_sales, scorecard_store, movers_store]
+    fields_on: [store_metrics, category_metrics, store_trend, online_metrics, online_trend, scorecard_sales, scorecard_store, scorecard_online, movers_store]
     params_on: [movers_category]
     param: region
   - type: filter
@@ -530,7 +718,7 @@ pages:
     title: Store
     widget: multi_select
     field: store_name
-    fields_on: [store_metrics, category_metrics, store_trend, scorecard_sales, scorecard_store, movers_store]
+    fields_on: [store_metrics, category_metrics, store_trend, online_metrics, online_trend, scorecard_sales, scorecard_store, scorecard_online, movers_store]
     params_on: [movers_category]
     param: store
   - type: filter

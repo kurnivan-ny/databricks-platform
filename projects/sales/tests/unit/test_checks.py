@@ -67,4 +67,11 @@ def test_build_checks_targets_catalog_and_metric_views():
     sql = "\n".join(c.sql for c in checks)
     assert "`prod`.`semantic`.`sales_store_metrics`" in sql
     assert "`prod`.`semantic`.`sales_category_metrics`" in sql
+    assert "`prod`.`semantic`.`sales_channel_metrics`" in sql
+    assert {
+        "product_day_matches_store_day",
+        "channel_month_matches_store_day",
+        "store_month_excludes_online",
+        "online_metric_view_matches_gold",
+    } <= {c.name for c in checks}
     assert "dev" not in sql

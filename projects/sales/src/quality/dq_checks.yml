@@ -201,3 +201,40 @@ tables:
         dimension: completeness
         criticality: warn
         check: {function: sql_expression, arguments: {expression: channel <> 'STORE' OR transactions = 0 OR traffic > 0, msg: sales on a day without door-counter data}}
+
+  - table: fct_sales_product_day
+    layer: gold
+    checks:
+      - name: store_product_day_channel_unique
+        description: One row per store, product, day and channel
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, product_id, business_date, channel]}}
+      - name: net_sales_reconciles
+        description: Net sales = gross sales - discounts - returns
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: abs(net_sales - (gross_sales - discounts - returns)) < 0.005, msg: net_sales does not reconcile}}
+      - name: units_not_negative
+        description: Units sold and returned are not below zero
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: units_sold >= 0 AND units_returned >= 0, msg: negative units}}
+
+  - table: fct_sales_channel_month
+    layer: gold
+    checks:
+      - name: store_month_channel_unique
+        description: One row per store, month and channel
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, month, channel]}}
+      - name: click_collect_only_online
+        description: Click-and-collect receipts exist for the online channel only and never exceed its receipts
+        dimension: consistency
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: click_collect_transactions = 0 OR (channel = 'ONLINE' AND click_collect_transactions <= transactions), msg: click-and-collect receipts do not fit the channel}}
+

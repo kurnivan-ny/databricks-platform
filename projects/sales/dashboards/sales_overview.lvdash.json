@@ -16,6 +16,16 @@
       "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_category_metrics"
     },
     {
+      "name": "online_metrics",
+      "displayName": "Online metrics (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_channel_metrics"
+    },
+    {
+      "name": "online_trend",
+      "displayName": "Online metrics, all months (trend charts)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_channel_metrics"
+    },
+    {
       "name": "data_freshness",
       "displayName": "Data freshness",
       "queryLines": [
@@ -182,6 +192,59 @@
             "values": {
               "dataType": "STRING",
               "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "scorecard_online",
+      "displayName": "Online sales scorecard",
+      "queryLines": [
+        "WITH per_store AS (\n",
+        "  SELECT\n",
+        "    store_name,\n",
+        "    region,\n",
+        "    MEASURE(online_net_sales) AS online_net_sales,\n",
+        "    MEASURE(online_net_sales_yoy) AS online_net_sales_yoy,\n",
+        "    MEASURE(online_sales_orders) AS online_sales_orders,\n",
+        "    MEASURE(online_aov) AS online_aov,\n",
+        "    MEASURE(online_aov_yoy) AS online_aov_yoy,\n",
+        "    MEASURE(click_collect_share) AS click_collect_share,\n",
+        "    MEASURE(online_return_rate) AS online_return_rate\n",
+        "  FROM sales_channel_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "  GROUP BY store_name, region\n",
+        ")\n",
+        "SELECT\n",
+        "  store_name,\n",
+        "  region,\n",
+        "  online_net_sales,\n",
+        "  CASE WHEN online_net_sales_yoy IS NULL THEN '—' ELSE format_string('%+.1f%%', ROUND(CAST(online_net_sales_yoy AS DOUBLE) * 100, 1) + 0.0) END AS online_net_sales_yoy,\n",
+        "  online_sales_orders,\n",
+        "  online_aov,\n",
+        "  CASE WHEN online_aov_yoy IS NULL THEN '—' ELSE format_string('%+.1f%%', ROUND(CAST(online_aov_yoy AS DOUBLE) * 100, 1) + 0.0) END AS online_aov_yoy,\n",
+        "  click_collect_share,\n",
+        "  online_return_rate\n",
+        "FROM per_store\n",
+        "WHERE online_net_sales IS NOT NULL\n",
+        "ORDER BY online_net_sales DESC\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
             }
           }
         }
@@ -3265,6 +3328,1296 @@
       ]
     },
     {
+      "name": "online",
+      "displayName": "Online",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "online_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Online\n",
+                "\n",
+                "Web orders by delivery or click and collect, against the same months last year. Online sales never enter sales per m², conversion, ATV or same-store sales growth. Orders shipped from a DC book to the virtual store *S900 Online*."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "online_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_freshness",
+                  "fields": [
+                    {
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
+                    {
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{refreshed_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Daily 06:00 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_online_net_sales",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "online_metrics",
+                  "fields": [
+                    {
+                      "name": "online_net_sales",
+                      "expression": "MEASURE(`online_net_sales`)"
+                    },
+                    {
+                      "name": "online_net_sales_py",
+                      "expression": "MEASURE(`online_net_sales_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "online_net_sales",
+                  "displayName": "Online net sales",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "online_net_sales_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Online net sales",
+                "showDescription": true,
+                "description": "Excl. VAT"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_online_share",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "online_metrics",
+                  "fields": [
+                    {
+                      "name": "online_share",
+                      "expression": "MEASURE(`online_share`)"
+                    },
+                    {
+                      "name": "online_share_py",
+                      "expression": "MEASURE(`online_share_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "online_share",
+                  "displayName": "Online share",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "online_share_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Online share",
+                "showDescription": true,
+                "description": "Share of net sales, all channels"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_online_orders",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "online_metrics",
+                  "fields": [
+                    {
+                      "name": "online_sales_orders",
+                      "expression": "MEASURE(`online_sales_orders`)"
+                    },
+                    {
+                      "name": "online_sales_orders_py",
+                      "expression": "MEASURE(`online_sales_orders_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "online_sales_orders",
+                  "displayName": "Online orders",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "online_sales_orders_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Online orders",
+                "showDescription": true,
+                "description": "Receipts with lines"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_online_aov",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "online_metrics",
+                  "fields": [
+                    {
+                      "name": "online_aov",
+                      "expression": "MEASURE(`online_aov`)"
+                    },
+                    {
+                      "name": "online_aov_py",
+                      "expression": "MEASURE(`online_aov_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "online_aov",
+                  "displayName": "Online AOV",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "online_aov_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Online AOV",
+                "showDescription": true,
+                "description": "Net sales ÷ orders"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_click_collect_share",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "online_metrics",
+                  "fields": [
+                    {
+                      "name": "click_collect_share",
+                      "expression": "MEASURE(`click_collect_share`)"
+                    },
+                    {
+                      "name": "click_collect_share_py",
+                      "expression": "MEASURE(`click_collect_share_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "click_collect_share",
+                  "displayName": "Click & collect share",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "click_collect_share_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Click & collect share",
+                "showDescription": true,
+                "description": "Share of online orders"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_online_return_rate",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "online_metrics",
+                  "fields": [
+                    {
+                      "name": "online_return_rate",
+                      "expression": "MEASURE(`online_return_rate`)"
+                    },
+                    {
+                      "name": "online_return_rate_py",
+                      "expression": "MEASURE(`online_return_rate_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "online_return_rate",
+                  "displayName": "Online return rate",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "online_return_rate_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Online return rate",
+                "showDescription": true,
+                "description": "Lower is better"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "online_net_sales_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "online_trend",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "online_net_sales",
+                      "expression": "MEASURE(`online_net_sales`)"
+                    },
+                    {
+                      "name": "online_net_sales_py",
+                      "expression": "MEASURE(`online_net_sales_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "online_net_sales",
+                      "displayName": "Online net sales"
+                    },
+                    {
+                      "fieldName": "online_net_sales_py",
+                      "displayName": "Online net sales LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Online net sales vs last year",
+                "showDescription": true,
+                "description": "All months · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 8,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "online_share_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "online_trend",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "online_share",
+                      "expression": "MEASURE(`online_share`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "online_share",
+                  "displayName": "Online share",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Online share by month",
+                "showDescription": true,
+                "description": "All months · share of net sales"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 6,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "online_orders_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "online_trend",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "online_sales_orders",
+                      "expression": "MEASURE(`online_sales_orders`)"
+                    },
+                    {
+                      "name": "online_sales_orders_py",
+                      "expression": "MEASURE(`online_sales_orders_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "online_sales_orders",
+                      "displayName": "Online orders"
+                    },
+                    {
+                      "fieldName": "online_sales_orders_py",
+                      "displayName": "Online orders LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Online orders vs last year",
+                "showDescription": true,
+                "description": "All months · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "online_aov_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "online_trend",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "online_aov",
+                      "expression": "MEASURE(`online_aov`)"
+                    },
+                    {
+                      "name": "online_aov_py",
+                      "expression": "MEASURE(`online_aov_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "online_aov",
+                      "displayName": "Online AOV"
+                    },
+                    {
+                      "fieldName": "online_aov_py",
+                      "displayName": "Online AOV LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Online AOV vs last year",
+                "showDescription": true,
+                "description": "All months · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "online_by_source",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "online_trend",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "fulfilment_source",
+                      "expression": "`fulfilment_source`"
+                    },
+                    {
+                      "name": "online_net_sales",
+                      "expression": "MEASURE(`online_net_sales`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "area",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "online_net_sales",
+                  "displayName": "Online net sales",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "fulfilment_source",
+                  "displayName": "Fulfilled from",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Online net sales by fulfilment",
+                "showDescription": true,
+                "description": "All months · stacked, store vs shipped from a DC"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "online_net_sales_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "online_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "online_net_sales",
+                      "expression": "MEASURE(`online_net_sales`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "online_net_sales",
+                  "displayName": "Online net sales",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Online net sales by store",
+                "showDescription": true,
+                "description": "Highest first · fulfilling store or S900 Online"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 18,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "online_scorecard",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "scorecard_online",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "online_net_sales",
+                      "expression": "`online_net_sales`"
+                    },
+                    {
+                      "name": "online_net_sales_yoy",
+                      "expression": "`online_net_sales_yoy`"
+                    },
+                    {
+                      "name": "online_sales_orders",
+                      "expression": "`online_sales_orders`"
+                    },
+                    {
+                      "name": "online_aov",
+                      "expression": "`online_aov`"
+                    },
+                    {
+                      "name": "online_aov_yoy",
+                      "expression": "`online_aov_yoy`"
+                    },
+                    {
+                      "name": "click_collect_share",
+                      "expression": "`click_collect_share`"
+                    },
+                    {
+                      "name": "online_return_rate",
+                      "expression": "`online_return_rate`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region"
+                  },
+                  {
+                    "fieldName": "online_net_sales",
+                    "displayName": "Online net sales",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "online_net_sales_yoy",
+                    "displayName": "Online net sales YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "online_sales_orders",
+                    "displayName": "Orders",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 2
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "online_aov",
+                    "displayName": "AOV",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "online_aov_yoy",
+                    "displayName": "AOV YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "click_collect_share",
+                    "displayName": "Click & collect",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "online_return_rate",
+                    "displayName": "Return rate",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Online sales scorecard",
+                "showDescription": true,
+                "description": "Filtered months · — = no data for the same months last year"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 24,
+            "width": 12,
+            "height": 5
+          }
+        }
+      ]
+    },
+    {
       "name": "about",
       "displayName": "About",
       "pageType": "PAGE_TYPE_CANVAS",
@@ -3407,6 +4760,7 @@
                 "- **CY vs LY:** every KPI card shows the current value, last year (**LY**) and the change %. LY means the same stores and the same calendar days one year earlier.\n",
                 "- **Charts:** blue is this year, grey is last year.\n",
                 "- **Comparable stores** have traded 12 full calendar months; only they count towards SSSG.\n",
+                "- **Online page:** follows month, region and store, not store type (online has no comparable-store rule). Orders shipped from a DC book to *S900 Online*, which has no region and shows only without a region filter.\n",
                 "- **Money** is in USD, net of VAT.\n",
                 "- **Ratios** are ratios of sums at the level you filter to, never averages of per-store ratios.\n"
               ]
@@ -3467,12 +4821,36 @@
         },
         {
           "widget": {
+            "name": "about_kpis_online",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### KPI definitions: online\n",
+                "\n",
+                "- **Online net sales:** net sales of the online channel (orders and their returns), excl. VAT.\n",
+                "- **Online share:** online net sales ÷ net sales of all channels.\n",
+                "- **Online orders:** online sales receipts with lines (returns excluded).\n",
+                "- **Online AOV:** online net sales ÷ online orders.\n",
+                "- **Click & collect share:** online orders collected in store ÷ online orders (the rest are home deliveries).\n",
+                "- **Online return rate:** online returns ÷ online gross sales.\n",
+                "- Online sales stay out of the store KPIs (sales per m², conversion, ATV, UPT, ASP) and of same-store sales growth.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 12,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
             "name": "about_lineage",
             "multilineTextboxSpec": {
               "lines": [
                 "### Where the data comes from\n",
                 "\n",
-                "The point-of-sale database in Neon (receipts and door counters; stores and products come from the shared core dimensions) → **bronze** (JDBC, incremental) → **silver** (cleaned, invalid rows quarantined) → **gold** (sales facts per store and day, store and month, category and month) → **metric views** (`sales_store_metrics`, `sales_category_metrics`) → this dashboard.\n",
+                "The point-of-sale database in Neon (receipts and door counters; stores and products come from the shared core dimensions) → **bronze** (JDBC, incremental) → **silver** (cleaned, invalid rows quarantined) → **gold** (sales facts per store and day, store and month, category and month, product and day, channel and month) → **metric views** (`sales_store_metrics`, `sales_category_metrics`, `sales_channel_metrics`) → this dashboard.\n",
                 "\n",
                 "Every KPI is defined once, in the metric views, so this dashboard, SQL and Genie return the same numbers. Full definitions: `docs/kpi-definitions.md` in the [databricks-platform repository](https://github.com/kurnivan-ny/databricks-platform).\n"
               ]
@@ -3480,7 +4858,7 @@
           },
           "position": {
             "x": 0,
-            "y": 11,
+            "y": 14,
             "width": 12,
             "height": 2
           }
@@ -3500,7 +4878,7 @@
           },
           "position": {
             "x": 0,
-            "y": 13,
+            "y": 16,
             "width": 12,
             "height": 2
           }
@@ -3544,6 +4922,19 @@
                 }
               },
               {
+                "name": "filter_month_online_metrics",
+                "query": {
+                  "datasetName": "online_metrics",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_month_scorecard_sales",
                 "query": {
                   "datasetName": "scorecard_sales",
@@ -3560,6 +4951,19 @@
                 "name": "filter_month_scorecard_store",
                 "query": {
                   "datasetName": "scorecard_store",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_scorecard_online",
+                "query": {
+                  "datasetName": "scorecard_online",
                   "parameters": [
                     {
                       "name": "period",
@@ -3612,12 +5016,21 @@
                     "queryName": "filter_month_category_metrics"
                   },
                   {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_online_metrics"
+                  },
+                  {
                     "parameterName": "period",
                     "queryName": "filter_month_scorecard_sales"
                   },
                   {
                     "parameterName": "period",
                     "queryName": "filter_month_scorecard_store"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_online"
                   },
                   {
                     "parameterName": "period",
@@ -3699,6 +5112,32 @@
                 }
               },
               {
+                "name": "filter_region_online_metrics",
+                "query": {
+                  "datasetName": "online_metrics",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_online_trend",
+                "query": {
+                  "datasetName": "online_trend",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_region_scorecard_sales",
                 "query": {
                   "datasetName": "scorecard_sales",
@@ -3715,6 +5154,19 @@
                 "name": "filter_region_scorecard_store",
                 "query": {
                   "datasetName": "scorecard_store",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_scorecard_online",
+                "query": {
+                  "datasetName": "scorecard_online",
                   "fields": [
                     {
                       "name": "region",
@@ -3774,12 +5226,27 @@
                   {
                     "fieldName": "region",
                     "displayName": "Region",
+                    "queryName": "filter_region_online_metrics"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_online_trend"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
                     "queryName": "filter_region_scorecard_sales"
                   },
                   {
                     "fieldName": "region",
                     "displayName": "Region",
                     "queryName": "filter_region_scorecard_store"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_scorecard_online"
                   },
                   {
                     "fieldName": "region",
@@ -3849,6 +5316,32 @@
                 }
               },
               {
+                "name": "filter_store_online_metrics",
+                "query": {
+                  "datasetName": "online_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_online_trend",
+                "query": {
+                  "datasetName": "online_trend",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_store_scorecard_sales",
                 "query": {
                   "datasetName": "scorecard_sales",
@@ -3865,6 +5358,19 @@
                 "name": "filter_store_scorecard_store",
                 "query": {
                   "datasetName": "scorecard_store",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_scorecard_online",
+                "query": {
+                  "datasetName": "scorecard_online",
                   "fields": [
                     {
                       "name": "store_name",
@@ -3924,12 +5430,27 @@
                   {
                     "fieldName": "store_name",
                     "displayName": "Store",
+                    "queryName": "filter_store_online_metrics"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_online_trend"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
                     "queryName": "filter_store_scorecard_sales"
                   },
                   {
                     "fieldName": "store_name",
                     "displayName": "Store",
                     "queryName": "filter_store_scorecard_store"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_scorecard_online"
                   },
                   {
                     "fieldName": "store_name",

@@ -93,6 +93,9 @@ def test_dashboard_datasets_are_tokenised_metric_views(dashboard):
         # same metric view, not bound to the month filter: trend charts keep every month
         "store_trend": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_store_metrics",
         "category_metrics": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_category_metrics",
+        # phase 8: online / omnichannel (store x month x channel), with an all-months twin
+        "online_metrics": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_channel_metrics",
+        "online_trend": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_channel_metrics",
     }
 
 
@@ -190,11 +193,13 @@ def test_dashboard_has_one_global_filter_page_covering_both_datasets(dashboard):
     assert {q["query"]["datasetName"] for q in month["queries"]} == {
         "store_metrics",
         "category_metrics",
+        "online_metrics",
         "scorecard_sales",
         "scorecard_store",
+        "scorecard_online",
         "movers_store",
         "movers_category",
-    }  # every dataset except store_trend (trends keep all months) and the freshness ones
+    }  # every dataset except the trends (they keep all months) and the freshness ones
     for widget in widgets:  # every filter reaches the movers charts too
         assert {"movers_store"} <= {q["query"]["datasetName"] for q in widget["queries"]}, widget[
             "name"
@@ -221,7 +226,8 @@ def test_kpi_cards_show_current_last_year_and_change_percent(dashboard):
             assert change["type"] == "percent", widget["name"]
             colour = {r["condition"]["operator"]: r["foreground"] for r in change["style"]["rules"]}
             good, bad = "#00A972", "#E5484D"
-            if widget["name"] in ("kpi_return_rate", "kpi_discount_rate"):  # lower is better
+            lower_is_better = ("kpi_return_rate", "kpi_discount_rate", "kpi_online_return_rate")
+            if widget["name"] in lower_is_better:
                 assert colour == {">": bad, "<": good}, widget["name"]
             else:
                 assert colour == {">": good, "<": bad}, widget["name"]
@@ -310,7 +316,13 @@ def test_sales_does_not_own_or_read_store_and_product_master_data(project_dir):
 def test_gold_facts_are_named_fct_and_read_the_dimensions(project_dir):
     registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
     gold = {t.name: t for t in registry.tables if t.layer == "gold"}
-    assert set(gold) == {"fct_sales_store_day", "fct_sales_store_month", "fct_sales_category_month"}
+    assert set(gold) == {
+        "fct_sales_store_day",
+        "fct_sales_store_month",
+        "fct_sales_category_month",
+        "fct_sales_product_day",  # phase 8
+        "fct_sales_channel_month",  # phase 8
+    }
     sql = {n: (registry.base_dir / t.sql).read_text(encoding="utf-8") for n, t in gold.items()}
     assert "gold_schema}.dim_store" in sql["fct_sales_store_day"]
     assert "gold_schema}.dim_product" in sql["fct_sales_category_month"]
@@ -324,3 +336,64 @@ def test_metric_views_join_the_current_store_version(metric_views):
         assert "store.is_current" in join["on"]
         dims = {d["name"]: d["expr"] for d in spec["dimensions"]}
         assert dims["region"] == "store.region" and dims["store_name"] == "store.store_name"
+
+
+# ------------------------------------------------------------------ phase 8: online / omnichannel
+
+
+def test_online_dashboard_uses_only_online_measures_and_keeps_trends_unfiltered(dashboard):
+    widgets = {
+        i["widget"]["name"]: i["widget"]
+        for p in dashboard["pages"]
+        for i in p["layout"]
+        if p["name"] == "online"
+    }
+    cards = {n: w for n, w in widgets.items() if n.startswith("kpi_")}
+    assert len(cards) == 6
+    page_text = json.dumps(widgets)
+    for forbidden in ("comp_net_sales", "sales_per_m2", "conversion_rate", "traffic"):
+        assert forbidden not in page_text  # store KPIs stay on the store pages
+    filters = next(p for p in dashboard["pages"] if p["pageType"] == "PAGE_TYPE_GLOBAL_FILTERS")
+    month = next(i["widget"] for i in filters["layout"] if i["widget"]["name"] == "filter_month")
+    assert "online_trend" not in {q["query"]["datasetName"] for q in month["queries"]}
+
+
+def test_online_measures_exist_with_last_year(metric_views):
+    spec = metric_views["sales_channel_metrics"]
+    measures = measure_names(spec)
+    for kpi in (
+        "online_net_sales",
+        "online_share",
+        "online_sales_orders",
+        "online_aov",
+        "click_collect_share",
+        "online_return_rate",
+    ):
+        assert {kpi, f"{kpi}_py"} <= measures, kpi
+    assert {"online_net_sales_yoy", "online_share_yoy_pts", "online_aov_yoy"} <= measures
+    assert {"channel", "fulfilment_source"} <= dimension_names(spec)
+
+
+def test_channel_month_fact_covers_both_channels_and_store_month_stays_store_only(project_dir):
+    registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
+    sql = {
+        t.name: (registry.base_dir / t.sql).read_text(encoding="utf-8")
+        for t in registry.tables
+        if t.layer == "gold"
+    }
+    channel = sql["fct_sales_channel_month"]
+    assert "channel = 'STORE'" not in channel and "channel = 'ONLINE'" not in channel
+    assert "GROUP BY store_id, month, channel, region" in channel
+    # the store KPIs keep reading physical stores in the STORE channel only
+    assert "channel = 'STORE' AND NOT is_virtual" in sql["fct_sales_store_month"]
+    assert "click_collect_transactions" in sql["fct_sales_store_day"]
+
+
+def test_product_day_fact_is_tagged_and_keyed_by_channel(project_dir):
+    registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
+    fact = next(t for t in registry.tables if t.name == "fct_sales_product_day")
+    assert fact.column_tags["region"] == {"row_scope": "region"}
+    assert fact.column_tags["cogs"] == {"sensitivity": "confidential"}
+    sql = (registry.base_dir / fact.sql).read_text(encoding="utf-8")
+    assert "GROUP BY l.business_date, l.store_id, s.region, l.product_id, l.channel" in sql
+    assert "gold_schema}.dim_store" in sql

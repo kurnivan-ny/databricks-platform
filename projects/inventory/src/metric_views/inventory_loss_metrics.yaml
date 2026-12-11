@@ -1,0 +1,159 @@
+# Unity Catalog metric view: loss prevention and availability by store, product, category and
+# day/month (phase 8). Published by publish_metric_views as <catalog>.<semantic_schema>.
+# inventory_loss_metrics. Fact: gold.fct_inventory_loss_day (store x product x day, zero-filled).
+# Shrink % of sales = (SHRINK + DAMAGE at retail) / net sales of the STORE channel; count
+# adjustments are shown separately. Cost values are confidential (masked by ABAC unless the user
+# may see costs); retail values and rates are not.
+# Last year: `compare:` generates *_py (same store, product and weekday, 364 days earlier),
+# *_yoy = relative change and *_yoy_pts = change of a rate in points
+# (platform_common.metric_views). Targets (placeholders, docs/kpi-definitions.md): shrink % of
+# sales 1.5 %, count accuracy 97 %.
+version: 1.1
+comment: >-
+  Loss prevention and availability per store, product and day: shrink and damage (units, cost
+  and retail value), shrink % of sales, cycle-count accuracy, lost sales from stockouts (units,
+  value, % of demand) and on-shelf availability; cost values are confidential.
+source: ${catalog}.${gold_schema}.fct_inventory_loss_day
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+  - name: product
+    source: ${catalog}.${gold_schema}.dim_product
+    "on": source.product_id = product.product_id AND product.is_current
+
+dimensions:
+  - name: business_date
+    expr: business_date
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+  - name: category
+    expr: product.category
+    display_name: Category
+  - name: product_name
+    expr: product.product_name
+    display_name: Product
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  # ---------------------------------------------------------------- shrink and damage
+  - name: shrink_units
+    expr: SUM(shrink_units)
+    compare: yoy
+    display_name: Shrink units
+    comment: Units lost to theft and loss (SHRINK movements).
+  - name: damaged_units
+    expr: SUM(damage_units)
+    compare: yoy
+    display_name: Damaged units
+    comment: Units written off as damaged (DAMAGE movements).
+  - name: shrinkage
+    expr: SUM(shrink_cost) + SUM(damage_cost)
+    compare: yoy
+    py_expr: SUM(shrink_cost_py) + SUM(damage_cost_py)
+    display_name: Shrinkage (cost)
+    comment: Shrink and damage at current unit cost. Confidential.
+    synonyms: [shrink, loss, write-offs]
+  - name: shrinkage_retail
+    expr: SUM(shrink_retail) + SUM(damage_retail)
+    compare: yoy
+    py_expr: SUM(shrink_retail_py) + SUM(damage_retail_py)
+    display_name: Shrinkage (retail)
+    comment: Shrink and damage at current list price.
+  - name: store_net_sales
+    expr: SUM(net_sales)
+    compare: py
+    display_name: Net sales (store channel)
+    comment: Denominator of shrink % of sales; STORE channel only, as in the store KPIs.
+  - name: shrinkage_pct
+    expr: MEASURE(shrinkage_retail) / NULLIF(MEASURE(store_net_sales), 0)
+    compare: yoy_pts
+    display_name: Shrinkage % of sales
+    comment: Shrink and damage at retail divided by net sales. Target 1.5 %.
+    synonyms: [shrink rate, shrink percentage]
+
+  # ---------------------------------------------------------------- cycle counts
+  - name: count_adj_units
+    expr: SUM(count_adj_units)
+    compare: py
+    display_name: Count adjustment (units)
+    comment: Net units booked at cycle counts (COUNT_ADJ); negative = units missing.
+  - name: count_adj_value
+    expr: SUM(count_adj_retail)
+    compare: py
+    display_name: Count adjustment (retail)
+    comment: Net count adjustment at current list price; negative = stock written off.
+  - name: count_lines
+    expr: SUM(count_lines)
+    compare: yoy
+    display_name: Counted lines
+    comment: Store-product lines counted in cycle counts.
+  - name: count_matched_lines
+    expr: SUM(count_matched_lines)
+    compare: py
+    display_name: Counted lines that matched
+  - name: count_accuracy
+    expr: MEASURE(count_matched_lines) / NULLIF(MEASURE(count_lines), 0)
+    compare: yoy_pts
+    display_name: Count accuracy
+    comment: Counted lines where the count equalled system stock. Target 97 %.
+    synonyms: [inventory record accuracy, stock accuracy]
+
+  # ---------------------------------------------------------------- lost sales
+  - name: lost_units
+    expr: SUM(lost_units)
+    compare: yoy
+    display_name: Lost units
+    comment: Demand not served because the shelf was empty.
+  - name: lost_sales
+    expr: SUM(lost_value)
+    compare: yoy
+    display_name: Lost sales
+    comment: Lost units at the shelf price of the day (list price when nothing sold that day).
+    synonyms: [missed sales, stockout loss]
+  - name: sold_units
+    expr: SUM(sold_units)
+    compare: py
+    display_name: Units sold (demand basis)
+    comment: Units sold at the store in all channels; with lost units it forms demand.
+  - name: demand_units
+    expr: MEASURE(sold_units) + MEASURE(lost_units)
+    compare: py
+    display_name: Demand (units)
+    comment: Units sold plus lost units.
+  - name: lost_sales_pct
+    expr: MEASURE(lost_units) / NULLIF(MEASURE(demand_units), 0)
+    compare: yoy_pts
+    display_name: Lost sales % of demand
+    comment: Lost units divided by units sold plus lost units.
+
+  # ---------------------------------------------------------------- on-shelf availability
+  - name: item_days
+    expr: COUNT(1)
+    compare: py
+    py_expr: COUNT(1) FILTER (WHERE is_in_stock_py IS NOT NULL)
+    display_name: Store-product-days
+  - name: in_stock_days
+    expr: COUNT(1) FILTER (WHERE is_in_stock)
+    compare: py
+    py_expr: COUNT(1) FILTER (WHERE is_in_stock_py)
+    display_name: In-stock store-product-days
+  - name: availability_rate
+    expr: MEASURE(in_stock_days) / NULLIF(MEASURE(item_days), 0)
+    compare: yoy_pts
+    display_name: On-shelf availability
+    comment: Share of store-product-days with stock on hand (1 minus the stockout rate).
+    synonyms: [availability, in-stock rate]

@@ -40,6 +40,9 @@
         "identifier": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_category_metrics"
       },
       {
+        "identifier": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_channel_metrics"
+      },
+      {
         "identifier": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_store_metrics"
       }
     ]
@@ -49,9 +52,10 @@
       {
         "id": "01f1f000000000000000000000000006",
         "content": [
-          "You answer questions about retail sales and store performance from two Unity Catalog metric views.\n",
+          "You answer questions about retail sales and store performance from three Unity Catalog metric views.\n",
           "* sales_store_metrics: one row per store and month. KPIs: net_sales, gross_sales, discounts, returns, cogs, gross_margin, gross_margin_pct, traffic, transactions, units_sold, conversion_rate, atv (average transaction value), upt (units per transaction), asp (average selling price), sales_per_m2, return_rate, discount_rate, same_store_sales_growth (SSSG).\n",
           "* sales_category_metrics: one row per store, product category and month. Use it for questions about categories (Apparel, Beauty, Electronics, Home, Grocery).\n",
+          "* sales_channel_metrics: one row per store, month and channel (STORE or ONLINE). Use it for online and omnichannel questions: online_net_sales, online_share (share of net sales, all channels), online_sales_orders, online_aov (average online order value), click_collect_share (share of online orders collected in store), online_return_rate, total_net_sales. Orders shipped from a DC book to the virtual store S900 Online (no region). Online sales never enter sales_store_metrics, SSSG, sales_per_m2, conversion_rate or atv.\n",
           "* Query metric views with MEASURE(<measure>) and GROUP BY the dimensions, e.g. SELECT region, MEASURE(net_sales) FROM sales_store_metrics GROUP BY region. Never SUM a ratio: every ratio measure (conversion_rate, atv, gross_margin_pct, ...) is already correct at any grouping.\n",
           "* Prior year and growth: <measure>_py is the same months last year; <measure>_yoy is the relative change (0.05 = +5 %); <rate>_yoy_pts is the change in percentage points. Same-store sales growth only counts comparable stores (open 13+ full months) and is the official growth KPI.\n",
           "* month is the first day of the month; year is the calendar year. \"Last month\" means the last complete month. Amounts are in the local currency, excluding VAT.\n",
@@ -126,6 +130,22 @@
           "WHERE year = year(current_date())\n",
           "GROUP BY category\n",
           "ORDER BY gross_margin_pct DESC"
+        ]
+      },
+      {
+        "id": "01f1f00000000000000000000000000b",
+        "question": [
+          "Show online net sales and online share by month"
+        ],
+        "sql": [
+          "SELECT\n",
+          "  month,\n",
+          "  MEASURE(online_net_sales) AS online_net_sales,\n",
+          "  MEASURE(online_net_sales_py) AS online_net_sales_last_year,\n",
+          "  MEASURE(online_share) AS online_share\n",
+          "FROM __CATALOG__.__SEMANTIC_SCHEMA__.sales_channel_metrics\n",
+          "GROUP BY month\n",
+          "ORDER BY month"
         ]
       }
     ]

@@ -66,11 +66,14 @@ checks that every `existing` KPI is in the views it lists and that its `_py` / `
 | **ASP** `asp` | Average selling price per unit (ATV = UPT × ASP) | ↑ higher |  |
 | **Return rate** `return_rate` | Share of gross sales refunded | ↓ lower |  |
 | **Discount rate** `discount_rate` | Share of gross sales given as discount | ↓ lower |  |
-| **Online net sales** `online_net_sales` *(planned)* | Net sales of the online channel | ↑ higher |  |
-| **Online share** `online_share` *(planned)* | Share of net sales sold online | ↑ higher |  |
+| **Online net sales** `online_net_sales` | Net sales of the online channel, excl. VAT | ↑ higher |  |
+| **Online share** `online_share` | Share of net sales sold online | ↑ higher |  |
+| **Online orders** `online_sales_orders` | Online sales receipts with lines (returns excluded) | ↑ higher |  |
+| **Click & collect share** `click_collect_share` | Share of online orders collected in store | – neutral |  |
+| **Online return rate** `online_return_rate` | Share of online gross sales refunded | ↓ lower |  |
 | **Web sessions** `web_sessions` *(planned)* | Visits to the web shop | ↑ higher |  |
 | **Online conversion** `online_conversion_rate` *(planned)* | Share of web sessions that order | ↑ higher |  |
-| **Online AOV** `online_aov` *(planned)* | Average online order value | ↑ higher |  |
+| **Online AOV** `online_aov` | Average online order value | ↑ higher |  |
 | **Online cancel rate** `online_cancel_rate` *(planned)* | Share of online orders cancelled | ↓ lower |  |
 
 ### Merchandising & pricing
@@ -118,11 +121,12 @@ checks that every `existing` KPI is in the views it lists and that its `_py` / `
 | **Stockout rate** `stockout_rate` | Share of store-product-days with no stock | ↓ lower |  |
 | **Inventory turnover** `inventory_turnover` | How often the average stock sells | ↑ higher |  |
 | **Units on order** `units_on_order` *(planned)* | Units ordered from the DC, not yet received | – neutral |  |
-| **Lost sales** `lost_sales` *(planned)* | Estimated net sales missed on stockout days | ↓ lower |  |
-| **Shrinkage** `shrinkage` 🔒 *(planned)* | Stock value lost to theft, damage and errors | ↓ lower |  |
-| **Shrinkage % of sales** `shrinkage_pct` 🔒 *(planned)* | Shrinkage as a share of net sales | ↓ lower | 1.5 % |
-| **Count accuracy** `count_accuracy` *(planned)* | Share of counted store-products where system stock matched the count | ↑ higher | 97 % |
-| **Damaged units** `damaged_units` *(planned)* | Units written off as damaged | ↓ lower |  |
+| **On-shelf availability** `availability_rate` | Share of store-product-days with stock on hand | ↑ higher |  |
+| **Lost sales** `lost_sales` | Retail value of demand lost because the shelf was empty | ↓ lower |  |
+| **Shrinkage** `shrinkage` 🔒 | Stock value lost to theft, loss and damage, at cost | ↓ lower |  |
+| **Shrinkage % of sales** `shrinkage_pct` | Shrink and damage at retail as a share of net sales (store channel) | ↓ lower | 1.5 % (placeholder) |
+| **Count accuracy** `count_accuracy` | Share of counted store-products where system stock matched the count | ↑ higher | 97 % (placeholder) |
+| **Damaged units** `damaged_units` | Units written off as damaged | ↓ lower |  |
 
 ### Supply chain (inbound, outbound, delivery & POD, online fulfillment)
 
@@ -220,7 +224,7 @@ checks that every `existing` KPI is in the views it lists and that its `_py` / `
 
 | KPI | Definition | Better | Target |
 |---|---|---|---|
-| **Lost sales % of sales** `lost_sales_pct` *(planned)* | Sales missed because shelves were empty | ↓ lower |  |
+| **Lost sales % of demand** `lost_sales_pct` | Demand missed because shelves were empty | ↓ lower |  |
 | **Stockouts after late deliveries** `late_delivery_stockout_rate` *(planned)* | Stockout rate of store-products whose last delivery was late | ↓ lower |  |
 | **Promo margin after markdown** `net_promo_margin` 🔒 *(planned)* | Gross margin of promotions minus promo and markdown cost | ↑ higher |  |
 | **Member ATV index** `member_atv_index` *(planned)* | Member ATV versus non-member ATV | ↑ higher |  |

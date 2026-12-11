@@ -19,9 +19,9 @@ PostgreSQL), ingested over JDBC.
   6. `publish_metric_views`
   7. `quality_checks`
 * **Dashboard `Sales & Store Performance`** (`[dev] …` in dev): pages *Sales*, *Store
-  performance* and *About*, built on the metric views. Each KPI card shows CY, LY and change %
+  performance*, *Online* and *About*, built on the metric views. Each KPI card shows CY, LY and change %
   (green/red by direction, inverted for return and discount rate). One global filter panel
-  (month, region, store, store type) applies to every page; the month filter defaults to the
+  (month, region, store, store type; store type applies to the store pages) applies to every page; the month filter defaults to the
   last 3 complete months. See [how the dashboard is built](../../docs/how-it-works.md#how-the-dashboard-is-built).
 
 * **Genie space `Sales Assistant`** (`[dev] …` in dev): ask the metric views questions in
@@ -49,7 +49,8 @@ source table with its load type. Every bronze row carries `_ingested_at`, `_run_
 | bronze | `sales_pos_store_traffic` | **update**: changed rows by `updated_at`, merged on keys |
 | silver | `sales_transaction_lines`, `sales_store_traffic` | merge on keys (+ `*_quarantine`) |
 | gold | `fct_sales_store_day`, `fct_sales_store_month`, `fct_sales_category_month` | replace |
-| semantic | metric views `sales_store_metrics`, `sales_category_metrics` | `CREATE OR REPLACE VIEW … WITH METRICS` (published by the platform) |
+| gold | `fct_sales_product_day` (store, product, day, channel), `fct_sales_channel_month` (store, month, channel) | replace (phase 8) |
+| semantic | metric views `sales_store_metrics`, `sales_category_metrics`, `sales_channel_metrics` | `CREATE OR REPLACE VIEW … WITH METRICS` (published by the platform) |
 
 Stores and products belong to the [core project](../core/README.md). Sales reads
 `gold.dim_store` and `gold.dim_product` (current version) and the metric views join
@@ -63,8 +64,17 @@ commented `retire:` block of `tables.yml` for phase 2.3.
 `fulfillment_type`, and lines `promo_id`. An online order without a fulfilling store books to
 the virtual store `S900 Online`. `fct_sales_store_day` has one row per store, day and channel;
 the month facts and so every store KPI (sales per m2, conversion, ATV, same-store sales
-growth) read the `STORE` channel only, and virtual stores are never comparable. Online sales
-are in the day fact until a channel view is added.
+growth) read the `STORE` channel only, and virtual stores are never comparable.
+
+**Online / omnichannel (phase 8).** `fct_sales_channel_month` holds the `STORE` and `ONLINE`
+channels side by side per store and month (with click-and-collect receipts and like-for-like last
+year), and the metric view `sales_channel_metrics` adds online net sales, online share of net
+sales, online orders, online AOV, click and collect share and online return rate. The dashboard
+page *Online* shows them; it follows the month, region and store filters. Orders shipped from a
+DC book to `S900 Online`, which has no region, so a region-restricted user does not see them.
+`fct_sales_product_day` (store, product, day, channel; rows only where something sold) is the
+product-level source for inventory (lost sales % of demand) and merchandising. Flow:
+[loss prevention and online flow](../../docs/diagrams/loss-and-online-flow.svg).
 
 **Data quality** (`src/quality/dq_checks.yml`, run by `platform_common.dq` with
 [DQX](https://databrickslabs.github.io/dqx/) 0.17.0): rules per table with level `error` or

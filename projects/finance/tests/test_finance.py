@@ -64,7 +64,9 @@ def test_design_matches_the_sales_dashboard(project_dir, repo_root):
     )
     board = dashboard(project_dir)
     assert board["uiSettings"] == sales["uiSettings"]
-    assert [p["pageType"] for p in board["pages"]] == [p["pageType"] for p in sales["pages"]]
+    types = [p["pageType"] for p in board["pages"]]  # canvas pages, then the filters page
+    assert types[-1] == sales["pages"][-1]["pageType"]
+    assert set(types[:-1]) == {sales["pages"][0]["pageType"]}
     assert board["pages"][-2]["name"] == "about"
     widgets = {i["widget"]["name"]: i["widget"] for p in board["pages"] for i in p["layout"]}
     for page in board["pages"][:2]:

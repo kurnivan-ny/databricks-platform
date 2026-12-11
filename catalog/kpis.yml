@@ -222,19 +222,77 @@ kpis:
   owner_role: Head of Sales
   status: existing
   views: [sales_store_metrics, sales_category_metrics]
-- {name: online_net_sales, domain: sales, label: Online net sales, definition: Net sales of the online
-    channel, formula: net_sales WHERE channel = 'online', unit: usd, better: up, compare: yoy, owner_role: Head
-    of Sales}
-- {name: online_share, domain: sales, label: Online share, definition: Share of net sales sold online,
-  formula: online_net_sales ÷ net_sales, unit: pct, better: up, compare: yoy_pts, owner_role: Head of
-    Sales}
+- name: online_net_sales
+  domain: sales
+  label: Online net sales
+  definition: Net sales of the online channel, excl. VAT
+  formula: net_sales WHERE channel = 'ONLINE'
+  unit: usd
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_channel_metrics]
+- name: online_share
+  domain: sales
+  label: Online share
+  definition: Share of net sales sold online
+  formula: online_net_sales ÷ net sales of all channels
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_channel_metrics]
 - {name: web_sessions, domain: sales, label: Web sessions, definition: Visits to the web shop, formula: COUNT(sessions),
   unit: count, better: up, compare: yoy, owner_role: Head of Sales}
 - {name: online_conversion_rate, domain: sales, label: Online conversion, definition: Share of web sessions
     that order, formula: online orders ÷ web_sessions, unit: pct, better: up, compare: yoy_pts, owner_role: Head
     of Sales}
-- {name: online_aov, domain: sales, label: Online AOV, definition: Average online order value, formula: online_net_sales
-    ÷ online orders, unit: usd, better: up, compare: yoy, owner_role: Head of Sales}
+- name: online_aov
+  domain: sales
+  label: Online AOV
+  definition: Average online order value
+  formula: online_net_sales ÷ online orders
+  unit: usd
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_channel_metrics]
+- name: online_sales_orders
+  domain: sales
+  label: Online orders
+  definition: Online sales receipts with lines (returns excluded)
+  formula: COUNT(DISTINCT sale receipts WHERE channel = 'ONLINE')
+  unit: count
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_channel_metrics]
+- name: click_collect_share
+  domain: sales
+  label: Click & collect share
+  definition: Share of online orders collected in store
+  formula: click and collect orders ÷ online orders
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_channel_metrics]
+- name: online_return_rate
+  domain: sales
+  label: Online return rate
+  definition: Share of online gross sales refunded
+  formula: online returns ÷ online gross sales
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_channel_metrics]
 - {name: online_cancel_rate, domain: sales, label: Online cancel rate, definition: Share of online orders
     cancelled, formula: cancelled orders ÷ online orders, unit: pct, better: down, compare: yoy_pts, owner_role: Head
     of Sales}
@@ -388,24 +446,78 @@ kpis:
   owner_role: Head of Inventory
   status: existing
   views: [inventory_metrics]
+- name: availability_rate
+  domain: inventory
+  label: On-shelf availability
+  definition: Share of store-product-days with stock on hand
+  formula: in-stock store-product-days ÷ store-product-days (1 − stockout rate)
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_loss_metrics]
 - {name: units_on_order, domain: inventory, label: Units on order, definition: 'Units ordered from the
     DC, not yet received', formula: SUM(open DO qty) on the latest day, unit: units, better: neutral,
   owner_role: Head of Inventory}
-- {name: lost_sales, domain: inventory, label: Lost sales, definition: Estimated net sales missed on stockout
-    days, formula: stockout days × avg daily units sold × ASP, unit: usd, better: down, compare: yoy,
-  owner_role: Head of Inventory}
-- {name: shrinkage, domain: inventory, label: Shrinkage, definition: 'Stock value lost to theft, damage
-    and errors', formula: SUM(negative stock adjustments × unit cost), unit: usd, better: down, compare: yoy,
-  confidential: true, owner_role: Head of Inventory}
-- {name: shrinkage_pct, domain: inventory, label: Shrinkage % of sales, definition: Shrinkage as a share
-    of net sales, formula: shrinkage ÷ net_sales, unit: pct, better: down, compare: yoy_pts, target: 0.015,
-  confidential: true, owner_role: Head of Inventory}
-- {name: count_accuracy, domain: inventory, label: Count accuracy, definition: Share of counted store-products
-    where system stock matched the count, formula: counted lines with |counted − system| = 0 ÷ counted
-    lines, unit: pct, better: up, compare: yoy_pts, target: 0.97, owner_role: Head of Inventory}
-- {name: damaged_units, domain: inventory, label: Damaged units, definition: Units written off as damaged,
-  formula: SUM(adjustment qty WHERE reason = 'DAMAGE'), unit: units, better: down, compare: yoy, owner_role: Head
-    of Inventory}
+- name: lost_sales
+  domain: inventory
+  label: Lost sales
+  definition: Retail value of demand lost because the shelf was empty
+  formula: SUM(lost units × shelf price of the day)
+  unit: usd
+  better: down
+  compare: yoy
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_loss_metrics]
+- name: shrinkage
+  domain: inventory
+  label: Shrinkage
+  definition: Stock value lost to theft, loss and damage, at cost
+  formula: SUM((shrink + damage units) × unit cost)
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_loss_metrics]
+- name: shrinkage_pct
+  domain: inventory
+  label: Shrinkage % of sales
+  definition: Shrink and damage at retail as a share of net sales (store channel)
+  formula: SUM((shrink + damage units) × list price) ÷ net_sales
+  unit: pct
+  better: down
+  compare: yoy_pts
+  target: 0.015
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_loss_metrics]
+- name: count_accuracy
+  domain: inventory
+  label: Count accuracy
+  definition: Share of counted store-products where system stock matched the count
+  formula: counted lines with counted = system ÷ counted lines
+  unit: pct
+  better: up
+  compare: yoy_pts
+  target: 0.97
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_loss_metrics]
+- name: damaged_units
+  domain: inventory
+  label: Damaged units
+  definition: Units written off as damaged
+  formula: SUM(units of DAMAGE movements)
+  unit: units
+  better: down
+  compare: yoy
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_loss_metrics]
 - name: inbound_lead_time_days
   domain: scm
   label: Inbound lead time
@@ -1087,9 +1199,17 @@ kpis:
 - {name: forecast_accuracy, domain: forecasting, label: Forecast accuracy, definition: One minus the weighted
     MAPE, formula: 1 − forecast_mape, unit: pct, better: up, target: 0.75, owner_role: Head of Demand
     Planning}
-- {name: lost_sales_pct, domain: retail_overview, label: Lost sales % of sales, definition: Sales missed
-    because shelves were empty, formula: lost_sales ÷ (net_sales + lost_sales), unit: pct, better: down,
-  compare: yoy_pts, owner_role: CEO}
+- name: lost_sales_pct
+  domain: retail_overview
+  label: Lost sales % of demand
+  definition: Demand missed because shelves were empty
+  formula: lost units ÷ (units sold + lost units)
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: CEO
+  status: existing
+  views: [inventory_loss_metrics]
 - {name: late_delivery_stockout_rate, domain: retail_overview, label: Stockouts after late deliveries,
   definition: Stockout rate of store-products whose last delivery was late, formula: stockout_rate WHERE
     last DO ATA > ETA, unit: pct, better: down, owner_role: CEO}

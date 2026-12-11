@@ -156,6 +156,45 @@ def inserted(spark, table):
 # ------------------------------------------------------------------ config
 
 
+@pytest.mark.parametrize(
+    "path",
+    sorted((Path(__file__).resolve().parents[2] / "projects").glob("*/src/quality/dq_checks.yml")),
+    ids=lambda p: p.parts[-4],
+)
+def test_every_project_rule_file_is_valid(path):
+    values = {
+        "catalog": "dev",
+        "bronze_schema": "b",
+        "silver_schema": "s",
+        "gold_schema": "g",
+        "semantic_schema": "m",
+    }
+    assert validate_dq_config(load_dq_config(path, values)) == []
+
+
+def test_unquoted_comma_in_a_message_is_reported(tmp_path):
+    path = tmp_path / "dq.yml"
+    path.write_text(
+        textwrap.dedent(
+            """
+            tables:
+              - table: t
+                layer: gold
+                checks:
+                  - name: r
+                    description: d
+                    dimension: validity
+                    criticality: error
+                    check: {function: sql_expression, arguments: {expression: x > 0, msg: a, b}}
+            """
+        ),
+        encoding="utf-8",
+    )
+    values = {"catalog": "dev", "bronze_schema": "b", "silver_schema": "s", "gold_schema": "g"}
+    problems = validate_dq_config(load_dq_config(path, values))
+    assert any("has no value" in p for p in problems)
+
+
 def test_repo_rule_file_is_valid():
     path = Path(__file__).resolve().parents[2] / "projects/sales/src/quality/dq_checks.yml"
     values = {"catalog": "dev", "bronze_schema": "b", "silver_schema": "s", "gold_schema": "g"}

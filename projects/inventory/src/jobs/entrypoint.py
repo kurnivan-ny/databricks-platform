@@ -6,7 +6,8 @@ Shared commands (ingest, build-tables, data-quality, publish-metric-views) live 
 ``platform_common.job_entrypoint``. This file only finds the code and adds the commands
 that belong to inventory:
 
-  quality-checks        reconcile gold closing stock (stores, DCs) with the source's stock on hand
+  quality-checks        reconcile gold closing stock (stores, DCs) with the source's stock on hand,
+                        and shrink, counts and lost sales (gold) with silver
 
 The same file runs locally (repo checkout) and in a serverless job, where the bundle
 syncs ``projects/inventory`` and ``shared/python`` under ``${workspace.file_path}``.
@@ -45,6 +46,69 @@ def _bootstrap(files_root: str | None) -> Path:
                     sys.path.insert(0, str(path))
             return project
     raise RuntimeError(f"cannot locate project sources under any of {roots}")
+
+
+def loss_checks(catalog: str, silver_schema: str, gold_schema: str) -> list:
+    """Phase 8: gold shrink, counts and lost sales add up to silver (no row lost or doubled)."""
+    from platform_common.identifiers import qualified_name
+    from platform_common.quality import Check, expect_positive, expect_zero
+
+    loss = qualified_name(catalog, gold_schema, "fct_inventory_loss_day")
+    moves = qualified_name(catalog, silver_schema, "inventory_stock_movements")
+    counts = qualified_name(catalog, silver_schema, "inventory_stock_counts")
+    lost = qualified_name(catalog, silver_schema, "inventory_lost_sales")
+    stores = qualified_name(catalog, gold_schema, "dim_store")
+    return [
+        Check("loss_fact_not_empty", f"SELECT COUNT(*) FROM {loss}", expect_positive()),
+        Check(
+            "shrink_and_damage_match_silver",
+            f"SELECT ABS((SELECT SUM(shrink_units) FROM {loss}) "
+            f"- (SELECT COALESCE(SUM(-quantity), 0) FROM {moves} "
+            "WHERE location_type = 'STORE' AND movement_type = 'SHRINK')) "
+            f"+ ABS((SELECT SUM(damage_units) FROM {loss}) "
+            f"- (SELECT COALESCE(SUM(-quantity), 0) FROM {moves} "
+            "WHERE location_type = 'STORE' AND movement_type = 'DAMAGE'))",
+            expect_zero(),
+            "gold shrink and damage units = silver SHRINK and DAMAGE movements of stores",
+        ),
+        Check(
+            "count_adjustments_match_silver",
+            f"SELECT ABS((SELECT SUM(count_adj_units) FROM {loss}) "
+            f"- (SELECT COALESCE(SUM(quantity), 0) FROM {moves} "
+            "WHERE location_type = 'STORE' AND movement_type = 'COUNT_ADJ'))",
+            expect_zero(),
+            "gold count adjustments = silver COUNT_ADJ movements of stores",
+        ),
+        Check(
+            "count_difference_equals_adjustment",
+            f"SELECT ABS((SELECT COALESCE(SUM(difference), 0) FROM {counts} "
+            "WHERE location_type = 'STORE') "
+            f"- (SELECT COALESCE(SUM(quantity), 0) FROM {moves} "
+            "WHERE location_type = 'STORE' AND movement_type = 'COUNT_ADJ'))",
+            expect_zero(),
+            "units counted above or below the system = units booked as COUNT_ADJ",
+        ),
+        Check(
+            "count_lines_match_silver",
+            f"SELECT ABS((SELECT SUM(count_lines) FROM {loss}) "
+            f"- (SELECT COUNT(*) FROM {counts} WHERE location_type = 'STORE')) "
+            f"+ ABS((SELECT SUM(count_matched_lines) FROM {loss}) "
+            f"- (SELECT COUNT(*) FROM {counts} WHERE location_type = 'STORE' "
+            "AND counted_qty = system_qty))",
+            expect_zero(),
+            "gold counted and matched lines = silver stock counts of stores",
+        ),
+        Check(
+            "lost_units_match_silver",
+            f"SELECT ABS((SELECT SUM(lost_units) FROM {loss}) "
+            f"- (SELECT COALESCE(SUM(l.lost_units), 0) FROM {lost} AS l "
+            f"JOIN {stores} AS s ON s.store_id = l.store_id "
+            "AND s.is_current AND NOT s.is_virtual))",
+            expect_zero(),
+            "gold lost units = silver lost sales of physical stores "
+            "(the online store S900 books DC-shipped orders)",
+        ),
+    ]
 
 
 def cmd_quality_checks(args, project: Path) -> None:
@@ -89,6 +153,7 @@ def cmd_quality_checks(args, project: Path) -> None:
             expect_zero(),
             "gold DC closing stock on the latest day = source stock_on_hand per DC and product",
         ),
+        *loss_checks(args.catalog, args.silver_schema, args.gold_schema),
     ]
     spark = spark_session()
     results = run_checks(checks, lambda sql: [tuple(row) for row in spark.sql(sql).collect()])
