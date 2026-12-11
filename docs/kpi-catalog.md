@@ -81,15 +81,19 @@ checks that every `existing` KPI is in the views it lists and that its `_py` / `
 | KPI | Definition | Better | Target |
 |---|---|---|---|
 | **Sell-through %** `sell_through_pct` *(planned)* | Share of units available in the period that were sold | ↑ higher |  |
-| **Promo net sales** `promo_net_sales` *(planned)* | Net sales of lines sold on promotion | – neutral |  |
-| **Promo share** `promo_share` *(planned)* | Share of net sales sold on promotion | – neutral |  |
-| **Promo uplift** `promo_uplift_pct` *(planned)* | Extra units sold during a promotion versus the forecast baseline | ↑ higher |  |
+| **Promo net sales** `promo_net_sales` | Net sales of lines sold on promotion | – neutral |  |
+| **Promo share** `promo_share` | Share of net sales sold on promotion | – neutral |  |
+| **Promo uplift** `promo_uplift_pct` | Extra units sold during a promotion versus the baseline (28-day average before it; the weekly forecast replaces it in phase 9) | ↑ higher |  |
 | **Promo ROI** `promo_roi` 🔒 *(planned)* | Incremental gross margin per dollar of promotion cost | ↑ higher |  |
-| **Markdowns** `markdown_amount` *(planned)* | Value of permanent price reductions | ↓ lower |  |
-| **Markdown %** `markdown_pct` *(planned)* | Markdowns as a share of gross sales | ↓ lower |  |
-| **Price changes** `price_change_count` *(planned)* | Number of list-price changes | – neutral |  |
-| **Listed SKUs** `assortment_breadth` *(planned)* | Products listed per store (average) | – neutral |  |
-| **GMROI** `gmroi` 🔒 *(planned)* | Gross margin earned per dollar of average stock at cost | ↑ higher |  |
+| **Markdowns** `markdown_amount` 🔒 | Value of seasonal price reductions (list price − shelf price) × units | ↓ lower |  |
+| **Markdown %** `markdown_pct` 🔒 | Markdowns as a share of gross sales at list price | ↓ lower |  |
+| **Price changes** `price_change_count` | Number of list-price changes | – neutral |  |
+| **Listed SKUs** `assortment_breadth` | Products listed per store (average) | – neutral |  |
+| **GMROI** `gmroi` 🔒 | Gross margin earned per dollar of average stock at cost | ↑ higher |  |
+| **Promo discount rate** `promo_discount_rate` | Discount given on promotion lines as a share of their gross sales | – neutral |  |
+| **Supplier funding** `promo_funding` 🔒 | Supplier share of the promotion discount | – neutral |  |
+| **Active SKU rate** `active_sku_rate` | Listed SKUs that sold in the month | ↑ higher |  |
+| **Range depth** `assortment_depth` | Average stock units per listed SKU | – neutral |  |
 
 ### CRM & customer service
 

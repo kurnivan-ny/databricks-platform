@@ -1,0 +1,147 @@
+# Unity Catalog metric view: promotion share, markdowns, margin and GMROI by store, product
+# and day. Published by publish_metric_views as <catalog>.<semantic_schema>.merchandising_metrics.
+# Star schema: the fact carries keys, measures and region (ABAC row filter); store and
+# product attributes come from core's current dim_store / dim_product (joins).
+# Sales measures (units_sold, gross_sales, discounts, net_sales, cogs, gross_margin) are the sales
+# project's definitions (STORE channel of gold.fct_sales_product_day, net sales and cogs after
+# returns); stock is a level that is averaged over days, never summed.
+# Last year: `compare:` generates *_py (same store, product and day one year earlier),
+# *_yoy = relative change and *_yoy_pts = change of a rate in points; `py_expr` where *_py
+# cannot be derived from `expr` (platform_common.metric_views).
+# Markdown amounts, promotion funding, COGS, margin and stock value are confidential.
+version: 1.1
+comment: >-
+  Merchandising KPIs per store, product and day: sales on promotion and their share,
+  promotion discount rate and supplier funding, markdown amount and markdown %, gross margin
+  and GMROI (gross margin per dollar of average stock at cost). Markdown, funding, margin and
+  stock value are confidential (masked by ABAC unless the user may see costs).
+source: ${catalog}.${gold_schema}.fct_merchandising_sales_day
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+  - name: product
+    source: ${catalog}.${gold_schema}.dim_product
+    "on": source.product_id = product.product_id AND product.is_current
+
+dimensions:
+  - name: business_date
+    expr: business_date
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: category
+    expr: product.category
+    display_name: Category
+  - name: subcategory
+    expr: product.subcategory
+    display_name: Subcategory
+  - name: product_name
+    expr: product.product_name
+    display_name: Product
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: units_sold
+    expr: SUM(units_sold)
+    compare: yoy
+    display_name: Units sold
+  - name: gross_sales
+    expr: SUM(gross_sales)
+    compare: yoy
+    display_name: Gross sales
+  - name: discounts
+    expr: SUM(discounts)
+    compare: yoy
+    display_name: Discounts
+  - name: net_sales
+    expr: SUM(net_sales)
+    compare: yoy
+    display_name: Net sales
+    comment: Gross sales minus discounts minus returns, excluding VAT (same as the sales project).
+  - name: sales_before_returns
+    expr: MEASURE(gross_sales) - MEASURE(discounts)
+    compare: yoy
+    display_name: Sales before returns
+    comment: Gross sales minus discounts; the basis of promo share (promotion sales carry no returns).
+  - name: promo_units
+    expr: SUM(promo_units)
+    compare: yoy
+    display_name: Promo units
+  - name: promo_gross_sales
+    expr: SUM(promo_gross_sales)
+    compare: yoy
+    display_name: Promo gross sales
+  - name: promo_discounts
+    expr: SUM(promo_discounts)
+    compare: yoy
+    display_name: Promo discounts
+  - name: promo_net_sales
+    expr: SUM(promo_net_sales)
+    compare: yoy
+    display_name: Promo net sales
+  - name: promo_share
+    expr: MEASURE(promo_net_sales) / NULLIF(MEASURE(sales_before_returns), 0)
+    compare: yoy_pts
+    display_name: Promo share
+  - name: promo_discount_rate
+    expr: MEASURE(promo_discounts) / NULLIF(MEASURE(promo_gross_sales), 0)
+    compare: yoy_pts
+    display_name: Promo discount rate
+  - name: promo_funding
+    expr: SUM(promo_funding)
+    compare: yoy
+    display_name: Promo funding (supplier share)
+  - name: list_gross_sales
+    expr: SUM(list_gross_sales)
+    compare: yoy
+    display_name: Gross sales at list price
+  - name: markdown_amount
+    expr: SUM(markdown_amount)
+    compare: yoy
+    display_name: Markdowns
+  - name: markdown_pct
+    expr: MEASURE(markdown_amount) / NULLIF(MEASURE(list_gross_sales), 0)
+    compare: yoy_pts
+    display_name: Markdown %
+  - name: cogs
+    expr: SUM(cogs)
+    compare: py
+    display_name: Cost of goods sold
+  - name: gross_margin
+    expr: MEASURE(net_sales) - MEASURE(cogs)
+    compare: yoy
+    display_name: Gross margin
+  - name: gross_margin_pct
+    expr: MEASURE(gross_margin) / NULLIF(MEASURE(net_sales), 0)
+    compare: yoy_pts
+    display_name: Gross margin %
+  - name: stock_value_days
+    expr: SUM(stock_value)
+    display_name: Stock value-days
+  - name: days
+    expr: COUNT(DISTINCT business_date)
+    compare: py
+    py_expr: COUNT(DISTINCT business_date) FILTER (WHERE stock_value_py IS NOT NULL)
+    display_name: Days
+  - name: avg_stock_value
+    expr: MEASURE(stock_value_days) / NULLIF(MEASURE(days), 0)
+    compare: yoy
+    py_expr: SUM(stock_value_py) / NULLIF(MEASURE(days_py), 0)
+    display_name: Average stock value (cost)
+  - name: gmroi
+    expr: MEASURE(gross_margin) / NULLIF(MEASURE(avg_stock_value), 0)
+    compare: yoy
+    display_name: GMROI

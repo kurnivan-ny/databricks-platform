@@ -1,0 +1,192 @@
+# DQX rules of the merchandising project (platform_common.dq): dq_silver runs bronze + silver
+# right after build_silver, data_quality runs gold. enforce: true stops the job when the
+# rule fails (error rules in silver or gold only); bronze is report-only.
+# Store and product references point at core's shared dimensions (gold.dim_store, dim_product).
+
+settings:
+  catalog: catalog
+  schemas:
+    bronze: bronze_schema
+    silver: silver_schema
+    gold: gold_schema
+
+tables:
+  # ------------------------------------------------------------------ bronze: source quality
+  - table: merchandising_price_history
+    layer: bronze
+    checks:
+      - name: product_valid_from_unique
+        description: One price row per product and start date
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [product_id, valid_from]}}
+      - name: valid_reason
+        description: Reason is LIST or MARKDOWN
+        dimension: validity
+        criticality: error
+        check:
+          function: is_in_list
+          arguments: {column: reason, allowed: ["'LIST'", "'MARKDOWN'"]}
+      - name: price_positive
+        description: A shelf price is above zero
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: unit_price > 0, msg: price is not above zero}}
+
+  - table: merchandising_promotions
+    layer: bronze
+    checks:
+      - name: promo_id_unique
+        description: Each promotion appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [promo_id]}}
+      - name: discount_between_0_and_100
+        description: Discount percent is above 0 and below 100
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: discount_pct > 0 AND discount_pct < 100, msg: discount percent out of range}}
+      - name: funding_between_0_and_100
+        description: Supplier funding share is between 0 and 100
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: funding_pct BETWEEN 0 AND 100, msg: funding percent out of range}}
+      - name: end_not_before_start
+        description: A promotion does not end before it starts
+        dimension: consistency
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: end_date >= start_date, msg: end date before start date}}
+
+  - table: merchandising_promotion_items
+    layer: bronze
+    checks:
+      - name: item_id_unique
+        description: Each promoted product and store appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [item_id]}}
+
+  - table: merchandising_assortment
+    layer: bronze
+    checks:
+      - name: store_product_unique
+        description: One range row per store and product
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [store_id, product_id]}}
+
+  # ------------------------------------------------------------------ silver: after cleaning
+  - table: merchandising_promotion_items
+    layer: silver
+    checks:
+      - name: item_id_unique
+        description: One row per promoted product and store after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [item_id]}}
+      - name: promotion_exists
+        description: Every promoted item belongs to a known promotion
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [promo_id], ref_columns: [promo_id], ref_table: "${catalog}.${silver_schema}.merchandising_promotions"}
+      - name: product_exists
+        description: Every promoted product is a known product
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [product_id], ref_columns: [product_id], ref_table: "${catalog}.${gold_schema}.dim_product"}
+
+  - table: merchandising_price_history
+    layer: silver
+    checks:
+      - name: product_exists
+        description: Every price row is for a known product
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [product_id], ref_columns: [product_id], ref_table: "${catalog}.${gold_schema}.dim_product"}
+
+  - table: merchandising_assortment
+    layer: silver
+    checks:
+      - name: store_exists
+        description: Every range row is for a known store
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
+      - name: product_exists
+        description: Every range row is for a known product
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [product_id], ref_columns: [product_id], ref_table: "${catalog}.${gold_schema}.dim_product"}
+
+  # ------------------------------------------------------------------ gold: business sanity
+  - table: fct_merchandising_sales_day
+    layer: gold
+    checks:
+      - name: store_product_day_unique
+        description: One row per store, product and day
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, product_id, business_date]}}
+      - name: markdown_not_negative
+        description: Markdowns never raise the price above list
+        dimension: accuracy
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: markdown_amount >= 0, msg: shelf price above list price}}
+
+  - table: fct_merchandising_promo_product_day
+    layer: gold
+    checks:
+      - name: promo_store_product_day_unique
+        description: One promotion per store, product and day
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, product_id, business_date]}}
+      - name: day_within_promotion
+        description: Rows lie between the start and end of their promotion
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: business_date BETWEEN start_date AND end_date, msg: row outside its promotion}}
+      - name: baseline_available
+        description: Most promotion days have a baseline (new stores and products do not)
+        dimension: completeness
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: baseline_units IS NOT NULL, msg: no baseline for this store and product}}
+
+  - table: fct_merchandising_price_change
+    layer: gold
+    checks:
+      - name: product_valid_from_unique
+        description: One price change per product and day
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [product_id, valid_from]}}
+
+  - table: fct_merchandising_assortment_month
+    layer: gold
+    checks:
+      - name: store_product_month_unique
+        description: One row per store, product and month
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, product_id, month]}}

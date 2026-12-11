@@ -1,0 +1,81 @@
+# Unity Catalog metric view: assortment breadth and depth by store, product and month.
+# Published as <catalog>.<semantic_schema>.merchandising_range_metrics.
+# Star schema: the fact carries keys, measures and region (ABAC row filter); store and
+# product attributes come from core's current dim_store / dim_product (joins).
+# Breadth = listed SKUs per store (averaged over the months in the period); depth = average
+# stock units per listed SKU. Last year: `compare:` generates *_py / *_yoy / *_yoy_pts from
+# the *_py columns of the fact (same store and product one year earlier).
+version: 1.1
+comment: >-
+  Range per store, product and month: listed SKUs per store (breadth), stock units per
+  listed SKU (depth), share of listed SKUs that sold, SKUs added and dropped.
+source: ${catalog}.${gold_schema}.fct_merchandising_assortment_month
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+  - name: product
+    source: ${catalog}.${gold_schema}.dim_product
+    "on": source.product_id = product.product_id AND product.is_current
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+  - name: category
+    expr: product.category
+    display_name: Category
+  - name: product_name
+    expr: product.product_name
+    display_name: Product
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: listed_sku_months
+    expr: SUM(listed_skus)
+    compare: py
+    display_name: Listed SKU-months
+  - name: store_months
+    expr: COUNT(DISTINCT concat(store_id, '|', CAST(month AS STRING)))
+    compare: py
+    py_expr: COUNT(DISTINCT concat(store_id, '|', CAST(month AS STRING))) FILTER (WHERE listed_skus_py IS NOT NULL)
+    display_name: Store-months
+  - name: assortment_breadth
+    expr: MEASURE(listed_sku_months) / NULLIF(MEASURE(store_months), 0)
+    compare: yoy
+    display_name: Listed SKUs per store
+  - name: sold_sku_months
+    expr: SUM(sold_skus)
+    compare: py
+    display_name: Listed SKU-months that sold
+  - name: active_sku_rate
+    expr: MEASURE(sold_sku_months) / NULLIF(MEASURE(listed_sku_months), 0)
+    compare: yoy_pts
+    display_name: Active SKU rate
+  - name: stock_units_listed
+    expr: SUM(avg_stock_units) FILTER (WHERE listed_skus = 1)
+    compare: py
+    py_expr: SUM(avg_stock_units_py) FILTER (WHERE listed_skus_py = 1)
+    display_name: Average stock of listed SKUs (units)
+  - name: assortment_depth
+    expr: MEASURE(stock_units_listed) / NULLIF(MEASURE(listed_sku_months), 0)
+    compare: yoy
+    display_name: Stock units per listed SKU
+  - name: skus_added
+    expr: SUM(skus_added)
+    display_name: SKUs added
+  - name: skus_dropped
+    expr: SUM(skus_dropped)
+    display_name: SKUs dropped
+  - name: range_units_sold
+    expr: SUM(units_sold)
+    display_name: Units sold (range months)
+    comment: Units sold per listed store-product-month; the daily measure is units_sold in merchandising_metrics.

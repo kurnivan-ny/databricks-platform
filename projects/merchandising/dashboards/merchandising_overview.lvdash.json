@@ -1,0 +1,5054 @@
+{
+  "datasets": [
+    {
+      "name": "mer_metrics",
+      "displayName": "Merchandising metrics (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.merchandising_metrics"
+    },
+    {
+      "name": "mer_trend",
+      "displayName": "Merchandising metrics, all months (trends)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.merchandising_metrics"
+    },
+    {
+      "name": "mer_promo",
+      "displayName": "Promotion metrics (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.merchandising_promo_metrics"
+    },
+    {
+      "name": "mer_promo_trend",
+      "displayName": "Promotion metrics, all months (trends)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.merchandising_promo_metrics"
+    },
+    {
+      "name": "mer_range",
+      "displayName": "Range metrics (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.merchandising_range_metrics"
+    },
+    {
+      "name": "mer_range_trend",
+      "displayName": "Range metrics, all months (trends)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.merchandising_range_metrics"
+    },
+    {
+      "name": "mer_price",
+      "displayName": "Price change metrics (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.merchandising_price_metrics"
+    },
+    {
+      "name": "mer_price_trend",
+      "displayName": "Price change metrics, all months (trends)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.merchandising_price_metrics"
+    },
+    {
+      "name": "scorecard_store",
+      "displayName": "Store promotion and markdown scorecard",
+      "queryLines": [
+        "WITH per_store AS (\n",
+        "  SELECT\n",
+        "    store_name,\n",
+        "    region,\n",
+        "    MEASURE(promo_net_sales) AS promo_net_sales,\n",
+        "    MEASURE(promo_net_sales_yoy) AS promo_net_sales_yoy,\n",
+        "    MEASURE(promo_share) AS promo_share,\n",
+        "    MEASURE(promo_share_yoy_pts) AS promo_share_yoy_pts,\n",
+        "    MEASURE(promo_discount_rate) AS promo_discount_rate,\n",
+        "    MEASURE(markdown_pct) AS markdown_pct,\n",
+        "    MEASURE(markdown_pct_yoy_pts) AS markdown_pct_yoy_pts,\n",
+        "    MEASURE(gross_margin_pct) AS gross_margin_pct,\n",
+        "    MEASURE(gmroi) AS gmroi\n",
+        "  FROM merchandising_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "    AND (size(:category) = 0 OR array_contains(:category, category))\n",
+        "  GROUP BY store_name, region\n",
+        ")\n",
+        "SELECT\n",
+        "  store_name,\n",
+        "  region,\n",
+        "  promo_net_sales,\n",
+        "  CASE WHEN promo_net_sales_yoy IS NULL THEN '—' ELSE format_string('%+.1f%%', ROUND(CAST(promo_net_sales_yoy AS DOUBLE) * 100, 1) + 0.0) END AS promo_net_sales_yoy,\n",
+        "  promo_share,\n",
+        "  CASE WHEN promo_share_yoy_pts IS NULL THEN '—' ELSE format_string('%+.1f pts', ROUND(CAST(promo_share_yoy_pts AS DOUBLE) * 100, 1) + 0.0) END AS promo_share_yoy_pts,\n",
+        "  promo_discount_rate,\n",
+        "  markdown_pct,\n",
+        "  CASE WHEN markdown_pct_yoy_pts IS NULL THEN '—' ELSE format_string('%+.1f pts', ROUND(CAST(markdown_pct_yoy_pts AS DOUBLE) * 100, 1) + 0.0) END AS markdown_pct_yoy_pts,\n",
+        "  gross_margin_pct,\n",
+        "  gmroi\n",
+        "FROM per_store\n",
+        "ORDER BY promo_net_sales DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "category",
+          "keyword": "category",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "scorecard_product",
+      "displayName": "Product promotion scorecard",
+      "queryLines": [
+        "WITH per_product AS (\n",
+        "  SELECT\n",
+        "    product_name,\n",
+        "    category,\n",
+        "    MEASURE(promotions) AS promotions,\n",
+        "    MEASURE(promo_item_days) AS promo_item_days,\n",
+        "    MEASURE(baseline_units) AS baseline_units,\n",
+        "    MEASURE(uplift_units) AS uplift_units,\n",
+        "    MEASURE(promo_uplift_pct) AS promo_uplift_pct,\n",
+        "    MEASURE(promo_day_net_sales) AS promo_net_sales,\n",
+        "    MEASURE(promo_day_discounts) AS promo_discounts\n",
+        "  FROM merchandising_promo_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "    AND (size(:region) = 0 OR array_contains(:region, region))\n",
+        "    AND (size(:store) = 0 OR array_contains(:store, store_name))\n",
+        "  GROUP BY product_name, category\n",
+        ")\n",
+        "SELECT\n",
+        "  product_name,\n",
+        "  category,\n",
+        "  promotions,\n",
+        "  promo_item_days,\n",
+        "  baseline_units,\n",
+        "  uplift_units,\n",
+        "  promo_uplift_pct,\n",
+        "  promo_net_sales,\n",
+        "  promo_discounts\n",
+        "FROM per_product\n",
+        "ORDER BY promo_net_sales DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "region",
+          "keyword": "region",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "store",
+          "keyword": "store",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "scorecard_range",
+      "displayName": "Store range scorecard",
+      "queryLines": [
+        "WITH per_store AS (\n",
+        "  SELECT\n",
+        "    store_name,\n",
+        "    region,\n",
+        "    MEASURE(assortment_breadth) AS assortment_breadth,\n",
+        "    MEASURE(assortment_breadth_yoy) AS assortment_breadth_yoy,\n",
+        "    MEASURE(active_sku_rate) AS active_sku_rate,\n",
+        "    MEASURE(active_sku_rate_yoy_pts) AS active_sku_rate_yoy_pts,\n",
+        "    MEASURE(assortment_depth) AS assortment_depth,\n",
+        "    MEASURE(assortment_depth_yoy) AS assortment_depth_yoy,\n",
+        "    MEASURE(skus_added) AS skus_added,\n",
+        "    MEASURE(skus_dropped) AS skus_dropped\n",
+        "  FROM merchandising_range_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "    AND (size(:category) = 0 OR array_contains(:category, category))\n",
+        "  GROUP BY store_name, region\n",
+        ")\n",
+        "SELECT\n",
+        "  store_name,\n",
+        "  region,\n",
+        "  assortment_breadth,\n",
+        "  CASE WHEN assortment_breadth_yoy IS NULL THEN '—' ELSE format_string('%+.1f%%', ROUND(CAST(assortment_breadth_yoy AS DOUBLE) * 100, 1) + 0.0) END AS assortment_breadth_yoy,\n",
+        "  active_sku_rate,\n",
+        "  CASE WHEN active_sku_rate_yoy_pts IS NULL THEN '—' ELSE format_string('%+.1f pts', ROUND(CAST(active_sku_rate_yoy_pts AS DOUBLE) * 100, 1) + 0.0) END AS active_sku_rate_yoy_pts,\n",
+        "  assortment_depth,\n",
+        "  CASE WHEN assortment_depth_yoy IS NULL THEN '—' ELSE format_string('%+.1f%%', ROUND(CAST(assortment_depth_yoy AS DOUBLE) * 100, 1) + 0.0) END AS assortment_depth_yoy,\n",
+        "  skus_added,\n",
+        "  skus_dropped\n",
+        "FROM per_store\n",
+        "ORDER BY assortment_breadth DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "category",
+          "keyword": "category",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "movers_store",
+      "displayName": "Biggest movers by store",
+      "queryLines": [
+        "WITH per_store AS (\n",
+        "  SELECT store_name, region, CAST(MEASURE(promo_net_sales_yoy) AS DOUBLE) AS promo_net_sales_yoy\n",
+        "  FROM merchandising_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "    AND (size(:category) = 0 OR array_contains(:category, category))\n",
+        "  GROUP BY store_name, region\n",
+        ")\n",
+        "SELECT store_name, region, promo_net_sales_yoy, CASE WHEN promo_net_sales_yoy >= 0 THEN 'Growing' ELSE 'Declining' END AS direction\n",
+        "FROM per_store\n",
+        "WHERE promo_net_sales_yoy IS NOT NULL"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "category",
+          "keyword": "category",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "movers_category",
+      "displayName": "Biggest movers by category",
+      "queryLines": [
+        "WITH per_category AS (\n",
+        "  SELECT category, CAST(MEASURE(promo_net_sales_yoy) AS DOUBLE) AS promo_net_sales_yoy\n",
+        "  FROM merchandising_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "    AND (size(:region) = 0 OR array_contains(:region, region))\n",
+        "    AND (size(:store) = 0 OR array_contains(:store, store_name))\n",
+        "  GROUP BY category\n",
+        ")\n",
+        "SELECT category, promo_net_sales_yoy, CASE WHEN promo_net_sales_yoy >= 0 THEN 'Growing' ELSE 'Declining' END AS direction\n",
+        "FROM per_category\n",
+        "WHERE promo_net_sales_yoy IS NOT NULL"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "region",
+          "keyword": "region",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "store",
+          "keyword": "store",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "data_freshness",
+      "displayName": "Data freshness",
+      "queryLines": [
+        "SELECT\n",
+        "  refreshed_at,\n",
+        "  concat(date_format(refreshed_at, 'd MMM yyyy, HH:mm'), ' UTC') AS refreshed_label,\n",
+        "  ROUND((unix_timestamp(current_timestamp()) - unix_timestamp(refreshed_at)) / 3600, 1) AS hours_since_refresh\n",
+        "FROM __CATALOG__.__SEMANTIC_SCHEMA__.data_status\n",
+        "WHERE project = 'merchandising' AND sort_order = 1\n"
+      ]
+    },
+    {
+      "name": "data_status",
+      "displayName": "Data status",
+      "queryLines": [
+        "WITH generic AS (\n",
+        "SELECT sort_order, item, detail\n",
+        "FROM __CATALOG__.__SEMANTIC_SCHEMA__.data_status\n",
+        "WHERE project = 'merchandising'\n",
+        "),\n",
+        "extra AS (\n",
+        "SELECT sort_order, item, detail FROM __CATALOG__.__SEMANTIC_SCHEMA__.merchandising_data_coverage\n",
+        ")\n",
+        "SELECT sort_order, item, detail FROM generic\n",
+        "UNION ALL\n",
+        "SELECT sort_order, item, detail FROM extra WHERE sort_order >= 5\n",
+        "ORDER BY sort_order\n"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "promotions",
+      "displayName": "Promotions",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "promotions_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Promotions\n",
+                "\n",
+                "How much we sell on promotion, how much it costs in discount and how far promotion days lift sales above the normal level, against the same days last year. Use the filter panel to narrow by month, region, store or category.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "promotions_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_freshness",
+                  "fields": [
+                    {
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
+                    {
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{refreshed_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Daily 06:50 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_promo_net_sales",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_metrics",
+                  "fields": [
+                    {
+                      "name": "promo_net_sales",
+                      "expression": "MEASURE(`promo_net_sales`)"
+                    },
+                    {
+                      "name": "promo_net_sales_py",
+                      "expression": "MEASURE(`promo_net_sales_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "promo_net_sales",
+                  "displayName": "Promo net sales",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "promo_net_sales_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Promo net sales",
+                "showDescription": true,
+                "description": "Lines sold on promotion"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_promo_share",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_metrics",
+                  "fields": [
+                    {
+                      "name": "promo_share",
+                      "expression": "MEASURE(`promo_share`)"
+                    },
+                    {
+                      "name": "promo_share_py",
+                      "expression": "MEASURE(`promo_share_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "promo_share",
+                  "displayName": "Promo share",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "promo_share_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Promo share",
+                "showDescription": true,
+                "description": "Promo ÷ sales before returns"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_promo_units",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_metrics",
+                  "fields": [
+                    {
+                      "name": "promo_units",
+                      "expression": "MEASURE(`promo_units`)"
+                    },
+                    {
+                      "name": "promo_units_py",
+                      "expression": "MEASURE(`promo_units_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "promo_units",
+                  "displayName": "Promo units",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "promo_units_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Promo units",
+                "showDescription": true,
+                "description": "Units sold on promotion"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_promo_discounts",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_metrics",
+                  "fields": [
+                    {
+                      "name": "promo_discounts",
+                      "expression": "MEASURE(`promo_discounts`)"
+                    },
+                    {
+                      "name": "promo_discounts_py",
+                      "expression": "MEASURE(`promo_discounts_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "promo_discounts",
+                  "displayName": "Promo discounts",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "promo_discounts_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Promo discounts",
+                "showDescription": true,
+                "description": "Given away to customers"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_promo_discount_rate",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_metrics",
+                  "fields": [
+                    {
+                      "name": "promo_discount_rate",
+                      "expression": "MEASURE(`promo_discount_rate`)"
+                    },
+                    {
+                      "name": "promo_discount_rate_py",
+                      "expression": "MEASURE(`promo_discount_rate_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "promo_discount_rate",
+                  "displayName": "Promo discount rate",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "promo_discount_rate_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Promo discount rate",
+                "showDescription": true,
+                "description": "Discount ÷ gross sales of promo lines"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_promo_funding",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_metrics",
+                  "fields": [
+                    {
+                      "name": "promo_funding",
+                      "expression": "MEASURE(`promo_funding`)"
+                    },
+                    {
+                      "name": "promo_funding_py",
+                      "expression": "MEASURE(`promo_funding_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "promo_funding",
+                  "displayName": "Supplier funding",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "promo_funding_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Supplier funding",
+                "showDescription": true,
+                "description": "Supplier share of the discount · needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "promo_sales_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_trend",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "promo_net_sales",
+                      "expression": "MEASURE(`promo_net_sales`)"
+                    },
+                    {
+                      "name": "promo_net_sales_py",
+                      "expression": "MEASURE(`promo_net_sales_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "promo_net_sales",
+                      "displayName": "Promo net sales"
+                    },
+                    {
+                      "fieldName": "promo_net_sales_py",
+                      "displayName": "Promo net sales LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Promo net sales vs last year",
+                "showDescription": true,
+                "description": "All months · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 8,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "promo_share_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_trend",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "promo_share",
+                      "expression": "MEASURE(`promo_share`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "promo_share",
+                  "displayName": "Promo share",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Promo share by month",
+                "showDescription": true,
+                "description": "All months · share of net sales sold on promotion"
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 6,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "promo_uplift_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_promo_trend",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "promo_uplift_pct",
+                      "expression": "MEASURE(`promo_uplift_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "promo_uplift_pct",
+                  "displayName": "Promo uplift",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Promo uplift by month",
+                "showDescription": true,
+                "description": "All months · units vs the 28-day average before the promotion"
+              },
+              "mark": {
+                "colors": [
+                  "#00A972"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "uplift_store_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_promo",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "promo_uplift_pct",
+                      "expression": "MEASURE(`promo_uplift_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "heatmap",
+              "encodings": {
+                "x": {
+                  "fieldName": "category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "promo_uplift_pct",
+                  "displayName": "Promo uplift",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "scale": {
+                    "type": "quantitative",
+                    "colorRamp": {
+                      "mode": "custom-sequential",
+                      "colors": {
+                        "start": "#DBEAFE",
+                        "end": "#1E40AF"
+                      }
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Promo uplift by store × category",
+                "showDescription": true,
+                "description": "Darker = bigger lift"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "movers_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "movers_store",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "promo_net_sales_yoy",
+                      "expression": "`promo_net_sales_yoy`"
+                    },
+                    {
+                      "name": "direction",
+                      "expression": "`direction`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "promo_net_sales_yoy",
+                  "displayName": "Promo net sales YoY",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "direction",
+                  "displayName": "Direction",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Growing",
+                        "color": "#00A972"
+                      },
+                      {
+                        "value": "Declining",
+                        "color": "#E5484D"
+                      }
+                    ]
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Biggest movers: stores",
+                "showDescription": true,
+                "description": "Promo net sales YoY · stores without LY hidden"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "movers_by_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "movers_category",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "promo_net_sales_yoy",
+                      "expression": "`promo_net_sales_yoy`"
+                    },
+                    {
+                      "name": "direction",
+                      "expression": "`direction`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "promo_net_sales_yoy",
+                  "displayName": "Promo net sales YoY",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "direction",
+                  "displayName": "Direction",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Growing",
+                        "color": "#00A972"
+                      },
+                      {
+                        "value": "Declining",
+                        "color": "#E5484D"
+                      }
+                    ]
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Biggest movers: categories",
+                "showDescription": true,
+                "description": "Promo net sales YoY"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 18,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "uplift_by_product",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_promo",
+                  "fields": [
+                    {
+                      "name": "product_name",
+                      "expression": "`product_name`"
+                    },
+                    {
+                      "name": "promo_uplift_pct",
+                      "expression": "MEASURE(`promo_uplift_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "promo_uplift_pct",
+                  "displayName": "Promo uplift",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "product_name",
+                  "displayName": "Product",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Promo uplift by product",
+                "showDescription": true,
+                "description": "Highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 24,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "uplift_by_mechanism",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_promo",
+                  "fields": [
+                    {
+                      "name": "mechanism",
+                      "expression": "`mechanism`"
+                    },
+                    {
+                      "name": "promo_uplift_pct",
+                      "expression": "MEASURE(`promo_uplift_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "promo_uplift_pct",
+                  "displayName": "Promo uplift",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "mechanism",
+                  "displayName": "Mechanism",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Promo uplift by mechanism",
+                "showDescription": true,
+                "description": "Percent off vs buy 2 get 1"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 24,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "store_promo_scorecard",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "scorecard_store",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "promo_net_sales",
+                      "expression": "`promo_net_sales`"
+                    },
+                    {
+                      "name": "promo_net_sales_yoy",
+                      "expression": "`promo_net_sales_yoy`"
+                    },
+                    {
+                      "name": "promo_share",
+                      "expression": "`promo_share`"
+                    },
+                    {
+                      "name": "promo_share_yoy_pts",
+                      "expression": "`promo_share_yoy_pts`"
+                    },
+                    {
+                      "name": "promo_discount_rate",
+                      "expression": "`promo_discount_rate`"
+                    },
+                    {
+                      "name": "markdown_pct",
+                      "expression": "`markdown_pct`"
+                    },
+                    {
+                      "name": "markdown_pct_yoy_pts",
+                      "expression": "`markdown_pct_yoy_pts`"
+                    },
+                    {
+                      "name": "gross_margin_pct",
+                      "expression": "`gross_margin_pct`"
+                    },
+                    {
+                      "name": "gmroi",
+                      "expression": "`gmroi`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region"
+                  },
+                  {
+                    "fieldName": "promo_net_sales",
+                    "displayName": "Promo net sales",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "promo_net_sales_yoy",
+                    "displayName": "Promo sales YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "promo_share",
+                    "displayName": "Promo share",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "promo_share_yoy_pts",
+                    "displayName": "Share YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "promo_discount_rate",
+                    "displayName": "Discount rate",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "markdown_pct",
+                    "displayName": "Markdown %",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "markdown_pct_yoy_pts",
+                    "displayName": "Markdown YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "gross_margin_pct",
+                    "displayName": "Margin %",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "gmroi",
+                    "displayName": "GMROI",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Store scorecard",
+                "showDescription": true,
+                "description": "Filtered months · — = no data for the same days last year"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 30,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "product_promo_scorecard",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "scorecard_product",
+                  "fields": [
+                    {
+                      "name": "product_name",
+                      "expression": "`product_name`"
+                    },
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "promotions",
+                      "expression": "`promotions`"
+                    },
+                    {
+                      "name": "promo_item_days",
+                      "expression": "`promo_item_days`"
+                    },
+                    {
+                      "name": "baseline_units",
+                      "expression": "`baseline_units`"
+                    },
+                    {
+                      "name": "uplift_units",
+                      "expression": "`uplift_units`"
+                    },
+                    {
+                      "name": "promo_uplift_pct",
+                      "expression": "`promo_uplift_pct`"
+                    },
+                    {
+                      "name": "promo_net_sales",
+                      "expression": "`promo_net_sales`"
+                    },
+                    {
+                      "name": "promo_discounts",
+                      "expression": "`promo_discounts`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "product_name",
+                    "displayName": "Product"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category"
+                  },
+                  {
+                    "fieldName": "promotions",
+                    "displayName": "Promotions",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "promo_item_days",
+                    "displayName": "Store promo days",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "baseline_units",
+                    "displayName": "Baseline units",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "uplift_units",
+                    "displayName": "Extra units",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "promo_uplift_pct",
+                    "displayName": "Uplift",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "promo_net_sales",
+                    "displayName": "Promo net sales",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "promo_discounts",
+                    "displayName": "Promo discounts",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Product promotion scorecard",
+                "showDescription": true,
+                "description": "Filtered months · baseline = average of the 28 days before the promotion"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 35,
+            "width": 12,
+            "height": 5
+          }
+        }
+      ]
+    },
+    {
+      "name": "pricing",
+      "displayName": "Pricing & range",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "pricing_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Pricing & range\n",
+                "\n",
+                "What markdowns take off the list price, how much margin the stock earns, how many products each store lists and how often prices change, against last year. Price changes are chain-wide: the region and store filters do not apply to them.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "pricing_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_freshness",
+                  "fields": [
+                    {
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
+                    {
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{refreshed_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Daily 06:50 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_markdown_amount",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_metrics",
+                  "fields": [
+                    {
+                      "name": "markdown_amount",
+                      "expression": "MEASURE(`markdown_amount`)"
+                    },
+                    {
+                      "name": "markdown_amount_py",
+                      "expression": "MEASURE(`markdown_amount_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "markdown_amount",
+                  "displayName": "Markdowns",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "markdown_amount_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Markdowns",
+                "showDescription": true,
+                "description": "Off list price · needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_markdown_pct",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_metrics",
+                  "fields": [
+                    {
+                      "name": "markdown_pct",
+                      "expression": "MEASURE(`markdown_pct`)"
+                    },
+                    {
+                      "name": "markdown_pct_py",
+                      "expression": "MEASURE(`markdown_pct_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "markdown_pct",
+                  "displayName": "Markdown %",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "markdown_pct_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Markdown %",
+                "showDescription": true,
+                "description": "Markdowns ÷ gross sales at list · needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_gross_margin_pct",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_metrics",
+                  "fields": [
+                    {
+                      "name": "gross_margin_pct",
+                      "expression": "MEASURE(`gross_margin_pct`)"
+                    },
+                    {
+                      "name": "gross_margin_pct_py",
+                      "expression": "MEASURE(`gross_margin_pct_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "gross_margin_pct",
+                  "displayName": "Gross margin %",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "gross_margin_pct_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Gross margin %",
+                "showDescription": true,
+                "description": "Before returns · needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_gmroi",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_metrics",
+                  "fields": [
+                    {
+                      "name": "gmroi",
+                      "expression": "MEASURE(`gmroi`)"
+                    },
+                    {
+                      "name": "gmroi_py",
+                      "expression": "MEASURE(`gmroi_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "gmroi",
+                  "displayName": "GMROI",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "gmroi_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "GMROI",
+                "showDescription": true,
+                "description": "Margin ÷ average stock at cost · needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_assortment_breadth",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_range",
+                  "fields": [
+                    {
+                      "name": "assortment_breadth",
+                      "expression": "MEASURE(`assortment_breadth`)"
+                    },
+                    {
+                      "name": "assortment_breadth_py",
+                      "expression": "MEASURE(`assortment_breadth_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "assortment_breadth",
+                  "displayName": "Listed SKUs per store",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "assortment_breadth_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Listed SKUs per store",
+                "showDescription": true,
+                "description": "Average over the months"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_active_sku_rate",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_range",
+                  "fields": [
+                    {
+                      "name": "active_sku_rate",
+                      "expression": "MEASURE(`active_sku_rate`)"
+                    },
+                    {
+                      "name": "active_sku_rate_py",
+                      "expression": "MEASURE(`active_sku_rate_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "active_sku_rate",
+                  "displayName": "Active SKU rate",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "active_sku_rate_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Active SKU rate",
+                "showDescription": true,
+                "description": "Listed SKUs that sold in the month"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "markdown_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_trend",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "markdown_amount",
+                      "expression": "MEASURE(`markdown_amount`)"
+                    },
+                    {
+                      "name": "markdown_amount_py",
+                      "expression": "MEASURE(`markdown_amount_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "markdown_amount",
+                      "displayName": "Markdowns"
+                    },
+                    {
+                      "fieldName": "markdown_amount_py",
+                      "displayName": "Markdowns LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Markdowns vs last year",
+                "showDescription": true,
+                "description": "All months · blue: this year, grey: last year · needs cost access"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "breadth_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_range_trend",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "assortment_breadth",
+                      "expression": "MEASURE(`assortment_breadth`)"
+                    },
+                    {
+                      "name": "assortment_breadth_py",
+                      "expression": "MEASURE(`assortment_breadth_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "assortment_breadth",
+                      "displayName": "Listed SKUs per store"
+                    },
+                    {
+                      "fieldName": "assortment_breadth_py",
+                      "displayName": "Listed SKUs per store LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Listed SKUs per store vs last year",
+                "showDescription": true,
+                "description": "All months · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "price_change_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_price_trend",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "price_change_count",
+                      "expression": "MEASURE(`price_change_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "price_change_count",
+                  "displayName": "List price changes",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "List price changes by month",
+                "showDescription": true,
+                "description": "All months · chain-wide, not filtered by region or store"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "markdown_start_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_price_trend",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "markdown_starts",
+                      "expression": "MEASURE(`markdown_starts`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "markdown_starts",
+                  "displayName": "Markdowns started",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Markdowns started by month",
+                "showDescription": true,
+                "description": "All months · seasonal clearance prices that began"
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "markdown_by_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_metrics",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "markdown_amount",
+                      "expression": "MEASURE(`markdown_amount`)"
+                    },
+                    {
+                      "name": "markdown_amount_py",
+                      "expression": "MEASURE(`markdown_amount_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "markdown_amount",
+                      "displayName": "Markdowns"
+                    },
+                    {
+                      "fieldName": "markdown_amount_py",
+                      "displayName": "Markdowns LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Markdowns by category",
+                "showDescription": true,
+                "description": "Largest first · blue CY, grey LY · needs cost access"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ],
+                "layout": "group"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "depth_by_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_range",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "assortment_depth",
+                      "expression": "MEASURE(`assortment_depth`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "assortment_depth",
+                  "displayName": "Stock units per listed SKU",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Range depth by category",
+                "showDescription": true,
+                "description": "Average stock units per listed SKU · highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 18,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "gmroi_store_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "gmroi",
+                      "expression": "MEASURE(`gmroi`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "heatmap",
+              "encodings": {
+                "x": {
+                  "fieldName": "category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "gmroi",
+                  "displayName": "GMROI",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "scale": {
+                    "type": "quantitative",
+                    "colorRamp": {
+                      "mode": "custom-sequential",
+                      "colors": {
+                        "start": "#DBEAFE",
+                        "end": "#1E40AF"
+                      }
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "GMROI by store × category",
+                "showDescription": true,
+                "description": "Darker = more margin per dollar of stock · needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 24,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "price_changes_by_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_price",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "price_change_count",
+                      "expression": "MEASURE(`price_change_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "price_change_count",
+                  "displayName": "List price changes",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "List price changes by category",
+                "showDescription": true,
+                "description": "Filtered months · most first"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 24,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "store_range_scorecard",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "scorecard_range",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "assortment_breadth",
+                      "expression": "`assortment_breadth`"
+                    },
+                    {
+                      "name": "assortment_breadth_yoy",
+                      "expression": "`assortment_breadth_yoy`"
+                    },
+                    {
+                      "name": "active_sku_rate",
+                      "expression": "`active_sku_rate`"
+                    },
+                    {
+                      "name": "active_sku_rate_yoy_pts",
+                      "expression": "`active_sku_rate_yoy_pts`"
+                    },
+                    {
+                      "name": "assortment_depth",
+                      "expression": "`assortment_depth`"
+                    },
+                    {
+                      "name": "assortment_depth_yoy",
+                      "expression": "`assortment_depth_yoy`"
+                    },
+                    {
+                      "name": "skus_added",
+                      "expression": "`skus_added`"
+                    },
+                    {
+                      "name": "skus_dropped",
+                      "expression": "`skus_dropped`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region"
+                  },
+                  {
+                    "fieldName": "assortment_breadth",
+                    "displayName": "Listed SKUs",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "assortment_breadth_yoy",
+                    "displayName": "Listed SKUs YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "active_sku_rate",
+                    "displayName": "Active SKU rate",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "active_sku_rate_yoy_pts",
+                    "displayName": "Active YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "assortment_depth",
+                    "displayName": "Stock per SKU",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "assortment_depth_yoy",
+                    "displayName": "Depth YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "skus_added",
+                    "displayName": "SKUs added",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "skus_dropped",
+                    "displayName": "SKUs dropped",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Store range scorecard",
+                "showDescription": true,
+                "description": "Filtered months · — = no data for the same period last year"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 30,
+            "width": 12,
+            "height": 5
+          }
+        }
+      ]
+    },
+    {
+      "name": "about",
+      "displayName": "About",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "about_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## About this dashboard\n",
+                "\n",
+                "What the dashboard shows, where the numbers come from, and how fresh they are. All data is synthetic: the simulator sets the prices, promotions and range, and the till sales follow them.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "about_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_freshness",
+                  "fields": [
+                    {
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
+                    {
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{refreshed_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Daily 06:50 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "data_status_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_status",
+                  "fields": [
+                    {
+                      "name": "item",
+                      "expression": "`item`"
+                    },
+                    {
+                      "name": "detail",
+                      "expression": "`detail`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "item",
+                    "displayName": "Item"
+                  },
+                  {
+                    "fieldName": "detail",
+                    "displayName": "Status"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Data status",
+                "showDescription": true,
+                "description": "Full dataset; filters don't apply"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "about_how_to_read",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### How to read it\n",
+                "\n",
+                "- **Filters** (month, region, store, category, month status) sit in the filter panel and apply to every page.\n",
+                "- **Month status** starts at *Closed month*, so the running month does not pull the trends down; add *Month to date* to see it.\n",
+                "- **Period:** KPI cards, heatmaps, bars and scorecards follow the month filter (default: the last 3 complete months). Trend charts always show every month.\n",
+                "- **CY vs LY:** every KPI card shows the current value, last year (**LY**) and the change %. LY means the same stores, products and calendar days one year earlier.\n",
+                "- **Promo uplift** has no last-year value: a promotion never repeats exactly.\n",
+                "- **Price changes** are chain-wide (one price list), so the region and store filters do not apply to them.\n",
+                "- **Charts:** blue is this year, grey is last year.\n",
+                "- **Access:** you see only your regions; markdowns, margin, GMROI and supplier funding need cost access (ABAC).\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "about_kpis_promo",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### KPI definitions: promotions\n",
+                "\n",
+                "- **Promo net sales:** gross sales minus discounts of the sales sold on promotion (before returns), from the sales fact.\n",
+                "- **Promo share:** promo net sales ÷ sales before returns (gross sales − discounts).\n",
+                "- **Promo discount rate:** discount ÷ gross sales of promo lines.\n",
+                "- **Supplier funding:** the supplier's share of the promo discount.\n",
+                "- **Promo uplift:** units sold on promotion days ÷ baseline units − 1. The baseline is the product's average units per day in the store over the 28 days before the promotion (days under another promotion left out). It is a plain average; the weekly forecast replaces it in a later phase.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 6,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "about_kpis_pricing",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### KPI definitions: pricing and range\n",
+                "\n",
+                "- **Markdowns:** (list price − shelf price) × units sold while a seasonal markdown runs (list price from the price history × units sold; an approximation). **Markdown %:** markdowns ÷ gross sales at list price.\n",
+                "- **Gross margin %:** (net sales − cost of goods sold) ÷ net sales, both after returns: the same as in the sales dashboard.\n",
+                "- **GMROI:** gross margin ÷ average stock value at cost, for the selected months.\n",
+                "- **List price changes:** changes of a list price (markdown starts and ends are counted separately).\n",
+                "- **Listed SKUs per store:** products listed at month end, per physical store (average over the months). **Active SKU rate:** listed SKUs that sold in the month. **Depth:** average stock units per listed SKU.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 8,
+            "width": 6,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "about_lineage",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Where the data comes from\n",
+                "\n",
+                "Back-office prices, promotions and range in Neon (schema `merch`) plus the sales product-day fact and the inventory stock fact → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (merchandising view per store, product and day; promotion days; price changes; range per month) → **metric views** (`merchandising_metrics`, `merchandising_promo_metrics`, `merchandising_range_metrics`, `merchandising_price_metrics`) → this dashboard. Every run checks gross, net, cogs and promotion sales against the sales fact.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "about_owner",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Owner & support\n",
+                "\n",
+                "- **Owner:** kurnivan-ny\n",
+                "- **Code, change history and issues:** [github.com/kurnivan-ny/databricks-platform](https://github.com/kurnivan-ny/databricks-platform) (`projects/merchandising`)\n",
+                "- **Questions or a number looks wrong?** [Open a GitHub issue](https://github.com/kurnivan-ny/databricks-platform/issues/new) and include the page, the filters you used and a screenshot.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 13,
+            "width": 12,
+            "height": 2
+          }
+        }
+      ]
+    },
+    {
+      "name": "filters",
+      "displayName": "Filters",
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layout": [
+        {
+          "widget": {
+            "name": "filter_month",
+            "queries": [
+              {
+                "name": "filter_month_mer_metrics",
+                "query": {
+                  "datasetName": "mer_metrics",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_mer_promo",
+                "query": {
+                  "datasetName": "mer_promo",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_mer_range",
+                "query": {
+                  "datasetName": "mer_range",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_mer_price",
+                "query": {
+                  "datasetName": "mer_price",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_scorecard_store",
+                "query": {
+                  "datasetName": "scorecard_store",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_scorecard_product",
+                "query": {
+                  "datasetName": "scorecard_product",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_scorecard_range",
+                "query": {
+                  "datasetName": "scorecard_range",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_movers_store",
+                "query": {
+                  "datasetName": "movers_store",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_movers_category",
+                "query": {
+                  "datasetName": "movers_category",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_mer_metrics"
+                  },
+                  {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_mer_promo"
+                  },
+                  {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_mer_range"
+                  },
+                  {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_mer_price"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_store"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_product"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_range"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_movers_store"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_movers_category"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Month"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "range": {
+                    "dataType": "DATE",
+                    "min": {
+                      "value": "now-3M/M"
+                    },
+                    "max": {
+                      "value": "now-1M/M"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_region",
+            "queries": [
+              {
+                "name": "filter_region_mer_metrics",
+                "query": {
+                  "datasetName": "mer_metrics",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_mer_trend",
+                "query": {
+                  "datasetName": "mer_trend",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_mer_promo",
+                "query": {
+                  "datasetName": "mer_promo",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_mer_promo_trend",
+                "query": {
+                  "datasetName": "mer_promo_trend",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_mer_range",
+                "query": {
+                  "datasetName": "mer_range",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_mer_range_trend",
+                "query": {
+                  "datasetName": "mer_range_trend",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_scorecard_store",
+                "query": {
+                  "datasetName": "scorecard_store",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_scorecard_range",
+                "query": {
+                  "datasetName": "scorecard_range",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_movers_store",
+                "query": {
+                  "datasetName": "movers_store",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_scorecard_product",
+                "query": {
+                  "datasetName": "scorecard_product",
+                  "parameters": [
+                    {
+                      "name": "region",
+                      "keyword": "region"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_movers_category",
+                "query": {
+                  "datasetName": "movers_category",
+                  "parameters": [
+                    {
+                      "name": "region",
+                      "keyword": "region"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_mer_metrics"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_mer_trend"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_mer_promo"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_mer_promo_trend"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_mer_range"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_mer_range_trend"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_scorecard_store"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_scorecard_range"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_movers_store"
+                  },
+                  {
+                    "parameterName": "region",
+                    "queryName": "filter_region_scorecard_product"
+                  },
+                  {
+                    "parameterName": "region",
+                    "queryName": "filter_region_movers_category"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Region"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_store",
+            "queries": [
+              {
+                "name": "filter_store_mer_metrics",
+                "query": {
+                  "datasetName": "mer_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_mer_trend",
+                "query": {
+                  "datasetName": "mer_trend",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_mer_promo",
+                "query": {
+                  "datasetName": "mer_promo",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_mer_promo_trend",
+                "query": {
+                  "datasetName": "mer_promo_trend",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_mer_range",
+                "query": {
+                  "datasetName": "mer_range",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_mer_range_trend",
+                "query": {
+                  "datasetName": "mer_range_trend",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_scorecard_store",
+                "query": {
+                  "datasetName": "scorecard_store",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_scorecard_range",
+                "query": {
+                  "datasetName": "scorecard_range",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_movers_store",
+                "query": {
+                  "datasetName": "movers_store",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_scorecard_product",
+                "query": {
+                  "datasetName": "scorecard_product",
+                  "parameters": [
+                    {
+                      "name": "store",
+                      "keyword": "store"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_movers_category",
+                "query": {
+                  "datasetName": "movers_category",
+                  "parameters": [
+                    {
+                      "name": "store",
+                      "keyword": "store"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_mer_metrics"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_mer_trend"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_mer_promo"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_mer_promo_trend"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_mer_range"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_mer_range_trend"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_scorecard_store"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_scorecard_range"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_movers_store"
+                  },
+                  {
+                    "parameterName": "store",
+                    "queryName": "filter_store_scorecard_product"
+                  },
+                  {
+                    "parameterName": "store",
+                    "queryName": "filter_store_movers_category"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Store"
+              }
+            }
+          },
+          "position": {
+            "x": 5,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_category",
+            "queries": [
+              {
+                "name": "filter_category_mer_metrics",
+                "query": {
+                  "datasetName": "mer_metrics",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_mer_trend",
+                "query": {
+                  "datasetName": "mer_trend",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_mer_promo",
+                "query": {
+                  "datasetName": "mer_promo",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_mer_promo_trend",
+                "query": {
+                  "datasetName": "mer_promo_trend",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_mer_range",
+                "query": {
+                  "datasetName": "mer_range",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_mer_range_trend",
+                "query": {
+                  "datasetName": "mer_range_trend",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_mer_price",
+                "query": {
+                  "datasetName": "mer_price",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_mer_price_trend",
+                "query": {
+                  "datasetName": "mer_price_trend",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_scorecard_product",
+                "query": {
+                  "datasetName": "scorecard_product",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_movers_category",
+                "query": {
+                  "datasetName": "movers_category",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_scorecard_store",
+                "query": {
+                  "datasetName": "scorecard_store",
+                  "parameters": [
+                    {
+                      "name": "category",
+                      "keyword": "category"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_scorecard_range",
+                "query": {
+                  "datasetName": "scorecard_range",
+                  "parameters": [
+                    {
+                      "name": "category",
+                      "keyword": "category"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_movers_store",
+                "query": {
+                  "datasetName": "movers_store",
+                  "parameters": [
+                    {
+                      "name": "category",
+                      "keyword": "category"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_mer_metrics"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_mer_trend"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_mer_promo"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_mer_promo_trend"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_mer_range"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_mer_range_trend"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_mer_price"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_mer_price_trend"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_scorecard_product"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_movers_category"
+                  },
+                  {
+                    "parameterName": "category",
+                    "queryName": "filter_category_scorecard_store"
+                  },
+                  {
+                    "parameterName": "category",
+                    "queryName": "filter_category_scorecard_range"
+                  },
+                  {
+                    "parameterName": "category",
+                    "queryName": "filter_category_movers_store"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Category"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_month_status",
+            "queries": [
+              {
+                "name": "filter_month_status_mer_metrics",
+                "query": {
+                  "datasetName": "mer_metrics",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_mer_trend",
+                "query": {
+                  "datasetName": "mer_trend",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_mer_promo",
+                "query": {
+                  "datasetName": "mer_promo",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_mer_promo_trend",
+                "query": {
+                  "datasetName": "mer_promo_trend",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_mer_range",
+                "query": {
+                  "datasetName": "mer_range",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_mer_range_trend",
+                "query": {
+                  "datasetName": "mer_range_trend",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_mer_price",
+                "query": {
+                  "datasetName": "mer_price",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_mer_price_trend",
+                "query": {
+                  "datasetName": "mer_price_trend",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_scorecard_store",
+                "query": {
+                  "datasetName": "scorecard_store",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_scorecard_product",
+                "query": {
+                  "datasetName": "scorecard_product",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_scorecard_range",
+                "query": {
+                  "datasetName": "scorecard_range",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_movers_store",
+                "query": {
+                  "datasetName": "movers_store",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_movers_category",
+                "query": {
+                  "datasetName": "movers_category",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_mer_metrics"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_mer_trend"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_mer_promo"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_mer_promo_trend"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_mer_range"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_mer_range_trend"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_mer_price"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_mer_price_trend"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_scorecard_store"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_scorecard_product"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_scorecard_range"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_movers_store"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_movers_category"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Month status"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "Closed month"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        }
+      ]
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#EEF2F7",
+        "dark": "#0B1220"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#111A2E"
+      },
+      "widgetBorderColor": {
+        "light": "#FFFFFF",
+        "dark": "#111A2E"
+      },
+      "fontColor": {
+        "light": "#0F172A",
+        "dark": "#E2E8F0"
+      },
+      "selectionColor": {
+        "light": "#2563EB",
+        "dark": "#60A5FA"
+      },
+      "visualizationColors": [
+        "#2563EB",
+        "#F47230",
+        "#00B894",
+        "#F2A600",
+        "#EE7FAC",
+        "#008A17",
+        "#6A4CE2",
+        "#EC4647"
+      ],
+      "widgetHeaderAlignment": "LEFT",
+      "fontFamily": "Inter",
+      "widgetCornerRadius": 12
+    }
+  }
+}

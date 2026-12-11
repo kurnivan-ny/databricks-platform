@@ -1,6 +1,6 @@
 # Dashboard guide
 
-How to read the four business dashboards, and how to change them. Five minutes.
+How to read the business dashboards, and how to change them. Five minutes.
 
 ![Business projects](diagrams/business-projects.svg)
 
@@ -10,6 +10,7 @@ How to read the four business dashboards, and how to change them. Five minutes.
 | **Inventory** (`inventory`) | Do we have the right stock, or too much or too little? | Stock · Products & replenishment · About |
 | **Finance** (`finance`) | Do stores make money, and are we on budget? | Profit & loss · Costs · About |
 | **Supply Chain** (`scm`) | Do suppliers deliver, and do stores and online customers get goods on time? | Overview · Inbound · Outbound & transport · DC stock & productivity · About |
+| **Merchandising & Pricing** (`merchandising`) | Do promotions, prices and range earn their keep? | Promotions · Pricing & range · About |
 
 In DEV the names start with `[dev] `. The *Platform Ops* dashboard (ingestion, data quality,
 access) is for the platform team; see [Platform Ops](../projects/platform_ops/README.md).
@@ -33,9 +34,9 @@ access) is for the platform team; see [Platform Ops](../projects/platform_ops/RE
 |---|---|---|
 | Month | last 3 complete months | always has last-year data, so growth is fair |
 | Region, Store | all | in PROD you only see the regions you have access to |
-| Category | all | Inventory only (Sales has *Store type*) |
+| Category | all | Inventory and Merchandising (Sales has *Store type*) |
 | DC | all | Supply Chain only; Region applies to store-level data (deliveries, store-fulfilled online orders) |
-| Month status | *Closed month* | Inventory, Finance and Supply Chain; add *Month to date* to see the running month |
+| Month status | *Closed month* | Inventory, Finance, Supply Chain and Merchandising; add *Month to date* to see the running month |
 
 **Why "Closed month"?** The running month is not finished: sales, costs and deliveries are
 still coming in, so trend lines would drop at the end. *Stock on hand* and *Stock value*
@@ -44,11 +45,11 @@ always show the latest day and ignore the month filters.
 ## Good to know
 
 * **Numbers agree everywhere.** Every KPI comes from a metric view (`sales_store_metrics`, `sales_category_metrics`,
-  `inventory_metrics`, `finance_metrics`, `scm_*_metrics`), the same formula for dashboards, SQL and Genie.
+  `inventory_metrics`, `finance_metrics`, `scm_*_metrics`, `merchandising_*_metrics`), the same formula for dashboards, SQL and Genie.
   Formulas: [KPI definitions](kpi-definitions.md) and each project README.
 * **Finance revenue = Sales revenue.** Finance reads net sales and COGS from the sales project,
   and a check fails the job if they differ.
-* **Hidden values in PROD.** Cost columns (COGS, expenses, margin, profit, stock value) need
+* **Hidden values in PROD.** Cost columns (COGS, expenses, margin, profit, stock value, markdowns, supplier funding) need
   cost access; otherwise they are empty. Ask an admin to add you to
   `prod.governance.user_access` ([runbook](runbook.md#grant-or-revoke-data-access)).
 * **History starts Aug 2025**, so last-year values exist from Aug 2026 on.

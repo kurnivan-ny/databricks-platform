@@ -86,6 +86,8 @@ before `gold` is revoked.
 | 9. Forecasting | weekly training and scoring with MLflow and Unity Catalog models, accuracy dashboard | 2 |
 | 10. Integration | full P&L, Retail Overview, orchestrator, Genie | 2 |
 
+**Phase 5 (merchandising) status:** built (not yet run in DEV). `projects/merchandising`: Neon `merch` ingestion, silver, sales read from gold (`fct_sales_product_day`), four facts (`fct_merchandising_sales_day`, `fct_merchandising_promo_product_day`, `fct_merchandising_price_change`, `fct_merchandising_assortment_month`), four metric views, the *Merchandising & Pricing* dashboard and a job at 06:50 UTC. Promo uplift uses a 28-day average baseline until the phase 9 forecast fills `forecast_baseline_units`. See [data flow](diagrams/merchandising-data-flow.svg).
+
 Each phase merges and runs on its own. Refactoring comes first so that no new domain is
 built on the old, duplicated pattern.
 

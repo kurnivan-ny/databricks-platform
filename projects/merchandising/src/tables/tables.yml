@@ -1,0 +1,137 @@
+# Table registry of the merchandising project, executed by platform_common.tables.
+# Logic lives in the SQL files (SELECT only); tables build top to bottom.
+# Tables are prefixed with the project name: merchandising_ (bronze/silver) and
+# fct_merchandising_ (gold).
+# Cross-project reads (declared, tested; gold only, never another project's silver):
+#   gold.dim_store, gold.dim_product        core's shared dimensions (current version)
+#   gold.fct_sales_product_day              sales measures per store, product, day and channel
+#                                           (STORE channel here): units, gross, discounts, returns,
+#                                           net sales, cogs and the promoted part (promo_*)
+#   gold.fct_inventory_stock_day            closing stock and stock value per store, product, day
+# The job runs after core, sales_daily (06:00) and inventory_daily (06:30), at 06:50 UTC.
+
+settings:
+  catalog: catalog
+  schemas:
+    bronze: bronze_schema
+    silver: silver_schema
+    gold: gold_schema
+
+tables:
+  # ------------------------------------------------------------------ silver (clean)
+  - name: merchandising_price_history
+    layer: silver
+    comment: One row per shelf price change of a product (LIST = list price, MARKDOWN = seasonal clearance price).
+    sql: silver/merchandising_price_history.sql
+    write: merge
+    keys: [product_id, valid_from]
+    expect_or_drop:
+      key_present: product_id IS NOT NULL AND valid_from IS NOT NULL
+      known_reason: reason IN ('LIST', 'MARKDOWN')
+      positive_price: unit_price > 0
+
+  - name: merchandising_promotions
+    layer: silver
+    comment: One row per promotion (PCT_OFF or BUY_X_GET_Y), its dates, discount percent and the supplier funding share.
+    sql: silver/merchandising_promotions.sql
+    write: merge
+    keys: [promo_id]
+    expect_or_drop:
+      promo_id_present: promo_id IS NOT NULL
+      known_mechanism: mechanism IN ('PCT_OFF', 'BUY_X_GET_Y')
+      discount_in_range: discount_pct > 0 AND discount_pct < 100
+      funding_in_range: funding_pct BETWEEN 0 AND 100
+      dates_in_order: start_date IS NOT NULL AND end_date >= start_date
+
+  - name: merchandising_promotion_items
+    layer: silver
+    comment: One row per promoted product and store of a promotion; an empty store_id means every store.
+    sql: silver/merchandising_promotion_items.sql
+    write: merge
+    keys: [item_id]
+    expect_or_drop:
+      item_keys_present: item_id IS NOT NULL AND promo_id IS NOT NULL AND product_id IS NOT NULL
+
+  - name: merchandising_assortment
+    layer: silver
+    comment: Current range per store and product (listed or delisted, with the dates).
+    sql: silver/merchandising_assortment.sql
+    write: merge
+    keys: [store_id, product_id]
+    expect_or_drop:
+      key_present: store_id IS NOT NULL AND product_id IS NOT NULL
+
+  # ------------------------------------------------------------------ gold (measures)
+  # Additive measures only; KPI ratios live in the metric views (src/metric_views).
+  # Stock (closing_stock, stock_value) is a level: the metric view averages it over days.
+  - name: fct_merchandising_sales_day
+    layer: gold
+    comment: Merchandising view per physical store, product and day - the STORE-channel sales of gold.fct_sales_product_day (net sales after returns, cogs net of returns, promo_*) next to list-price and markdown sales (approximated from the price history), supplier funding of the promotion and the closing stock of the day - with last year (_py, same store, product and calendar day). Keys, measures and region only; attributes in gold.dim_store / dim_product.
+    sql: gold/fct_merchandising_sales_day.sql
+    write: replace
+    prior_year:
+      keys: [store_id, product_id]
+      date: business_date
+      offset: 12 months
+      columns:
+        - units_sold
+        - gross_sales
+        - discounts
+        - net_sales
+        - cogs
+        - list_gross_sales
+        - markdown_amount
+        - promo_units
+        - promo_gross_sales
+        - promo_discounts
+        - promo_net_sales
+        - promo_funding
+        - stock_value
+    column_tags:
+      region: {row_scope: region}
+      cogs: {sensitivity: confidential}
+      cogs_py: {sensitivity: confidential}
+      markdown_amount: {sensitivity: confidential}
+      markdown_amount_py: {sensitivity: confidential}
+      promo_funding: {sensitivity: confidential}
+      promo_funding_py: {sensitivity: confidential}
+      stock_value: {sensitivity: confidential}
+      stock_value_py: {sensitivity: confidential}
+    expect_or_fail:
+      net_sales_reconciles: abs(net_sales - (gross_sales - discounts - returns)) < 0.005
+      promo_within_total: promo_units <= units_sold
+
+  - name: fct_merchandising_promo_product_day
+    layer: gold
+    comment: Promotion performance per store, product and promotion day - units and promo sales from gold.fct_sales_product_day attributed to the promotion calendar, units sold against a baseline (the average units per day of the product in the store over the 28 days before the promotion). forecast_baseline_units is reserved for the weekly forecast of phase 9.
+    sql: gold/fct_merchandising_promo_product_day.sql
+    write: replace
+    column_tags:
+      region: {row_scope: region}
+      promo_funding: {sensitivity: confidential}
+    expect_or_fail:
+      promo_within_total: promo_units <= units_sold
+      baseline_not_negative: baseline_units IS NULL OR baseline_units >= 0
+
+  - name: fct_merchandising_price_change
+    layer: gold
+    comment: One row per shelf price change of a product (list price changes, markdown starts and ends), with the previous price, change percent and markdown depth. Price list level, so no store or region.
+    sql: gold/fct_merchandising_price_change.sql
+    write: replace
+    expect_or_fail:
+      product_present: product_id IS NOT NULL
+
+  - name: fct_merchandising_assortment_month
+    layer: gold
+    comment: Range per physical store, product and month - listed at month end, sold in the month, average stock, SKUs added and dropped - with last year (_py).
+    sql: gold/fct_merchandising_assortment_month.sql
+    write: replace
+    prior_year:
+      keys: [store_id, product_id]
+      date: month
+      offset: 12 months
+      columns: [listed_skus, sold_skus, avg_stock_units]
+    column_tags:
+      region: {row_scope: region}
+    expect_or_fail:
+      listed_flag_binary: listed_skus IN (0, 1)

@@ -1,0 +1,54 @@
+# Unity Catalog metric view: price changes and markdown starts by product and month.
+# Published as <catalog>.<semantic_schema>.merchandising_price_metrics.
+# Prices are set for the whole chain, so this view has no store or region (the sales-side
+# markdown value and markdown % are in merchandising_metrics). A change event has no
+# last-year twin, so there are no *_py measures.
+version: 1.1
+comment: >-
+  Shelf price changes per product and month: list price changes (up and down), markdown
+  starts and ends, average change and markdown depth.
+source: ${catalog}.${gold_schema}.fct_merchandising_price_change
+joins:
+  - name: product
+    source: ${catalog}.${gold_schema}.dim_product
+    "on": source.product_id = product.product_id AND product.is_current
+
+dimensions:
+  - name: valid_from
+    expr: valid_from
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+  - name: category
+    expr: product.category
+    display_name: Category
+  - name: product_name
+    expr: product.product_name
+    display_name: Product
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: price_change_count
+    expr: COUNT(1) FILTER (WHERE is_list_change)
+    display_name: List price changes
+  - name: price_increases
+    expr: COUNT(1) FILTER (WHERE is_list_change AND new_price > prev_price)
+    display_name: List price increases
+  - name: price_decreases
+    expr: COUNT(1) FILTER (WHERE is_list_change AND new_price < prev_price)
+    display_name: List price decreases
+  - name: avg_list_change_pct
+    expr: AVG(change_pct) FILTER (WHERE is_list_change)
+    display_name: Average list price change
+  - name: markdown_starts
+    expr: COUNT(1) FILTER (WHERE is_markdown_start)
+    display_name: Markdowns started
+  - name: markdown_ends
+    expr: COUNT(1) FILTER (WHERE is_markdown_end)
+    display_name: Markdowns ended
+  - name: avg_markdown_depth_pct
+    expr: AVG(markdown_depth_pct) FILTER (WHERE is_markdown_start)
+    display_name: Average markdown depth
