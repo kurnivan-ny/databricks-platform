@@ -4,7 +4,7 @@ A local-first CI/CD platform built on **Databricks Free Edition**, **Databricks
 Asset Bundles** and **GitHub Actions**.
 
 * Every project under `projects/` is an independent bundle, deployed separately: four
-  business projects (`sales`, `inventory`, `finance`, `scm`, one dashboard each), `governance`
+  business projects (`sales`, `inventory`, `finance`, `scm`, `merchandising`, one dashboard each), `governance`
   (access control) and `platform_ops` (monitoring).
 * DEV and PROD share one workspace and are separated by Unity Catalog catalogs (`dev`,
   `prod`).
@@ -35,13 +35,14 @@ New here? Read **[How it works](docs/how-it-works.md)** to understand the platfo
 | [Architecture](docs/architecture.md) | Design decisions, Free Edition constraints, workspace layout, limitations |
 | [Runbook](docs/runbook.md) | Local setup, deploy/run/verify, rollback, Neon source, ingestion, data quality, troubleshooting |
 | [Secrets](docs/secrets.md) | Every credential: where it lives, how to check and rotate it, what to do if one leaks |
-| [Dashboard guide](docs/dashboards.md) | How to read the Sales, Inventory, Finance and Supply Chain dashboards (cards, filters, access) and how to change them |
+| [Dashboard guide](docs/dashboards.md) | How to read the Sales, Inventory, Finance, Supply Chain and Merchandising dashboards (cards, filters, access) and how to change them |
 | [Target architecture](docs/target-architecture.md) | **Next:** all retail domains in one connected loop, the refactor, spike results, roadmap |
 | [Data contracts](docs/data-contracts.md) | Planned source tables per domain, the daily simulation loop, gold facts, job DAG, ABAC tags |
 | [KPI catalog](docs/kpi-catalog.md) | Every KPI (existing and planned) with owner, target and KPI tree; source: `catalog/kpis.yml` |
 | [KPI definitions](docs/kpi-definitions.md) | Formulas for net sales, SSSG, gross margin, sales/m², traffic, conversion, ATV, UPT, ASP, … |
 | [Sales project](projects/sales/README.md) | What the `sales` bundle contains |
 | [Finance project](projects/finance/README.md) | Store P&L: net sales vs budget, margins, operating expenses and profit |
+| [Merchandising project](projects/merchandising/README.md) | Promotion sales and uplift, markdowns, price changes, range breadth and GMROI from the Neon `merch` schema, the till and the stock |
 | [Inventory project](projects/inventory/README.md) | Stock on hand, days of cover, stockouts and turnover from the Neon back-office stock movements |
 | [SCM project](projects/scm/README.md) | Supply chain: inbound, outbound and transport, online fulfilment, DC labour and DC stock |
 | [Governance project](projects/governance/README.md) | ABAC on `prod`: region row filter, cost mask, access table |

@@ -1,0 +1,13 @@
+# AI/BI dashboard on the merchandising metric view. The committed template uses
+# __CATALOG__/__SEMANTIC_SCHEMA__ tokens (metric-view datasets need fully qualified names;
+# bare names in SQL datasets resolve against dataset_schema = the semantic schema);
+# scripts/bundle.sh renders it per target into .build/ before validate/deploy.
+resources:
+  dashboards:
+    merchandising_overview:
+      display_name: "${var.name_prefix}Merchandising & Pricing"
+      file_path: ../.build/dashboards/merchandising_overview.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      dataset_schema: ${var.semantic_schema}   # metric views
+      embed_credentials: false

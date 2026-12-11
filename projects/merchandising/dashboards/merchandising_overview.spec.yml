@@ -1,0 +1,609 @@
+# Dashboard spec: projects/merchandising/dashboards/merchandising_overview.lvdash.json is generated from this file.
+#   python scripts/build_dashboards.py generate   (check: verify the JSON is up to date)
+# Widget types and keys: shared/python/platform_common/dashboards (docs/dashboards.md).
+project: merchandising
+schedule: Daily 06:50 UTC
+datasets:
+- {name: mer_metrics, display: Merchandising metrics (metric view), metric_view: merchandising_metrics}
+- {name: mer_trend, display: 'Merchandising metrics, all months (trends)', metric_view: merchandising_metrics}
+- {name: mer_promo, display: Promotion metrics (metric view), metric_view: merchandising_promo_metrics}
+- {name: mer_promo_trend, display: 'Promotion metrics, all months (trends)', metric_view: merchandising_promo_metrics}
+- {name: mer_range, display: Range metrics (metric view), metric_view: merchandising_range_metrics}
+- {name: mer_range_trend, display: 'Range metrics, all months (trends)', metric_view: merchandising_range_metrics}
+- {name: mer_price, display: Price change metrics (metric view), metric_view: merchandising_price_metrics}
+- {name: mer_price_trend, display: 'Price change metrics, all months (trends)', metric_view: merchandising_price_metrics}
+- name: scorecard_store
+  display: Store promotion and markdown scorecard
+  parameters: [period, category, month_status]
+  sql: |-
+    WITH per_store AS (
+      SELECT
+        store_name,
+        region,
+        MEASURE(promo_net_sales) AS promo_net_sales,
+        MEASURE(promo_net_sales_yoy) AS promo_net_sales_yoy,
+        MEASURE(promo_share) AS promo_share,
+        MEASURE(promo_share_yoy_pts) AS promo_share_yoy_pts,
+        MEASURE(promo_discount_rate) AS promo_discount_rate,
+        MEASURE(markdown_pct) AS markdown_pct,
+        MEASURE(markdown_pct_yoy_pts) AS markdown_pct_yoy_pts,
+        MEASURE(gross_margin_pct) AS gross_margin_pct,
+        MEASURE(gmroi) AS gmroi
+      FROM merchandising_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+        AND (size(:category) = 0 OR array_contains(:category, category))
+      GROUP BY store_name, region
+    )
+    SELECT
+      store_name,
+      region,
+      promo_net_sales,
+      @yoy(promo_net_sales_yoy),
+      promo_share,
+      @yoy_pts(promo_share_yoy_pts),
+      promo_discount_rate,
+      markdown_pct,
+      @yoy_pts(markdown_pct_yoy_pts),
+      gross_margin_pct,
+      gmroi
+    FROM per_store
+    ORDER BY promo_net_sales DESC
+- name: scorecard_product
+  display: Product promotion scorecard
+  parameters: [period, region, store, month_status]
+  sql: |-
+    WITH per_product AS (
+      SELECT
+        product_name,
+        category,
+        MEASURE(promotions) AS promotions,
+        MEASURE(promo_item_days) AS promo_item_days,
+        MEASURE(baseline_units) AS baseline_units,
+        MEASURE(uplift_units) AS uplift_units,
+        MEASURE(promo_uplift_pct) AS promo_uplift_pct,
+        MEASURE(promo_day_net_sales) AS promo_net_sales,
+        MEASURE(promo_day_discounts) AS promo_discounts
+      FROM merchandising_promo_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+        AND (size(:region) = 0 OR array_contains(:region, region))
+        AND (size(:store) = 0 OR array_contains(:store, store_name))
+      GROUP BY product_name, category
+    )
+    SELECT
+      product_name,
+      category,
+      promotions,
+      promo_item_days,
+      baseline_units,
+      uplift_units,
+      promo_uplift_pct,
+      promo_net_sales,
+      promo_discounts
+    FROM per_product
+    ORDER BY promo_net_sales DESC
+- name: scorecard_range
+  display: Store range scorecard
+  parameters: [period, category, month_status]
+  sql: |-
+    WITH per_store AS (
+      SELECT
+        store_name,
+        region,
+        MEASURE(assortment_breadth) AS assortment_breadth,
+        MEASURE(assortment_breadth_yoy) AS assortment_breadth_yoy,
+        MEASURE(active_sku_rate) AS active_sku_rate,
+        MEASURE(active_sku_rate_yoy_pts) AS active_sku_rate_yoy_pts,
+        MEASURE(assortment_depth) AS assortment_depth,
+        MEASURE(assortment_depth_yoy) AS assortment_depth_yoy,
+        MEASURE(skus_added) AS skus_added,
+        MEASURE(skus_dropped) AS skus_dropped
+      FROM merchandising_range_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+        AND (size(:category) = 0 OR array_contains(:category, category))
+      GROUP BY store_name, region
+    )
+    SELECT
+      store_name,
+      region,
+      assortment_breadth,
+      @yoy(assortment_breadth_yoy),
+      active_sku_rate,
+      @yoy_pts(active_sku_rate_yoy_pts),
+      assortment_depth,
+      @yoy(assortment_depth_yoy),
+      skus_added,
+      skus_dropped
+    FROM per_store
+    ORDER BY assortment_breadth DESC
+- name: movers_store
+  display: Biggest movers by store
+  parameters: [period, category, month_status]
+  sql: |-
+    WITH per_store AS (
+      SELECT store_name, region, CAST(MEASURE(promo_net_sales_yoy) AS DOUBLE) AS promo_net_sales_yoy
+      FROM merchandising_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+        AND (size(:category) = 0 OR array_contains(:category, category))
+      GROUP BY store_name, region
+    )
+    SELECT store_name, region, promo_net_sales_yoy, CASE WHEN promo_net_sales_yoy >= 0 THEN 'Growing' ELSE 'Declining' END AS direction
+    FROM per_store
+    WHERE promo_net_sales_yoy IS NOT NULL
+- name: movers_category
+  display: Biggest movers by category
+  parameters: [period, region, store, month_status]
+  sql: |-
+    WITH per_category AS (
+      SELECT category, CAST(MEASURE(promo_net_sales_yoy) AS DOUBLE) AS promo_net_sales_yoy
+      FROM merchandising_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+        AND (size(:region) = 0 OR array_contains(:region, region))
+        AND (size(:store) = 0 OR array_contains(:store, store_name))
+      GROUP BY category
+    )
+    SELECT category, promo_net_sales_yoy, CASE WHEN promo_net_sales_yoy >= 0 THEN 'Growing' ELSE 'Declining' END AS direction
+    FROM per_category
+    WHERE promo_net_sales_yoy IS NOT NULL
+- data_status: merchandising
+  extra: |
+    SELECT sort_order, item, detail FROM __CATALOG__.__SEMANTIC_SCHEMA__.merchandising_data_coverage
+pages:
+- name: promotions
+  title: Promotions
+  widgets:
+  - type: text
+    name: promotions_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Promotions
+
+      How much we sell on promotion, how much it costs in discount and how far promotion days lift sales above the normal level, against the same days last year. Use the filter panel to narrow by month, region, store or category.
+  - type: freshness
+    name: promotions_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_promo_net_sales
+    at: [0, 2, 2, 4]
+    dataset: mer_metrics
+    measure: promo_net_sales
+    target: promo_net_sales_py
+    title: Promo net sales
+    description: Lines sold on promotion
+    format: usd
+    better: neutral
+  - type: kpi
+    name: kpi_promo_share
+    at: [2, 2, 2, 4]
+    dataset: mer_metrics
+    measure: promo_share
+    target: promo_share_py
+    title: Promo share
+    description: Promo ÷ sales before returns
+    format: pct
+    better: neutral
+  - type: kpi
+    name: kpi_promo_units
+    at: [4, 2, 2, 4]
+    dataset: mer_metrics
+    measure: promo_units
+    target: promo_units_py
+    title: Promo units
+    description: Units sold on promotion
+    format: int
+    better: neutral
+  - type: kpi
+    name: kpi_promo_discounts
+    at: [6, 2, 2, 4]
+    dataset: mer_metrics
+    measure: promo_discounts
+    target: promo_discounts_py
+    title: Promo discounts
+    description: Given away to customers
+    format: usd
+    better: neutral
+  - type: kpi
+    name: kpi_promo_discount_rate
+    at: [8, 2, 2, 4]
+    dataset: mer_metrics
+    measure: promo_discount_rate
+    target: promo_discount_rate_py
+    title: Promo discount rate
+    description: Discount ÷ gross sales of promo lines
+    format: pct
+    better: neutral
+  - type: kpi
+    name: kpi_promo_funding
+    at: [10, 2, 2, 4]
+    dataset: mer_metrics
+    measure: promo_funding
+    target: promo_funding_py
+    title: Supplier funding
+    description: Supplier share of the discount · needs cost access
+    format: usd
+    better: neutral
+  - type: trend
+    name: promo_sales_trend
+    at: [0, 6, 8, 6]
+    dataset: mer_trend
+    series:
+    - [promo_net_sales, Promo net sales]
+    - [promo_net_sales_py, Promo net sales LY]
+    title: Promo net sales vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: usd
+  - type: month_bars
+    name: promo_share_trend
+    at: [8, 6, 4, 6]
+    dataset: mer_trend
+    measure: [promo_share, Promo share]
+    title: Promo share by month
+    description: All months · share of net sales sold on promotion
+    format: pct
+    colour: amber
+  - type: month_bars
+    name: promo_uplift_trend
+    at: [0, 12, 6, 6]
+    dataset: mer_promo_trend
+    measure: [promo_uplift_pct, Promo uplift]
+    title: Promo uplift by month
+    description: All months · units vs the 28-day average before the promotion
+    format: pct
+    colour: green
+  - type: heatmap
+    name: uplift_store_category
+    at: [6, 12, 6, 6]
+    dataset: mer_promo
+    x: [category, Category]
+    y: [store_name, Store]
+    measure: [promo_uplift_pct, Promo uplift]
+    title: Promo uplift by store × category
+    description: Darker = bigger lift
+    format: pct
+  - type: movers
+    name: movers_by_store
+    at: [0, 18, 6, 6]
+    dataset: movers_store
+    category: [store_name, Store]
+    value: [promo_net_sales_yoy, Promo net sales YoY]
+    title: 'Biggest movers: stores'
+    description: Promo net sales YoY · stores without LY hidden
+  - type: movers
+    name: movers_by_category
+    at: [6, 18, 6, 6]
+    dataset: movers_category
+    category: [category, Category]
+    value: [promo_net_sales_yoy, Promo net sales YoY]
+    title: 'Biggest movers: categories'
+    description: Promo net sales YoY
+  - type: bars
+    name: uplift_by_product
+    at: [0, 24, 6, 6]
+    dataset: mer_promo
+    category: [product_name, Product]
+    measure: [promo_uplift_pct, Promo uplift]
+    title: Promo uplift by product
+    description: Highest first
+    format: pct
+  - type: bars
+    name: uplift_by_mechanism
+    at: [6, 24, 6, 6]
+    dataset: mer_promo
+    category: [mechanism, Mechanism]
+    measure: [promo_uplift_pct, Promo uplift]
+    title: Promo uplift by mechanism
+    description: Percent off vs buy 2 get 1
+    format: pct
+  - type: scorecard
+    name: store_promo_scorecard
+    at: [0, 30, 12, 5]
+    dataset: scorecard_store
+    columns:
+    - [store_name, Store]
+    - [region, Region]
+    - [promo_net_sales, Promo net sales, usd]
+    - [promo_net_sales_yoy, Promo sales YoY, null, yoy]
+    - [promo_share, Promo share, pct]
+    - [promo_share_yoy_pts, Share YoY, null, yoy]
+    - [promo_discount_rate, Discount rate, pct]
+    - [markdown_pct, Markdown %, pct]
+    - [markdown_pct_yoy_pts, Markdown YoY, null, yoy_inverted]
+    - [gross_margin_pct, Margin %, pct]
+    - [gmroi, GMROI, one]
+    title: Store scorecard
+    description: Filtered months · — = no data for the same days last year
+  - type: scorecard
+    name: product_promo_scorecard
+    at: [0, 35, 12, 5]
+    dataset: scorecard_product
+    columns:
+    - [product_name, Product]
+    - [category, Category]
+    - [promotions, Promotions, int]
+    - [promo_item_days, Store promo days, int]
+    - [baseline_units, Baseline units, int]
+    - [uplift_units, Extra units, int]
+    - [promo_uplift_pct, Uplift, pct]
+    - [promo_net_sales, Promo net sales, usd]
+    - [promo_discounts, Promo discounts, usd]
+    title: Product promotion scorecard
+    description: Filtered months · baseline = average of the 28 days before the promotion
+- name: pricing
+  title: Pricing & range
+  widgets:
+  - type: text
+    name: pricing_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Pricing & range
+
+      What markdowns take off the list price, how much margin the stock earns, how many products each store lists and how often prices change, against last year. Price changes are chain-wide: the region and store filters do not apply to them.
+  - type: freshness
+    name: pricing_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_markdown_amount
+    at: [0, 2, 2, 4]
+    dataset: mer_metrics
+    measure: markdown_amount
+    target: markdown_amount_py
+    title: Markdowns
+    description: Off list price · needs cost access
+    format: usd
+    better: down
+  - type: kpi
+    name: kpi_markdown_pct
+    at: [2, 2, 2, 4]
+    dataset: mer_metrics
+    measure: markdown_pct
+    target: markdown_pct_py
+    title: Markdown %
+    description: Markdowns ÷ gross sales at list · needs cost access
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_gross_margin_pct
+    at: [4, 2, 2, 4]
+    dataset: mer_metrics
+    measure: gross_margin_pct
+    target: gross_margin_pct_py
+    title: Gross margin %
+    description: Before returns · needs cost access
+    format: pct
+  - type: kpi
+    name: kpi_gmroi
+    at: [6, 2, 2, 4]
+    dataset: mer_metrics
+    measure: gmroi
+    target: gmroi_py
+    title: GMROI
+    description: Margin ÷ average stock at cost · needs cost access
+    format: one
+  - type: kpi
+    name: kpi_assortment_breadth
+    at: [8, 2, 2, 4]
+    dataset: mer_range
+    measure: assortment_breadth
+    target: assortment_breadth_py
+    title: Listed SKUs per store
+    description: Average over the months
+    format: one
+    better: neutral
+  - type: kpi
+    name: kpi_active_sku_rate
+    at: [10, 2, 2, 4]
+    dataset: mer_range
+    measure: active_sku_rate
+    target: active_sku_rate_py
+    title: Active SKU rate
+    description: Listed SKUs that sold in the month
+    format: pct
+  - type: trend
+    name: markdown_trend
+    at: [0, 6, 6, 6]
+    dataset: mer_trend
+    series:
+    - [markdown_amount, Markdowns]
+    - [markdown_amount_py, Markdowns LY]
+    title: Markdowns vs last year
+    description: 'All months · blue: this year, grey: last year · needs cost access'
+    format: usd
+  - type: trend
+    name: breadth_trend
+    at: [6, 6, 6, 6]
+    dataset: mer_range_trend
+    series:
+    - [assortment_breadth, Listed SKUs per store]
+    - [assortment_breadth_py, Listed SKUs per store LY]
+    title: Listed SKUs per store vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: one
+  - type: month_bars
+    name: price_change_trend
+    at: [0, 12, 6, 6]
+    dataset: mer_price_trend
+    measure: [price_change_count, List price changes]
+    title: List price changes by month
+    description: All months · chain-wide, not filtered by region or store
+    format: int
+  - type: month_bars
+    name: markdown_start_trend
+    at: [6, 12, 6, 6]
+    dataset: mer_price_trend
+    measure: [markdown_starts, Markdowns started]
+    title: Markdowns started by month
+    description: All months · seasonal clearance prices that began
+    format: int
+    colour: amber
+  - type: bars_cy_ly
+    name: markdown_by_category
+    at: [0, 18, 6, 6]
+    dataset: mer_metrics
+    category: [category, Category]
+    current: [markdown_amount, Markdowns]
+    last_year: [markdown_amount_py, Markdowns LY]
+    title: Markdowns by category
+    description: Largest first · blue CY, grey LY · needs cost access
+    format: usd
+  - type: bars
+    name: depth_by_category
+    at: [6, 18, 6, 6]
+    dataset: mer_range
+    category: [category, Category]
+    measure: [assortment_depth, Stock units per listed SKU]
+    title: Range depth by category
+    description: Average stock units per listed SKU · highest first
+    format: one
+  - type: heatmap
+    name: gmroi_store_category
+    at: [0, 24, 6, 6]
+    dataset: mer_metrics
+    x: [category, Category]
+    y: [store_name, Store]
+    measure: [gmroi, GMROI]
+    title: GMROI by store × category
+    description: Darker = more margin per dollar of stock · needs cost access
+    format: one
+  - type: bars
+    name: price_changes_by_category
+    at: [6, 24, 6, 6]
+    dataset: mer_price
+    category: [category, Category]
+    measure: [price_change_count, List price changes]
+    title: List price changes by category
+    description: Filtered months · most first
+    format: int
+  - type: scorecard
+    name: store_range_scorecard
+    at: [0, 30, 12, 5]
+    dataset: scorecard_range
+    columns:
+    - [store_name, Store]
+    - [region, Region]
+    - [assortment_breadth, Listed SKUs, one]
+    - [assortment_breadth_yoy, Listed SKUs YoY, null, yoy]
+    - [active_sku_rate, Active SKU rate, pct]
+    - [active_sku_rate_yoy_pts, Active YoY, null, yoy]
+    - [assortment_depth, Stock per SKU, one]
+    - [assortment_depth_yoy, Depth YoY, null, yoy]
+    - [skus_added, SKUs added, int]
+    - [skus_dropped, SKUs dropped, int]
+    title: Store range scorecard
+    description: Filtered months · — = no data for the same period last year
+- name: about
+  title: About
+  widgets:
+  - type: text
+    name: about_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## About this dashboard
+
+      What the dashboard shows, where the numbers come from, and how fresh they are. All data is synthetic: the simulator sets the prices, promotions and range, and the till sales follow them.
+  - type: freshness
+    name: about_freshness
+    at: [9, 0, 3, 2]
+  - type: status
+    name: data_status_table
+    at: [0, 2, 6, 6]
+  - type: text
+    name: about_how_to_read
+    at: [6, 2, 6, 6]
+    markdown: |
+      ### How to read it
+
+      - **Filters** (month, region, store, category, month status) sit in the filter panel and apply to every page.
+      - **Month status** starts at *Closed month*, so the running month does not pull the trends down; add *Month to date* to see it.
+      - **Period:** KPI cards, heatmaps, bars and scorecards follow the month filter (default: the last 3 complete months). Trend charts always show every month.
+      - **CY vs LY:** every KPI card shows the current value, last year (**LY**) and the change %. LY means the same stores, products and calendar days one year earlier.
+      - **Promo uplift** has no last-year value: a promotion never repeats exactly.
+      - **Price changes** are chain-wide (one price list), so the region and store filters do not apply to them.
+      - **Charts:** blue is this year, grey is last year.
+      - **Access:** you see only your regions; markdowns, margin, GMROI and supplier funding need cost access (ABAC).
+  - type: text
+    name: about_kpis_promo
+    at: [0, 8, 6, 3]
+    markdown: |
+      ### KPI definitions: promotions
+
+      - **Promo net sales:** gross sales minus discounts of the sales sold on promotion (before returns), from the sales fact.
+      - **Promo share:** promo net sales ÷ sales before returns (gross sales − discounts).
+      - **Promo discount rate:** discount ÷ gross sales of promo lines.
+      - **Supplier funding:** the supplier's share of the promo discount.
+      - **Promo uplift:** units sold on promotion days ÷ baseline units − 1. The baseline is the product's average units per day in the store over the 28 days before the promotion (days under another promotion left out). It is a plain average; the weekly forecast replaces it in a later phase.
+  - type: text
+    name: about_kpis_pricing
+    at: [6, 8, 6, 3]
+    markdown: |
+      ### KPI definitions: pricing and range
+
+      - **Markdowns:** (list price − shelf price) × units sold while a seasonal markdown runs (list price from the price history × units sold; an approximation). **Markdown %:** markdowns ÷ gross sales at list price.
+      - **Gross margin %:** (net sales − cost of goods sold) ÷ net sales, both after returns: the same as in the sales dashboard.
+      - **GMROI:** gross margin ÷ average stock value at cost, for the selected months.
+      - **List price changes:** changes of a list price (markdown starts and ends are counted separately).
+      - **Listed SKUs per store:** products listed at month end, per physical store (average over the months). **Active SKU rate:** listed SKUs that sold in the month. **Depth:** average stock units per listed SKU.
+  - type: text
+    name: about_lineage
+    at: [0, 11, 12, 2]
+    markdown: |
+      ### Where the data comes from
+
+      Back-office prices, promotions and range in Neon (schema `merch`) plus the sales product-day fact and the inventory stock fact → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (merchandising view per store, product and day; promotion days; price changes; range per month) → **metric views** (`merchandising_metrics`, `merchandising_promo_metrics`, `merchandising_range_metrics`, `merchandising_price_metrics`) → this dashboard. Every run checks gross, net, cogs and promotion sales against the sales fact.
+  - type: owner
+    name: about_owner
+    at: [0, 13, 12, 2]
+- name: filters
+  title: Filters
+  type: filters
+  widgets:
+  - type: filter
+    name: filter_month
+    at: [0, 0, 3, 2]
+    title: Month
+    widget: date_range
+    field: month
+    fields_on: [mer_metrics, mer_promo, mer_range, mer_price]
+    params_on: [scorecard_store, scorecard_product, scorecard_range, movers_store, movers_category]
+    param: period
+    default: last_3_complete_months
+  - type: filter
+    name: filter_region
+    at: [3, 0, 2, 2]
+    title: Region
+    widget: multi_select
+    field: region
+    fields_on: [mer_metrics, mer_trend, mer_promo, mer_promo_trend, mer_range, mer_range_trend, scorecard_store, scorecard_range, movers_store]
+    params_on: [scorecard_product, movers_category]
+    param: region
+  - type: filter
+    name: filter_store
+    at: [5, 0, 3, 2]
+    title: Store
+    widget: multi_select
+    field: store_name
+    fields_on: [mer_metrics, mer_trend, mer_promo, mer_promo_trend, mer_range, mer_range_trend, scorecard_store, scorecard_range, movers_store]
+    params_on: [scorecard_product, movers_category]
+    param: store
+  - type: filter
+    name: filter_category
+    at: [8, 0, 2, 2]
+    title: Category
+    widget: multi_select
+    field: category
+    fields_on: [mer_metrics, mer_trend, mer_promo, mer_promo_trend, mer_range, mer_range_trend, mer_price, mer_price_trend, scorecard_product, movers_category]
+    params_on: [scorecard_store, scorecard_range, movers_store]
+    param: category
+  - type: filter
+    name: filter_month_status
+    at: [10, 0, 2, 2]
+    title: Month status
+    widget: multi_select
+    field: month_status
+    fields_on: [mer_metrics, mer_trend, mer_promo, mer_promo_trend, mer_range, mer_range_trend, mer_price, mer_price_trend]
+    params_on: [scorecard_store, scorecard_product, scorecard_range, movers_store, movers_category]
+    param: month_status
+    default: closed_month

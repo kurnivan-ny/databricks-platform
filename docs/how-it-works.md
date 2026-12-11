@@ -49,7 +49,7 @@ One Databricks workspace, split into two separate areas:
 | Bronze data | a frozen copy of PROD bronze | read from Neon every day |
 | Code lives in folder | `/Workspace/databricks-platform/dev/sales` | `/Workspace/databricks-platform/prod/sales` |
 | Deploy | automatic when CI passes on a pull request | only after **you click Approve** |
-| Daily schedule | paused | every day: sales 06:00, inventory 06:30, finance 06:45 UTC |
+| Daily schedule | paused | every day: sales 06:00, inventory 06:30, finance 06:45, merchandising 06:50 UTC |
 
 DEV is where mistakes are allowed. PROD is what people trust.
 
@@ -75,7 +75,7 @@ Example: you change the formula for **net sales**.
 
 ## 4. What happens inside Databricks
 
-Every project job (`sales_daily`, `inventory_daily`, `finance_daily`) runs the same steps;
+Every project job (`sales_daily`, `inventory_daily`, `finance_daily`, `merchandising_daily`) runs the same steps;
 data quality runs beside the metric views:
 
 ```text
@@ -94,7 +94,7 @@ Neon       ─JDBC─▶ BRONZE → SILVER → DQ GATE → GOLD → METRIC VIEWS
 | **Metric views** | every KPI formula, written once (net sales, SSSG, ATV, UPT, YoY, …) | the official recipe book |
 | **Data quality (DQX)** | measures rules on bronze, silver and gold; results on the Platform Ops dashboard | the hygiene inspector's report |
 | **Quality checks** | 10 automatic tests on the results | taste test before serving |
-| **Dashboard** | one per project: *Sales & Store Performance*, *Inventory*, *Finance* (same layout, see the [dashboard guide](dashboards.md)); *Platform Ops* shows ingestion and data quality | the plate the customer sees |
+| **Dashboard** | one per project: *Sales & Store Performance*, *Inventory*, *Finance*, *Merchandising & Pricing* (same layout, see the [dashboard guide](dashboards.md)); *Platform Ops* shows ingestion and data quality | the plate the customer sees |
 
 * **Why metric views?** A KPI such as *conversion rate* is defined in one place only. The
   dashboard, SQL and Genie all use that same formula, so the numbers always agree.

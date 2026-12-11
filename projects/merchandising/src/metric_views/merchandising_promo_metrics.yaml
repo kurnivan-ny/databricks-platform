@@ -1,0 +1,82 @@
+# Unity Catalog metric view: promotion uplift by promotion, store, product and day.
+# Published as <catalog>.<semantic_schema>.merchandising_promo_metrics.
+# Star schema: the fact carries keys, measures and region (ABAC row filter); store and
+# product attributes come from core's current dim_store / dim_product (joins).
+# Uplift = units sold on promotion days against the baseline (the product's average units
+# per day in the store over the 28 days before the promotion; days under another promotion
+# left out). A promotion never repeats exactly, so there is no last-year value.
+# Phase 9: fct_merchandising_promo_product_day.forecast_baseline_units takes over as the baseline
+# through the measures below (the COALESCE in baseline_units); nothing else changes.
+version: 1.1
+comment: >-
+  Promotion performance per store, product and promotion day: units sold against the
+  baseline, uplift % and the promotion's sales and discounts. Supplier funding is
+  promo_funding in merchandising_metrics (confidential).
+source: ${catalog}.${gold_schema}.fct_merchandising_promo_product_day
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+  - name: product
+    source: ${catalog}.${gold_schema}.dim_product
+    "on": source.product_id = product.product_id AND product.is_current
+
+dimensions:
+  - name: business_date
+    expr: business_date
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+  - name: category
+    expr: product.category
+    display_name: Category
+  - name: product_name
+    expr: product.product_name
+    display_name: Product
+  - name: promo_name
+    expr: promo_name
+    display_name: Promotion
+  - name: mechanism
+    expr: CASE mechanism WHEN 'PCT_OFF' THEN 'Percent off' WHEN 'BUY_X_GET_Y' THEN 'Buy 2 get 1' ELSE mechanism END
+    display_name: Mechanism
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: promotions
+    expr: COUNT(DISTINCT promo_id)
+    display_name: Promotions
+  - name: promo_item_days
+    expr: COUNT(1)
+    display_name: Store-product-promo days
+  - name: promo_day_units
+    expr: SUM(units_sold)
+    display_name: Units sold on promo days
+  - name: baselined_units
+    expr: SUM(units_sold) FILTER (WHERE COALESCE(forecast_baseline_units, baseline_units) IS NOT NULL)
+    display_name: Units sold (with a baseline)
+  - name: baseline_units
+    expr: SUM(COALESCE(forecast_baseline_units, baseline_units))
+    display_name: Baseline units
+  - name: uplift_units
+    expr: MEASURE(baselined_units) - MEASURE(baseline_units)
+    display_name: Extra units vs baseline
+  - name: promo_uplift_pct
+    expr: MEASURE(baselined_units) / NULLIF(MEASURE(baseline_units), 0) - 1
+    display_name: Promo uplift
+  - name: promo_day_net_sales
+    expr: SUM(promo_net_sales)
+    display_name: Promo net sales (promotion days)
+    comment: Promoted sales on the days of the calendar promotion; the chain-wide measure is promo_net_sales in merchandising_metrics.
+  - name: promo_day_discounts
+    expr: SUM(promo_discounts)
+    display_name: Promo discounts (promotion days)
+    comment: Discounts on promoted sales on the days of the calendar promotion; the chain-wide measure is promo_discounts in merchandising_metrics.

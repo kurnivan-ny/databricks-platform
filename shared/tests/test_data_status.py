@@ -14,6 +14,12 @@ def test_view_reads_gold_tables_ingestion_and_dq_per_project():
         assert item in sql
 
 
+def test_merchandising_tables_are_found_by_the_project_name_rule():
+    sql = view_sql("prod")
+    assert "t.table_name RLIKE concat('^(fct_|agg_)?', p.project, '_')" in sql
+    assert "TABLE_PREFIX" not in sql and "merch_" not in sql
+
+
 def test_create_view_makes_the_ops_tables_first():
     spark = FakeSpark()
     create_view(spark, "dev", log=lambda m: None)

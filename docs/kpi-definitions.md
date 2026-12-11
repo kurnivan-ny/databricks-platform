@@ -70,6 +70,33 @@ sales (`channel = 'ONLINE'`) are never part of the store KPIs.
 * `*_yoy_pts` is the change in percentage points (`0.012` = +1.2 pts). Used for rates:
   gross margin %, conversion rate, return rate, discount rate.
 
+## Merchandising KPIs (metric views `merchandising_*`)
+
+Built by the `merchandising` project; same rules as above (`*_py` = same store, product and
+calendar day one year earlier). Net sales, COGS and gross margin are the sales project's
+definitions (STORE channel of `gold.fct_sales_product_day`, after returns). Promo share uses
+*sales before returns* (gross sales − discounts) because promotion sales carry no returns.
+
+| KPI | Measure | Formula |
+|---|---|---|
+| Promo net sales | `promo_net_sales` | gross − discount of the sales that carried a promotion id (`fct_sales_product_day.promo_*`, before returns) |
+| Promo share | `promo_share` | promo net sales ÷ sales before returns (`sales_before_returns` = gross sales − discounts) |
+| Promo discount rate | `promo_discount_rate` | promo discounts ÷ promo gross sales |
+| Supplier funding | `promo_funding` | promo discounts × the funding % of the calendar promotion covering the store, product and day (**confidential**) |
+| Promo uplift | `promo_uplift_pct` | units sold on promo days ÷ baseline units − 1 (no last year) |
+| Markdowns | `markdown_amount` | (list price − average price charged) × units sold, list price from the price history (approximation, day grain; **confidential**) |
+| Markdown % | `markdown_pct` | markdowns ÷ gross sales at list price (**confidential**) |
+| Price changes | `price_change_count` | list-price changes (markdown starts and ends are separate) |
+| Listed SKUs | `assortment_breadth` | listed store-product pairs at month end ÷ store-months |
+| Active SKU rate | `active_sku_rate` | listed SKU-months that sold ÷ listed SKU-months |
+| Range depth | `assortment_depth` | average stock units of listed SKUs ÷ listed SKU-months |
+| GMROI | `gmroi` | gross margin (net sales − COGS, after returns, as in sales) ÷ average stock value at cost, for the selected months (**confidential**) |
+
+**Baseline.** For each store, product and promotion, the average units per day over the 28
+days before the promotion started, leaving out days under any promotion; empty when fewer
+than 14 days exist. It ignores season, weekday and stockouts. The weekly forecast of phase 9
+fills `forecast_baseline_units` and the metric view uses it first.
+
 ## Changing a definition
 
 1. Change the measure in the metric view YAML.

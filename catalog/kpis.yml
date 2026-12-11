@@ -300,31 +300,48 @@ kpis:
     in the period that were sold, formula: units_sold ÷ (opening stock + units_received), unit: pct, better: up,
   compare: yoy_pts, owner_role: Head of Merchandising}
 - {name: promo_net_sales, domain: merchandising, label: Promo net sales, definition: Net sales of lines
-    sold on promotion, formula: net_sales WHERE promo_id IS NOT NULL, unit: usd, better: neutral, compare: yoy,
-  owner_role: Head of Merchandising}
-- {name: promo_share, domain: merchandising, label: Promo share, definition: Share of net sales sold on
-    promotion, formula: promo_net_sales ÷ net_sales, unit: pct, better: neutral, compare: yoy_pts, owner_role: Head
-    of Merchandising}
+    sold on promotion (store channel and before returns), formula: SUM(gross - discount) of sale lines WHERE promo_id
+    IS NOT NULL, unit: usd, better: neutral, compare: yoy, owner_role: Head of Merchandising, status: existing,
+  views: [merchandising_metrics]}
+- {name: promo_share, domain: merchandising, label: Promo share, definition: Share of sales before returns sold on
+    promotion, formula: promo_net_sales ÷ sales before returns, unit: pct, better: neutral, compare: yoy_pts,
+  owner_role: Head of Merchandising, status: existing, views: [merchandising_metrics]}
 - {name: promo_uplift_pct, domain: merchandising, label: Promo uplift, definition: Extra units sold during
-    a promotion versus the forecast baseline, formula: promo units ÷ baseline units (forecasting) − 1,
-  unit: pct, better: up, owner_role: Head of Merchandising}
+    a promotion versus the baseline (average units per day of the 28 days before; the weekly forecast replaces it
+    in phase 9), formula: units sold on promo days ÷ baseline units − 1, unit: pct, better: up, owner_role: Head
+  of Merchandising, status: existing, views: [merchandising_promo_metrics]}
 - {name: promo_roi, domain: merchandising, label: Promo ROI, definition: Incremental gross margin per
     dollar of promotion cost, formula: (incremental gross margin − promo cost) ÷ promo cost, unit: ratio,
   better: up, confidential: true, owner_role: Head of Merchandising}
 - {name: markdown_amount, domain: merchandising, label: Markdowns, definition: Value of permanent price
-    reductions, formula: SUM((old price − new price) × units sold at markdown), unit: usd, better: down,
-  compare: yoy, owner_role: Head of Merchandising}
+    reductions, formula: SUM((list price − shelf price) × units sold during a markdown), unit: usd, better: down,
+  compare: yoy, confidential: true, owner_role: Head of Merchandising, status: existing, views: [merchandising_metrics]}
 - {name: markdown_pct, domain: merchandising, label: Markdown %, definition: Markdowns as a share of gross
-    sales, formula: markdown_amount ÷ gross_sales, unit: pct, better: down, compare: yoy_pts, owner_role: Head
-    of Merchandising}
+    sales at list price, formula: markdown_amount ÷ gross sales at list price, unit: pct, better: down, compare: yoy_pts,
+  confidential: true, owner_role: Head of Merchandising, status: existing, views: [merchandising_metrics]}
 - {name: price_change_count, domain: merchandising, label: Price changes, definition: Number of list-price
-    changes, formula: COUNT(price changes), unit: count, better: neutral, owner_role: Head of Merchandising}
+    changes, formula: COUNT(list price changes; markdown starts and ends excluded), unit: count, better: neutral,
+  owner_role: Head of Merchandising, status: existing, views: [merchandising_price_metrics]}
 - {name: assortment_breadth, domain: merchandising, label: Listed SKUs, definition: Products listed per
-    store (average), formula: COUNT(listed store-product pairs) ÷ stores, unit: count, better: neutral,
-  owner_role: Head of Merchandising}
+    store (average over the months), formula: COUNT(listed store-product pairs at month end) ÷ store-months,
+  unit: count, better: neutral, compare: yoy, owner_role: Head of Merchandising, status: existing,
+  views: [merchandising_range_metrics]}
 - {name: gmroi, domain: merchandising, label: GMROI, definition: Gross margin earned per dollar of average
-    stock at cost, formula: gross_margin ÷ avg stock value, unit: ratio, better: up, compare: yoy, confidential: true,
-  owner_role: Head of Merchandising}
+    stock at cost, formula: gross margin (net sales − cogs, after returns) ÷ average stock value at cost (selected months and not annualised),
+  unit: ratio, better: up, compare: yoy, confidential: true, owner_role: Head of Merchandising, status: existing,
+  views: [merchandising_metrics]}
+- {name: promo_discount_rate, domain: merchandising, label: Promo discount rate, definition: Discount given on
+    promotion lines as a share of their gross sales, formula: promo_discounts ÷ promo gross sales, unit: pct,
+  better: neutral, compare: yoy_pts, owner_role: Head of Merchandising, status: existing, views: [merchandising_metrics]}
+- {name: promo_funding, domain: merchandising, label: Supplier funding, definition: Supplier share of the
+    promotion discount, formula: SUM(discount × funding %) of promotion lines, unit: usd, better: neutral,
+  compare: yoy, confidential: true, owner_role: Head of Merchandising, status: existing, views: [merchandising_metrics]}
+- {name: active_sku_rate, domain: merchandising, label: Active SKU rate, definition: Listed SKUs that sold at least
+    one unit in the month, formula: listed SKU-months that sold ÷ listed SKU-months, unit: pct, better: up,
+  compare: yoy_pts, owner_role: Head of Merchandising, status: existing, views: [merchandising_range_metrics]}
+- {name: assortment_depth, domain: merchandising, label: Range depth, definition: Average stock units held per
+    listed SKU, formula: average stock units of listed SKUs ÷ listed SKU-months, unit: units, better: neutral,
+  compare: yoy, owner_role: Head of Merchandising, status: existing, views: [merchandising_range_metrics]}
 - {name: active_members, domain: crm, label: Active members, definition: Members who bought in the last
     12 months, formula: COUNT(DISTINCT customer_id) with a purchase in 12 months, unit: count, better: up,
   compare: yoy, owner_role: Head of CRM}

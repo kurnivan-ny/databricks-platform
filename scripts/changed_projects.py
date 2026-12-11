@@ -30,7 +30,8 @@ DEPLOY_TAG = "deploy/{env}/{project}"
 # Projects that others read deploy first, in this order: core owns the shared dimensions
 # (dim_store, dim_product, dim_date) and sales owns fct_sales_store_month, which finance
 # and inventory read. Alphabetical order keeps the rest right: inventory builds the DC stock
-# fact that scm reads, so inventory deploys (and runs) before scm.
+# fact that scm reads, so inventory deploys (and runs) before scm; merchandising reads the
+# sales gold product-day fact and the inventory stock fact, so it also stays behind inventory.
 DEPLOY_FIRST = ("core", "sales")
 # Projects that read what the others produce deploy last, in this order: governance checks
 # the column tags the project jobs set before it grants access, and platform_ops reads the
