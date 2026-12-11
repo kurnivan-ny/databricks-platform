@@ -89,3 +89,13 @@ tables:
         dimension: accuracy
         criticality: warn
         check: {function: sql_expression, arguments: {expression: closing_stock >= 0, msg: negative closing stock}}
+
+  - table: fct_inventory_dc_stock_day
+    layer: gold
+    checks:
+      - name: dc_product_day_unique
+        description: One row per distribution centre, product and day
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [dc_id, product_id, business_date]}}

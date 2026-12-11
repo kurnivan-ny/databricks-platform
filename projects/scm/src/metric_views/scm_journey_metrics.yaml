@@ -1,0 +1,52 @@
+# Unity Catalog metric view: the step journey of purchase orders (INBOUND) and delivery orders
+# (OUTBOUND) by process, step, DC and event day. Published as
+# <catalog>.<semantic_schema>.scm_journey_metrics.
+# A step is timed from the previous step of the same order; SLA = target hours since the
+# previous step (scm.sla). Shows where time is lost along the process. DC-level: no region, no
+# last year.
+version: 1.1
+comment: >-
+  Step events of the inbound and outbound processes: average hours since the previous step
+  against the SLA hours of the step, and the share of steps that took longer than the SLA.
+source: ${catalog}.${gold_schema}.fct_scm_journey_step_day
+joins:
+  - name: dc
+    source: ${catalog}.${gold_schema}.dim_dc
+    "on": source.dc_id = dc.dc_id
+
+dimensions:
+  - name: event_date
+    expr: event_date
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+  - name: process
+    expr: process
+    display_name: Process
+  - name: step_label
+    expr: step_label
+    display_name: Step
+  - name: dc_name
+    expr: dc.dc_name
+    display_name: DC
+
+measures:
+  - name: step_events
+    expr: SUM(step_events)
+    display_name: Step events
+  - name: timed_events
+    expr: SUM(timed_events)
+    display_name: Timed step events
+  - name: over_sla_events
+    expr: SUM(over_sla_events)
+    display_name: Steps over SLA
+  - name: avg_step_hours
+    expr: SUM(hours_sum) / NULLIF(SUM(timed_events), 0)
+    display_name: Average hours since the previous step
+  - name: avg_target_hours
+    expr: SUM(target_hours_sum) / NULLIF(SUM(timed_events), 0)
+    display_name: SLA hours
+  - name: step_over_sla_pct
+    expr: SUM(over_sla_events) / NULLIF(SUM(timed_events), 0)
+    display_name: Steps over SLA (%)

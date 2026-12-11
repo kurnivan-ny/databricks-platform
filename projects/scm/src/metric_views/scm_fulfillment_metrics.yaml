@@ -1,0 +1,94 @@
+# Unity Catalog metric view: online fulfilment KPIs by fulfilling location (DC or store),
+# fulfilment type and order day. Published as <catalog>.<semantic_schema>.scm_fulfillment_metrics.
+# The order time is promised_at - 24 hours (the source has no order time). A delivery is
+# dispatched when shipped; a click-and-collect order when ready for pickup.
+# region = the region of the fulfilling store; DC-fulfilled orders have none (ABAC row scope).
+# Last year: `compare:` generates *_py, *_yoy and *_yoy_pts (platform_common.metric_views).
+version: 1.1
+comment: >-
+  Online fulfilment per fulfilling location, fulfilment type (delivery or click and collect) and
+  order day: orders, hours from order to dispatch or ready for pickup against the 24-hour promise,
+  share of orders dispatched within 24 hours, promise kept and click-and-collect pickup time.
+source: ${catalog}.${gold_schema}.fct_scm_fulfillment_day
+joins:
+  - name: dc
+    source: ${catalog}.${gold_schema}.dim_dc
+    "on": source.fulfilled_from = dc.dc_id
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.fulfilled_from = store.store_id AND store.is_current
+
+dimensions:
+  - name: order_date
+    expr: order_date
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+  - name: region
+    expr: region
+    display_name: Region
+  - name: fulfilled_from
+    expr: COALESCE(dc.dc_name, store.store_name, fulfilled_from)
+    display_name: Fulfilled from
+  - name: source_type
+    expr: source_type
+    display_name: DC or store
+  - name: fulfillment_type
+    expr: fulfillment_type
+    display_name: Fulfilment type
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  # ---- base measures (additive)
+  - name: online_orders
+    expr: SUM(online_orders)
+    compare: yoy
+    display_name: Online orders
+  - name: dispatched_orders
+    expr: SUM(dispatched_orders)
+    compare: py
+    display_name: Dispatched or ready orders
+  - name: fulfil_hours
+    expr: SUM(fulfil_hours_sum)
+    compare: py
+    display_name: Hours from order to dispatch or ready
+  - name: dispatched_in_24h_orders
+    expr: SUM(dispatched_in_24h_orders)
+    compare: py
+    display_name: Orders dispatched within 24 hours
+  - name: completed_orders
+    expr: SUM(completed_orders)
+    compare: py
+    display_name: Delivered or collected orders
+  - name: promise_met_orders
+    expr: SUM(promise_met_orders)
+    compare: py
+    display_name: Orders delivered within the promise
+  - name: collected_orders
+    expr: SUM(collected_orders)
+    compare: py
+    display_name: Collected click-and-collect orders
+  - name: pickup_hours
+    expr: SUM(pickup_hours_sum)
+    compare: py
+    display_name: Hours from ready to collected
+  # ---- KPIs (ratios of sums)
+  - name: ecom_fulfillment_hours
+    expr: MEASURE(fulfil_hours) / NULLIF(MEASURE(dispatched_orders), 0)
+    compare: yoy
+    display_name: Online fulfilment time (hours)
+  - name: online_dispatch_24h_pct
+    expr: MEASURE(dispatched_in_24h_orders) / NULLIF(MEASURE(dispatched_orders), 0)
+    compare: yoy_pts
+    display_name: Dispatched within 24 hours
+  - name: online_promise_met_pct
+    expr: MEASURE(promise_met_orders) / NULLIF(MEASURE(completed_orders), 0)
+    compare: yoy_pts
+    display_name: Delivered within the promise
+  - name: click_collect_pickup_hours
+    expr: MEASURE(pickup_hours) / NULLIF(MEASURE(collected_orders), 0)
+    compare: yoy
+    display_name: Click and collect pickup (hours)

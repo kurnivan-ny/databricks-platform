@@ -1,0 +1,85 @@
+# Unity Catalog metric view: DC labour productivity by DC, area (INBOUND / OUTBOUND), brand and
+# day. Published as <catalog>.<semantic_schema>.scm_productivity_metrics.
+# Target pace = the month's target output per hour (scm.targets) x hours worked; the unit
+# target of the month is spread over its days on OUTBOUND rows (shipped units vs plan).
+# Labour cost is confidential (masked by ABAC unless the user may see costs). DC-level: no region.
+# Last year: `compare:` generates *_py, *_yoy and *_yoy_pts (platform_common.metric_views).
+version: 1.1
+comment: >-
+  DC labour per DC, area, brand and day: hours, units processed, output per hour against the
+  target, order achievement (units shipped against the monthly plan) and labour cost per unit
+  (confidential).
+source: ${catalog}.${gold_schema}.fct_scm_productivity_day
+joins:
+  - name: dc
+    source: ${catalog}.${gold_schema}.dim_dc
+    "on": source.dc_id = dc.dc_id
+  - name: brand
+    source: ${catalog}.${gold_schema}.dim_brand
+    "on": source.brand_id = brand.brand_id
+
+dimensions:
+  - name: work_date
+    expr: work_date
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+  - name: dc_name
+    expr: dc.dc_name
+    display_name: DC
+  - name: area
+    expr: area
+    display_name: Area
+  - name: brand_name
+    expr: brand.brand_name
+    display_name: Brand
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  # ---- base measures (additive)
+  - name: manpower_hours
+    expr: SUM(hours)
+    compare: yoy
+    py_expr: SUM(hours_py)
+    display_name: Manpower hours
+  - name: output_qty
+    expr: SUM(output_qty)
+    compare: yoy
+    display_name: Units processed
+  - name: manpower_cost
+    expr: SUM(manpower_cost)
+    compare: py
+    display_name: Manpower cost
+  - name: target_output_qty
+    expr: SUM(target_output_qty)
+    compare: py
+    display_name: Units at target pace
+  - name: outbound_output_qty
+    expr: SUM(output_qty) FILTER (WHERE area = 'OUTBOUND')
+    compare: py
+    py_expr: SUM(output_qty_py) FILTER (WHERE area = 'OUTBOUND')
+    display_name: Units shipped (labour log)
+  - name: target_qty
+    expr: SUM(target_qty_day)
+    compare: py
+    display_name: Planned units to ship
+  # ---- KPIs (ratios of sums)
+  - name: output_per_hour
+    expr: MEASURE(output_qty) / NULLIF(MEASURE(manpower_hours), 0)
+    compare: yoy
+    display_name: Output per hour
+  - name: productivity_achievement_pct
+    expr: MEASURE(output_qty) / NULLIF(MEASURE(target_output_qty), 0)
+    compare: yoy_pts
+    display_name: Productivity vs target
+  - name: manpower_cost_per_unit
+    expr: MEASURE(manpower_cost) / NULLIF(MEASURE(output_qty), 0)
+    compare: yoy
+    display_name: Manpower cost per unit
+  - name: order_achievement_pct
+    expr: MEASURE(outbound_output_qty) / NULLIF(MEASURE(target_qty), 0)
+    compare: yoy_pts
+    display_name: Order achievement

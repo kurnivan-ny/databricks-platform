@@ -406,58 +406,188 @@ kpis:
 - {name: damaged_units, domain: inventory, label: Damaged units, definition: Units written off as damaged,
   formula: SUM(adjustment qty WHERE reason = 'DAMAGE'), unit: units, better: down, compare: yoy, owner_role: Head
     of Inventory}
-- {name: inbound_lead_time_days, domain: scm, label: Inbound lead time, definition: 'Days from PO release
-    to pre-putaway, closed PO lines', formula: AVG(pre_putaway_at − po_released_at) of closed lines, unit: days,
-  better: down, compare: yoy, target: 3, owner_role: Head of Supply Chain}
+- name: inbound_lead_time_days
+  domain: scm
+  label: Inbound lead time
+  definition: Days from PO release to goods receipt, closed PO lines
+  formula: SUM(gr_at − released_at) ÷ closed lines
+  unit: days
+  better: down
+  compare: yoy
+  target: 3
+  owner_role: Head of Supply Chain
+  status: existing
+  views: &id001
+  - scm_inbound_metrics
 - name: inbound_on_time_pct
   domain: scm
   label: Inbound on time
-  definition: Closed PO lines within SLA
-  formula: closed lines within SLA ÷ closed lines
+  definition: Closed PO lines received by the date the supplier promised
+  formula: closed lines with gr_at ≤ expected_at ÷ closed lines
   unit: pct
   better: up
   compare: yoy_pts
-  target: {table: scm.targets}
   owner_role: Head of Supply Chain
-- {name: inbound_over_sla_pct, domain: scm, label: Inbound over SLA, definition: Closed PO lines over
-    SLA, formula: closed lines over SLA ÷ closed lines, unit: pct, better: down, compare: yoy_pts, owner_role: Head
-    of Supply Chain}
-- {name: po_aging_days, domain: scm, label: PO aging, definition: Average days since release of POs not
-    yet received, formula: AVG(today − po_released_at) of open POs, unit: days, better: down, owner_role: Head
-    of Supply Chain}
-- {name: dock_to_stock_hours, domain: scm, label: Dock-to-stock, definition: Hours from arrival at the
-    DC to putaway, formula: AVG(putaway_at − arrival_at), unit: hours, better: down, compare: yoy, owner_role: Head
-    of Supply Chain}
-- {name: received_qty, domain: scm, label: Received qty, definition: Units received at pre-putaway, formula: SUM(pre_putaway_qty),
-  unit: units, better: neutral, compare: yoy, owner_role: Head of Supply Chain}
-- {name: qty_accuracy_pct, domain: scm, label: Quantity accuracy, definition: How closely received quantities
-    match POs, formula: '1 − SUM(|pre_putaway_qty − po_qty|) ÷ SUM(po_qty), per line', unit: pct, better: up,
-  compare: yoy_pts, target: 0.99, owner_role: Head of Supply Chain}
-- {name: shortage_qty, domain: scm, label: Shortage qty, definition: PO units not received at GR, formula: 'SUM(MAX(po_qty
-    − gr_qty, 0))', unit: units, better: down, compare: yoy, owner_role: Head of Supply Chain}
-- {name: shortage_rate, domain: scm, label: Shortage rate, definition: Share of PO units not received,
-  formula: shortage_qty ÷ SUM(po_qty) of posted GRs, unit: pct, better: down, compare: yoy_pts, owner_role: Head
-    of Supply Chain}
-- {name: over_receipt_qty, domain: scm, label: Over-received qty, definition: Units received above the
-    PO, formula: 'SUM(MAX(gr_qty − po_qty, 0))', unit: units, better: down, compare: yoy, owner_role: Head
-    of Supply Chain}
-- {name: supplier_otif_pct, domain: scm, label: Supplier OTIF, definition: PO lines delivered on time
-    and in full, formula: closed lines on time AND gr_qty ≥ po_qty ÷ closed lines, unit: pct, better: up,
-  compare: yoy_pts, target: 0.95, owner_role: Head of Supply Chain}
-- {name: outbound_lead_time_days, domain: scm, label: Outbound lead time, definition: Days from STO created
-    to goods issue, formula: AVG(gi_at − sto_created_at) of issued DOs, unit: days, better: down, compare: yoy,
-  target: 2, owner_role: Head of Supply Chain}
-- {name: outbound_on_time_pct, domain: scm, label: Outbound on time, definition: Issued DOs within SLA,
-  formula: issued DOs within SLA ÷ issued DOs, unit: pct, better: up, compare: yoy_pts, owner_role: Head
-    of Supply Chain}
-- {name: outbound_over_sla_pct, domain: scm, label: Outbound over SLA, definition: Issued DOs over SLA,
-  formula: issued DOs over SLA ÷ issued DOs, unit: pct, better: down, compare: yoy_pts, owner_role: Head
-    of Supply Chain}
-- {name: do_aging_count, domain: scm, label: Aged open DOs, definition: Open DOs older than 3 days, formula: COUNT(open
-    DOs WHERE age > 3 days), unit: count, better: down, target: 0, owner_role: Head of Supply Chain}
-- {name: fill_rate_pct, domain: scm, label: Fill rate, definition: Share of ordered units shipped to stores,
-  formula: SUM(shipped_qty) ÷ SUM(ordered_qty), unit: pct, better: up, compare: yoy_pts, target: 0.98,
-  owner_role: Head of Supply Chain}
+  status: existing
+  views: *id001
+- name: inbound_over_sla_pct
+  domain: scm
+  label: Inbound over SLA
+  definition: Closed PO lines received after the date the supplier promised
+  formula: 1 − inbound on time
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Supply Chain
+  status: existing
+  views: *id001
+- name: po_aging_days
+  domain: scm
+  label: PO aging
+  definition: Average days since release of POs not yet received
+  formula: SUM(days since release, to the latest inbound event) ÷ open PO lines
+  unit: days
+  better: down
+  owner_role: Head of Supply Chain
+  status: existing
+  views: *id001
+- name: dock_to_stock_hours
+  domain: scm
+  label: Dock-to-stock
+  definition: Hours from arrival at the DC to goods receipt
+  formula: SUM(gr_at − arrival_at) ÷ closed lines with an arrival
+  unit: hours
+  better: down
+  compare: yoy
+  owner_role: Head of Supply Chain
+  status: existing
+  views: *id001
+- name: received_qty
+  domain: scm
+  label: Received qty
+  definition: Units received on closed PO lines
+  formula: SUM(received_qty) of closed lines
+  unit: units
+  better: neutral
+  compare: yoy
+  owner_role: Head of Supply Chain
+  status: existing
+  views: *id001
+- name: qty_accuracy_pct
+  domain: scm
+  label: Quantity accuracy
+  definition: How closely received quantities match POs
+  formula: 1 − SUM(|received_qty − po_qty|) ÷ SUM(po_qty), closed lines
+  unit: pct
+  better: up
+  compare: yoy_pts
+  target: 0.99
+  owner_role: Head of Supply Chain
+  status: existing
+  views: *id001
+- name: shortage_qty
+  domain: scm
+  label: Shortage qty
+  definition: PO units not received on closed lines
+  formula: SUM(MAX(po_qty − received_qty, 0)) of closed lines
+  unit: units
+  better: down
+  compare: yoy
+  owner_role: Head of Supply Chain
+  status: existing
+  views: *id001
+- name: shortage_rate
+  domain: scm
+  label: Shortage rate
+  definition: Share of PO units not received on closed lines
+  formula: shortage_qty ÷ SUM(po_qty) of closed lines
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Supply Chain
+  status: existing
+  views: *id001
+- name: over_receipt_qty
+  domain: scm
+  label: Over-received qty
+  definition: Units received above the PO
+  formula: SUM(MAX(received_qty − po_qty, 0)) of closed lines
+  unit: units
+  better: down
+  compare: yoy
+  owner_role: Head of Supply Chain
+  status: existing
+  views: *id001
+- name: supplier_otif_pct
+  domain: scm
+  label: Supplier OTIF
+  definition: PO lines delivered on time and in full
+  formula: closed lines on time AND received_qty ≥ po_qty ÷ closed lines
+  unit: pct
+  better: up
+  compare: yoy_pts
+  target: 0.95
+  owner_role: Head of Supply Chain
+  status: existing
+  views: *id001
+- name: outbound_lead_time_days
+  domain: scm
+  label: Outbound lead time
+  definition: Days from STO created to goods issue
+  formula: SUM(gi_at − sto ordered_at) ÷ issued DOs, in days
+  unit: days
+  better: down
+  compare: yoy
+  target: 2
+  owner_role: Head of Supply Chain
+  status: existing
+  views: &id002
+  - scm_outbound_metrics
+- name: outbound_on_time_pct
+  domain: scm
+  label: Outbound on time
+  definition: Issued DOs within the outbound SLA (sum of the SLA hours of steps 1-8)
+  formula: issued DOs within SLA hours ÷ issued DOs
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of Supply Chain
+  status: existing
+  views: *id002
+- name: outbound_over_sla_pct
+  domain: scm
+  label: Outbound over SLA
+  definition: Issued DOs over SLA
+  formula: 1 − outbound on time
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Supply Chain
+  status: existing
+  views: *id002
+- name: do_aging_count
+  domain: scm
+  label: Aged open DOs
+  definition: Open DOs older than 3 days
+  formula: COUNT(open DOs WHERE age > 3 days)
+  unit: count
+  better: down
+  target: 0
+  owner_role: Head of Supply Chain
+  status: existing
+  views: *id002
+- name: fill_rate_pct
+  domain: scm
+  label: Fill rate
+  definition: Share of ordered units shipped to stores
+  formula: SUM(shipped_qty) ÷ SUM(ordered_qty) of issued DOs
+  unit: pct
+  better: up
+  compare: yoy_pts
+  target: 0.98
+  owner_role: Head of Supply Chain
+  status: existing
+  views: *id002
 - name: output_per_hour
   domain: scm
   label: Output per hour
@@ -466,62 +596,295 @@ kpis:
   unit: units
   better: up
   compare: yoy
-  target: {table: scm.targets}
+  target:
+    table: scm.targets
   owner_role: Head of Supply Chain
-- {name: productivity_achievement_pct, domain: scm, label: Productivity vs target, definition: Output
-    per hour against the target per brand, formula: output_per_hour ÷ target_output_per_hour, unit: pct,
-  better: up, target: 1.0, owner_role: Head of Supply Chain}
-- {name: manpower_cost_per_unit, domain: scm, label: Manpower cost per unit, definition: DC labour cost
-    per unit processed, formula: manpower_cost ÷ output_qty, unit: usd, better: down, compare: yoy, target: 0.06,
-  confidential: true, owner_role: Head of Supply Chain}
-- {name: do_count, domain: scm, label: Delivery orders, definition: Delivery orders created, formula: COUNT(DOs),
-  unit: count, better: neutral, compare: yoy, owner_role: Head of Supply Chain}
+  status: existing
+  views: &id003
+  - scm_productivity_metrics
+- name: productivity_achievement_pct
+  domain: scm
+  label: Productivity vs target
+  definition: Output per hour against the target per brand
+  formula: output units ÷ (hours × target output per hour)
+  unit: pct
+  better: up
+  target: 1.0
+  owner_role: Head of Supply Chain
+  compare: yoy_pts
+  status: existing
+  views: *id003
+- name: manpower_cost_per_unit
+  domain: scm
+  label: Manpower cost per unit
+  definition: DC labour cost per unit processed
+  formula: manpower_cost ÷ output_qty
+  unit: usd
+  better: down
+  compare: yoy
+  target: 0.06
+  confidential: true
+  owner_role: Head of Supply Chain
+  status: existing
+  views: *id003
+- name: do_count
+  domain: scm
+  label: Delivery orders
+  definition: Delivery orders created
+  formula: COUNT(DOs)
+  unit: count
+  better: neutral
+  compare: yoy
+  owner_role: Head of Supply Chain
+  status: existing
+  views: *id002
 - name: gi_qty
   domain: scm
   label: Shipped qty
   definition: Units issued from the DC
-  formula: SUM(gi_qty)
+  formula: SUM(shipped_qty)
   unit: units
   better: up
   compare: yoy
-  target: {table: scm.targets}
   owner_role: Head of Supply Chain
-- {name: order_achievement_pct, domain: scm, label: Order achievement, definition: Shipped units against
-    the plan, formula: gi_qty ÷ target_qty, unit: pct, better: up, target: 1.0, owner_role: Head of Supply
-    Chain}
-- {name: outstanding_do_qty, domain: scm, label: Outstanding DO qty, definition: Units on DOs not yet
-    issued, formula: SUM(qty of open DOs), unit: units, better: down, target: 0, owner_role: Head of Supply
-    Chain}
-- {name: delivery_on_time_pct, domain: scm, label: Delivery on time, definition: DOs arriving at the store
-    by the ETA, formula: DOs with ATA ≤ ETA ÷ DOs arrived, unit: pct, better: up, compare: yoy_pts, target: 0.97,
-  owner_role: Head of Supply Chain}
-- {name: delivery_over_sla_pct, domain: scm, label: Delivery late, definition: DOs arriving after the
-    ETA, formula: DOs with ATA > ETA ÷ DOs arrived, unit: pct, better: down, compare: yoy_pts, owner_role: Head
-    of Supply Chain}
-- {name: store_otif_pct, domain: scm, label: Store OTIF, definition: DOs delivered on time and in full
-    to the store, formula: DOs on time AND store_gr_qty ≥ shipped_qty ÷ DOs arrived, unit: pct, better: up,
-  compare: yoy_pts, target: 0.95, owner_role: Head of Supply Chain}
-- {name: perfect_order_pct, domain: scm, label: Perfect order, definition: OTIF DOs with no store feedback,
-  formula: OTIF DOs without feedback ÷ DOs arrived, unit: pct, better: up, compare: yoy_pts, owner_role: Head
-    of Supply Chain}
-- {name: pod_completeness_pct, domain: scm, label: GR + POD complete, definition: DOs with store GR and
-    POD returned, formula: DOs with store GR and POD ÷ DOs issued, unit: pct, better: up, compare: yoy_pts,
-  target: 1.0, owner_role: Head of Supply Chain}
-- {name: store_feedback_count, domain: scm, label: Store feedback, definition: 'DOs with shortage, mismatch,
-    over or damage', formula: COUNT(DISTINCT do_id) in store_feedback, unit: count, better: down, compare: yoy,
-  owner_role: Head of Supply Chain}
-- {name: transit_lead_time_days, domain: scm, label: Transit lead time, definition: Days from goods issue
-    to store GR, formula: AVG(store_gr_at − gi_at), unit: days, better: down, compare: yoy, owner_role: Head
-    of Supply Chain}
-- {name: transport_cost_per_unit, domain: scm, label: Transport cost per unit, definition: Transport cost
-    per unit delivered, formula: transport_cost ÷ store_gr_qty, unit: usd, better: down, compare: yoy,
-  confidential: true, owner_role: Head of Supply Chain}
-- {name: ecom_fulfillment_hours, domain: scm, label: Online fulfillment time, definition: Hours from online
-    order to dispatch or ready for pickup, formula: AVG(dispatched_or_ready_at − ordered_at), unit: hours,
-  better: down, compare: yoy, target: 24, owner_role: Head of Supply Chain}
-- {name: click_collect_pickup_hours, domain: scm, label: Click & collect pickup, definition: Hours from
-    ready for pickup to collected, formula: AVG(collected_at − ready_at), unit: hours, better: down, compare: yoy,
-  owner_role: Head of Supply Chain}
+  status: existing
+  views: *id002
+- name: order_achievement_pct
+  domain: scm
+  label: Order achievement
+  definition: Units shipped (DC labour log) against the monthly plan
+  formula: OUTBOUND output_qty ÷ target_qty (monthly target spread over the days)
+  unit: pct
+  better: up
+  target: 1.0
+  owner_role: Head of Supply Chain
+  compare: yoy_pts
+  status: existing
+  views: *id003
+- name: outstanding_do_qty
+  domain: scm
+  label: Outstanding DO qty
+  definition: Units on DOs not yet issued
+  formula: SUM(qty of open DOs)
+  unit: units
+  better: down
+  target: 0
+  owner_role: Head of Supply Chain
+  status: existing
+  views: *id002
+- name: delivery_on_time_pct
+  domain: scm
+  label: Delivery on time
+  definition: DOs arriving at the store by the ETA
+  formula: DOs with ATA ≤ ETA ÷ DOs arrived
+  unit: pct
+  better: up
+  compare: yoy_pts
+  target: 0.97
+  owner_role: Head of Supply Chain
+  status: existing
+  views: *id002
+- name: delivery_over_sla_pct
+  domain: scm
+  label: Delivery late
+  definition: DOs arriving after the ETA
+  formula: 1 − delivery on time
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Supply Chain
+  status: existing
+  views: *id002
+- name: store_otif_pct
+  domain: scm
+  label: Store OTIF
+  definition: DOs received by the store on time (ATA ≤ ETA) and in full
+  formula: DOs on time AND store received_qty ≥ shipped_qty ÷ DOs received by the store
+  unit: pct
+  better: up
+  compare: yoy_pts
+  target: 0.95
+  owner_role: Head of Supply Chain
+  status: existing
+  views: *id002
+- name: perfect_order_pct
+  domain: scm
+  label: Perfect order
+  definition: OTIF DOs with no store feedback
+  formula: OTIF DOs without store feedback ÷ DOs received by the store
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of Supply Chain
+  status: existing
+  views: *id002
+- name: pod_completeness_pct
+  domain: scm
+  label: GR + POD complete
+  definition: DOs issued 5+ days ago with store GR and POD returned
+  formula: DOs with store GR and POD ÷ DOs issued 5+ days ago
+  unit: pct
+  better: up
+  compare: yoy_pts
+  target: 1.0
+  owner_role: Head of Supply Chain
+  status: existing
+  views: *id002
+- name: store_feedback_count
+  domain: scm
+  label: Store feedback
+  definition: DOs with shortage, mismatch, over or damage
+  formula: COUNT(DISTINCT do_id) in store_feedback
+  unit: count
+  better: down
+  compare: yoy
+  owner_role: Head of Supply Chain
+  status: existing
+  views: *id002
+- name: transit_lead_time_days
+  domain: scm
+  label: Transit lead time
+  definition: Days from goods issue to store GR
+  formula: AVG(store_gr_at − gi_at)
+  unit: days
+  better: down
+  compare: yoy
+  owner_role: Head of Supply Chain
+  status: existing
+  views: *id002
+- name: transport_cost_per_unit
+  domain: scm
+  label: Transport cost per unit
+  definition: Transport cost per unit delivered
+  formula: transport_cost ÷ store_gr_qty
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: Head of Supply Chain
+  status: existing
+  views: *id002
+- name: ecom_fulfillment_hours
+  domain: scm
+  label: Online fulfillment time
+  definition: Hours from online order to dispatch or ready for pickup
+  formula: AVG(shipped_at or ready time − order time); order time = promised_at − 24 h
+  unit: hours
+  better: down
+  compare: yoy
+  target: 24
+  owner_role: Head of Supply Chain
+  status: existing
+  views: &id004
+  - scm_fulfillment_metrics
+- name: click_collect_pickup_hours
+  domain: scm
+  label: Click & collect pickup
+  definition: Hours from ready for pickup to collected
+  formula: AVG(collected_at − ready_at) of collected click-and-collect orders
+  unit: hours
+  better: down
+  compare: yoy
+  owner_role: Head of Supply Chain
+  status: existing
+  views: *id004
+- name: online_orders
+  domain: scm
+  label: Online orders
+  definition: Online orders placed
+  formula: COUNT(online orders)
+  unit: count
+  better: neutral
+  compare: yoy
+  owner_role: Head of Supply Chain
+  status: existing
+  views:
+  - scm_fulfillment_metrics
+- name: online_dispatch_24h_pct
+  domain: scm
+  label: Dispatched within 24 h
+  definition: Online orders dispatched or ready for pickup within 24 hours of the order
+  formula: orders dispatched within 24 h ÷ dispatched orders
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of Supply Chain
+  status: existing
+  views:
+  - scm_fulfillment_metrics
+- name: online_promise_met_pct
+  domain: scm
+  label: Online promise kept
+  definition: Delivered or collected online orders that met the 24-hour promise
+  formula: orders with delivered_at ≤ promised_at ÷ delivered or collected orders
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of Supply Chain
+  status: existing
+  views:
+  - scm_fulfillment_metrics
+- name: dc_stock
+  domain: scm
+  label: DC stock on hand
+  definition: Closing stock of the distribution centres on the latest day
+  formula: SUM(closing_stock) on the latest day
+  unit: units
+  better: neutral
+  compare: yoy
+  owner_role: Head of Supply Chain
+  status: existing
+  views:
+  - scm_dc_stock_metrics
+- name: dc_stock_value
+  domain: scm
+  label: DC stock value
+  definition: DC stock on hand at current unit cost
+  formula: SUM(closing_stock × unit_cost) on the latest day
+  unit: usd
+  better: neutral
+  compare: py
+  confidential: true
+  owner_role: Head of Supply Chain
+  status: existing
+  views:
+  - scm_dc_stock_metrics
+- name: dc_issued_units
+  domain: scm
+  label: Units issued to stores
+  definition: Units issued from the DCs to stores
+  formula: SUM(units_issued)
+  unit: units
+  better: neutral
+  compare: yoy
+  owner_role: Head of Supply Chain
+  status: existing
+  views:
+  - scm_dc_stock_metrics
+- name: dc_days_of_cover
+  domain: scm
+  label: DC days of cover
+  definition: Days the DC stock lasts at the current outflow
+  formula: average DC stock ÷ average units out per day
+  unit: days
+  better: neutral
+  compare: yoy
+  owner_role: Head of Supply Chain
+  status: existing
+  views:
+  - scm_dc_stock_metrics
+- name: dc_stockout_rate
+  domain: scm
+  label: DC stockout rate
+  definition: Share of DC-product-days with no stock
+  formula: DC-product-days with stock ≤ 0 ÷ all DC-product-days
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Supply Chain
+  status: existing
+  views:
+  - scm_dc_stock_metrics
 - {name: labour_hours, domain: store_ops, label: Labour hours, definition: Hours worked in stores, formula: SUM(hours
     worked), unit: hours, better: neutral, compare: yoy, owner_role: Head of Store Operations}
 - {name: sales_per_labour_hour, domain: store_ops, label: Sales per labour hour, definition: Net sales

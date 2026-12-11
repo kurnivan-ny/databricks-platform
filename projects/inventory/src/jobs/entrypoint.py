@@ -6,7 +6,7 @@ Shared commands (ingest, build-tables, data-quality, publish-metric-views) live 
 ``platform_common.job_entrypoint``. This file only finds the code and adds the commands
 that belong to inventory:
 
-  quality-checks        reconcile the gold closing stock with the source's stock on hand
+  quality-checks        reconcile gold closing stock (stores, DCs) with the source's stock on hand
 
 The same file runs locally (repo checkout) and in a serverless job, where the bundle
 syncs ``projects/inventory`` and ``shared/python`` under ``${workspace.file_path}``.
@@ -62,6 +62,8 @@ def cmd_quality_checks(args, project: Path) -> None:
     gold = qualified_name(args.catalog, args.gold_schema, "fct_inventory_stock_day")
     on_hand = qualified_name(args.catalog, args.silver_schema, "inventory_stock_on_hand")
     stores = qualified_name(args.catalog, args.gold_schema, "dim_store")
+    dcs = qualified_name(args.catalog, args.gold_schema, "dim_dc")
+    dc_gold = qualified_name(args.catalog, args.gold_schema, "fct_inventory_dc_stock_day")
     checks = [
         Check("gold_daily_not_empty", f"SELECT COUNT(*) FROM {gold}", expect_positive()),
         Check(
@@ -75,6 +77,17 @@ def cmd_quality_checks(args, project: Path) -> None:
             "WHERE g.closing_stock IS DISTINCT FROM h.quantity",
             expect_zero(),
             "gold closing stock on the latest day = source stock_on_hand per store and product",
+        ),
+        Check(
+            "latest_dc_stock_matches_source",
+            f"SELECT COUNT(*) FROM (SELECT h0.* FROM {on_hand} AS h0 JOIN {dcs} AS d "
+            "ON d.dc_id = h0.location_id) AS h "
+            "FULL OUTER JOIN "
+            f"(SELECT dc_id, product_id, closing_stock FROM {dc_gold} WHERE is_latest) AS g "
+            "ON g.dc_id = h.location_id AND g.product_id = h.product_id "
+            "WHERE g.closing_stock IS DISTINCT FROM h.quantity",
+            expect_zero(),
+            "gold DC closing stock on the latest day = source stock_on_hand per DC and product",
         ),
     ]
     spark = spark_session()

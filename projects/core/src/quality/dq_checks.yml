@@ -120,3 +120,44 @@ tables:
         criticality: error
         enforce: true
         check: {function: is_unique, arguments: {columns: [date]}}
+
+  # ------------------------------------------------------------------ supply-chain master data (phase 4)
+  - table: core_mdm_distribution_centers
+    layer: bronze
+    checks:
+      - name: dc_id_unique
+        description: Each distribution centre appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [dc_id]}}
+      - name: capacity_positive
+        description: Daily capacity is above zero
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: capacity_units_day > 0, msg: capacity_units_day must be positive}}
+
+  - table: dim_dc
+    layer: gold
+    checks:
+      - name: dc_unique
+        description: One row per distribution centre
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [dc_id]}}
+
+  - table: dim_brand
+    layer: gold
+    checks:
+      - name: brand_unique
+        description: One row per brand
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [brand_id]}}
+      - name: brand_has_supplier
+        description: Every brand is delivered by a known supplier
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: supplier_name IS NOT NULL, msg: brand without a known supplier}}
