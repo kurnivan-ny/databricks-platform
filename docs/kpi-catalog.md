@@ -222,10 +222,13 @@ checks that every `existing` KPI is in the views it lists and that its `_py` / `
 
 | KPI | Definition | Better | Target |
 |---|---|---|---|
-| **Forecast units** `forecast_units` *(planned)* | Units the model expected to sell | – neutral |  |
-| **Forecast error (MAPE)** `forecast_mape` *(planned)* | Average absolute error of the weekly store-product forecast | ↓ lower | 25 % |
-| **Forecast bias** `forecast_bias` *(planned)* | Whether the forecast is too high or too low | – neutral | 0 % |
-| **Forecast accuracy** `forecast_accuracy` *(planned)* | One minus the weighted MAPE | ↑ higher | 75 % |
+| **Forecast units** `forecast_units` | Units the model expected to sell | – neutral |  |
+| **Forecast error (MAPE)** `forecast_mape` | Average absolute error of the weekly store forecast (weighted MAPE) | ↓ lower | 25 % |
+| **Forecast bias** `forecast_bias` | Whether the forecast is too high or too low | – neutral | 0 % |
+| **Forecast accuracy** `forecast_accuracy` | One minus the weighted MAPE | ↑ higher | 75 % |
+| **Forecast net sales** `forecast_net_sales` | Net sales the forecast units are worth at the store's recent price | – neutral |  |
+| **Benchmark error (MAPE)** `benchmark_mape` | Weighted MAPE of last year's number (seasonal naive) on the same weeks | ↓ lower |  |
+| **Improvement vs benchmark** `forecast_improvement_pct` | Share of the benchmark's error the model removes | ↑ higher |  |
 
 ### Retail overview (cross-domain)
 

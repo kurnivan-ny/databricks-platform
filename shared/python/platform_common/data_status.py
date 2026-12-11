@@ -30,6 +30,8 @@ from platform_common.ops_log import DQ_RESULTS, RUNS
 
 VIEW = "data_status"
 LATE_AFTER_HOURS = 26  # the daily jobs run once a day; a little slack for slow runs
+# Projects whose job is not daily are late after longer (the weekly forecast: 8 days).
+LATE_AFTER_HOURS_BY_PROJECT = {"forecasting": 192}
 
 
 def view_sql(
@@ -41,6 +43,16 @@ def view_sql(
     runs = qualified_name(catalog, ops_schema, RUNS)
     dq = qualified_name(catalog, ops_schema, DQ_RESULTS)
     tables = f"{qualified_name(catalog)}.information_schema.tables"
+    job_suffix = (
+        "CASE r.project "
+        + "".join(f"WHEN '{p}' THEN '_weekly' " for p in LATE_AFTER_HOURS_BY_PROJECT)
+        + "ELSE '_daily' END"
+    )
+    late_after = (
+        "CASE r.project "
+        + "".join(f"WHEN '{p}' THEN {h} " for p, h in LATE_AFTER_HOURS_BY_PROJECT.items())
+        + f"ELSE {LATE_AFTER_HOURS} END"
+    )
     return f"""CREATE OR REPLACE VIEW {qualified_name(catalog, view_schema, VIEW)}
 COMMENT 'Freshness, last ingestion and data quality per project; one row per project and item.'
 AS
@@ -83,11 +95,12 @@ items AS (
   FROM refresh r
   UNION ALL
   SELECT r.project, 2, 'Refresh status',
-         CASE WHEN timestampdiff(HOUR, r.refreshed_at, current_timestamp()) <= {LATE_AFTER_HOURS}
+         CASE WHEN timestampdiff(HOUR, r.refreshed_at, current_timestamp())
+                   <= {late_after}
               THEN 'On schedule'
               ELSE concat('Late: last refresh ',
                           CAST(timestampdiff(HOUR, r.refreshed_at, current_timestamp()) AS STRING),
-                          ' h ago. Check the ', r.project, '_daily job.') END,
+                          ' h ago. Check the ', r.project, {job_suffix}, ' job.') END,
          r.refreshed_at
   FROM refresh r
   UNION ALL

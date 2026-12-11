@@ -1,0 +1,123 @@
+# Unity Catalog metric view: forecast accuracy by store, channel, category, week and horizon.
+# Published as <catalog>.<semantic_schema>.forecast_accuracy_metrics.
+# Star schema: the fact (fct_forecasting_accuracy_week) carries keys, additive measures and region
+# (ABAC row filter); store attributes come from core's dim_store (join).
+# Each row compares the forecast issued `horizon_weeks` before the target week with what was
+# demanded (sold + lost units), so accuracy is measured on what was known then. The seasonal-naive benchmark (same
+# week last year) is in every row, so the model's gain is a ratio of two sums.
+# MAPE here is the weighted MAPE (WAPE): SUM|actual - forecast| / SUM(actual), the catalog's
+# forecast_mape; mean_ape is the plain average of the weekly errors (small weeks weigh as much).
+version: 1.1
+comment: >-
+  Weekly demand forecast accuracy per store, channel, category, week and horizon: forecast against
+  actual units, weighted MAPE, bias, accuracy and the gain over the seasonal-naive benchmark.
+source: ${catalog}.${gold_schema}.fct_forecasting_accuracy_week
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: week_start
+    expr: target_week
+    display_name: Week
+    comment: Monday of the forecast week.
+  - name: month
+    expr: CAST(DATE_TRUNC('MONTH', target_week) AS DATE)
+    display_name: Month
+    comment: Month of the week's Monday.
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_id
+    expr: source.store_id
+    display_name: Store ID
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: channel
+    expr: channel
+    display_name: Channel
+    comment: STORE (in-store sales) or ONLINE (online orders booked to the fulfilling store).
+  - name: category
+    expr: category
+    display_name: Category
+    comment: Product category (Unknown when a product has no category).
+  - name: horizon_label
+    expr: concat('+', CAST(horizon_weeks AS STRING), ' wk')
+    display_name: Horizon
+    comment: Weeks between the forecast and the week it describes.
+  - name: horizon_weeks
+    expr: horizon_weeks
+    display_name: Horizon (weeks)
+  - name: forecast_method
+    expr: forecast_method
+    display_name: Method
+    comment: model (champion) or seasonal_naive (no champion was available).
+  - name: model_version
+    expr: model_version
+    display_name: Model version
+
+measures:
+  # ---- base measures (additive)
+  - name: actual_units
+    expr: SUM(actual_units)
+    display_name: Actual units
+  - name: forecast_units
+    expr: SUM(forecast_units)
+    display_name: Forecast units
+  - name: benchmark_units
+    expr: SUM(benchmark_units)
+    display_name: Benchmark units
+    comment: 'Seasonal naive: units of the same week last year (recent level for new series).'
+  - name: actual_net_sales
+    expr: SUM(actual_net_sales)
+    display_name: Actual net sales
+  - name: forecast_net_sales
+    expr: SUM(forecast_net_sales)
+    display_name: Forecast net sales
+  - name: abs_error
+    expr: SUM(abs_error)
+    display_name: Absolute error (units)
+  - name: abs_error_benchmark
+    expr: SUM(abs_error_benchmark)
+    display_name: Benchmark absolute error (units)
+  - name: forecast_points
+    expr: COUNT(1)
+    display_name: Forecasts measured
+  # ---- KPIs (ratios of sums)
+  - name: forecast_mape
+    expr: MEASURE(abs_error) / NULLIF(MEASURE(actual_units), 0)
+    display_name: Forecast error (MAPE)
+    comment: Weighted MAPE (WAPE) of the weekly forecast; lower is better.
+    synonyms: [wape, mape, forecast error]
+  - name: forecast_accuracy
+    expr: 1 - MEASURE(forecast_mape)
+    display_name: Forecast accuracy
+    comment: One minus the weighted MAPE.
+  - name: forecast_bias
+    expr: (MEASURE(forecast_units) - MEASURE(actual_units)) / NULLIF(MEASURE(actual_units), 0)
+    display_name: Forecast bias
+    comment: Positive = the forecast is too high, negative = too low.
+  - name: benchmark_mape
+    expr: MEASURE(abs_error_benchmark) / NULLIF(MEASURE(actual_units), 0)
+    display_name: Benchmark error (MAPE)
+    comment: Weighted MAPE of the seasonal-naive benchmark on the same weeks.
+  - name: benchmark_accuracy
+    expr: 1 - MEASURE(benchmark_mape)
+    display_name: Benchmark accuracy
+    comment: "One minus the benchmark's weighted MAPE."
+  - name: benchmark_bias
+    expr: (MEASURE(benchmark_units) - MEASURE(actual_units)) / NULLIF(MEASURE(actual_units), 0)
+    display_name: Benchmark bias
+  - name: forecast_improvement_pct
+    expr: 1 - MEASURE(forecast_mape) / NULLIF(MEASURE(benchmark_mape), 0)
+    display_name: Improvement vs benchmark
+    comment: "Share of the benchmark's error the forecast removes; positive = better than seasonal naive."
+  - name: mean_ape
+    expr: AVG(abs_pct_error)
+    display_name: Mean absolute percentage error
+    comment: Plain average of the weekly errors (weeks with no sales excluded).

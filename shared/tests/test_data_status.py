@@ -53,6 +53,15 @@ def test_specs_can_ask_for_the_datasets():
     assert names == ["data_freshness", "data_status"]
 
 
+def test_the_weekly_forecast_project_is_late_after_eight_days_and_finds_its_tables():
+    sql = view_sql("prod")
+    assert "CASE r.project WHEN 'forecasting' THEN 192 ELSE 26 END" in sql
+    # fct_forecasting_* tables are found by the normal project-name rule
+    assert "t.table_name RLIKE concat('^(fct_|agg_)?', p.project, '_')" in sql
+    assert "TABLE_PREFIX" not in sql and "fct_forecast_" not in sql
+    assert "CASE r.project WHEN 'forecasting' THEN '_weekly' ELSE '_daily' END" in sql
+
+
 def test_store_ops_gold_tables_map_to_the_store_ops_project():
     """The refresh time of a project comes from tables named fct_/agg_<project>_*."""
     sql = view_sql("prod")

@@ -54,10 +54,10 @@ def _frame(title: str, description: str) -> dict[str, Any]:
     return {"showTitle": True, "title": title, "showDescription": True, "description": description}
 
 
-def _month_axis() -> dict[str, Any]:
+def _month_axis(field: Field = ("month", "Month")) -> dict[str, Any]:
     return {
-        "fieldName": "month",
-        "displayName": "Month",
+        "fieldName": field[0],
+        "displayName": field[1],
         "scale": {"type": "temporal"},
         "axis": _HIDDEN_AXIS,
     }
@@ -173,16 +173,18 @@ def trend(
     description: str,
     format: str,
     colours: Sequence[str] = (BLUE, GREY),
+    x: Field = ("month", "Month"),
 ) -> Widget:
-    """Lines per month; by convention blue is this year and grey last year."""
+    """Lines per month; by convention blue is this year and grey last year.
+    ``x`` swaps the time axis (e.g. ``["week_start", "Week"]`` for weekly data)."""
     return {
         "name": name,
-        "queries": [_query(dataset, [_column("month")] + [_measure(s) for s, _ in series])],
+        "queries": [_query(dataset, [_column(x[0])] + [_measure(s) for s, _ in series])],
         "spec": {
             "version": 3,
             "widgetType": "line",
             "encodings": {
-                "x": _month_axis(),
+                "x": _month_axis(x),
                 "y": {
                     "scale": {"type": "quantitative"},
                     "format": number_format(format),

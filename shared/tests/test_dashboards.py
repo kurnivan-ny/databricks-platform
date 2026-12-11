@@ -135,3 +135,13 @@ def test_query_lines_keep_newlines():
 def test_parameters():
     assert parameter("period")["complexType"] == "RANGE"
     assert parameter("store")["complexType"] == "MULTI"
+
+
+def test_trend_axis_defaults_to_month_and_can_be_a_week():
+    from platform_common.dashboards.widgets import trend
+
+    monthly = trend("t", "m", [["a", "A"]], "T", "D", "num")
+    assert monthly["spec"]["encodings"]["x"]["fieldName"] == "month"
+    weekly = trend("t", "m", [["a", "A"]], "T", "D", "num", x=("week_start", "Week"))
+    assert weekly["spec"]["encodings"]["x"]["displayName"] == "Week"
+    assert weekly["queries"][0]["query"]["fields"][0]["name"] == "week_start"

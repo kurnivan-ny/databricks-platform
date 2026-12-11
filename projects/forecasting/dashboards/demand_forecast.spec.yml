@@ -1,0 +1,491 @@
+# Dashboard spec: projects/forecasting/dashboards/demand_forecast.lvdash.json is generated from this file.
+#   python scripts/build_dashboards.py generate   (check: verify the JSON is up to date)
+# Widget types and keys: shared/python/platform_common/dashboards (docs/dashboards.md).
+# Same design as the Sales dashboard (theme, KPI cards, filters page). Cards compare the model
+# with the seasonal-naive benchmark (same week last year) instead of last year.
+project: forecasting
+schedule: Weekly, Mondays 08:00 UTC
+datasets:
+- {name: acc, display: Forecast accuracy (metric view), metric_view: forecast_accuracy_metrics}
+- {name: acc_all, display: 'Forecast accuracy, all weeks (trends)', metric_view: forecast_accuracy_metrics}
+- {name: acc_h, display: 'Forecast accuracy, every horizon (accuracy by horizon)', metric_view: forecast_accuracy_metrics}
+- {name: outlook, display: 'Forecast outlook, latest run (next weeks)', metric_view: forecast_outlook_metrics}
+- name: scorecard_store
+  display: Accuracy by store and channel
+  parameters: [period, region, store, channel, horizon]
+  sql: |-
+    WITH per_store AS (
+      SELECT
+        store_name,
+        channel,
+        MEASURE(actual_units) AS actual_units,
+        MEASURE(forecast_units) AS forecast_units,
+        MEASURE(forecast_mape) AS forecast_mape,
+        MEASURE(forecast_bias) AS forecast_bias,
+        MEASURE(benchmark_mape) AS benchmark_mape,
+        MEASURE(forecast_improvement_pct) AS forecast_improvement_pct
+      FROM forecast_accuracy_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:region) = 0 OR array_contains(:region, region))
+        AND (size(:store) = 0 OR array_contains(:store, store_name))
+        AND (size(:channel) = 0 OR array_contains(:channel, channel))
+        AND (size(:horizon) = 0 OR array_contains(:horizon, horizon_label))
+      GROUP BY store_name, channel
+    )
+    SELECT
+      store_name,
+      channel,
+      actual_units,
+      forecast_units,
+      forecast_mape,
+      forecast_bias,
+      benchmark_mape,
+      @yoy(forecast_improvement_pct)
+    FROM per_store
+    ORDER BY actual_units DESC
+- name: next_weeks
+  display: Next weeks forecast by store and channel
+  parameters: [region, store, channel]
+  sql: |-
+    WITH per_week AS (
+      SELECT
+        store_name,
+        channel,
+        week_start,
+        horizon_label,
+        MEASURE(forecast_units) AS forecast_units,
+        MEASURE(benchmark_units) AS benchmark_units,
+        MEASURE(forecast_vs_benchmark) AS forecast_vs_benchmark,
+        MEASURE(forecast_net_sales) AS forecast_net_sales
+      FROM forecast_outlook_metrics
+      WHERE run_status = 'Latest run'
+        AND (size(:region) = 0 OR array_contains(:region, region))
+        AND (size(:store) = 0 OR array_contains(:store, store_name))
+        AND (size(:channel) = 0 OR array_contains(:channel, channel))
+      GROUP BY store_name, channel, week_start, horizon_label
+    )
+    SELECT
+      store_name,
+      channel,
+      week_start,
+      horizon_label,
+      forecast_units,
+      benchmark_units,
+      @yoy(forecast_vs_benchmark),
+      forecast_net_sales
+    FROM per_week
+    ORDER BY week_start, forecast_units DESC
+- data_status: forecasting
+  extra: |
+    SELECT sort_order, item, detail FROM __CATALOG__.__SEMANTIC_SCHEMA__.forecasting_data_coverage
+pages:
+- name: overview
+  title: Overview
+  widgets:
+  - type: text
+    name: overview_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Demand forecast overview
+
+      How well does the weekly forecast match what stores sold, and does it beat last year's number? Six headline KPIs of the forecast against the seasonal-naive benchmark (same week last year). Starts on the forecast made one week ahead; change the Horizon filter to see longer horizons.
+  - type: freshness
+    name: overview_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_mape
+    at: [0, 2, 2, 4]
+    dataset: acc
+    measure: forecast_mape
+    target: benchmark_mape
+    target_label: Benchmark
+    title: Forecast error (MAPE)
+    description: Weighted MAPE · lower is better
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_accuracy
+    at: [2, 2, 2, 4]
+    dataset: acc
+    measure: forecast_accuracy
+    target: benchmark_accuracy
+    target_label: Benchmark
+    title: Forecast accuracy
+    description: One minus the weighted MAPE
+    format: pct
+  - type: kpi
+    name: kpi_abs_error
+    at: [4, 2, 2, 4]
+    dataset: acc
+    measure: abs_error
+    target: abs_error_benchmark
+    target_label: Benchmark
+    title: Error in units
+    description: Sum of absolute errors
+    format: num
+    better: down
+  - type: kpi
+    name: kpi_forecast_units
+    at: [6, 2, 2, 4]
+    dataset: acc
+    measure: forecast_units
+    target: actual_units
+    target_label: Actual
+    title: Forecast units
+    description: Forecast vs what was sold
+    format: num
+    better: neutral
+  - type: kpi
+    name: kpi_forecast_sales
+    at: [8, 2, 2, 4]
+    dataset: acc
+    measure: forecast_net_sales
+    target: actual_net_sales
+    target_label: Actual
+    title: Forecast net sales
+    description: Forecast vs actual net sales, excl. VAT
+    format: usd
+    better: neutral
+  - type: kpi
+    name: kpi_bias
+    at: [10, 2, 2, 4]
+    dataset: acc
+    measure: forecast_bias
+    target: benchmark_bias
+    target_label: Benchmark
+    title: Forecast bias
+    description: Positive = forecast too high
+    format: pct
+    better: neutral
+  - type: trend
+    name: forecast_vs_actual_trend
+    at: [0, 6, 6, 6]
+    dataset: acc_all
+    x: [week_start, Week]
+    series:
+    - [actual_units, Actual]
+    - [forecast_units, Forecast]
+    - [benchmark_units, Benchmark]
+    colours: [blue, amber, grey]
+    title: Forecast vs actual units
+    description: 'All weeks · blue: actual, amber: forecast, grey: seasonal-naive benchmark'
+    format: num
+  - type: trend
+    name: mape_trend
+    at: [6, 6, 6, 6]
+    dataset: acc_all
+    x: [week_start, Week]
+    series:
+    - [forecast_mape, Model]
+    - [benchmark_mape, Benchmark]
+    title: Forecast error by week
+    description: 'All weeks · blue: model, grey: benchmark · lower is better'
+    format: pct
+  - type: bars_cy_ly
+    name: mape_by_horizon
+    at: [0, 12, 6, 6]
+    dataset: acc_h
+    category: [horizon_label, Horizon]
+    current: [forecast_mape, Model]
+    last_year: [benchmark_mape, Benchmark]
+    title: Forecast error by horizon
+    description: Further ahead is harder · blue model, grey benchmark
+    format: pct
+  - type: bars
+    name: mape_by_channel
+    at: [6, 12, 6, 6]
+    dataset: acc
+    category: [channel, Channel]
+    measure: [forecast_mape, Forecast error]
+    title: Forecast error by channel
+    description: Selected weeks and horizon · highest error first
+    format: pct
+    colour: amber
+  - type: bars
+    name: mape_by_store
+    at: [0, 18, 6, 8]
+    dataset: acc
+    category: [store_name, Store]
+    measure: [forecast_mape, Forecast error]
+    title: Forecast error by store
+    description: Weighted MAPE · highest error first
+    format: pct
+    colour: amber
+  - type: bars
+    name: bias_by_region
+    at: [6, 18, 6, 8]
+    dataset: acc
+    category: [region, Region]
+    measure: [forecast_bias, Forecast bias]
+    title: Forecast bias by region
+    description: Positive = forecast too high
+    format: pct
+  - type: heatmap
+    name: mape_region_horizon
+    at: [0, 26, 6, 6]
+    dataset: acc_h
+    x: [horizon_label, Horizon]
+    y: [region, Region]
+    measure: [forecast_mape, Forecast error]
+    title: Forecast error by region and horizon
+    description: Darker = larger error
+    format: pct
+  - type: bars_cy_ly
+    name: mape_model_vs_benchmark_region
+    at: [6, 26, 6, 6]
+    dataset: acc
+    category: [region, Region]
+    current: [forecast_mape, Model]
+    last_year: [benchmark_mape, Benchmark]
+    title: Model vs benchmark by region
+    description: Blue model, grey benchmark · lower is better
+    format: pct
+  - type: scorecard
+    name: store_scorecard
+    at: [0, 32, 12, 7]
+    dataset: scorecard_store
+    columns:
+    - [store_name, Store]
+    - [channel, Channel]
+    - [actual_units, Actual units, int]
+    - [forecast_units, Forecast units, int]
+    - [forecast_mape, Forecast error, pct]
+    - [forecast_bias, Bias, pct]
+    - [benchmark_mape, Benchmark error, pct]
+    - [forecast_improvement_pct, Gain vs benchmark, null, yoy]
+    title: Accuracy scorecard by store
+    description: Filtered weeks and horizon · gain = share of the benchmark's error removed
+- name: next_weeks
+  title: Next weeks
+  widgets:
+  - type: text
+    name: next_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Next weeks
+
+      What the latest run expects to sell over the coming weeks, per store, channel and category (summed to store and channel), next to the same week last year. Region, Store and Channel filters apply; the Month filter does not.
+  - type: freshness
+    name: next_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_next_h1
+    at: [0, 2, 2, 4]
+    dataset: outlook
+    measure: forecast_units_h1
+    target: benchmark_units_h1
+    target_label: LY
+    title: Next week units
+    description: Forecast vs same week last year
+    format: num
+    better: neutral
+  - type: kpi
+    name: kpi_next_h2
+    at: [2, 2, 2, 4]
+    dataset: outlook
+    measure: forecast_units_h2
+    target: benchmark_units_h2
+    target_label: LY
+    title: Week +2 units
+    description: Forecast vs same week last year
+    format: num
+    better: neutral
+  - type: kpi
+    name: kpi_next_h3
+    at: [4, 2, 2, 4]
+    dataset: outlook
+    measure: forecast_units_h3
+    target: benchmark_units_h3
+    target_label: LY
+    title: Week +3 units
+    description: Forecast vs same week last year
+    format: num
+    better: neutral
+  - type: kpi
+    name: kpi_next_h4
+    at: [6, 2, 2, 4]
+    dataset: outlook
+    measure: forecast_units_h4
+    target: benchmark_units_h4
+    target_label: LY
+    title: Week +4 units
+    description: Forecast vs same week last year
+    format: num
+    better: neutral
+  - type: kpi
+    name: kpi_next_sales
+    at: [8, 2, 2, 4]
+    dataset: outlook
+    measure: forecast_net_sales_h1
+    target: benchmark_net_sales_h1
+    target_label: LY
+    title: Next week net sales
+    description: Forecast vs same week last year
+    format: usd
+    better: neutral
+  - type: kpi
+    name: kpi_total_sales
+    at: [10, 2, 2, 4]
+    dataset: outlook
+    measure: forecast_net_sales
+    target: benchmark_net_sales
+    target_label: LY
+    title: Net sales, all weeks
+    description: All forecast weeks of the latest run
+    format: usd
+    better: neutral
+  - type: trend
+    name: next_weeks_trend
+    at: [0, 6, 12, 6]
+    dataset: outlook
+    x: [week_start, Week]
+    series:
+    - [forecast_units, Forecast]
+    - [benchmark_units, Benchmark]
+    colours: [blue, grey]
+    title: Forecast units by week
+    description: 'Latest run · blue: forecast, grey: same week last year'
+    format: num
+  - type: bars
+    name: next_weeks_by_store
+    at: [0, 12, 6, 6]
+    dataset: outlook
+    category: [store_name, Store]
+    measure: [forecast_units, Forecast units]
+    title: Forecast units by store
+    description: Latest run, all forecast weeks · largest first
+    format: num
+  - type: bars
+    name: next_weeks_sales_by_region
+    at: [6, 12, 6, 6]
+    dataset: outlook
+    category: [region, Region]
+    measure: [forecast_net_sales, Forecast net sales]
+    title: Forecast net sales by region
+    description: Latest run, all forecast weeks
+    format: usd
+    colour: green
+  - type: scorecard
+    name: next_weeks_table
+    at: [0, 18, 12, 7]
+    dataset: next_weeks
+    columns:
+    - [store_name, Store]
+    - [channel, Channel]
+    - [week_start, Week]
+    - [horizon_label, Horizon]
+    - [forecast_units, Forecast units, int]
+    - [benchmark_units, Same week last year, int]
+    - [forecast_vs_benchmark, vs last year, null, yoy]
+    - [forecast_net_sales, Forecast net sales, usd]
+    title: Forecast by store, channel and week
+    description: Latest run · the first weeks are the most reliable
+- name: about
+  title: About
+  widgets:
+  - type: text
+    name: about_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## About this dashboard
+
+      What the dashboard shows, where the numbers come from, and how fresh they are. All data is synthetic: the forecast learns from the simulated sales and is re-run every week.
+  - type: freshness
+    name: about_freshness
+    at: [9, 0, 3, 2]
+  - type: status
+    name: data_status_table
+    at: [0, 2, 6, 6]
+  - type: text
+    name: about_how_to_read
+    at: [6, 2, 6, 6]
+    markdown: |
+      ### How to read it
+
+      - **Filters** (month, region, store, channel, horizon) sit in the filter panel and apply to every page that uses them.
+      - **Horizon** starts at *+1 wk* (forecast made the week before). Each week is forecast several times, once per horizon, so mixing horizons would count the same sales more than once; pick one, or read the horizon chart.
+      - **Benchmark** is the seasonal naive forecast: units of the same week last year (the recent average for new stores). A model that does not beat it is not promoted.
+      - **Trends** show every week; cards, bars and the scorecard follow the month filter (default: the last 3 complete months).
+      - **Next weeks** shows the latest run only. Earlier runs stay in the data so accuracy is measured on what was known then.
+      - **Method** *model* = the champion model; *seasonal_naive* = no champion was available that week.
+      - **Access:** you see only your regions.
+  - type: text
+    name: about_kpis
+    at: [0, 8, 12, 4]
+    markdown: |
+      ### KPI definitions
+
+      - **Forecast error (MAPE):** weighted MAPE = sum of absolute errors ÷ sum of actual units. Lower is better; target 25 % (placeholder).
+      - **Forecast accuracy:** 1 − forecast error. Target 75 % (placeholder).
+      - **Forecast bias:** (forecast − actual) ÷ actual units. Positive = the forecast is too high, so stock builds up; negative = too low, so stock-outs.
+      - **Gain vs benchmark:** 1 − model error ÷ benchmark error. Positive = the model is better than last year's number.
+      - **Forecast net sales:** forecast units at each store's average net price per unit over the last 13 weeks.
+  - type: text
+    name: about_lineage
+    at: [0, 12, 12, 2]
+    markdown: |
+      ### Where the data comes from
+
+      **gold** sales per store, day and channel (`fct_sales_store_day`) → closed weeks → features (recent level, same week last year, calendar) → gradient-boosted model (MLflow, Unity Catalog, alias *champion*) → **forecast** and **accuracy** facts → **metric views** (`forecast_*_metrics`) → this dashboard.
+  - type: owner
+    name: about_owner
+    at: [0, 14, 12, 2]
+- name: filters
+  title: Filters
+  type: filters
+  widgets:
+  - type: filter
+    name: filter_month
+    at: [0, 0, 2, 2]
+    title: Month
+    widget: date_range
+    field: month
+    fields_on: [acc, acc_h]
+    params_on: [scorecard_store]
+    param: period
+    default: last_3_complete_months
+  - type: filter
+    name: filter_region
+    at: [2, 0, 2, 2]
+    title: Region
+    widget: multi_select
+    field: region
+    fields_on: [acc, acc_all, acc_h, outlook]
+    params_on: [scorecard_store, next_weeks]
+    param: region
+  - type: filter
+    name: filter_store
+    at: [4, 0, 2, 2]
+    title: Store
+    widget: multi_select
+    field: store_name
+    fields_on: [acc, acc_all, acc_h, outlook]
+    params_on: [scorecard_store, next_weeks]
+    param: store
+  - type: filter
+    name: filter_channel
+    at: [6, 0, 2, 2]
+    title: Channel
+    widget: multi_select
+    field: channel
+    fields_on: [acc, acc_all, acc_h, outlook]
+    params_on: [scorecard_store, next_weeks]
+    param: channel
+  - type: filter
+    name: filter_horizon
+    at: [8, 0, 2, 2]
+    title: Horizon
+    widget: multi_select
+    field: horizon_label
+    fields_on: [acc, acc_all]
+    params_on: [scorecard_store]
+    param: horizon
+    default: one_week_ahead
+  - type: filter
+    name: filter_run
+    at: [10, 0, 2, 2]
+    title: Run
+    widget: multi_select
+    field: run_status
+    fields_on: [outlook]
+    default: latest_run

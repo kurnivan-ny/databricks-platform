@@ -1,0 +1,88 @@
+# Databricks Asset Bundle for the "forecasting" project (phase 9): weekly demand forecast per
+# store, channel and category with MLflow and a Unity Catalog model, plus its accuracy dashboard.
+# Deployed independently of other projects: scripts/bundle.sh forecasting <dev|prod> <command>
+#
+# Reads gold.fct_sales_product_day (sales), fct_inventory_loss_day (inventory) and dim_product (core); no Neon ingestion. The job
+# forecasting_weekly is defined in resources/job.yml (weekly, not the shared daily job).
+bundle:
+  name: forecasting
+
+include:
+  - resources/*.yml
+
+sync:
+  # Ship the shared Python package with the bundle (files land under
+  # ${workspace.file_path}/projects/forecasting/... and .../shared/python/...).
+  paths:
+    - .
+    - ../../shared/python
+  exclude:
+    - tests/**
+
+variables:
+  catalog:
+    description: Unity Catalog catalog for this environment (dev or prod).
+  bronze_schema:
+    description: Schema for bronze tables (unused here; the shared data-quality command expects it).
+    default: bronze
+  silver_schema:
+    description: Schema for the weekly series and the training log.
+    default: silver
+  gold_schema:
+    description: Schema for the forecast facts and the registered model.
+    default: gold
+  semantic_schema:
+    description: Schema with the metric views business users and dashboards query.
+    default: semantic
+  ops_schema:
+    description: Schema for the ops tables (data quality results).
+    default: ops
+  warehouse_id:
+    description: SQL warehouse (Free Edition has exactly one).
+    lookup:
+      warehouse: Serverless Starter Warehouse
+  name_prefix:
+    description: Prefix for job and dashboard names. Empty in prod.
+    default: ""
+
+targets:
+  dev:
+    default: true
+    workspace:
+      root_path: /Workspace/databricks-platform/dev/${bundle.name}
+    permissions:
+      - level: CAN_MANAGE
+        group_name: users
+    presets:
+      trigger_pause_status: PAUSED
+      tags:
+        project: forecasting
+        environment: dev
+    variables:
+      catalog: dev
+      name_prefix: "[dev] "
+
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/databricks-platform/prod/${bundle.name}
+    presets:
+      tags:
+        project: forecasting
+        environment: prod
+    variables:
+      catalog: prod
+    run_as:
+      user_name: ${workspace.current_user.userName}
+    # Failures email the deploying user (no address in the public repository).
+    resources:
+      jobs:
+        forecasting_weekly:
+          email_notifications:
+            on_failure:
+              - ${workspace.current_user.userName}
+    permissions:
+      - level: CAN_MANAGE
+        user_name: ${workspace.current_user.userName}
+      - level: CAN_VIEW
+        group_name: users

@@ -1,0 +1,28 @@
+# Settings of the weekly forecasting job (read by src/forecasting/pipeline.py).
+# Change a value here and redeploy; no code change needed.
+
+# Weeks ahead to forecast. The accuracy table keeps every horizon, so the dashboard can show
+# how accuracy decays with the horizon.
+horizon_weeks: 4
+
+# Train when there is no champion, or the last training is at least this many weeks old.
+# The job runs (and scores) every week; training is the expensive part. The job parameter
+# full_refresh=true forces a training run.
+retrain_every_weeks: 4
+
+# Last target weeks kept out of training to measure the model against the seasonal-naive
+# benchmark before promoting it.
+holdout_weeks: 8
+
+# Origin weeks need this many weeks of history behind them to become training rows.
+min_history_weeks: 13
+
+# A model becomes champion only when it removes more than this share of the benchmark's
+# holdout error (0.0 = any improvement).
+promotion_margin: 0.0
+
+# Unity Catalog model: <catalog>.<gold schema>.<model_name>, alias <alias> = the version
+# scoring uses. MLflow experiment (workspace path; {catalog} is replaced).
+model_name: forecast_weekly_demand
+alias: champion
+experiment: /Shared/databricks-platform/{catalog}/forecasting

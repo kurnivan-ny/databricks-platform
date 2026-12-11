@@ -13,6 +13,7 @@ How to read the business dashboards, and how to change them. Five minutes.
 | **Merchandising & Pricing** (`merchandising`) | Do promotions, prices and range earn their keep? | Promotions · Pricing & range · About |
 | **Store Operations** (`store_ops`) | Are stores staffed right, and do people show up? | Labour & staffing · Attendance & schedule · People · About |
 | **Customer & Loyalty** (`crm`) | Who are our members, what share of sales do they make, how do campaigns and customer service perform? | Overview · Members & loyalty · Campaigns · Customer service · About |
+| **Demand Forecast** (`forecasting`) | How many units will stores sell in the next weeks, and how good was the forecast? | Overview · Next weeks · About |
 
 In DEV the names start with `[dev] `. The *Platform Ops* dashboard (ingestion, data quality,
 access) is for the platform team; see [Platform Ops](../projects/platform_ops/README.md).
