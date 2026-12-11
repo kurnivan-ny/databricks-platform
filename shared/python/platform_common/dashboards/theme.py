@@ -120,6 +120,9 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         "range": {"dataType": "DATE", "min": {"value": "now-3M/M"}, "max": {"value": "now-1M/M"}}
     },
     "closed_month": {"values": {"dataType": "STRING", "values": [{"value": "Closed month"}]}},
+    # Forecast dashboard: accuracy of the 1-week-ahead forecast; the latest forecasting run.
+    "one_week_ahead": {"values": {"dataType": "STRING", "values": [{"value": "+1 wk"}]}},
+    "latest_run": {"values": {"dataType": "STRING", "values": [{"value": "Latest run"}]}},
 }
 
 

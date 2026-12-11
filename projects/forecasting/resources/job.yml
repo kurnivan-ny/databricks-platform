@@ -1,0 +1,137 @@
+# The weekly forecasting job (Mondays 08:00 UTC, after the 06:00 daily jobs have loaded Sunday;
+# paused in dev by the target preset). Defined in YAML like the platform_ops retention job:
+# the shared daily job (platform_common.bundle) starts with a Neon ingestion this project
+# does not have, because it reads gold only (core, sales and inventory run first).
+#
+#   build_features -> train (only when due) -> score -> evaluate
+#                  -> data_quality + publish_metric_views -> quality_checks
+#
+# CI runs it in DEV like any project: scripts/bundle.sh falls back to <project>_weekly when the
+# project has no <project>_daily job. To run it by hand:
+#   bash scripts/bundle.sh forecasting <dev|prod> run
+# (full_refresh=true forces a training run).
+resources:
+  jobs:
+    forecasting_weekly:
+      name: "${var.name_prefix}forecasting_weekly"
+      description: >-
+        Weekly demand forecast per store, channel and category: builds the weekly series
+        (units sold + lost units) from gold.fct_sales_product_day and fct_inventory_loss_day, trains a gradient-boosted model when due (MLflow, Unity Catalog
+        registry, alias champion), forecasts the next weeks against a seasonal-naive benchmark,
+        measures past forecasts against actuals and publishes the forecast metric views.
+      max_concurrent_runs: 1
+      parameters:
+        # true = force a training run (otherwise every retrain_every_weeks, see src/config.yml)
+        - name: full_refresh
+          default: "false"
+      schedule:
+        quartz_cron_expression: "0 0 8 ? * MON"
+        timezone_id: UTC
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "4"
+        # Training and scoring need scikit-learn and MLflow (Unity Catalog model registry).
+        - environment_key: ml
+          spec:
+            environment_version: "4"
+            dependencies:
+              - scikit-learn>=1.5
+              - mlflow>=2.16
+        - environment_key: dqx
+          spec:
+            environment_version: "4"
+            dependencies:
+              - databricks-labs-dqx==0.17.0
+      tasks:
+        - task_key: build_features
+          environment_key: default
+          spark_python_task:
+            python_file: ../src/jobs/entrypoint.py
+            parameters:
+              - build-features
+              - --catalog=${var.catalog}
+              - --silver-schema=${var.silver_schema}
+              - --gold-schema=${var.gold_schema}
+              - --files-root=${workspace.file_path}
+        - task_key: train
+          depends_on:
+            - task_key: build_features
+          environment_key: ml
+          spark_python_task:
+            python_file: ../src/jobs/entrypoint.py
+            parameters:
+              - train
+              - --catalog=${var.catalog}
+              - --silver-schema=${var.silver_schema}
+              - --gold-schema=${var.gold_schema}
+              - --full-refresh={{job.parameters.full_refresh}}
+              - --job-run-id={{job.run_id}}
+              - --files-root=${workspace.file_path}
+        - task_key: score
+          depends_on:
+            - task_key: train
+          environment_key: ml
+          spark_python_task:
+            python_file: ../src/jobs/entrypoint.py
+            parameters:
+              - score
+              - --catalog=${var.catalog}
+              - --silver-schema=${var.silver_schema}
+              - --gold-schema=${var.gold_schema}
+              - --job-run-id={{job.run_id}}
+              - --files-root=${workspace.file_path}
+        - task_key: evaluate
+          depends_on:
+            - task_key: score
+          environment_key: default
+          spark_python_task:
+            python_file: ../src/jobs/entrypoint.py
+            parameters:
+              - evaluate
+              - --catalog=${var.catalog}
+              - --silver-schema=${var.silver_schema}
+              - --gold-schema=${var.gold_schema}
+              - --files-root=${workspace.file_path}
+        - task_key: data_quality
+          depends_on:
+            - task_key: evaluate
+          environment_key: dqx
+          spark_python_task:
+            python_file: ../src/jobs/entrypoint.py
+            parameters:
+              - data-quality
+              - --layers=gold
+              - --catalog=${var.catalog}
+              - --bronze-schema=${var.bronze_schema}
+              - --silver-schema=${var.silver_schema}
+              - --gold-schema=${var.gold_schema}
+              - --ops-schema=${var.ops_schema}
+              - --job-run-id={{job.run_id}}
+              - --files-root=${workspace.file_path}
+        - task_key: publish_metric_views
+          depends_on:
+            - task_key: evaluate
+          environment_key: default
+          spark_python_task:
+            python_file: ../src/jobs/entrypoint.py
+            parameters:
+              - publish-metric-views
+              - --catalog=${var.catalog}
+              - --gold-schema=${var.gold_schema}
+              - --semantic-schema=${var.semantic_schema}
+              - --ops-schema=${var.ops_schema}
+              - --files-root=${workspace.file_path}
+        - task_key: quality_checks
+          depends_on:
+            - task_key: data_quality
+            - task_key: publish_metric_views
+          environment_key: default
+          spark_python_task:
+            python_file: ../src/jobs/entrypoint.py
+            parameters:
+              - quality-checks
+              - --catalog=${var.catalog}
+              - --silver-schema=${var.silver_schema}
+              - --gold-schema=${var.gold_schema}
+              - --files-root=${workspace.file_path}

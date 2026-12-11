@@ -1,0 +1,3552 @@
+{
+  "datasets": [
+    {
+      "name": "acc",
+      "displayName": "Forecast accuracy (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.forecast_accuracy_metrics"
+    },
+    {
+      "name": "acc_all",
+      "displayName": "Forecast accuracy, all weeks (trends)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.forecast_accuracy_metrics"
+    },
+    {
+      "name": "acc_h",
+      "displayName": "Forecast accuracy, every horizon (accuracy by horizon)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.forecast_accuracy_metrics"
+    },
+    {
+      "name": "outlook",
+      "displayName": "Forecast outlook, latest run (next weeks)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.forecast_outlook_metrics"
+    },
+    {
+      "name": "scorecard_store",
+      "displayName": "Accuracy by store and channel",
+      "queryLines": [
+        "WITH per_store AS (\n",
+        "  SELECT\n",
+        "    store_name,\n",
+        "    channel,\n",
+        "    MEASURE(actual_units) AS actual_units,\n",
+        "    MEASURE(forecast_units) AS forecast_units,\n",
+        "    MEASURE(forecast_mape) AS forecast_mape,\n",
+        "    MEASURE(forecast_bias) AS forecast_bias,\n",
+        "    MEASURE(benchmark_mape) AS benchmark_mape,\n",
+        "    MEASURE(forecast_improvement_pct) AS forecast_improvement_pct\n",
+        "  FROM forecast_accuracy_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:region) = 0 OR array_contains(:region, region))\n",
+        "    AND (size(:store) = 0 OR array_contains(:store, store_name))\n",
+        "    AND (size(:channel) = 0 OR array_contains(:channel, channel))\n",
+        "    AND (size(:horizon) = 0 OR array_contains(:horizon, horizon_label))\n",
+        "  GROUP BY store_name, channel\n",
+        ")\n",
+        "SELECT\n",
+        "  store_name,\n",
+        "  channel,\n",
+        "  actual_units,\n",
+        "  forecast_units,\n",
+        "  forecast_mape,\n",
+        "  forecast_bias,\n",
+        "  benchmark_mape,\n",
+        "  CASE WHEN forecast_improvement_pct IS NULL THEN '—' ELSE format_string('%+.1f%%', ROUND(CAST(forecast_improvement_pct AS DOUBLE) * 100, 1) + 0.0) END AS forecast_improvement_pct\n",
+        "FROM per_store\n",
+        "ORDER BY actual_units DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "region",
+          "keyword": "region",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "store",
+          "keyword": "store",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "channel",
+          "keyword": "channel",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "horizon",
+          "keyword": "horizon",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "next_weeks",
+      "displayName": "Next weeks forecast by store and channel",
+      "queryLines": [
+        "WITH per_week AS (\n",
+        "  SELECT\n",
+        "    store_name,\n",
+        "    channel,\n",
+        "    week_start,\n",
+        "    horizon_label,\n",
+        "    MEASURE(forecast_units) AS forecast_units,\n",
+        "    MEASURE(benchmark_units) AS benchmark_units,\n",
+        "    MEASURE(forecast_vs_benchmark) AS forecast_vs_benchmark,\n",
+        "    MEASURE(forecast_net_sales) AS forecast_net_sales\n",
+        "  FROM forecast_outlook_metrics\n",
+        "  WHERE run_status = 'Latest run'\n",
+        "    AND (size(:region) = 0 OR array_contains(:region, region))\n",
+        "    AND (size(:store) = 0 OR array_contains(:store, store_name))\n",
+        "    AND (size(:channel) = 0 OR array_contains(:channel, channel))\n",
+        "  GROUP BY store_name, channel, week_start, horizon_label\n",
+        ")\n",
+        "SELECT\n",
+        "  store_name,\n",
+        "  channel,\n",
+        "  week_start,\n",
+        "  horizon_label,\n",
+        "  forecast_units,\n",
+        "  benchmark_units,\n",
+        "  CASE WHEN forecast_vs_benchmark IS NULL THEN '—' ELSE format_string('%+.1f%%', ROUND(CAST(forecast_vs_benchmark AS DOUBLE) * 100, 1) + 0.0) END AS forecast_vs_benchmark,\n",
+        "  forecast_net_sales\n",
+        "FROM per_week\n",
+        "ORDER BY week_start, forecast_units DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "region",
+          "keyword": "region",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "store",
+          "keyword": "store",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "channel",
+          "keyword": "channel",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "data_freshness",
+      "displayName": "Data freshness",
+      "queryLines": [
+        "SELECT\n",
+        "  refreshed_at,\n",
+        "  concat(date_format(refreshed_at, 'd MMM yyyy, HH:mm'), ' UTC') AS refreshed_label,\n",
+        "  ROUND((unix_timestamp(current_timestamp()) - unix_timestamp(refreshed_at)) / 3600, 1) AS hours_since_refresh\n",
+        "FROM __CATALOG__.__SEMANTIC_SCHEMA__.data_status\n",
+        "WHERE project = 'forecasting' AND sort_order = 1\n"
+      ]
+    },
+    {
+      "name": "data_status",
+      "displayName": "Data status",
+      "queryLines": [
+        "WITH generic AS (\n",
+        "SELECT sort_order, item, detail\n",
+        "FROM __CATALOG__.__SEMANTIC_SCHEMA__.data_status\n",
+        "WHERE project = 'forecasting'\n",
+        "),\n",
+        "extra AS (\n",
+        "SELECT sort_order, item, detail FROM __CATALOG__.__SEMANTIC_SCHEMA__.forecasting_data_coverage\n",
+        ")\n",
+        "SELECT sort_order, item, detail FROM generic\n",
+        "UNION ALL\n",
+        "SELECT sort_order, item, detail FROM extra WHERE sort_order >= 5\n",
+        "ORDER BY sort_order\n"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "overview",
+      "displayName": "Overview",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "overview_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Demand forecast overview\n",
+                "\n",
+                "How well does the weekly forecast match what stores sold, and does it beat last year's number? Six headline KPIs of the forecast against the seasonal-naive benchmark (same week last year). Starts on the forecast made one week ahead; change the Horizon filter to see longer horizons.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "overview_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_freshness",
+                  "fields": [
+                    {
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
+                    {
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{refreshed_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Weekly, Mondays 08:00 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_mape",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "forecast_mape",
+                      "expression": "MEASURE(`forecast_mape`)"
+                    },
+                    {
+                      "name": "benchmark_mape",
+                      "expression": "MEASURE(`benchmark_mape`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "forecast_mape",
+                  "displayName": "Forecast error (MAPE)",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "benchmark_mape",
+                  "displayName": "Benchmark",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Forecast error (MAPE)",
+                "showDescription": true,
+                "description": "Weighted MAPE · lower is better"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_accuracy",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "forecast_accuracy",
+                      "expression": "MEASURE(`forecast_accuracy`)"
+                    },
+                    {
+                      "name": "benchmark_accuracy",
+                      "expression": "MEASURE(`benchmark_accuracy`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "forecast_accuracy",
+                  "displayName": "Forecast accuracy",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "benchmark_accuracy",
+                  "displayName": "Benchmark",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Forecast accuracy",
+                "showDescription": true,
+                "description": "One minus the weighted MAPE"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_abs_error",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "abs_error",
+                      "expression": "MEASURE(`abs_error`)"
+                    },
+                    {
+                      "name": "abs_error_benchmark",
+                      "expression": "MEASURE(`abs_error_benchmark`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "abs_error",
+                  "displayName": "Error in units",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "abs_error_benchmark",
+                  "displayName": "Benchmark",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Error in units",
+                "showDescription": true,
+                "description": "Sum of absolute errors"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_forecast_units",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "forecast_units",
+                      "expression": "MEASURE(`forecast_units`)"
+                    },
+                    {
+                      "name": "actual_units",
+                      "expression": "MEASURE(`actual_units`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "forecast_units",
+                  "displayName": "Forecast units",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "actual_units",
+                  "displayName": "Actual",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Forecast units",
+                "showDescription": true,
+                "description": "Forecast vs what was sold"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_forecast_sales",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "forecast_net_sales",
+                      "expression": "MEASURE(`forecast_net_sales`)"
+                    },
+                    {
+                      "name": "actual_net_sales",
+                      "expression": "MEASURE(`actual_net_sales`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "forecast_net_sales",
+                  "displayName": "Forecast net sales",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "actual_net_sales",
+                  "displayName": "Actual",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Forecast net sales",
+                "showDescription": true,
+                "description": "Forecast vs actual net sales, excl. VAT"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_bias",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "forecast_bias",
+                      "expression": "MEASURE(`forecast_bias`)"
+                    },
+                    {
+                      "name": "benchmark_bias",
+                      "expression": "MEASURE(`benchmark_bias`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "forecast_bias",
+                  "displayName": "Forecast bias",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "benchmark_bias",
+                  "displayName": "Benchmark",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Forecast bias",
+                "showDescription": true,
+                "description": "Positive = forecast too high"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "forecast_vs_actual_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc_all",
+                  "fields": [
+                    {
+                      "name": "week_start",
+                      "expression": "`week_start`"
+                    },
+                    {
+                      "name": "actual_units",
+                      "expression": "MEASURE(`actual_units`)"
+                    },
+                    {
+                      "name": "forecast_units",
+                      "expression": "MEASURE(`forecast_units`)"
+                    },
+                    {
+                      "name": "benchmark_units",
+                      "expression": "MEASURE(`benchmark_units`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "week_start",
+                  "displayName": "Week",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "actual_units",
+                      "displayName": "Actual"
+                    },
+                    {
+                      "fieldName": "forecast_units",
+                      "displayName": "Forecast"
+                    },
+                    {
+                      "fieldName": "benchmark_units",
+                      "displayName": "Benchmark"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Forecast vs actual units",
+                "showDescription": true,
+                "description": "All weeks · blue: actual, amber: forecast, grey: seasonal-naive benchmark"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#F2A600",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "mape_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc_all",
+                  "fields": [
+                    {
+                      "name": "week_start",
+                      "expression": "`week_start`"
+                    },
+                    {
+                      "name": "forecast_mape",
+                      "expression": "MEASURE(`forecast_mape`)"
+                    },
+                    {
+                      "name": "benchmark_mape",
+                      "expression": "MEASURE(`benchmark_mape`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "week_start",
+                  "displayName": "Week",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "forecast_mape",
+                      "displayName": "Model"
+                    },
+                    {
+                      "fieldName": "benchmark_mape",
+                      "displayName": "Benchmark"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Forecast error by week",
+                "showDescription": true,
+                "description": "All weeks · blue: model, grey: benchmark · lower is better"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "mape_by_horizon",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc_h",
+                  "fields": [
+                    {
+                      "name": "horizon_label",
+                      "expression": "`horizon_label`"
+                    },
+                    {
+                      "name": "forecast_mape",
+                      "expression": "MEASURE(`forecast_mape`)"
+                    },
+                    {
+                      "name": "benchmark_mape",
+                      "expression": "MEASURE(`benchmark_mape`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "forecast_mape",
+                      "displayName": "Model"
+                    },
+                    {
+                      "fieldName": "benchmark_mape",
+                      "displayName": "Benchmark"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "horizon_label",
+                  "displayName": "Horizon",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Forecast error by horizon",
+                "showDescription": true,
+                "description": "Further ahead is harder · blue model, grey benchmark"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ],
+                "layout": "group"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "mape_by_channel",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "channel",
+                      "expression": "`channel`"
+                    },
+                    {
+                      "name": "forecast_mape",
+                      "expression": "MEASURE(`forecast_mape`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "forecast_mape",
+                  "displayName": "Forecast error",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "channel",
+                  "displayName": "Channel",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Forecast error by channel",
+                "showDescription": true,
+                "description": "Selected weeks and horizon · highest error first"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "mape_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "forecast_mape",
+                      "expression": "MEASURE(`forecast_mape`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "forecast_mape",
+                  "displayName": "Forecast error",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Forecast error by store",
+                "showDescription": true,
+                "description": "Weighted MAPE · highest error first"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 6,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "bias_by_region",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "forecast_bias",
+                      "expression": "MEASURE(`forecast_bias`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "forecast_bias",
+                  "displayName": "Forecast bias",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "region",
+                  "displayName": "Region",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Forecast bias by region",
+                "showDescription": true,
+                "description": "Positive = forecast too high"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 18,
+            "width": 6,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "mape_region_horizon",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc_h",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "horizon_label",
+                      "expression": "`horizon_label`"
+                    },
+                    {
+                      "name": "forecast_mape",
+                      "expression": "MEASURE(`forecast_mape`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "heatmap",
+              "encodings": {
+                "x": {
+                  "fieldName": "horizon_label",
+                  "displayName": "Horizon",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "region",
+                  "displayName": "Region",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "forecast_mape",
+                  "displayName": "Forecast error",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "scale": {
+                    "type": "quantitative",
+                    "colorRamp": {
+                      "mode": "custom-sequential",
+                      "colors": {
+                        "start": "#DBEAFE",
+                        "end": "#1E40AF"
+                      }
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Forecast error by region and horizon",
+                "showDescription": true,
+                "description": "Darker = larger error"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 26,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "mape_model_vs_benchmark_region",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "forecast_mape",
+                      "expression": "MEASURE(`forecast_mape`)"
+                    },
+                    {
+                      "name": "benchmark_mape",
+                      "expression": "MEASURE(`benchmark_mape`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "forecast_mape",
+                      "displayName": "Model"
+                    },
+                    {
+                      "fieldName": "benchmark_mape",
+                      "displayName": "Benchmark"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "region",
+                  "displayName": "Region",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Model vs benchmark by region",
+                "showDescription": true,
+                "description": "Blue model, grey benchmark · lower is better"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ],
+                "layout": "group"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 26,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "store_scorecard",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "scorecard_store",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "channel",
+                      "expression": "`channel`"
+                    },
+                    {
+                      "name": "actual_units",
+                      "expression": "`actual_units`"
+                    },
+                    {
+                      "name": "forecast_units",
+                      "expression": "`forecast_units`"
+                    },
+                    {
+                      "name": "forecast_mape",
+                      "expression": "`forecast_mape`"
+                    },
+                    {
+                      "name": "forecast_bias",
+                      "expression": "`forecast_bias`"
+                    },
+                    {
+                      "name": "benchmark_mape",
+                      "expression": "`benchmark_mape`"
+                    },
+                    {
+                      "name": "forecast_improvement_pct",
+                      "expression": "`forecast_improvement_pct`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store"
+                  },
+                  {
+                    "fieldName": "channel",
+                    "displayName": "Channel"
+                  },
+                  {
+                    "fieldName": "actual_units",
+                    "displayName": "Actual units",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "forecast_units",
+                    "displayName": "Forecast units",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "forecast_mape",
+                    "displayName": "Forecast error",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "forecast_bias",
+                    "displayName": "Bias",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "benchmark_mape",
+                    "displayName": "Benchmark error",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "forecast_improvement_pct",
+                    "displayName": "Gain vs benchmark",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Accuracy scorecard by store",
+                "showDescription": true,
+                "description": "Filtered weeks and horizon · gain = share of the benchmark's error removed"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 32,
+            "width": 12,
+            "height": 7
+          }
+        }
+      ]
+    },
+    {
+      "name": "next_weeks",
+      "displayName": "Next weeks",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "next_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Next weeks\n",
+                "\n",
+                "What the latest run expects to sell over the coming weeks, per store, channel and category (summed to store and channel), next to the same week last year. Region, Store and Channel filters apply; the Month filter does not.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "next_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_freshness",
+                  "fields": [
+                    {
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
+                    {
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{refreshed_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Weekly, Mondays 08:00 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_next_h1",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "outlook",
+                  "fields": [
+                    {
+                      "name": "forecast_units_h1",
+                      "expression": "MEASURE(`forecast_units_h1`)"
+                    },
+                    {
+                      "name": "benchmark_units_h1",
+                      "expression": "MEASURE(`benchmark_units_h1`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "forecast_units_h1",
+                  "displayName": "Next week units",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "benchmark_units_h1",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Next week units",
+                "showDescription": true,
+                "description": "Forecast vs same week last year"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_next_h2",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "outlook",
+                  "fields": [
+                    {
+                      "name": "forecast_units_h2",
+                      "expression": "MEASURE(`forecast_units_h2`)"
+                    },
+                    {
+                      "name": "benchmark_units_h2",
+                      "expression": "MEASURE(`benchmark_units_h2`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "forecast_units_h2",
+                  "displayName": "Week +2 units",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "benchmark_units_h2",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Week +2 units",
+                "showDescription": true,
+                "description": "Forecast vs same week last year"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_next_h3",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "outlook",
+                  "fields": [
+                    {
+                      "name": "forecast_units_h3",
+                      "expression": "MEASURE(`forecast_units_h3`)"
+                    },
+                    {
+                      "name": "benchmark_units_h3",
+                      "expression": "MEASURE(`benchmark_units_h3`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "forecast_units_h3",
+                  "displayName": "Week +3 units",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "benchmark_units_h3",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Week +3 units",
+                "showDescription": true,
+                "description": "Forecast vs same week last year"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_next_h4",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "outlook",
+                  "fields": [
+                    {
+                      "name": "forecast_units_h4",
+                      "expression": "MEASURE(`forecast_units_h4`)"
+                    },
+                    {
+                      "name": "benchmark_units_h4",
+                      "expression": "MEASURE(`benchmark_units_h4`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "forecast_units_h4",
+                  "displayName": "Week +4 units",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "benchmark_units_h4",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Week +4 units",
+                "showDescription": true,
+                "description": "Forecast vs same week last year"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_next_sales",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "outlook",
+                  "fields": [
+                    {
+                      "name": "forecast_net_sales_h1",
+                      "expression": "MEASURE(`forecast_net_sales_h1`)"
+                    },
+                    {
+                      "name": "benchmark_net_sales_h1",
+                      "expression": "MEASURE(`benchmark_net_sales_h1`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "forecast_net_sales_h1",
+                  "displayName": "Next week net sales",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "benchmark_net_sales_h1",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Next week net sales",
+                "showDescription": true,
+                "description": "Forecast vs same week last year"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_total_sales",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "outlook",
+                  "fields": [
+                    {
+                      "name": "forecast_net_sales",
+                      "expression": "MEASURE(`forecast_net_sales`)"
+                    },
+                    {
+                      "name": "benchmark_net_sales",
+                      "expression": "MEASURE(`benchmark_net_sales`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "forecast_net_sales",
+                  "displayName": "Net sales, all weeks",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "benchmark_net_sales",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Net sales, all weeks",
+                "showDescription": true,
+                "description": "All forecast weeks of the latest run"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "next_weeks_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "outlook",
+                  "fields": [
+                    {
+                      "name": "week_start",
+                      "expression": "`week_start`"
+                    },
+                    {
+                      "name": "forecast_units",
+                      "expression": "MEASURE(`forecast_units`)"
+                    },
+                    {
+                      "name": "benchmark_units",
+                      "expression": "MEASURE(`benchmark_units`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "week_start",
+                  "displayName": "Week",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "forecast_units",
+                      "displayName": "Forecast"
+                    },
+                    {
+                      "fieldName": "benchmark_units",
+                      "displayName": "Benchmark"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Forecast units by week",
+                "showDescription": true,
+                "description": "Latest run · blue: forecast, grey: same week last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "next_weeks_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "outlook",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "forecast_units",
+                      "expression": "MEASURE(`forecast_units`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "forecast_units",
+                  "displayName": "Forecast units",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Forecast units by store",
+                "showDescription": true,
+                "description": "Latest run, all forecast weeks · largest first"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "next_weeks_sales_by_region",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "outlook",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "forecast_net_sales",
+                      "expression": "MEASURE(`forecast_net_sales`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "forecast_net_sales",
+                  "displayName": "Forecast net sales",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "region",
+                  "displayName": "Region",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#00A972"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Forecast net sales by region",
+                "showDescription": true,
+                "description": "Latest run, all forecast weeks"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "next_weeks_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "next_weeks",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "channel",
+                      "expression": "`channel`"
+                    },
+                    {
+                      "name": "week_start",
+                      "expression": "`week_start`"
+                    },
+                    {
+                      "name": "horizon_label",
+                      "expression": "`horizon_label`"
+                    },
+                    {
+                      "name": "forecast_units",
+                      "expression": "`forecast_units`"
+                    },
+                    {
+                      "name": "benchmark_units",
+                      "expression": "`benchmark_units`"
+                    },
+                    {
+                      "name": "forecast_vs_benchmark",
+                      "expression": "`forecast_vs_benchmark`"
+                    },
+                    {
+                      "name": "forecast_net_sales",
+                      "expression": "`forecast_net_sales`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store"
+                  },
+                  {
+                    "fieldName": "channel",
+                    "displayName": "Channel"
+                  },
+                  {
+                    "fieldName": "week_start",
+                    "displayName": "Week"
+                  },
+                  {
+                    "fieldName": "horizon_label",
+                    "displayName": "Horizon"
+                  },
+                  {
+                    "fieldName": "forecast_units",
+                    "displayName": "Forecast units",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "benchmark_units",
+                    "displayName": "Same week last year",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "forecast_vs_benchmark",
+                    "displayName": "vs last year",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "forecast_net_sales",
+                    "displayName": "Forecast net sales",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Forecast by store, channel and week",
+                "showDescription": true,
+                "description": "Latest run · the first weeks are the most reliable"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 12,
+            "height": 7
+          }
+        }
+      ]
+    },
+    {
+      "name": "about",
+      "displayName": "About",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "about_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## About this dashboard\n",
+                "\n",
+                "What the dashboard shows, where the numbers come from, and how fresh they are. All data is synthetic: the forecast learns from the simulated sales and is re-run every week.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "about_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_freshness",
+                  "fields": [
+                    {
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
+                    {
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{refreshed_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Weekly, Mondays 08:00 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "data_status_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_status",
+                  "fields": [
+                    {
+                      "name": "item",
+                      "expression": "`item`"
+                    },
+                    {
+                      "name": "detail",
+                      "expression": "`detail`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "item",
+                    "displayName": "Item"
+                  },
+                  {
+                    "fieldName": "detail",
+                    "displayName": "Status"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Data status",
+                "showDescription": true,
+                "description": "Full dataset; filters don't apply"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "about_how_to_read",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### How to read it\n",
+                "\n",
+                "- **Filters** (month, region, store, channel, horizon) sit in the filter panel and apply to every page that uses them.\n",
+                "- **Horizon** starts at *+1 wk* (forecast made the week before). Each week is forecast several times, once per horizon, so mixing horizons would count the same sales more than once; pick one, or read the horizon chart.\n",
+                "- **Benchmark** is the seasonal naive forecast: units of the same week last year (the recent average for new stores). A model that does not beat it is not promoted.\n",
+                "- **Trends** show every week; cards, bars and the scorecard follow the month filter (default: the last 3 complete months).\n",
+                "- **Next weeks** shows the latest run only. Earlier runs stay in the data so accuracy is measured on what was known then.\n",
+                "- **Method** *model* = the champion model; *seasonal_naive* = no champion was available that week.\n",
+                "- **Access:** you see only your regions.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "about_kpis",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### KPI definitions\n",
+                "\n",
+                "- **Forecast error (MAPE):** weighted MAPE = sum of absolute errors ÷ sum of actual units. Lower is better; target 25 % (placeholder).\n",
+                "- **Forecast accuracy:** 1 − forecast error. Target 75 % (placeholder).\n",
+                "- **Forecast bias:** (forecast − actual) ÷ actual units. Positive = the forecast is too high, so stock builds up; negative = too low, so stock-outs.\n",
+                "- **Gain vs benchmark:** 1 − model error ÷ benchmark error. Positive = the model is better than last year's number.\n",
+                "- **Forecast net sales:** forecast units at each store's average net price per unit over the last 13 weeks.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 12,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "about_lineage",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Where the data comes from\n",
+                "\n",
+                "**gold** sales per store, day and channel (`fct_sales_store_day`) → closed weeks → features (recent level, same week last year, calendar) → gradient-boosted model (MLflow, Unity Catalog, alias *champion*) → **forecast** and **accuracy** facts → **metric views** (`forecast_*_metrics`) → this dashboard.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "about_owner",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Owner & support\n",
+                "\n",
+                "- **Owner:** kurnivan-ny\n",
+                "- **Code, change history and issues:** [github.com/kurnivan-ny/databricks-platform](https://github.com/kurnivan-ny/databricks-platform) (`projects/forecasting`)\n",
+                "- **Questions or a number looks wrong?** [Open a GitHub issue](https://github.com/kurnivan-ny/databricks-platform/issues/new) and include the page, the filters you used and a screenshot.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 12,
+            "height": 2
+          }
+        }
+      ]
+    },
+    {
+      "name": "filters",
+      "displayName": "Filters",
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layout": [
+        {
+          "widget": {
+            "name": "filter_month",
+            "queries": [
+              {
+                "name": "filter_month_acc",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_acc_h",
+                "query": {
+                  "datasetName": "acc_h",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_scorecard_store",
+                "query": {
+                  "datasetName": "scorecard_store",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_acc"
+                  },
+                  {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_acc_h"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_store"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Month"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "range": {
+                    "dataType": "DATE",
+                    "min": {
+                      "value": "now-3M/M"
+                    },
+                    "max": {
+                      "value": "now-1M/M"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_region",
+            "queries": [
+              {
+                "name": "filter_region_acc",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_acc_all",
+                "query": {
+                  "datasetName": "acc_all",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_acc_h",
+                "query": {
+                  "datasetName": "acc_h",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_outlook",
+                "query": {
+                  "datasetName": "outlook",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_scorecard_store",
+                "query": {
+                  "datasetName": "scorecard_store",
+                  "parameters": [
+                    {
+                      "name": "region",
+                      "keyword": "region"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_next_weeks",
+                "query": {
+                  "datasetName": "next_weeks",
+                  "parameters": [
+                    {
+                      "name": "region",
+                      "keyword": "region"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_acc"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_acc_all"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_acc_h"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_outlook"
+                  },
+                  {
+                    "parameterName": "region",
+                    "queryName": "filter_region_scorecard_store"
+                  },
+                  {
+                    "parameterName": "region",
+                    "queryName": "filter_region_next_weeks"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Region"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_store",
+            "queries": [
+              {
+                "name": "filter_store_acc",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_acc_all",
+                "query": {
+                  "datasetName": "acc_all",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_acc_h",
+                "query": {
+                  "datasetName": "acc_h",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_outlook",
+                "query": {
+                  "datasetName": "outlook",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_scorecard_store",
+                "query": {
+                  "datasetName": "scorecard_store",
+                  "parameters": [
+                    {
+                      "name": "store",
+                      "keyword": "store"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_next_weeks",
+                "query": {
+                  "datasetName": "next_weeks",
+                  "parameters": [
+                    {
+                      "name": "store",
+                      "keyword": "store"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_acc"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_acc_all"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_acc_h"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_outlook"
+                  },
+                  {
+                    "parameterName": "store",
+                    "queryName": "filter_store_scorecard_store"
+                  },
+                  {
+                    "parameterName": "store",
+                    "queryName": "filter_store_next_weeks"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Store"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_channel",
+            "queries": [
+              {
+                "name": "filter_channel_acc",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "channel",
+                      "expression": "`channel`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_channel_acc_all",
+                "query": {
+                  "datasetName": "acc_all",
+                  "fields": [
+                    {
+                      "name": "channel",
+                      "expression": "`channel`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_channel_acc_h",
+                "query": {
+                  "datasetName": "acc_h",
+                  "fields": [
+                    {
+                      "name": "channel",
+                      "expression": "`channel`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_channel_outlook",
+                "query": {
+                  "datasetName": "outlook",
+                  "fields": [
+                    {
+                      "name": "channel",
+                      "expression": "`channel`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_channel_scorecard_store",
+                "query": {
+                  "datasetName": "scorecard_store",
+                  "parameters": [
+                    {
+                      "name": "channel",
+                      "keyword": "channel"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_channel_next_weeks",
+                "query": {
+                  "datasetName": "next_weeks",
+                  "parameters": [
+                    {
+                      "name": "channel",
+                      "keyword": "channel"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "channel",
+                    "displayName": "Channel",
+                    "queryName": "filter_channel_acc"
+                  },
+                  {
+                    "fieldName": "channel",
+                    "displayName": "Channel",
+                    "queryName": "filter_channel_acc_all"
+                  },
+                  {
+                    "fieldName": "channel",
+                    "displayName": "Channel",
+                    "queryName": "filter_channel_acc_h"
+                  },
+                  {
+                    "fieldName": "channel",
+                    "displayName": "Channel",
+                    "queryName": "filter_channel_outlook"
+                  },
+                  {
+                    "parameterName": "channel",
+                    "queryName": "filter_channel_scorecard_store"
+                  },
+                  {
+                    "parameterName": "channel",
+                    "queryName": "filter_channel_next_weeks"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Channel"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_horizon",
+            "queries": [
+              {
+                "name": "filter_horizon_acc",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "horizon_label",
+                      "expression": "`horizon_label`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_horizon_acc_all",
+                "query": {
+                  "datasetName": "acc_all",
+                  "fields": [
+                    {
+                      "name": "horizon_label",
+                      "expression": "`horizon_label`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_horizon_scorecard_store",
+                "query": {
+                  "datasetName": "scorecard_store",
+                  "parameters": [
+                    {
+                      "name": "horizon",
+                      "keyword": "horizon"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "horizon_label",
+                    "displayName": "Horizon",
+                    "queryName": "filter_horizon_acc"
+                  },
+                  {
+                    "fieldName": "horizon_label",
+                    "displayName": "Horizon",
+                    "queryName": "filter_horizon_acc_all"
+                  },
+                  {
+                    "parameterName": "horizon",
+                    "queryName": "filter_horizon_scorecard_store"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Horizon"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "+1 wk"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_run",
+            "queries": [
+              {
+                "name": "filter_run_outlook",
+                "query": {
+                  "datasetName": "outlook",
+                  "fields": [
+                    {
+                      "name": "run_status",
+                      "expression": "`run_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "run_status",
+                    "displayName": "Run",
+                    "queryName": "filter_run_outlook"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Run"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "Latest run"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        }
+      ]
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#EEF2F7",
+        "dark": "#0B1220"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#111A2E"
+      },
+      "widgetBorderColor": {
+        "light": "#FFFFFF",
+        "dark": "#111A2E"
+      },
+      "fontColor": {
+        "light": "#0F172A",
+        "dark": "#E2E8F0"
+      },
+      "selectionColor": {
+        "light": "#2563EB",
+        "dark": "#60A5FA"
+      },
+      "visualizationColors": [
+        "#2563EB",
+        "#F47230",
+        "#00B894",
+        "#F2A600",
+        "#EE7FAC",
+        "#008A17",
+        "#6A4CE2",
+        "#EC4647"
+      ],
+      "widgetHeaderAlignment": "LEFT",
+      "fontFamily": "Inter",
+      "widgetCornerRadius": 12
+    }
+  }
+}

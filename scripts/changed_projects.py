@@ -42,8 +42,9 @@ DEPLOY_TAG = "deploy/{env}/{project}"
 DEPLOY_FIRST = ("core", "sales")
 # Projects that read other business projects' gold deploy after all of them, in this order:
 # finance takes the P&L staff cost from store_ops (and, in the target design, reads scm,
-# inventory and merchandising too), so it runs after every other domain.
-DEPLOY_AFTER_DOMAINS = ("finance",)
+# inventory and merchandising too), so it runs after every other domain; forecasting reads
+# the sales and inventory gold facts (demand = units sold + lost units), so it follows them.
+DEPLOY_AFTER_DOMAINS = ("finance", "forecasting")
 # Projects that read what the others produce deploy last, in this order: governance checks
 # the column tags the project jobs set before it grants access, and platform_ops reads the
 # ops tables the project jobs write.

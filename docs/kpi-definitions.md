@@ -235,3 +235,22 @@ labour is in the supply chain KPIs. Labour cost is confidential.
 | | Joiners / leavers (`joiners`, `leavers`) | employees whose `hired_at` / `left_at` falls in the month |
 | | Staff turnover (`staff_turnover_pct`) | leavers x 12 ÷ the sum of the monthly average headcounts (annualised) |
 | | Trainings per employee (`trainings_per_employee`) | completed training courses ÷ headcount (the source has no training hours) |
+
+
+## Forecast KPIs (forecasting project)
+
+The forecast is a weekly store-category forecast: store × channel × product category × week, and the
+target is demand = units sold + lost units (stockouts, stores only); actuals use the same definition.
+Implemented once in the metric views `forecast_accuracy_metrics` and `forecast_outlook_metrics`
+(`projects/forecasting/src/metric_views/`). Every ratio is a ratio of sums. A target week is compared
+with the forecast made before it (as-of), once per horizon, so pick one horizon when adding up units.
+
+| KPI (measure) | Formula |
+|---|---|
+| Forecast error / MAPE (`forecast_mape`) | Σ\|actual units − forecast units\| ÷ Σ actual units (weighted MAPE) |
+| Forecast accuracy (`forecast_accuracy`) | 1 − `forecast_mape` |
+| Forecast bias (`forecast_bias`) | (Σ forecast − Σ actual) ÷ Σ actual; positive = too high |
+| Benchmark error (`benchmark_mape`) | the same error for the seasonal-naive forecast (units of the same week last year; the recent 4-week average for series younger than a year) |
+| Improvement vs benchmark (`forecast_improvement_pct`) | 1 − `forecast_mape` ÷ `benchmark_mape` |
+| Forecast units, net sales (`forecast_units`, `forecast_net_sales`) | Σ forecast units; forecast units × the series' average net price per unit over its last 13 weeks |
+| Mean APE (`mean_ape`) | plain average of \|error\| ÷ actual per store, channel and week (weeks with no sales skipped) |

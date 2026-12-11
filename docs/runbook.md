@@ -125,6 +125,20 @@ project at once.
 5. Open a pull request. CI detects the new project automatically, deploys it to DEV (tables
    PROD does not have yet are read from the source), and merging deploys it to PROD.
 
+## Weekly forecast (forecasting)
+
+The weekly job `forecasting_weekly` is not part of the CI deploy run (the runner starts
+`<project>_daily`). Run it by hand after core and sales are fresh:
+
+```bash
+RUN_JOB=forecasting_weekly bash scripts/bundle.sh forecasting dev run
+databricks bundle run -t dev forecasting_weekly --params full_refresh=true   # force a training run
+```
+
+Check `silver.forecasting_training_runs` (holdout accuracy, `registry_status`) and the About page of
+the *Demand Forecast* dashboard (method: *model* or *seasonal naive*). Details:
+[forecasting README](../projects/forecasting/README.md).
+
 ## Neon OLTP source (sales)
 
 The source system is a simulated retail business (POS, CRM, merchandising, inventory, supply chain, HR, finance) in **Neon** (serverless

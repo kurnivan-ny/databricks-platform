@@ -101,6 +101,14 @@ def test_consumers_deploy_after_producers():
         "inventory",
         "finance",
     ]
+    # forecasting reads sales and inventory gold: it runs after them (and after finance)
+    assert deploy_order(["forecasting", "inventory", "core", "sales", "governance"]) == [
+        "core",
+        "sales",
+        "inventory",
+        "forecasting",
+        "governance",
+    ]
     assert deploy_order(["finance", "store_ops", "scm", "governance", "sales", "core"]) == [
         "core",
         "sales",
