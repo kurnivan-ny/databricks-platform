@@ -128,39 +128,47 @@ checks that every `existing` KPI is in the views it lists and that its `_py` / `
 
 | KPI | Definition | Better | Target |
 |---|---|---|---|
-| **Inbound lead time** `inbound_lead_time_days` *(planned)* | Days from PO release to pre-putaway, closed PO lines | ↓ lower | 3 days |
-| **Inbound on time** `inbound_on_time_pct` *(planned)* | Closed PO lines within SLA | ↑ higher | per month (`scm.targets`) |
-| **Inbound over SLA** `inbound_over_sla_pct` *(planned)* | Closed PO lines over SLA | ↓ lower |  |
-| **PO aging** `po_aging_days` *(planned)* | Average days since release of POs not yet received | ↓ lower |  |
-| **Dock-to-stock** `dock_to_stock_hours` *(planned)* | Hours from arrival at the DC to putaway | ↓ lower |  |
-| **Received qty** `received_qty` *(planned)* | Units received at pre-putaway | – neutral |  |
-| **Quantity accuracy** `qty_accuracy_pct` *(planned)* | How closely received quantities match POs | ↑ higher | 99 % |
-| **Shortage qty** `shortage_qty` *(planned)* | PO units not received at GR | ↓ lower |  |
-| **Shortage rate** `shortage_rate` *(planned)* | Share of PO units not received | ↓ lower |  |
-| **Over-received qty** `over_receipt_qty` *(planned)* | Units received above the PO | ↓ lower |  |
-| **Supplier OTIF** `supplier_otif_pct` *(planned)* | PO lines delivered on time and in full | ↑ higher | 95 % |
-| **Outbound lead time** `outbound_lead_time_days` *(planned)* | Days from STO created to goods issue | ↓ lower | 2 days |
-| **Outbound on time** `outbound_on_time_pct` *(planned)* | Issued DOs within SLA | ↑ higher |  |
-| **Outbound over SLA** `outbound_over_sla_pct` *(planned)* | Issued DOs over SLA | ↓ lower |  |
-| **Aged open DOs** `do_aging_count` *(planned)* | Open DOs older than 3 days | ↓ lower | 0 |
-| **Fill rate** `fill_rate_pct` *(planned)* | Share of ordered units shipped to stores | ↑ higher | 98 % |
-| **Output per hour** `output_per_hour` *(planned)* | Units processed per manpower hour | ↑ higher | per month (`scm.targets`) |
-| **Productivity vs target** `productivity_achievement_pct` *(planned)* | Output per hour against the target per brand | ↑ higher | 100 % |
-| **Manpower cost per unit** `manpower_cost_per_unit` 🔒 *(planned)* | DC labour cost per unit processed | ↓ lower | $0.06 |
-| **Delivery orders** `do_count` *(planned)* | Delivery orders created | – neutral |  |
-| **Shipped qty** `gi_qty` *(planned)* | Units issued from the DC | ↑ higher | per month (`scm.targets`) |
-| **Order achievement** `order_achievement_pct` *(planned)* | Shipped units against the plan | ↑ higher | 100 % |
-| **Outstanding DO qty** `outstanding_do_qty` *(planned)* | Units on DOs not yet issued | ↓ lower | 0 |
-| **Delivery on time** `delivery_on_time_pct` *(planned)* | DOs arriving at the store by the ETA | ↑ higher | 97 % |
-| **Delivery late** `delivery_over_sla_pct` *(planned)* | DOs arriving after the ETA | ↓ lower |  |
-| **Store OTIF** `store_otif_pct` *(planned)* | DOs delivered on time and in full to the store | ↑ higher | 95 % |
-| **Perfect order** `perfect_order_pct` *(planned)* | OTIF DOs with no store feedback | ↑ higher |  |
-| **GR + POD complete** `pod_completeness_pct` *(planned)* | DOs with store GR and POD returned | ↑ higher | 100 % |
-| **Store feedback** `store_feedback_count` *(planned)* | DOs with shortage, mismatch, over or damage | ↓ lower |  |
-| **Transit lead time** `transit_lead_time_days` *(planned)* | Days from goods issue to store GR | ↓ lower |  |
-| **Transport cost per unit** `transport_cost_per_unit` 🔒 *(planned)* | Transport cost per unit delivered | ↓ lower |  |
-| **Online fulfillment time** `ecom_fulfillment_hours` *(planned)* | Hours from online order to dispatch or ready for pickup | ↓ lower | 24 hours |
-| **Click & collect pickup** `click_collect_pickup_hours` *(planned)* | Hours from ready for pickup to collected | ↓ lower |  |
+| **Inbound lead time** `inbound_lead_time_days` | Days from PO release to goods receipt, closed PO lines | ↓ lower | 3 days (placeholder; suppliers quote 7–14 days) |
+| **Inbound on time** `inbound_on_time_pct` | Closed PO lines received by the date the supplier promised | ↑ higher |  |
+| **Inbound over SLA** `inbound_over_sla_pct` | Closed PO lines received after the promised date | ↓ lower |  |
+| **PO aging** `po_aging_days` | Average days since release of POs not yet received | ↓ lower |  |
+| **Dock-to-stock** `dock_to_stock_hours` | Hours from arrival at the DC to goods receipt | ↓ lower |  |
+| **Received qty** `received_qty` | Units received on closed PO lines | – neutral |  |
+| **Quantity accuracy** `qty_accuracy_pct` | How closely received quantities match POs | ↑ higher | 99 % |
+| **Shortage qty** `shortage_qty` | PO units not received at GR | ↓ lower |  |
+| **Shortage rate** `shortage_rate` | Share of PO units not received | ↓ lower |  |
+| **Over-received qty** `over_receipt_qty` | Units received above the PO | ↓ lower |  |
+| **Supplier OTIF** `supplier_otif_pct` | PO lines delivered on time and in full | ↑ higher | 95 % |
+| **Outbound lead time** `outbound_lead_time_days` | Days from STO created to goods issue | ↓ lower | 2 days |
+| **Outbound on time** `outbound_on_time_pct` | Issued DOs within the outbound SLA (sum of the SLA hours of steps 1-8) | ↑ higher |  |
+| **Outbound over SLA** `outbound_over_sla_pct` | Issued DOs over SLA | ↓ lower |  |
+| **Aged open DOs** `do_aging_count` | Open DOs older than 3 days | ↓ lower | 0 |
+| **Fill rate** `fill_rate_pct` | Share of ordered units shipped to stores | ↑ higher | 98 % |
+| **Output per hour** `output_per_hour` | Units processed per manpower hour | ↑ higher | per month (`scm.targets`) |
+| **Productivity vs target** `productivity_achievement_pct` | Output per hour against the target per brand | ↑ higher | 100 % |
+| **Manpower cost per unit** `manpower_cost_per_unit` 🔒 | DC labour cost per unit processed | ↓ lower | $0.06 |
+| **Delivery orders** `do_count` | Delivery orders created | – neutral |  |
+| **Shipped qty** `gi_qty` | Units issued from the DC | ↑ higher |  |
+| **Order achievement** `order_achievement_pct` | Units shipped (DC labour log) against the monthly plan | ↑ higher | 100 % |
+| **Outstanding DO qty** `outstanding_do_qty` | Units on DOs not yet issued | ↓ lower | 0 |
+| **Delivery on time** `delivery_on_time_pct` | DOs arriving at the store by the ETA | ↑ higher | 97 % |
+| **Delivery late** `delivery_over_sla_pct` | DOs arriving after the ETA | ↓ lower |  |
+| **Store OTIF** `store_otif_pct` | DOs received by the store on time (ATA ≤ ETA) and in full | ↑ higher | 95 % |
+| **Perfect order** `perfect_order_pct` | OTIF DOs with no store feedback | ↑ higher |  |
+| **GR + POD complete** `pod_completeness_pct` | DOs issued 5+ days ago with store GR and POD returned | ↑ higher | 100 % |
+| **Store feedback** `store_feedback_count` | DOs with shortage, mismatch, over or damage | ↓ lower |  |
+| **Transit lead time** `transit_lead_time_days` | Days from goods issue to store GR | ↓ lower |  |
+| **Transport cost per unit** `transport_cost_per_unit` 🔒 | Transport cost per unit delivered | ↓ lower |  |
+| **Online fulfillment time** `ecom_fulfillment_hours` | Hours from online order to dispatch or ready for pickup | ↓ lower | 24 hours |
+| **Click & collect pickup** `click_collect_pickup_hours` | Hours from ready for pickup to collected | ↓ lower |  |
+| **Online orders** `online_orders` | Online orders placed | – neutral |  |
+| **Dispatched within 24 h** `online_dispatch_24h_pct` | Online orders dispatched or ready for pickup within 24 hours | ↑ higher |  |
+| **Online promise kept** `online_promise_met_pct` | Delivered or collected online orders that met the 24-hour promise | ↑ higher |  |
+| **DC stock on hand** `dc_stock` | Closing DC stock on the latest day | – neutral |  |
+| **DC stock value** `dc_stock_value` 🔒 | DC stock at current unit cost | – neutral |  |
+| **Units issued to stores** `dc_issued_units` | Units issued from the DCs to stores | – neutral |  |
+| **DC days of cover** `dc_days_of_cover` | Average DC stock ÷ average units out per day | – neutral |  |
+| **DC stockout rate** `dc_stockout_rate` | Share of DC-product-days with no stock | ↓ lower |  |
 
 ### Store operations & HR
 

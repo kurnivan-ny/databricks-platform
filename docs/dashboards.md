@@ -1,6 +1,6 @@
 # Dashboard guide
 
-How to read the three business dashboards, and how to change them. Five minutes.
+How to read the four business dashboards, and how to change them. Five minutes.
 
 ![Business projects](diagrams/business-projects.svg)
 
@@ -9,6 +9,7 @@ How to read the three business dashboards, and how to change them. Five minutes.
 | **Sales & Store Performance** (`sales`) | How much do we sell, and which stores convert visitors? | Sales · Store performance · About |
 | **Inventory** (`inventory`) | Do we have the right stock, or too much or too little? | Stock · Products & replenishment · About |
 | **Finance** (`finance`) | Do stores make money, and are we on budget? | Profit & loss · Costs · About |
+| **Supply Chain** (`scm`) | Do suppliers deliver, and do stores and online customers get goods on time? | Overview · Inbound · Outbound & transport · DC stock & productivity · About |
 
 In DEV the names start with `[dev] `. The *Platform Ops* dashboard (ingestion, data quality,
 access) is for the platform team; see [Platform Ops](../projects/platform_ops/README.md).
@@ -33,7 +34,8 @@ access) is for the platform team; see [Platform Ops](../projects/platform_ops/RE
 | Month | last 3 complete months | always has last-year data, so growth is fair |
 | Region, Store | all | in PROD you only see the regions you have access to |
 | Category | all | Inventory only (Sales has *Store type*) |
-| Month status | *Closed month* | Inventory and Finance; add *Month to date* to see the running month |
+| DC | all | Supply Chain only; Region applies to store-level data (deliveries, store-fulfilled online orders) |
+| Month status | *Closed month* | Inventory, Finance and Supply Chain; add *Month to date* to see the running month |
 
 **Why "Closed month"?** The running month is not finished: sales, costs and deliveries are
 still coming in, so trend lines would drop at the end. *Stock on hand* and *Stock value*
@@ -42,7 +44,7 @@ always show the latest day and ignore the month filters.
 ## Good to know
 
 * **Numbers agree everywhere.** Every KPI comes from a metric view (`sales_store_metrics`, `sales_category_metrics`,
-  `inventory_metrics`, `finance_metrics`), the same formula for dashboards, SQL and Genie.
+  `inventory_metrics`, `finance_metrics`, `scm_*_metrics`), the same formula for dashboards, SQL and Genie.
   Formulas: [KPI definitions](kpi-definitions.md) and each project README.
 * **Finance revenue = Sales revenue.** Finance reads net sales and COGS from the sales project,
   and a check fails the job if they differ.
@@ -92,5 +94,5 @@ Scorecard SQL can format text with macros: `@yoy(x)`, `@yoy_pts(x)`, `@money(x)`
 `bash scripts/bundle.sh <project> dev capture-dashboard <key>` writes it back to the JSON.
 Copy what you like into the spec and run `generate`: the spec wins.
 
-The tests keep the three dashboards alike: same theme, page types, six KPI cards with a
+The tests keep the four dashboards alike: same theme, page types, six KPI cards with a
 comparison, and an About page.

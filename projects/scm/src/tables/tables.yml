@@ -1,0 +1,234 @@
+# Table registry of the scm (supply chain) project, executed by platform_common.tables.
+# Logic lives in the SQL files (SELECT only); tables build top to bottom.
+# Write modes: merge (silver, on keys), replace (gold).
+#
+# Cross-project reads (declared, tested): core's shared dimensions in ${gold_schema}:
+# dim_store (current version, for region), dim_dc. Other domains are read only through gold
+# dim_* / fct_* (docs/data-contracts.md). The job runs after core and inventory (06:40 UTC):
+# the SCM metric view scm_dc_stock_metrics reads inventory's fct_inventory_dc_stock_day.
+#
+# Gold facts have one row per key and DAY (zero-filled from the first to the latest day), with
+# additive measures; every ratio KPI is a ratio of two sums computed in the metric views.
+# prior_year adds <column>_py (same keys, same day one year earlier) for the measures that have
+# a year-on-year KPI. Region (row scope) is on the store-level facts; DC-level facts have none.
+
+settings:
+  catalog: catalog
+  schemas:
+    bronze: bronze_schema
+    silver: silver_schema
+    gold: gold_schema
+
+tables:
+  # Bronze is loaded from Neon over JDBC by the ingest task (src/ingestion/sources.yml).
+
+  # ------------------------------------------------------------------ silver (clean)
+  - name: scm_sla
+    layer: silver
+    comment: Target hours since the previous step for every step of the INBOUND, OUTBOUND and FULFILMENT processes.
+    sql: silver/scm_sla.sql
+    write: merge
+    keys: [process, step]
+    expect_or_drop:
+      target_hours_not_negative: target_hours >= 0
+    expect_or_fail:
+      key_present: process IS NOT NULL AND step IS NOT NULL
+
+  - name: scm_targets
+    layer: silver
+    comment: Monthly DC targets per brand (units to ship, output per hour, budget, capacity).
+    sql: silver/scm_targets.sql
+    write: merge
+    keys: [dc_id, brand_id, month]
+    expect_or_drop:
+      target_not_negative: target_qty >= 0 AND output_per_hour > 0
+    expect_or_fail:
+      key_present: dc_id IS NOT NULL AND brand_id IS NOT NULL AND month IS NOT NULL
+
+  - name: scm_purchase_orders
+    layer: silver
+    comment: One row per supplier purchase order to a DC (created, released, promised date, status).
+    sql: silver/scm_purchase_orders.sql
+    write: merge
+    keys: [po_id]
+    expect_or_drop:
+      known_status: status IN ('CREATED', 'RELEASED', 'CONFIRMED', 'IN_TRANSIT', 'ARRIVED', 'RECEIVING', 'COMPLETED')
+      promise_after_order: expected_at IS NULL OR expected_at >= ordered_at
+    expect_or_fail:
+      po_id_present: po_id IS NOT NULL
+
+  - name: scm_po_lines
+    layer: silver
+    comment: One row per PO line with ordered, checked and received quantity and the goods receipt time (empty while the line is open).
+    sql: silver/scm_po_lines.sql
+    write: merge
+    keys: [po_id, line_no]
+    expect_or_drop:
+      positive_po_qty: po_qty > 0
+      received_not_negative: received_qty IS NULL OR received_qty >= 0
+    expect_or_fail:
+      key_present: po_id IS NOT NULL AND line_no IS NOT NULL
+
+  - name: scm_inbound_events
+    layer: silver
+    comment: One row per inbound step of a PO (1 created .. 8 goods receipt) with the event time.
+    sql: silver/scm_inbound_events.sql
+    write: merge
+    keys: [event_id]
+    expect_or_drop:
+      step_in_range: step BETWEEN 1 AND 8
+    expect_or_fail:
+      event_id_present: event_id IS NOT NULL
+
+  - name: scm_store_orders
+    layer: silver
+    comment: One row per store transfer order (a store asks its DC for stock).
+    sql: silver/scm_store_orders.sql
+    write: merge
+    keys: [sto_id]
+    expect_or_drop:
+      known_reason: reason IN ('REPLENISH', 'ONLINE')
+    expect_or_fail:
+      sto_id_present: sto_id IS NOT NULL
+
+  - name: scm_delivery_orders
+    layer: silver
+    comment: One row per delivery order from a DC to a store (planned and actual arrival, goods issue, store goods receipt, proof of delivery, status, transport cost).
+    sql: silver/scm_delivery_orders.sql
+    write: merge
+    keys: [do_id]
+    expect_or_drop:
+      known_status: status IN ('OPEN', 'GI', 'IN_TRANSIT', 'PENDING_GR', 'PENDING_POD', 'COMPLETED')
+    expect:
+      transport_cost_not_negative: transport_cost IS NULL OR transport_cost >= 0
+    expect_or_fail:
+      do_id_present: do_id IS NOT NULL
+
+  - name: scm_do_lines
+    layer: silver
+    comment: One row per delivery order line with ordered, picked, shipped and store-received quantity.
+    sql: silver/scm_do_lines.sql
+    write: merge
+    keys: [do_id, line_no]
+    expect_or_drop:
+      positive_ordered_qty: ordered_qty > 0
+    expect:
+      shipped_within_ordered: shipped_qty IS NULL OR shipped_qty <= ordered_qty
+    expect_or_fail:
+      key_present: do_id IS NOT NULL AND line_no IS NOT NULL
+
+  - name: scm_outbound_events
+    layer: silver
+    comment: One row per outbound step of a delivery order (1 STO created .. 11 store goods receipt) with the event time.
+    sql: silver/scm_outbound_events.sql
+    write: merge
+    keys: [event_id]
+    expect_or_drop:
+      step_in_range: step BETWEEN 1 AND 11
+    expect_or_fail:
+      event_id_present: event_id IS NOT NULL
+
+  - name: scm_store_feedback
+    layer: silver
+    comment: One row per issue a store reported on a delivery (shortage, mismatch, over, damaged) with the quantity.
+    sql: silver/scm_store_feedback.sql
+    write: merge
+    keys: [feedback_id]
+    expect_or_drop:
+      known_type: type IN ('SHORTAGE', 'MISMATCH', 'OVER', 'DAMAGED')
+      positive_qty: qty > 0
+    expect_or_fail:
+      feedback_id_present: feedback_id IS NOT NULL
+
+  - name: scm_fulfillment_orders
+    layer: silver
+    comment: One row per online order with the fulfilling DC or store, the 24-hour promise and the pick, ship and delivery times.
+    sql: silver/scm_fulfillment_orders.sql
+    write: merge
+    keys: [order_id]
+    expect_or_drop:
+      promise_present: promised_at IS NOT NULL
+    expect_or_fail:
+      order_id_present: order_id IS NOT NULL
+
+  - name: scm_manpower_shifts
+    layer: silver
+    comment: One row per DC, day, area (INBOUND / OUTBOUND) and brand with hours worked, units processed and labour cost.
+    sql: silver/scm_manpower_shifts.sql
+    write: merge
+    keys: [dc_id, work_date, area, brand_id]
+    expect_or_drop:
+      known_area: area IN ('INBOUND', 'OUTBOUND')
+      non_negative: hours >= 0 AND output_qty >= 0 AND cost >= 0
+    expect_or_fail:
+      key_present: dc_id IS NOT NULL AND work_date IS NOT NULL AND brand_id IS NOT NULL
+
+  # ------------------------------------------------------------------ gold (measures)
+  - name: fct_scm_outbound_day
+    layer: gold
+    comment: Delivery orders per DC, store, transporter and order day (zero-filled) with ordered, shipped and received units, on-time, in-full and OTIF counts, lead and transit hours, proof of delivery, open orders and transport cost, with last year (*_py). Keys, measures and region only; attributes in gold.dim_dc / dim_store / dim_transporter.
+    sql: gold/fct_scm_outbound_day.sql
+    write: replace
+    prior_year:
+      keys: [dc_id, store_id, transporter_id]
+      date: order_date
+      offset: 12 months
+      columns: [do_count, ordered_qty_issued, shipped_qty, received_qty, issued_dos, outbound_hours_sum, outbound_on_time_dos, arrived_dos, on_time_dos, gr_dos, otif_dos, perfect_dos, feedback_dos, transit_hours_sum, transport_cost, pod_due_dos, pod_complete_dos]
+    column_tags:
+      region: {row_scope: region}
+      transport_cost: {sensitivity: confidential}
+      transport_cost_py: {sensitivity: confidential}
+    expect_or_fail:
+      do_count_present: do_count IS NOT NULL
+
+  - name: fct_scm_inbound_day
+    layer: gold
+    comment: Supplier PO lines per DC, supplier, product and PO day (zero-filled) with ordered and received units, on-time, in-full and OTIF lines, lead time, dock-to-stock, shortage, over-receipt and open-line age, with last year (*_py). Keys and measures only; attributes in gold.dim_dc / dim_supplier / dim_product.
+    sql: gold/fct_scm_inbound_day.sql
+    write: replace
+    prior_year:
+      keys: [dc_id, supplier_id, product_id]
+      date: po_date
+      offset: 12 months
+      columns: [po_lines, closed_lines, po_qty_closed, received_qty, on_time_lines, in_full_lines, otif_lines, lead_hours_sum, dock_lines, dock_hours_sum, abs_diff_qty, shortage_qty, over_receipt_qty]
+    expect_or_fail:
+      po_lines_present: po_lines IS NOT NULL
+
+  - name: fct_scm_journey_step_day
+    layer: gold
+    comment: Step events of the inbound (PO) and outbound (DO) processes per process, step, DC and event day, with the hours since the previous step and the events over their SLA hours. DC-level, no last year.
+    sql: gold/fct_scm_journey_step_day.sql
+    write: replace
+    expect_or_fail:
+      step_events_present: step_events IS NOT NULL
+
+  - name: fct_scm_fulfillment_day
+    layer: gold
+    comment: Online orders per fulfilling location (DC or store), fulfilment type and order day (zero-filled) with orders, dispatch hours, orders dispatched within 24 hours, completed orders, promise kept and click-and-collect pickup hours, with last year (*_py). Keys, measures and region (stores only).
+    sql: gold/fct_scm_fulfillment_day.sql
+    write: replace
+    prior_year:
+      keys: [fulfilled_from, fulfillment_type]
+      date: order_date
+      offset: 12 months
+      columns: [online_orders, dispatched_orders, fulfil_hours_sum, dispatched_in_24h_orders, completed_orders, promise_met_orders, collected_orders, pickup_hours_sum]
+    column_tags:
+      region: {row_scope: region}
+    expect_or_fail:
+      online_orders_present: online_orders IS NOT NULL
+
+  - name: fct_scm_productivity_day
+    layer: gold
+    comment: DC labour per DC, day, area (INBOUND / OUTBOUND) and brand (zero-filled) with hours, units processed, labour cost, output at target pace and the daily share of the monthly unit target, with last year (*_py). DC-level.
+    sql: gold/fct_scm_productivity_day.sql
+    write: replace
+    prior_year:
+      keys: [dc_id, area, brand_id]
+      date: work_date
+      offset: 12 months
+      columns: [hours, output_qty, manpower_cost, target_output_qty, target_qty_day]
+    column_tags:
+      manpower_cost: {sensitivity: confidential}
+      manpower_cost_py: {sensitivity: confidential}
+    expect_or_fail:
+      hours_present: hours IS NOT NULL

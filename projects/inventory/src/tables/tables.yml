@@ -7,6 +7,8 @@
 #
 # Phase 3: the source keys stock by location_id (store or DC). Store KPIs read stores only
 # (silver location_type = 'STORE'); stock_counts and lost_sales are not ingested yet.
+# Phase 4: fct_inventory_dc_stock_day holds the DC rows (silver location_type = 'DC'); it also
+# reads core's gold.dim_dc.
 #
 # Retired in phase 2.3 (retire: list at the end; reconciled in DEV and PROD):
 #   gold.inventory_store_product_daily  -> replaced by gold.fct_inventory_stock_day
@@ -52,6 +54,24 @@ tables:
     write: replace
     column_tags:
       region: {row_scope: region}
+      stock_value: {sensitivity: confidential}
+      stock_value_py: {sensitivity: confidential}
+    expect_or_fail:
+      closing_stock_present: closing_stock IS NOT NULL
+
+  # Phase 4: DC stock, read by the SCM metric view scm_dc_stock_metrics (stores stay in
+  # fct_inventory_stock_day). Network-level: no region, so no row scope.
+  - name: fct_inventory_dc_stock_day
+    layer: gold
+    comment: Closing stock, units received, issued to stores and sold online per distribution centre, product and day (every day from the first movement), with stock value at current unit cost and last year (*_py). Keys and measures only; attributes in gold.dim_dc / dim_product.
+    sql: gold/fct_inventory_dc_stock_day.sql
+    write: replace
+    prior_year:
+      keys: [dc_id, product_id]
+      date: business_date
+      offset: 12 months
+      columns: [units_received, units_issued, units_sold_online, closing_stock, stock_value]
+    column_tags:
       stock_value: {sensitivity: confidential}
       stock_value_py: {sensitivity: confidential}
     expect_or_fail:

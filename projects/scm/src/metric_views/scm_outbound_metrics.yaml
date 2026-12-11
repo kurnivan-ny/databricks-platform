@@ -1,0 +1,175 @@
+# Unity Catalog metric view: outbound KPIs (DC to store delivery orders) by DC, store,
+# transporter and order day. Published by publish_metric_views as
+# <catalog>.<semantic_schema>.scm_outbound_metrics.
+# Star schema: the fact carries keys, additive measures and region (ABAC row filter); store,
+# DC and transporter attributes come from core's dimensions (joins).
+# Every ratio is a ratio of two sums (denominators: issued, arrived or received DOs), so it is
+# right at any level (store, DC, month, total).
+# Last year: `compare:` generates *_py (same DC, store, transporter and day one year earlier),
+# *_yoy = relative change and *_yoy_pts = change of a rate in points (platform_common.metric_views).
+version: 1.1
+comment: >-
+  Outbound KPIs per DC, store, transporter and order day: shipped units, fill rate, outbound
+  lead time and on-time, delivery on time, store OTIF, perfect order, proof of delivery,
+  transit time, store feedback, open and aged orders; transport cost is confidential (masked
+  by ABAC unless the user may see costs).
+source: ${catalog}.${gold_schema}.fct_scm_outbound_day
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+  - name: dc
+    source: ${catalog}.${gold_schema}.dim_dc
+    "on": source.dc_id = dc.dc_id
+  - name: transporter
+    source: ${catalog}.${gold_schema}.dim_transporter
+    "on": source.transporter_id = transporter.transporter_id
+
+dimensions:
+  - name: order_date
+    expr: order_date
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+  - name: region
+    expr: region
+    display_name: Region
+  - name: dc_name
+    expr: dc.dc_name
+    display_name: DC
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: transporter_name
+    expr: COALESCE(transporter.transporter_name, 'No transporter')
+    display_name: Transporter
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  # ---- base measures (additive)
+  - name: do_count
+    expr: SUM(do_count)
+    compare: yoy
+    display_name: Delivery orders
+  - name: ordered_qty_issued
+    expr: SUM(ordered_qty_issued)
+    compare: py
+    display_name: Ordered units (issued DOs)
+  - name: gi_qty
+    expr: SUM(shipped_qty)
+    compare: yoy
+    py_expr: SUM(shipped_qty_py)
+    display_name: Shipped units
+  - name: store_received_qty
+    expr: SUM(received_qty)
+    compare: py
+    display_name: Units received by stores
+  - name: issued_dos
+    expr: SUM(issued_dos)
+    compare: py
+    display_name: Issued DOs
+  - name: outbound_hours
+    expr: SUM(outbound_hours_sum)
+    compare: py
+    display_name: Hours from STO to goods issue
+  - name: outbound_on_time_dos
+    expr: SUM(outbound_on_time_dos)
+    compare: py
+    display_name: DOs issued within SLA
+  - name: arrived_dos
+    expr: SUM(arrived_dos)
+    compare: py
+    display_name: Arrived DOs
+  - name: on_time_dos
+    expr: SUM(on_time_dos)
+    compare: py
+    display_name: DOs arrived by the ETA
+  - name: gr_dos
+    expr: SUM(gr_dos)
+    compare: py
+    display_name: DOs received by the store
+  - name: otif_dos
+    expr: SUM(otif_dos)
+    compare: py
+    display_name: OTIF DOs
+  - name: perfect_dos
+    expr: SUM(perfect_dos)
+    compare: py
+    display_name: Perfect DOs
+  - name: store_feedback_count
+    expr: SUM(feedback_dos)
+    compare: yoy
+    display_name: DOs with store feedback
+  - name: transit_hours
+    expr: SUM(transit_hours_sum)
+    compare: py
+    display_name: Hours from goods issue to store receipt
+  - name: pod_due_dos
+    expr: SUM(pod_due_dos)
+    compare: py
+    display_name: DOs due a proof of delivery
+  - name: pod_complete_dos
+    expr: SUM(pod_complete_dos)
+    compare: py
+    display_name: DOs with proof of delivery
+  - name: transport_cost
+    expr: SUM(transport_cost)
+    compare: py
+    display_name: Transport cost
+  - name: do_aging_count
+    expr: SUM(aged_open_dos)
+    display_name: Aged open DOs
+  - name: outstanding_do_qty
+    expr: SUM(outstanding_qty)
+    display_name: Outstanding DO units
+  # ---- KPIs (ratios of sums)
+  - name: fill_rate_pct
+    expr: MEASURE(gi_qty) / NULLIF(MEASURE(ordered_qty_issued), 0)
+    compare: yoy_pts
+    display_name: Fill rate
+  - name: outbound_lead_time_days
+    expr: MEASURE(outbound_hours) / NULLIF(MEASURE(issued_dos), 0) / 24
+    compare: yoy
+    display_name: Outbound lead time (days)
+  - name: outbound_on_time_pct
+    expr: MEASURE(outbound_on_time_dos) / NULLIF(MEASURE(issued_dos), 0)
+    compare: yoy_pts
+    display_name: Outbound on time
+  - name: outbound_over_sla_pct
+    expr: 1 - MEASURE(outbound_on_time_pct)
+    compare: yoy_pts
+    display_name: Outbound over SLA
+  - name: delivery_on_time_pct
+    expr: MEASURE(on_time_dos) / NULLIF(MEASURE(arrived_dos), 0)
+    compare: yoy_pts
+    display_name: Delivery on time
+  - name: delivery_over_sla_pct
+    expr: 1 - MEASURE(delivery_on_time_pct)
+    compare: yoy_pts
+    display_name: Delivery late
+  - name: store_otif_pct
+    expr: MEASURE(otif_dos) / NULLIF(MEASURE(gr_dos), 0)
+    compare: yoy_pts
+    display_name: Store OTIF
+  - name: perfect_order_pct
+    expr: MEASURE(perfect_dos) / NULLIF(MEASURE(gr_dos), 0)
+    compare: yoy_pts
+    display_name: Perfect order
+  - name: pod_completeness_pct
+    expr: MEASURE(pod_complete_dos) / NULLIF(MEASURE(pod_due_dos), 0)
+    compare: yoy_pts
+    display_name: GR + POD complete
+  - name: transit_lead_time_days
+    expr: MEASURE(transit_hours) / NULLIF(MEASURE(gr_dos), 0) / 24
+    compare: yoy
+    display_name: Transit lead time (days)
+  - name: transport_cost_per_unit
+    expr: MEASURE(transport_cost) / NULLIF(MEASURE(gi_qty), 0)
+    compare: yoy
+    display_name: Transport cost per unit

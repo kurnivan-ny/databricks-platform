@@ -34,3 +34,32 @@ tables:
     keys: [product_id]
     watermark: updated_at
     comment: Product master data from Neon mdm (changed rows merged by product_id; soft deletes via is_deleted).
+
+  # Phase 4 (scm): supply-chain master data. Each table has 2-3 rows.
+  - source: distribution_centers
+    target: core_mdm_distribution_centers
+    load: update
+    keys: [dc_id]
+    watermark: updated_at
+    comment: Distribution centres from Neon mdm (changed rows merged by dc_id), with the regions each serves and its daily capacity in units.
+
+  - source: suppliers
+    target: core_mdm_suppliers
+    load: update
+    keys: [supplier_id]
+    watermark: updated_at
+    comment: Suppliers from Neon mdm (changed rows merged by supplier_id), with their quoted lead time in days.
+
+  - source: brands
+    target: core_mdm_brands
+    load: update
+    keys: [brand_id]
+    watermark: updated_at
+    comment: Brands from Neon mdm (changed rows merged by brand_id), each delivered by one supplier.
+
+  - source: transporters
+    target: core_mdm_transporters
+    load: update
+    keys: [transporter_id]
+    watermark: updated_at
+    comment: Transport companies from Neon mdm (changed rows merged by transporter_id), with the cities they serve.

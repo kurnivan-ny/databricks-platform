@@ -1,0 +1,954 @@
+# Dashboard spec: projects/scm/dashboards/scm_overview.lvdash.json is generated from this file.
+#   python scripts/build_dashboards.py generate   (check: verify the JSON is up to date)
+# Widget types and keys: shared/python/platform_common/dashboards (docs/dashboards.md).
+project: scm
+schedule: Daily 06:40 UTC
+datasets:
+- {name: out, display: Outbound metrics (metric view), metric_view: scm_outbound_metrics}
+- {name: out_all, display: 'Outbound metrics, all months (trends)', metric_view: scm_outbound_metrics}
+- {name: inb, display: Inbound metrics (metric view), metric_view: scm_inbound_metrics}
+- {name: inb_all, display: 'Inbound metrics, all months (trends)', metric_view: scm_inbound_metrics}
+- {name: ful, display: Online fulfilment metrics (metric view), metric_view: scm_fulfillment_metrics}
+- {name: ful_all, display: 'Online fulfilment metrics, all months (trends)', metric_view: scm_fulfillment_metrics}
+- {name: prod, display: DC productivity metrics (metric view), metric_view: scm_productivity_metrics}
+- {name: prod_all, display: 'DC productivity metrics, all months (trends)', metric_view: scm_productivity_metrics}
+- {name: dcs, display: DC stock metrics (metric view), metric_view: scm_dc_stock_metrics}
+- {name: dcs_all, display: 'DC stock metrics, all months (trends)', metric_view: scm_dc_stock_metrics}
+- {name: dcs_current, display: 'DC stock metrics, latest day (stock on hand)', metric_view: scm_dc_stock_metrics}
+- name: scorecard_dc
+  display: DC scorecard
+  parameters: [period, region, dc, month_status]
+  sql: |-
+    WITH outbound AS (
+      SELECT
+        dc_name,
+        MEASURE(do_count) AS do_count,
+        MEASURE(gi_qty) AS gi_qty,
+        MEASURE(fill_rate_pct) AS fill_rate_pct,
+        MEASURE(fill_rate_pct_yoy_pts) AS fill_rate_pct_yoy_pts,
+        MEASURE(delivery_on_time_pct) AS delivery_on_time_pct,
+        MEASURE(delivery_on_time_pct_yoy_pts) AS delivery_on_time_pct_yoy_pts,
+        MEASURE(store_otif_pct) AS store_otif_pct,
+        MEASURE(store_otif_pct_yoy_pts) AS store_otif_pct_yoy_pts,
+        MEASURE(outbound_lead_time_days) AS outbound_lead_time_days
+      FROM scm_outbound_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+        AND (size(:region) = 0 OR array_contains(:region, region))
+        AND (size(:dc) = 0 OR array_contains(:dc, dc_name))
+      GROUP BY dc_name
+    ),
+    inbound AS (
+      SELECT
+        dc_name,
+        MEASURE(supplier_otif_pct) AS supplier_otif_pct,
+        MEASURE(inbound_lead_time_days) AS inbound_lead_time_days
+      FROM scm_inbound_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+        AND (size(:dc) = 0 OR array_contains(:dc, dc_name))
+      GROUP BY dc_name
+    )
+    SELECT
+      o.dc_name,
+      o.do_count,
+      o.gi_qty,
+      o.fill_rate_pct,
+      @yoy_pts(o.fill_rate_pct_yoy_pts),
+      o.delivery_on_time_pct,
+      @yoy_pts(o.delivery_on_time_pct_yoy_pts),
+      o.store_otif_pct,
+      @yoy_pts(o.store_otif_pct_yoy_pts),
+      o.outbound_lead_time_days,
+      i.supplier_otif_pct,
+      i.inbound_lead_time_days
+    FROM outbound AS o
+    LEFT JOIN inbound AS i ON i.dc_name = o.dc_name
+    ORDER BY o.gi_qty DESC
+- name: scorecard_supplier
+  display: Supplier scorecard
+  parameters: [period, dc, month_status]
+  sql: |-
+    WITH per_supplier AS (
+      SELECT
+        supplier_name,
+        MEASURE(received_qty) AS received_qty,
+        MEASURE(received_qty_yoy) AS received_qty_yoy,
+        MEASURE(inbound_lead_time_days) AS inbound_lead_time_days,
+        MEASURE(inbound_on_time_pct) AS inbound_on_time_pct,
+        MEASURE(supplier_otif_pct) AS supplier_otif_pct,
+        MEASURE(supplier_otif_pct_yoy_pts) AS supplier_otif_pct_yoy_pts,
+        MEASURE(shortage_rate) AS shortage_rate,
+        MEASURE(qty_accuracy_pct) AS qty_accuracy_pct
+      FROM scm_inbound_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+        AND (size(:dc) = 0 OR array_contains(:dc, dc_name))
+      GROUP BY supplier_name
+    )
+    SELECT
+      supplier_name,
+      received_qty,
+      @yoy(received_qty_yoy),
+      inbound_lead_time_days,
+      inbound_on_time_pct,
+      supplier_otif_pct,
+      @yoy_pts(supplier_otif_pct_yoy_pts),
+      shortage_rate,
+      qty_accuracy_pct
+    FROM per_supplier
+    ORDER BY received_qty DESC
+- name: scorecard_transporter
+  display: Transporter scorecard
+  parameters: [period, region, dc, month_status]
+  sql: |-
+    WITH per_transporter AS (
+      SELECT
+        transporter_name,
+        MEASURE(do_count) AS do_count,
+        MEASURE(delivery_on_time_pct) AS delivery_on_time_pct,
+        MEASURE(delivery_on_time_pct_yoy_pts) AS delivery_on_time_pct_yoy_pts,
+        MEASURE(store_otif_pct) AS store_otif_pct,
+        MEASURE(transit_lead_time_days) AS transit_lead_time_days,
+        MEASURE(store_feedback_count) AS store_feedback_count,
+        MEASURE(transport_cost_per_unit) AS transport_cost_per_unit
+      FROM scm_outbound_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+        AND (size(:region) = 0 OR array_contains(:region, region))
+        AND (size(:dc) = 0 OR array_contains(:dc, dc_name))
+      GROUP BY transporter_name
+    )
+    SELECT
+      transporter_name,
+      do_count,
+      delivery_on_time_pct,
+      @yoy_pts(delivery_on_time_pct_yoy_pts),
+      store_otif_pct,
+      transit_lead_time_days,
+      store_feedback_count,
+      transport_cost_per_unit
+    FROM per_transporter
+    ORDER BY do_count DESC
+- name: journey_inbound
+  display: Inbound journey (hours per step)
+  parameters: [period, dc]
+  sql: |-
+    SELECT
+      step_label,
+      MEASURE(step_events) AS step_events,
+      MEASURE(avg_step_hours) AS avg_step_hours,
+      MEASURE(avg_target_hours) AS avg_target_hours,
+      MEASURE(step_over_sla_pct) AS step_over_sla_pct
+    FROM scm_journey_metrics
+    WHERE process = 'INBOUND'
+      AND month BETWEEN :period.min AND :period.max
+      AND (size(:dc) = 0 OR array_contains(:dc, dc_name))
+    GROUP BY step_label
+    ORDER BY step_label
+- name: journey_outbound
+  display: Outbound journey (hours per step)
+  parameters: [period, dc]
+  sql: |-
+    SELECT
+      step_label,
+      MEASURE(step_events) AS step_events,
+      MEASURE(avg_step_hours) AS avg_step_hours,
+      MEASURE(avg_target_hours) AS avg_target_hours,
+      MEASURE(step_over_sla_pct) AS step_over_sla_pct
+    FROM scm_journey_metrics
+    WHERE process = 'OUTBOUND'
+      AND month BETWEEN :period.min AND :period.max
+      AND (size(:dc) = 0 OR array_contains(:dc, dc_name))
+    GROUP BY step_label
+    ORDER BY step_label
+- name: scorecard_dc_stock
+  display: DC stock scorecard
+  parameters: [period, dc, month_status]
+  sql: |-
+    WITH per_dc AS (
+      SELECT
+        dc_name,
+        MEASURE(dc_issued_units) AS dc_issued_units,
+        MEASURE(dc_issued_units_yoy) AS dc_issued_units_yoy,
+        MEASURE(dc_avg_stock) AS dc_avg_stock,
+        MEASURE(dc_days_of_cover) AS dc_days_of_cover,
+        MEASURE(dc_days_of_cover_yoy) AS dc_days_of_cover_yoy,
+        MEASURE(dc_stockout_rate) AS dc_stockout_rate,
+        MEASURE(dc_stockout_rate_yoy_pts) AS dc_stockout_rate_yoy_pts,
+        MEASURE(dc_turnover) AS dc_turnover
+      FROM scm_dc_stock_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+        AND (size(:dc) = 0 OR array_contains(:dc, dc_name))
+      GROUP BY dc_name
+    ),
+    on_hand AS (
+      SELECT dc_name, MEASURE(dc_stock) AS dc_stock
+      FROM scm_dc_stock_metrics
+      WHERE size(:dc) = 0 OR array_contains(:dc, dc_name)
+      GROUP BY dc_name
+    )
+    SELECT
+      p.dc_name,
+      h.dc_stock,
+      p.dc_issued_units,
+      @yoy(p.dc_issued_units_yoy),
+      p.dc_avg_stock,
+      p.dc_days_of_cover,
+      @yoy(p.dc_days_of_cover_yoy),
+      p.dc_stockout_rate,
+      @yoy_pts(p.dc_stockout_rate_yoy_pts),
+      p.dc_turnover
+    FROM per_dc AS p
+    LEFT JOIN on_hand AS h ON h.dc_name = p.dc_name
+    ORDER BY p.dc_issued_units DESC
+- data_status: scm
+  extra: |
+    SELECT sort_order, item, detail FROM __CATALOG__.__SEMANTIC_SCHEMA__.scm_data_coverage
+pages:
+- name: overview
+  title: Overview
+  widgets:
+  - type: text
+    name: overview_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Supply chain overview
+
+      Are suppliers delivering, do the DCs ship what stores order, and do online orders leave on time? Six headline KPIs against the same days last year. Use the filter panel to narrow by month, region or DC.
+  - type: freshness
+    name: overview_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_fill_rate
+    at: [0, 2, 2, 4]
+    dataset: out
+    measure: fill_rate_pct
+    target: fill_rate_pct_py
+    title: Fill rate
+    description: Shipped ÷ ordered units
+    format: pct
+  - type: kpi
+    name: kpi_store_otif
+    at: [2, 2, 2, 4]
+    dataset: out
+    measure: store_otif_pct
+    target: store_otif_pct_py
+    title: Store OTIF
+    description: On time and in full
+    format: pct
+  - type: kpi
+    name: kpi_supplier_otif
+    at: [4, 2, 2, 4]
+    dataset: inb
+    measure: supplier_otif_pct
+    target: supplier_otif_pct_py
+    title: Supplier OTIF
+    description: PO lines on time and in full
+    format: pct
+  - type: kpi
+    name: kpi_delivery_on_time
+    at: [6, 2, 2, 4]
+    dataset: out
+    measure: delivery_on_time_pct
+    target: delivery_on_time_pct_py
+    title: Delivery on time
+    description: Arrival by the ETA
+    format: pct
+  - type: kpi
+    name: kpi_online_fulfilment
+    at: [8, 2, 2, 4]
+    dataset: ful
+    measure: ecom_fulfillment_hours
+    target: ecom_fulfillment_hours_py
+    title: Online fulfilment
+    description: Hours to dispatch · promise 24 h
+    format: one
+    better: down
+  - type: kpi
+    name: kpi_output_per_hour
+    at: [10, 2, 2, 4]
+    dataset: prod
+    measure: output_per_hour
+    target: output_per_hour_py
+    title: Output per hour
+    description: Units per manpower hour
+    format: one
+  - type: trend
+    name: fill_rate_trend
+    at: [0, 6, 6, 6]
+    dataset: out_all
+    series:
+    - [fill_rate_pct, Fill rate]
+    - [fill_rate_pct_py, Fill rate LY]
+    title: Fill rate vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: pct
+  - type: trend
+    name: otif_trend
+    at: [6, 6, 6, 6]
+    dataset: out_all
+    series:
+    - [store_otif_pct, Store OTIF]
+    - [store_otif_pct_py, Store OTIF LY]
+    title: Store OTIF vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: pct
+  - type: heatmap
+    name: otif_store_transporter
+    at: [0, 12, 6, 6]
+    dataset: out
+    x: [transporter_name, Transporter]
+    y: [store_name, Store]
+    measure: [store_otif_pct, Store OTIF]
+    title: Store OTIF by store × transporter
+    description: Darker = more deliveries on time and in full
+    format: pct
+  - type: bars
+    name: supplier_otif_by_supplier
+    at: [6, 12, 6, 6]
+    dataset: inb
+    category: [supplier_name, Supplier]
+    measure: [supplier_otif_pct, Supplier OTIF]
+    title: Supplier OTIF by supplier
+    description: Highest first
+    format: pct
+  - type: bars_cy_ly
+    name: shipped_by_dc
+    at: [0, 18, 6, 6]
+    dataset: out
+    category: [dc_name, DC]
+    current: [gi_qty, Shipped units]
+    last_year: [gi_qty_py, Shipped units LY]
+    title: Shipped units by DC
+    description: Largest first · blue CY, grey LY
+    format: int
+  - type: bars
+    name: online_hours_by_location
+    at: [6, 18, 6, 6]
+    dataset: ful
+    category: [fulfilled_from, Fulfilled from]
+    measure: [ecom_fulfillment_hours, Hours to dispatch]
+    title: Online fulfilment time by DC or store
+    description: Hours from order to dispatch or ready · promise 24 h
+    format: one
+    colour: amber
+  - type: scorecard
+    name: dc_scorecard
+    at: [0, 24, 12, 5]
+    dataset: scorecard_dc
+    columns:
+    - [dc_name, DC]
+    - [do_count, Delivery orders, int]
+    - [gi_qty, Shipped units, int]
+    - [fill_rate_pct, Fill rate, pct]
+    - [fill_rate_pct_yoy_pts, Fill rate YoY, null, yoy]
+    - [delivery_on_time_pct, Delivery on time, pct]
+    - [delivery_on_time_pct_yoy_pts, On time YoY, null, yoy]
+    - [store_otif_pct, Store OTIF, pct]
+    - [store_otif_pct_yoy_pts, OTIF YoY, null, yoy]
+    - [outbound_lead_time_days, Outbound lead time (days), one]
+    - [supplier_otif_pct, Supplier OTIF, pct]
+    - [inbound_lead_time_days, Inbound lead time (days), one]
+    title: DC scorecard
+    description: Filtered months · — = no data for the same days last year
+- name: inbound
+  title: Inbound
+  widgets:
+  - type: text
+    name: inbound_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Inbound: suppliers to DCs
+
+      Do suppliers deliver on time and in full? Purchase-order lines are counted once the goods are received; open lines only feed the aging. Region does not apply here: a DC serves several regions.
+  - type: freshness
+    name: inbound_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_received_qty
+    at: [0, 2, 2, 4]
+    dataset: inb
+    measure: received_qty
+    target: received_qty_py
+    title: Received units
+    description: Closed PO lines
+    format: int
+    better: neutral
+  - type: kpi
+    name: kpi_inbound_lead_time
+    at: [2, 2, 2, 4]
+    dataset: inb
+    measure: inbound_lead_time_days
+    target: inbound_lead_time_days_py
+    title: Inbound lead time
+    description: Days, release to goods receipt
+    format: one
+    better: down
+  - type: kpi
+    name: kpi_inbound_on_time
+    at: [4, 2, 2, 4]
+    dataset: inb
+    measure: inbound_on_time_pct
+    target: inbound_on_time_pct_py
+    title: Inbound on time
+    description: Received by the promised date
+    format: pct
+  - type: kpi
+    name: kpi_supplier_otif_inbound
+    at: [6, 2, 2, 4]
+    dataset: inb
+    measure: supplier_otif_pct
+    target: supplier_otif_pct_py
+    title: Supplier OTIF
+    description: On time and in full
+    format: pct
+  - type: kpi
+    name: kpi_shortage_rate
+    at: [8, 2, 2, 4]
+    dataset: inb
+    measure: shortage_rate
+    target: shortage_rate_py
+    title: Shortage rate
+    description: Lower is better
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_dock_to_stock
+    at: [10, 2, 2, 4]
+    dataset: inb
+    measure: dock_to_stock_hours
+    target: dock_to_stock_hours_py
+    title: Dock-to-stock
+    description: Hours, arrival to goods receipt
+    format: one
+    better: down
+  - type: trend
+    name: received_trend
+    at: [0, 6, 6, 6]
+    dataset: inb_all
+    series:
+    - [received_qty, Received units]
+    - [received_qty_py, Received units LY]
+    title: Received units vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: int
+  - type: trend
+    name: supplier_otif_trend
+    at: [6, 6, 6, 6]
+    dataset: inb_all
+    series:
+    - [supplier_otif_pct, Supplier OTIF]
+    - [supplier_otif_pct_py, Supplier OTIF LY]
+    title: Supplier OTIF vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: pct
+  - type: bars
+    name: lead_time_by_supplier
+    at: [0, 12, 6, 6]
+    dataset: inb
+    category: [supplier_name, Supplier]
+    measure: [inbound_lead_time_days, Lead time (days)]
+    title: Inbound lead time by supplier
+    description: Days from release to goods receipt · highest first
+    format: one
+  - type: bars
+    name: shortage_by_category
+    at: [6, 12, 6, 6]
+    dataset: inb
+    category: [category, Category]
+    measure: [shortage_rate, Shortage rate]
+    title: Shortage rate by category
+    description: Share of ordered units not received · highest first
+    format: pct
+    colour: amber
+  - type: bars_cy_ly
+    name: received_by_supplier
+    at: [0, 18, 6, 6]
+    dataset: inb
+    category: [supplier_name, Supplier]
+    current: [received_qty, Received units]
+    last_year: [received_qty_py, Received units LY]
+    title: Received units by supplier
+    description: Largest first · blue CY, grey LY
+    format: int
+  - type: month_bars
+    name: shortage_by_month
+    at: [6, 18, 6, 6]
+    dataset: inb_all
+    measure: [shortage_qty, Shortage units]
+    title: Shortage units by month
+    description: All months · ordered units not received
+    format: int
+    colour: amber
+  - type: scorecard
+    name: supplier_scorecard
+    at: [0, 24, 12, 5]
+    dataset: scorecard_supplier
+    columns:
+    - [supplier_name, Supplier]
+    - [received_qty, Received units, int]
+    - [received_qty_yoy, Received YoY, null, yoy]
+    - [inbound_lead_time_days, Lead time (days), one]
+    - [inbound_on_time_pct, On time, pct]
+    - [supplier_otif_pct, OTIF, pct]
+    - [supplier_otif_pct_yoy_pts, OTIF YoY, null, yoy]
+    - [shortage_rate, Shortage rate, pct]
+    - [qty_accuracy_pct, Quantity accuracy, pct]
+    title: Supplier scorecard
+    description: Filtered months · — = no data for the same days last year
+  - type: scorecard
+    name: inbound_journey
+    at: [0, 29, 12, 6]
+    dataset: journey_inbound
+    columns:
+    - [step_label, Step]
+    - [step_events, Events, int]
+    - [avg_step_hours, Avg hours since previous step, one]
+    - [avg_target_hours, SLA hours, one]
+    - [step_over_sla_pct, Over SLA, pct]
+    title: Inbound journey
+    description: Filtered months · where purchase orders lose time, step by step
+- name: outbound
+  title: Outbound & transport
+  widgets:
+  - type: text
+    name: outbound_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Outbound and transport: DCs to stores
+
+      Do stores get what they ordered, on time and complete? Delivery orders are counted on the day the store order was created. Online orders from DCs and stores are at the bottom.
+  - type: freshness
+    name: outbound_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_shipped_units
+    at: [0, 2, 2, 4]
+    dataset: out
+    measure: gi_qty
+    target: gi_qty_py
+    title: Shipped units
+    description: Issued from the DC
+    format: int
+    better: neutral
+  - type: kpi
+    name: kpi_fill_rate_outbound
+    at: [2, 2, 2, 4]
+    dataset: out
+    measure: fill_rate_pct
+    target: fill_rate_pct_py
+    title: Fill rate
+    description: Shipped ÷ ordered units
+    format: pct
+  - type: kpi
+    name: kpi_outbound_lead_time
+    at: [4, 2, 2, 4]
+    dataset: out
+    measure: outbound_lead_time_days
+    target: outbound_lead_time_days_py
+    title: Outbound lead time
+    description: Days, store order to goods issue
+    format: one
+    better: down
+  - type: kpi
+    name: kpi_delivery_on_time_outbound
+    at: [6, 2, 2, 4]
+    dataset: out
+    measure: delivery_on_time_pct
+    target: delivery_on_time_pct_py
+    title: Delivery on time
+    description: Arrival by the ETA
+    format: pct
+  - type: kpi
+    name: kpi_store_otif_outbound
+    at: [8, 2, 2, 4]
+    dataset: out
+    measure: store_otif_pct
+    target: store_otif_pct_py
+    title: Store OTIF
+    description: On time and in full
+    format: pct
+  - type: kpi
+    name: kpi_transit_lead_time
+    at: [10, 2, 2, 4]
+    dataset: out
+    measure: transit_lead_time_days
+    target: transit_lead_time_days_py
+    title: Transit time
+    description: Days, goods issue to store receipt
+    format: one
+    better: down
+  - type: trend
+    name: delivery_on_time_trend
+    at: [0, 6, 6, 6]
+    dataset: out_all
+    series:
+    - [delivery_on_time_pct, Delivery on time]
+    - [delivery_on_time_pct_py, Delivery on time LY]
+    title: Delivery on time vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: pct
+  - type: trend
+    name: outbound_lead_time_trend
+    at: [6, 6, 6, 6]
+    dataset: out_all
+    series:
+    - [outbound_lead_time_days, Outbound lead time]
+    - [outbound_lead_time_days_py, Outbound lead time LY]
+    title: Outbound lead time vs last year
+    description: 'All months · days · blue: this year, grey: last year'
+    format: one
+  - type: bars
+    name: on_time_by_transporter
+    at: [0, 12, 6, 6]
+    dataset: out
+    category: [transporter_name, Transporter]
+    measure: [delivery_on_time_pct, Delivery on time]
+    title: Delivery on time by transporter
+    description: Highest first
+    format: pct
+  - type: bars
+    name: otif_by_store
+    at: [6, 12, 6, 6]
+    dataset: out
+    category: [store_name, Store]
+    measure: [store_otif_pct, Store OTIF]
+    title: Store OTIF by store
+    description: Highest first
+    format: pct
+  - type: bars
+    name: perfect_order_by_store
+    at: [0, 18, 6, 6]
+    dataset: out
+    category: [store_name, Store]
+    measure: [perfect_order_pct, Perfect order]
+    title: Perfect order by store
+    description: OTIF with no store feedback · highest first
+    format: pct
+  - type: month_bars
+    name: feedback_by_month
+    at: [6, 18, 6, 6]
+    dataset: out_all
+    measure: [store_feedback_count, DOs with store feedback]
+    title: Store feedback by month
+    description: All months · deliveries with shortage, mismatch, over or damage
+    format: int
+    colour: amber
+  - type: scorecard
+    name: transporter_scorecard
+    at: [0, 24, 12, 5]
+    dataset: scorecard_transporter
+    columns:
+    - [transporter_name, Transporter]
+    - [do_count, Delivery orders, int]
+    - [delivery_on_time_pct, On time, pct]
+    - [delivery_on_time_pct_yoy_pts, On time YoY, null, yoy]
+    - [store_otif_pct, Store OTIF, pct]
+    - [transit_lead_time_days, Transit (days), one]
+    - [store_feedback_count, DOs with feedback, int]
+    - [transport_cost_per_unit, Transport cost per unit ($), num2]
+    title: Transporter scorecard
+    description: Filtered months · transport cost needs cost access
+  - type: scorecard
+    name: outbound_journey
+    at: [0, 29, 12, 7]
+    dataset: journey_outbound
+    columns:
+    - [step_label, Step]
+    - [step_events, Events, int]
+    - [avg_step_hours, Avg hours since previous step, one]
+    - [avg_target_hours, SLA hours, one]
+    - [step_over_sla_pct, Over SLA, pct]
+    title: Outbound journey
+    description: Filtered months · where delivery orders lose time, step by step
+  - type: bars
+    name: online_hours_by_type
+    at: [0, 36, 4, 5]
+    dataset: ful
+    category: [fulfillment_type, Fulfilment type]
+    measure: [ecom_fulfillment_hours, Hours to dispatch]
+    title: Online fulfilment time by type
+    description: Hours from order to dispatch or ready · promise 24 h
+    format: one
+    colour: amber
+  - type: bars
+    name: promise_by_location
+    at: [4, 36, 4, 5]
+    dataset: ful
+    category: [fulfilled_from, Fulfilled from]
+    measure: [online_promise_met_pct, Promise kept]
+    title: Online promise kept by DC or store
+    description: Delivered or collected within 24 h · highest first
+    format: pct
+    colour: green
+  - type: month_bars
+    name: promise_by_month
+    at: [8, 36, 4, 5]
+    dataset: ful_all
+    measure: [online_promise_met_pct, Promise kept]
+    title: Online promise kept by month
+    description: All months · delivered or collected within 24 h
+    format: pct
+    colour: green
+- name: dc_stock
+  title: DC stock & productivity
+  widgets:
+  - type: text
+    name: dc_stock_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## DC stock and productivity
+
+      How much stock do the DCs hold, how long does it last, and how productive is the DC team? Stock is built by the inventory project; stock on hand and value show the latest day and ignore the month filter.
+  - type: freshness
+    name: dc_stock_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_dc_stock
+    at: [0, 2, 2, 4]
+    dataset: dcs_current
+    measure: dc_stock
+    target: dc_stock_py
+    title: DC stock on hand
+    description: Units, latest day · not month-filtered
+    format: int
+    better: neutral
+  - type: kpi
+    name: kpi_dc_stock_value
+    at: [2, 2, 2, 4]
+    dataset: dcs_current
+    measure: dc_stock_value
+    target: dc_stock_value_py
+    title: DC stock value
+    description: At cost, latest day · needs cost access
+    format: usd
+    better: neutral
+  - type: kpi
+    name: kpi_dc_issued
+    at: [4, 2, 2, 4]
+    dataset: dcs
+    measure: dc_issued_units
+    target: dc_issued_units_py
+    title: Units issued to stores
+    description: Goods issue
+    format: int
+    better: neutral
+  - type: kpi
+    name: kpi_dc_cover
+    at: [6, 2, 2, 4]
+    dataset: dcs
+    measure: dc_days_of_cover
+    target: dc_days_of_cover_py
+    title: DC days of cover
+    description: Avg stock ÷ avg units out per day
+    format: one
+    better: neutral
+  - type: kpi
+    name: kpi_dc_stockout
+    at: [8, 2, 2, 4]
+    dataset: dcs
+    measure: dc_stockout_rate
+    target: dc_stockout_rate_py
+    title: DC stockout rate
+    description: Lower is better
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_productivity
+    at: [10, 2, 2, 4]
+    dataset: prod
+    measure: productivity_achievement_pct
+    target: productivity_achievement_pct_py
+    title: Productivity vs target
+    description: Output ÷ output at target pace
+    format: pct
+  - type: trend
+    name: dc_avg_stock_trend
+    at: [0, 6, 6, 6]
+    dataset: dcs_all
+    series:
+    - [dc_avg_stock, Average DC stock]
+    - [dc_avg_stock_py, Average DC stock LY]
+    title: Average DC stock vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: int
+  - type: month_bars
+    name: dc_stockout_by_month
+    at: [6, 6, 6, 6]
+    dataset: dcs_all
+    measure: [dc_stockout_rate, DC stockout rate]
+    title: DC stockout rate by month
+    description: All months · share of DC-product-days with no stock
+    format: pct
+    colour: amber
+  - type: area
+    name: dc_issued_by_dc
+    at: [0, 12, 6, 6]
+    dataset: dcs_all
+    measure: [dc_issued_units, Units issued]
+    colour_by: [dc_name, DC]
+    title: Units issued to stores by DC
+    description: All months · stacked, top edge = total
+    format: int
+  - type: bars
+    name: dc_cover_by_category
+    at: [6, 12, 6, 6]
+    dataset: dcs
+    category: [category, Category]
+    measure: [dc_days_of_cover, DC days of cover]
+    title: DC days of cover by category
+    description: Highest first
+    format: one
+  - type: trend
+    name: output_per_hour_trend
+    at: [0, 18, 6, 6]
+    dataset: prod_all
+    series:
+    - [output_per_hour, Output per hour]
+    - [output_per_hour_py, Output per hour LY]
+    title: Output per hour vs last year
+    description: 'All months · units per manpower hour · blue: this year, grey: last year'
+    format: one
+  - type: bars
+    name: productivity_by_brand
+    at: [6, 18, 6, 6]
+    dataset: prod
+    category: [brand_name, Brand]
+    measure: [productivity_achievement_pct, Productivity vs target]
+    title: Productivity vs target by brand
+    description: Output ÷ output at target pace · highest first
+    format: pct
+  - type: scorecard
+    name: dc_stock_scorecard
+    at: [0, 24, 12, 5]
+    dataset: scorecard_dc_stock
+    columns:
+    - [dc_name, DC]
+    - [dc_stock, Stock on hand, int]
+    - [dc_issued_units, Units issued, int]
+    - [dc_issued_units_yoy, Issued YoY, null, yoy]
+    - [dc_avg_stock, Avg stock, int]
+    - [dc_days_of_cover, Days of cover, one]
+    - [dc_days_of_cover_yoy, Cover YoY, null, yoy]
+    - [dc_stockout_rate, Stockout rate, pct]
+    - [dc_stockout_rate_yoy_pts, Stockout YoY, null, yoy_inverted]
+    - [dc_turnover, Turnover, one]
+    title: DC stock scorecard
+    description: Filtered months · stock on hand = latest day · — = no data for the same days last year
+- name: about
+  title: About
+  widgets:
+  - type: text
+    name: about_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## About this dashboard
+
+      What the dashboard shows, where the numbers come from, and how fresh they are. All data is synthetic: the simulator writes the supply chain into Neon and the daily job loads it.
+  - type: freshness
+    name: about_freshness
+    at: [9, 0, 3, 2]
+  - type: status
+    name: data_status_table
+    at: [0, 2, 6, 6]
+  - type: text
+    name: about_how_to_read
+    at: [6, 2, 6, 6]
+    markdown: |
+      ### How to read it
+
+      - **Filters** (month, region, DC, month status) sit in the filter panel and apply to every page.
+      - **Month status** starts at *Closed month*, so the running month does not pull the trends down; add *Month to date* to see it.
+      - **Period:** KPI cards, bar charts, heatmap and scorecards follow the month filter (default: the last 3 complete months). Trend charts always show every month.
+      - **Region** applies to store-level data (deliveries to stores, online orders fulfilled by a store). Purchase orders, DC stock and DC labour are network-level and show for every region.
+      - **DC** applies to everything except online orders (they come from a DC or a store).
+      - **Ratios** are ratios of sums, right at any level. Orders are counted on the day they were created.
+      - **CY vs LY:** every KPI card shows the current value, last year (**LY**) and the change %. LY means the same DC, store and calendar days one year earlier.
+      - **Access:** you see only your regions; transport cost, labour cost and DC stock value need cost access (ABAC).
+  - type: text
+    name: about_kpis_inbound
+    at: [0, 8, 4, 5]
+    markdown: |
+      ### KPI definitions: inbound
+
+      - **Inbound lead time:** days from PO release to goods receipt.
+      - **Inbound on time:** received lines by the date the supplier promised ÷ received lines.
+      - **Supplier OTIF:** received on time and in full (received ≥ ordered) ÷ received lines.
+      - **Shortage rate:** ordered units not received ÷ ordered units.
+      - **Dock-to-stock:** hours from arrival at the DC to goods receipt.
+  - type: text
+    name: about_kpis_outbound
+    at: [4, 8, 4, 5]
+    markdown: |
+      ### KPI definitions: outbound
+
+      - **Fill rate:** shipped ÷ ordered units on issued delivery orders.
+      - **Outbound lead time:** days from store order to goods issue.
+      - **Delivery on time:** arrived by the ETA ÷ arrived deliveries.
+      - **Store OTIF:** on time and received in full ÷ deliveries received by the store.
+      - **Perfect order:** OTIF with no store feedback.
+      - **Transit time:** days from goods issue to store receipt.
+  - type: text
+    name: about_kpis_online
+    at: [8, 8, 4, 5]
+    markdown: |
+      ### KPI definitions: online and DC
+
+      - **Online fulfilment:** hours from order to dispatch (delivery) or ready for pickup. The order time is the promise minus 24 hours.
+      - **Promise kept:** delivered or collected within 24 hours of the order.
+      - **DC days of cover:** average DC stock ÷ average units out per day (issued to stores plus sold online).
+      - **Productivity vs target:** units processed ÷ units at the target output per hour.
+  - type: text
+    name: about_lineage
+    at: [0, 13, 12, 2]
+    markdown: |
+      ### Where the data comes from
+
+      Back-office supply-chain tables in Neon (purchase orders, delivery orders, step logs, online fulfilment, DC labour) and stock movements → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (one fact per process with the shared store, DC, supplier and transporter data) → **metric views** (`scm_*_metrics`) → this dashboard. Every run checks each gold fact against silver.
+  - type: owner
+    name: about_owner
+    at: [0, 15, 12, 2]
+- name: filters
+  title: Filters
+  type: filters
+  widgets:
+  - type: filter
+    name: filter_month
+    at: [0, 0, 3, 2]
+    title: Month
+    widget: date_range
+    field: month
+    fields_on: [out, inb, ful, prod, dcs]
+    params_on: [scorecard_dc, scorecard_supplier, scorecard_transporter, journey_inbound, journey_outbound, scorecard_dc_stock]
+    param: period
+    default: last_3_complete_months
+  - type: filter
+    name: filter_region
+    at: [3, 0, 3, 2]
+    title: Region
+    widget: multi_select
+    field: region
+    fields_on: [out, out_all, ful, ful_all]
+    params_on: [scorecard_dc, scorecard_transporter]
+    param: region
+  - type: filter
+    name: filter_dc
+    at: [6, 0, 3, 2]
+    title: DC
+    widget: multi_select
+    field: dc_name
+    fields_on: [out, out_all, inb, inb_all, prod, prod_all, dcs, dcs_all, dcs_current]
+    params_on: [scorecard_dc, scorecard_supplier, scorecard_transporter, journey_inbound, journey_outbound, scorecard_dc_stock]
+    param: dc
+  - type: filter
+    name: filter_month_status
+    at: [9, 0, 3, 2]
+    title: Month status
+    widget: multi_select
+    field: month_status
+    fields_on: [out, inb, ful, prod, dcs]
+    params_on: [scorecard_dc, scorecard_supplier, scorecard_transporter, scorecard_dc_stock]
+    param: month_status
+    default: closed_month

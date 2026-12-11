@@ -13,7 +13,7 @@ SPECS = specs()
 
 def test_every_business_dashboard_has_a_spec():
     names = {p.name.removesuffix(".spec.yml") for p in SPECS}
-    assert {"sales_overview", "inventory_overview", "finance_overview"} <= names
+    assert {"sales_overview", "inventory_overview", "finance_overview", "scm_overview"} <= names
 
 
 @pytest.mark.parametrize("spec", SPECS, ids=lambda p: p.parent.parent.name)

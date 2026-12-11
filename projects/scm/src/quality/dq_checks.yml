@@ -1,0 +1,300 @@
+# DQX rules of the scm project (platform_common.dq): dq_silver runs bronze + silver right
+# after build_silver, data_quality runs gold. enforce: true stops the job when the rule
+# fails (error rules in silver or gold only); bronze is report-only.
+# Rows that break a silver expect_or_drop rule (tables.yml) never reach silver: they are in
+# <table>_quarantine. References point at core's shared dimensions (gold.dim_*).
+
+settings:
+  catalog: catalog
+  schemas:
+    bronze: bronze_schema
+    silver: silver_schema
+    gold: gold_schema
+
+tables:
+  # ------------------------------------------------------------------ bronze: source quality
+  - table: scm_purchase_orders
+    layer: bronze
+    checks:
+      - name: po_id_unique
+        description: Each purchase order appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [po_id]}}
+      - name: promise_after_order
+        description: The supplier's promised date is not before the order
+        dimension: consistency
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: "expected_at IS NULL OR expected_at >= ordered_at", msg: promised date before the order}}
+
+  - table: scm_delivery_orders
+    layer: bronze
+    checks:
+      - name: do_id_unique
+        description: Each delivery order appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [do_id]}}
+      - name: status_matches_steps
+        description: A delivery order that is COMPLETED has goods issue, store receipt and proof of delivery
+        dimension: consistency
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: "status <> 'COMPLETED' OR (gi_at IS NOT NULL AND store_gr_at IS NOT NULL AND pod_back_at IS NOT NULL)", msg: completed delivery order with a missing step}}
+
+  - table: scm_fulfillment_orders
+    layer: bronze
+    checks:
+      - name: order_id_unique
+        description: Each online order has one fulfilment row
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [order_id]}}
+
+  - table: scm_inbound_events
+    layer: bronze
+    checks:
+      - name: event_id_unique
+        description: Each inbound step event appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [event_id]}}
+
+  - table: scm_outbound_events
+    layer: bronze
+    checks:
+      - name: event_id_unique
+        description: Each outbound step event appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [event_id]}}
+
+  - table: scm_manpower_shifts
+    layer: bronze
+    checks:
+      - name: dc_day_area_brand_unique
+        description: One labour row per DC, day, area and brand
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [dc_id, work_date, area, brand_id]}}
+
+  # ------------------------------------------------------------------ silver: after cleaning
+  - table: scm_purchase_orders
+    layer: silver
+    checks:
+      - name: po_id_unique
+        description: One row per purchase order after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [po_id]}}
+      - name: dc_exists
+        description: Every purchase order goes to a known DC
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [dc_id], ref_columns: [dc_id], ref_table: "${catalog}.${gold_schema}.dim_dc"}
+      - name: supplier_exists
+        description: Every purchase order is for a known supplier
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [supplier_id], ref_columns: [supplier_id], ref_table: "${catalog}.${gold_schema}.dim_supplier"}
+
+  - table: scm_po_lines
+    layer: silver
+    checks:
+      - name: po_line_unique
+        description: One row per PO and line
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [po_id, line_no]}}
+      - name: po_exists
+        description: Every PO line belongs to a purchase order
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [po_id], ref_columns: [po_id], ref_table: "${catalog}.${silver_schema}.scm_purchase_orders"}
+      - name: product_exists
+        description: Every PO line is for a known product
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [product_id], ref_columns: [product_id], ref_table: "${catalog}.${gold_schema}.dim_product"}
+
+  - table: scm_store_orders
+    layer: silver
+    checks:
+      - name: sto_id_unique
+        description: One row per store transfer order
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [sto_id]}}
+      - name: store_exists
+        description: Every store order is from a known store
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
+      - name: dc_exists
+        description: Every store order goes to a known DC
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [dc_id], ref_columns: [dc_id], ref_table: "${catalog}.${gold_schema}.dim_dc"}
+
+  - table: scm_delivery_orders
+    layer: silver
+    checks:
+      - name: do_id_unique
+        description: One row per delivery order after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [do_id]}}
+      - name: store_order_exists
+        description: Every delivery order answers a store order
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [sto_id], ref_columns: [sto_id], ref_table: "${catalog}.${silver_schema}.scm_store_orders"}
+      - name: steps_in_order
+        description: Goods issue comes before the store receipt, and the receipt before the proof of delivery
+        dimension: consistency
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: "(gi_at IS NULL OR store_gr_at IS NULL OR store_gr_at >= gi_at) AND (store_gr_at IS NULL OR pod_back_at IS NULL OR pod_back_at >= store_gr_at)", msg: delivery steps out of order}}
+
+  - table: scm_do_lines
+    layer: silver
+    checks:
+      - name: do_line_unique
+        description: One row per delivery order and line
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [do_id, line_no]}}
+      - name: product_exists
+        description: Every delivery line is for a known product
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [product_id], ref_columns: [product_id], ref_table: "${catalog}.${gold_schema}.dim_product"}
+
+  - table: scm_fulfillment_orders
+    layer: silver
+    checks:
+      - name: order_id_unique
+        description: One fulfilment row per online order after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [order_id]}}
+
+  - table: scm_manpower_shifts
+    layer: silver
+    checks:
+      - name: shift_unique
+        description: One labour row per DC, day, area and brand after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [dc_id, work_date, area, brand_id]}}
+      - name: dc_exists
+        description: Every labour row is for a known DC
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [dc_id], ref_columns: [dc_id], ref_table: "${catalog}.${gold_schema}.dim_dc"}
+
+  # ------------------------------------------------------------------ gold: business sanity
+  - table: fct_scm_outbound_day
+    layer: gold
+    checks:
+      - name: dc_store_transporter_day_unique
+        description: One row per DC, store, transporter and order day
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [dc_id, store_id, transporter_id, order_date]}}
+      - name: counts_are_nested
+        description: Perfect <= OTIF <= received <= arrived, and on time <= arrived (a count cannot exceed the one it is a share of)
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "perfect_dos <= otif_dos AND otif_dos <= gr_dos AND gr_dos <= arrived_dos AND on_time_dos <= arrived_dos AND arrived_dos <= issued_dos AND issued_dos <= do_count", msg: DO counts do not nest}}
+      - name: shipped_not_above_ordered
+        description: Units shipped on issued DOs do not exceed the units ordered
+        dimension: accuracy
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: shipped_qty <= ordered_qty_issued, msg: shipped more than ordered}}
+
+  - table: fct_scm_inbound_day
+    layer: gold
+    checks:
+      - name: dc_supplier_product_day_unique
+        description: One row per DC, supplier, product and PO day
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [dc_id, supplier_id, product_id, po_date]}}
+      - name: counts_are_nested
+        description: OTIF <= on time <= closed lines <= PO lines
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "otif_lines <= on_time_lines AND otif_lines <= in_full_lines AND on_time_lines <= closed_lines AND in_full_lines <= closed_lines AND closed_lines <= po_lines", msg: PO line counts do not nest}}
+
+  - table: fct_scm_journey_step_day
+    layer: gold
+    checks:
+      - name: step_dc_day_unique
+        description: One row per process, step, DC and event day
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [process, step, dc_id, event_date]}}
+
+  - table: fct_scm_fulfillment_day
+    layer: gold
+    checks:
+      - name: location_type_day_unique
+        description: One row per fulfilling location, fulfilment type and order day
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [fulfilled_from, fulfillment_type, order_date]}}
+      - name: counts_are_nested
+        description: Promise kept <= completed orders <= orders
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "promise_met_orders <= completed_orders AND completed_orders <= online_orders", msg: online order counts do not nest}}
+
+  - table: fct_scm_productivity_day
+    layer: gold
+    checks:
+      - name: dc_area_brand_day_unique
+        description: One row per DC, area, brand and day
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [dc_id, area, brand_id, work_date]}}

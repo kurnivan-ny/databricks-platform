@@ -1,0 +1,112 @@
+# JDBC ingestion of the Neon supply-chain schema `scm` into bronze (platform_common.ingestion).
+# The simulator writes it in daily steps 7-11 (simulator/steps). Credentials: the read-only
+# lakehouse_ro login in the secret scope passed as --secret-scope (neon-prod); nothing secret
+# here. Master data (DCs, suppliers, brands, transporters) is ingested by core (mdm); DC
+# stock comes from the inventory project (fct_inventory_dc_stock_day).
+#
+# Load types: events and shifts are insert-only (append by created_at). Orders and lines
+# change while they move through the process (update by updated_at, merged on the key).
+# Business times are named *_at; created_at / updated_at are the row's own load stamps.
+
+source:
+  system: neon_pos
+  schema: scm
+  # The simulator writes each day's rows in one transaction stamped with its start time;
+  # rows younger than this are picked up by the next run instead of being missed.
+  watermark_lag_minutes: 10
+  fetch_size: 10000
+  on_schema_change: add_columns
+
+target:
+  catalog: catalog
+  schema: bronze_schema
+  ops_schema: ops_schema
+
+tables:
+  # ------------------------------------------------------------------ reference
+  - source: sla
+    target: scm_sla
+    load: update
+    keys: [process, step]
+    watermark: updated_at
+    comment: Target hours since the previous step for every step of the INBOUND, OUTBOUND and FULFILMENT processes from Neon scm (changed rows merged by process and step).
+
+  - source: targets
+    target: scm_targets
+    load: update
+    keys: [dc_id, brand_id, month]
+    watermark: updated_at
+    comment: Monthly DC targets per brand (units to ship, output per hour, budget, capacity) from Neon scm (changed rows merged by DC, brand and month).
+
+  # ------------------------------------------------------------------ inbound (supplier to DC)
+  - source: purchase_orders
+    target: scm_purchase_orders
+    load: update
+    keys: [po_id]
+    watermark: updated_at
+    comment: Supplier purchase orders to a DC from Neon scm (ordered_at, released_at, expected_at, status; changed rows merged by po_id).
+
+  - source: po_lines
+    target: scm_po_lines
+    load: update
+    keys: [po_id, line_no]
+    watermark: updated_at
+    comment: Purchase order lines from Neon scm (ordered, checked and received quantity, goods receipt time; changed rows merged by PO and line).
+
+  - source: inbound_events
+    target: scm_inbound_events
+    load: append
+    keys: [event_id]
+    watermark: created_at
+    comment: Inbound step log from Neon scm (step 1 PO created .. 8 goods receipt, with the event time; insert-only, appended by created_at).
+
+  # ------------------------------------------------------------------ outbound (DC to store)
+  - source: store_orders
+    target: scm_store_orders
+    load: update
+    keys: [sto_id]
+    watermark: updated_at
+    comment: Store transfer orders (replenishment requests from a store to its DC) from Neon scm (changed rows merged by sto_id).
+
+  - source: delivery_orders
+    target: scm_delivery_orders
+    load: update
+    keys: [do_id]
+    watermark: updated_at
+    comment: Delivery orders from a DC to a store from Neon scm (ETA, arrival, goods issue, store goods receipt, proof of delivery, status, transport cost; changed rows merged by do_id).
+
+  - source: do_lines
+    target: scm_do_lines
+    load: update
+    keys: [do_id, line_no]
+    watermark: updated_at
+    comment: Delivery order lines from Neon scm (ordered, picked, shipped and received quantity; changed rows merged by DO and line).
+
+  - source: outbound_events
+    target: scm_outbound_events
+    load: append
+    keys: [event_id]
+    watermark: created_at
+    comment: Outbound step log from Neon scm (step 1 STO created .. 11 store goods receipt, with the event time; insert-only, appended by created_at).
+
+  - source: store_feedback
+    target: scm_store_feedback
+    load: append
+    keys: [feedback_id]
+    watermark: created_at
+    comment: Store feedback on a delivery (SHORTAGE, MISMATCH, OVER, DAMAGED with the quantity) from Neon scm (insert-only, appended by created_at).
+
+  # ------------------------------------------------------------------ online fulfilment and labour
+  - source: fulfillment_orders
+    target: scm_fulfillment_orders
+    load: update
+    keys: [order_id]
+    watermark: updated_at
+    comment: Online order fulfilment (DC or store, promised, picked, shipped and delivered times, status) from Neon scm; order_id is the POS transaction id (changed rows merged by order_id).
+
+  - source: manpower_shifts
+    target: scm_manpower_shifts
+    load: append
+    keys: [dc_id, work_date, area, brand_id]
+    watermark: created_at
+    comment: DC labour per day, area (INBOUND or OUTBOUND) and brand from Neon scm (hours, units processed, cost; insert-only, appended by created_at).

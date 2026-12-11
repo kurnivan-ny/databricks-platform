@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1064 470" width="1064" height="470" role="img" aria-label="SCM data flow: the Neon scm schema (purchase orders, delivery orders, step events, online fulfilment, DC labour) is loaded by the scm job into bronze and silver, then into five gold facts. Core publishes the shared dimensions, including the DC, supplier, brand and transporter dimensions. The inventory project publishes the DC stock fact from the Neon inventory schema. Six metric views in the semantic schema read the facts and the dimensions and feed the Supply Chain dashboard." font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+  <title>SCM data flow</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+    <marker id="arrow-dep" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#c2410c"/>
+    </marker>
+  </defs>
+  <rect width="1064" height="470" rx="16" fill="#ffffff"/>
+  <text x="24" y="40" font-size="18" font-weight="700" fill="#0f172a">SCM data flow</text>
+  <text x="24" y="60" font-size="12" fill="#64748b">one Neon source · scm job: 12 tables → 5 facts · core dimensions and inventory DC stock · 6 metric views · 1 dashboard</text>
+
+  <!-- zone labels -->
+  <g font-size="13" font-weight="700" fill="#0f172a">
+    <text x="24" y="96">Neon back office</text>
+    <text x="250" y="96">scm job: bronze → silver</text>
+    <text x="476" y="96">gold</text>
+    <text x="700" y="96">Metric views</text>
+    <text x="890" y="96">Dashboard</text>
+  </g>
+
+  <!-- Neon -->
+  <g fill="#f8fafc" stroke="#94a3b8">
+    <rect x="24" y="112" width="190" height="84" rx="10"/>
+    <rect x="24" y="214" width="190" height="64" rx="10"/>
+    <rect x="24" y="296" width="190" height="64" rx="10"/>
+  </g>
+  <g font-size="13" font-weight="700" fill="#0f172a">
+    <text x="40" y="136">schema scm</text>
+    <text x="40" y="238">schema mdm</text>
+    <text x="40" y="320">schema inventory</text>
+  </g>
+  <g font-size="12" fill="#475569">
+    <text x="40" y="156">POs, delivery orders, step events,</text>
+    <text x="40" y="172">online fulfilment, DC labour, SLA</text>
+    <text x="40" y="258">DCs, suppliers, brands, transporters</text>
+    <text x="40" y="340">stock movements (DC rows)</text>
+  </g>
+
+  <!-- scm job -->
+  <rect x="250" y="112" width="190" height="84" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="266" y="136" font-size="13" font-weight="700" fill="#0f172a">scm_* (12 tables)</text>
+  <g font-size="12" fill="#475569">
+    <text x="266" y="156">merge on keys, typed,</text>
+    <text x="266" y="172">bad rows to quarantine,</text>
+    <text x="266" y="188">DQ gate before gold</text>
+  </g>
+
+  <!-- core and inventory -->
+  <rect x="250" y="214" width="190" height="64" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="266" y="238" font-size="13" font-weight="700" fill="#0f172a">core job</text>
+  <text x="266" y="258" font-size="12" fill="#475569">dim_store, dim_product, dim_dc,</text>
+  <text x="266" y="272" font-size="12" fill="#475569">dim_supplier, dim_brand, dim_transporter</text>
+  <rect x="250" y="296" width="190" height="64" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="266" y="320" font-size="13" font-weight="700" fill="#0f172a">inventory job</text>
+  <text x="266" y="340" font-size="12" fill="#475569">fct_inventory_dc_stock_day</text>
+
+  <!-- gold -->
+  <g fill="#ffffff" stroke="#cbd5e1">
+    <rect x="476" y="112" width="190" height="84" rx="10"/>
+    <rect x="476" y="214" width="190" height="64" rx="10"/>
+    <rect x="476" y="296" width="190" height="64" rx="10"/>
+  </g>
+  <text x="492" y="136" font-size="13" font-weight="700" fill="#0f172a">5 fct_scm_* facts</text>
+  <g font-size="12" fill="#475569">
+    <text x="492" y="156">inbound, outbound, fulfilment,</text>
+    <text x="492" y="172">productivity (per day, zero-filled,</text>
+    <text x="492" y="188">last year *_py) · journey step</text>
+  </g>
+  <text x="492" y="238" font-size="13" font-weight="700" fill="#0f172a">gold.dim_*</text>
+  <text x="492" y="258" font-size="12" fill="#475569">joined by the metric views</text>
+  <text x="492" y="320" font-size="13" font-weight="700" fill="#0f172a">DC stock per day</text>
+  <text x="492" y="340" font-size="12" fill="#475569">closing stock, in and out</text>
+
+  <!-- metric views -->
+  <rect x="700" y="112" width="160" height="248" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="716" y="136" font-size="13" font-weight="700" fill="#0f172a">semantic.scm_*</text>
+  <g font-size="12" fill="#475569">
+    <text x="716" y="160">outbound_metrics</text>
+    <text x="716" y="180">inbound_metrics</text>
+    <text x="716" y="200">fulfillment_metrics</text>
+    <text x="716" y="220">productivity_metrics</text>
+    <text x="716" y="240">journey_metrics</text>
+    <text x="716" y="260">dc_stock_metrics</text>
+    <text x="716" y="296">fill rate, OTIF, lead times,</text>
+    <text x="716" y="312">POD, 24 h promise, DC cover</text>
+    <text x="716" y="334">region and cost = ABAC</text>
+  </g>
+
+  <!-- dashboard -->
+  <rect x="890" y="112" width="150" height="248" rx="10" fill="#fff7f3" stroke="#e0a084"/>
+  <text x="906" y="136" font-size="13" font-weight="700" fill="#0f172a">Supply Chain</text>
+  <g font-size="12" fill="#475569">
+    <text x="906" y="160">Overview</text>
+    <text x="906" y="180">Inbound</text>
+    <text x="906" y="200">Outbound &amp; transport</text>
+    <text x="906" y="220">DC stock &amp; productivity</text>
+    <text x="906" y="240">About</text>
+    <text x="906" y="272">filters: month, region,</text>
+    <text x="906" y="288">DC, month status</text>
+  </g>
+
+  <!-- arrows -->
+  <g stroke="#475569" stroke-width="1.6" fill="none" marker-end="url(#arrow)">
+    <path d="M214,154 H248"/>
+    <path d="M440,154 H474"/>
+    <path d="M214,246 H248"/>
+    <path d="M214,328 H248"/>
+    <path d="M440,246 H474"/>
+    <path d="M440,328 H474"/>
+    <path d="M666,154 H698"/>
+    <path d="M666,246 H698"/>
+    <path d="M666,328 H698"/>
+    <path d="M860,236 H888"/>
+  </g>
+
+  <rect x="24" y="388" width="1016" height="62" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="40" y="410" font-size="12" font-weight="700" fill="#0f172a">Run order each day (UTC)</text>
+  <text x="40" y="428" font-size="12" fill="#475569">core 05:45, sales 06:00, inventory 06:30, then scm 06:40. scm reads core's dimensions and inventory's DC stock fact, never their silver.</text>
+  <text x="40" y="444" font-size="12" fill="#475569">Purchase orders, DC stock and DC labour have no region (a DC serves several regions); deliveries to stores and store-fulfilled online orders do.</text>
+</svg>

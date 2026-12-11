@@ -27,7 +27,12 @@ DIMENSIONS = {
         "case_size",
     },
     "dim_date": {"date", "month", "year", "quarter", "iso_week", "day_of_week", "ly_date"},
+    "dim_dc": {"dc_id", "dc_name", "city", "regions", "capacity_units_day"},
+    "dim_supplier": {"supplier_id", "supplier_name", "lead_time_days"},
+    "dim_brand": {"brand_id", "brand_name", "supplier_id", "supplier_name"},
+    "dim_transporter": {"transporter_id", "transporter_name", "cities"},
 }
+STATIC = {"dim_date", "dim_dc", "dim_supplier", "dim_brand", "dim_transporter"}  # no SCD2
 SCD2 = {"valid_from", "valid_to", "is_current"}
 
 
@@ -46,7 +51,7 @@ def test_gold_holds_exactly_the_contracted_dimensions(project_dir):
     assert set(gold) == set(DIMENSIONS)
     for name, columns in DIMENSIONS.items():
         sql = (registry.base_dir / gold[name].sql).read_text(encoding="utf-8")
-        expected = columns | (SCD2 if name != "dim_date" else set())
+        expected = columns | (SCD2 if name not in STATIC else set())
         missing = [c for c in expected if c not in sql]
         assert not missing, (name, missing)
 
@@ -76,6 +81,10 @@ def test_bronze_reads_mdm_and_old_pos_tables_are_retired(project_dir):
     assert {t["target"]: t["load"] for t in sources["tables"]} == {
         "core_mdm_stores": "update",
         "core_mdm_products": "update",
+        "core_mdm_distribution_centers": "update",
+        "core_mdm_suppliers": "update",
+        "core_mdm_brands": "update",
+        "core_mdm_transporters": "update",
     }
     registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
     assert {r.name for r in registry.retire} == {"core_pos_stores", "core_pos_products"}

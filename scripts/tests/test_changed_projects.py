@@ -93,4 +93,14 @@ def test_consumers_deploy_after_producers():
         "finance",
         "inventory",
     ]
+    # scm reads core's dimensions and inventory's DC stock fact: after both, before the
+    # projects that check or monitor what the domains produce.
+    assert deploy_order(["platform_ops", "scm", "governance", "inventory", "core", "sales"]) == [
+        "core",
+        "sales",
+        "inventory",
+        "scm",
+        "governance",
+        "platform_ops",
+    ]
     assert deploy_order(["sales"]) == ["sales"]

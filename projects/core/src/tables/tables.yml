@@ -61,6 +61,45 @@ tables:
     expect_or_fail:
       product_id_present: product_id IS NOT NULL
 
+  # Supply-chain master data (phase 4): current state, no history.
+  - name: core_dcs
+    layer: silver
+    comment: Distribution centres, one row per DC, with the regions it serves and its daily capacity in units.
+    sql: silver/core_dcs.sql
+    write: merge
+    keys: [dc_id]
+    expect_or_fail:
+      dc_id_present: dc_id IS NOT NULL
+      capacity_positive: capacity_units_day > 0
+
+  - name: core_suppliers
+    layer: silver
+    comment: Suppliers, one row per supplier, with the quoted lead time in days.
+    sql: silver/core_suppliers.sql
+    write: merge
+    keys: [supplier_id]
+    expect_or_fail:
+      supplier_id_present: supplier_id IS NOT NULL
+      lead_time_positive: lead_time_days > 0
+
+  - name: core_brands
+    layer: silver
+    comment: Brands, one row per brand, with the supplier that delivers it.
+    sql: silver/core_brands.sql
+    write: merge
+    keys: [brand_id]
+    expect_or_fail:
+      brand_id_present: brand_id IS NOT NULL
+
+  - name: core_transporters
+    layer: silver
+    comment: Transport companies, one row per transporter, with the cities they serve.
+    sql: silver/core_transporters.sql
+    write: merge
+    keys: [transporter_id]
+    expect_or_fail:
+      transporter_id_present: transporter_id IS NOT NULL
+
   # ------------------------------------------------------------------ gold (dimensions)
   # column_tags are the ABAC attributes (platform_common.governance): region rows are
   # filtered by the user's regions, unit cost masked unless the user may see costs.
@@ -85,6 +124,38 @@ tables:
     expect_or_fail:
       product_id_present: product_id IS NOT NULL
       category_present: category IS NOT NULL
+
+  - name: dim_dc
+    layer: gold
+    comment: Distribution centre dimension shared by every domain (name, city, regions served, daily capacity in units).
+    sql: gold/dim_dc.sql
+    write: replace
+    expect_or_fail:
+      dc_id_present: dc_id IS NOT NULL
+
+  - name: dim_supplier
+    layer: gold
+    comment: Supplier dimension shared by every domain (name, quoted lead time in days).
+    sql: gold/dim_supplier.sql
+    write: replace
+    expect_or_fail:
+      supplier_id_present: supplier_id IS NOT NULL
+
+  - name: dim_brand
+    layer: gold
+    comment: Brand dimension shared by every domain, with the supplier that delivers the brand.
+    sql: gold/dim_brand.sql
+    write: replace
+    expect_or_fail:
+      brand_id_present: brand_id IS NOT NULL
+
+  - name: dim_transporter
+    layer: gold
+    comment: Transport company dimension shared by every domain (name, cities served).
+    sql: gold/dim_transporter.sql
+    write: replace
+    expect_or_fail:
+      transporter_id_present: transporter_id IS NOT NULL
 
   - name: dim_date
     layer: gold

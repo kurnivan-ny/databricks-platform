@@ -1,0 +1,104 @@
+# Unity Catalog metric view: DC stock by DC, product category, product and day. The fact
+# gold.fct_inventory_dc_stock_day is built by the inventory project (it owns the stock
+# movements); SCM publishes the DC view, so scm runs after inventory.
+# Stock is semi-additive: averages over days (dc_avg_stock) or the latest day (dc_stock), never
+# a sum over days. Outflow = goods issued to stores + online sales served from the DC.
+# Stock value is confidential (masked by ABAC unless the user may see costs). DC-level: no region.
+# Last year: `compare:` generates *_py, *_yoy and *_yoy_pts (platform_common.metric_views).
+version: 1.1
+comment: >-
+  DC stock per DC, category and product: current and average stock, units received, issued to
+  stores and sold online, days of cover, stockout rate and turnover; stock value at cost is
+  confidential.
+source: ${catalog}.${gold_schema}.fct_inventory_dc_stock_day
+joins:
+  - name: dc
+    source: ${catalog}.${gold_schema}.dim_dc
+    "on": source.dc_id = dc.dc_id
+  - name: product
+    source: ${catalog}.${gold_schema}.dim_product
+    "on": source.product_id = product.product_id AND product.is_current
+
+dimensions:
+  - name: business_date
+    expr: business_date
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+  - name: dc_name
+    expr: dc.dc_name
+    display_name: DC
+  - name: category
+    expr: product.category
+    display_name: Category
+  - name: product_name
+    expr: product.product_name
+    display_name: Product
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: dc_received_units
+    expr: SUM(units_received)
+    compare: yoy
+    display_name: Units received (supplier)
+  - name: dc_issued_units
+    expr: SUM(units_issued)
+    compare: yoy
+    display_name: Units issued to stores
+  - name: dc_stock
+    expr: SUM(closing_stock) FILTER (WHERE is_latest)
+    compare: yoy
+    py_expr: SUM(closing_stock_py) FILTER (WHERE is_latest)
+    display_name: DC stock on hand (units)
+  - name: dc_stock_value
+    expr: SUM(stock_value) FILTER (WHERE is_latest)
+    compare: py
+    py_expr: SUM(stock_value_py) FILTER (WHERE is_latest)
+    display_name: DC stock value (cost)
+  - name: dc_stock_unit_days
+    expr: SUM(closing_stock)
+    display_name: DC stock unit-days
+  - name: dc_days
+    expr: COUNT(DISTINCT business_date)
+    compare: py
+    py_expr: COUNT(DISTINCT business_date) FILTER (WHERE closing_stock_py IS NOT NULL)
+    display_name: Days
+  - name: dc_item_days
+    expr: COUNT(1)
+    compare: py
+    py_expr: COUNT(1) FILTER (WHERE closing_stock_py IS NOT NULL)
+    display_name: DC-product-days
+  - name: dc_stockout_days
+    expr: COUNT(1) FILTER (WHERE closing_stock <= 0)
+    compare: py
+    py_expr: COUNT(1) FILTER (WHERE closing_stock_py <= 0)
+    display_name: Stockout DC-product-days
+  - name: dc_outflow_units
+    expr: SUM(units_issued) + SUM(units_sold_online)
+    compare: py
+    py_expr: SUM(units_issued_py) + SUM(units_sold_online_py)
+    display_name: Units out of the DC
+  - name: dc_avg_stock
+    expr: MEASURE(dc_stock_unit_days) / NULLIF(MEASURE(dc_days), 0)
+    compare: yoy
+    py_expr: SUM(closing_stock_py) / NULLIF(MEASURE(dc_days_py), 0)
+    display_name: Average DC stock (units)
+  - name: dc_avg_daily_outflow
+    expr: MEASURE(dc_outflow_units) / NULLIF(MEASURE(dc_days), 0)
+    compare: py
+    display_name: Average units out per day
+  - name: dc_days_of_cover
+    expr: MEASURE(dc_avg_stock) / NULLIF(MEASURE(dc_avg_daily_outflow), 0)
+    compare: yoy
+    display_name: DC days of cover
+  - name: dc_stockout_rate
+    expr: MEASURE(dc_stockout_days) / NULLIF(MEASURE(dc_item_days), 0)
+    compare: yoy_pts
+    display_name: DC stockout rate
+  - name: dc_turnover
+    expr: MEASURE(dc_outflow_units) / NULLIF(MEASURE(dc_avg_stock), 0)
+    compare: yoy
+    display_name: DC stock turnover

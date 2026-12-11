@@ -94,7 +94,11 @@ def test_gold_region_and_cost_columns_carry_abac_tags(project_dir):
 
 def test_reads_only_its_own_tables_and_core_dimensions(project_dir):
     """Other domains are read only through gold dim_* (core) - never their silver."""
-    allowed = {("gold_schema", "dim_store"), ("gold_schema", "dim_product")}
+    allowed = {
+        ("gold_schema", "dim_store"),
+        ("gold_schema", "dim_product"),
+        ("gold_schema", "dim_dc"),
+    }
     for sql_file in (project_dir / "src" / "tables").rglob("*.sql"):
         refs = set(
             re.findall(r"\$\{\w+\}\.\$\{(\w+)\}\.(\w+)", sql_file.read_text(encoding="utf-8"))

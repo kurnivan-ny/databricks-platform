@@ -1,0 +1,136 @@
+# Unity Catalog metric view: inbound KPIs (supplier POs received at the DCs) by DC, supplier,
+# product and PO day. Published as <catalog>.<semantic_schema>.scm_inbound_metrics.
+# Counts and ratios work on CLOSED lines (goods received); open lines only feed PO aging.
+# On time = goods receipt by the date the supplier promised; in full = received >= ordered.
+# DC-level data: no region, so no ABAC row scope.
+# Last year: `compare:` generates *_py (same DC, supplier, product and day one year earlier),
+# *_yoy and *_yoy_pts (platform_common.metric_views).
+version: 1.1
+comment: >-
+  Inbound KPIs per DC, supplier, product and PO day: received units, inbound lead time,
+  on-time and over-SLA lines, supplier OTIF, dock-to-stock, quantity accuracy, shortage and
+  over-receipt, and the age of open PO lines.
+source: ${catalog}.${gold_schema}.fct_scm_inbound_day
+joins:
+  - name: dc
+    source: ${catalog}.${gold_schema}.dim_dc
+    "on": source.dc_id = dc.dc_id
+  - name: supplier
+    source: ${catalog}.${gold_schema}.dim_supplier
+    "on": source.supplier_id = supplier.supplier_id
+  - name: product
+    source: ${catalog}.${gold_schema}.dim_product
+    "on": source.product_id = product.product_id AND product.is_current
+
+dimensions:
+  - name: po_date
+    expr: po_date
+    display_name: PO day
+  - name: month
+    expr: month
+    display_name: Month
+  - name: dc_name
+    expr: dc.dc_name
+    display_name: DC
+  - name: supplier_name
+    expr: supplier.supplier_name
+    display_name: Supplier
+  - name: category
+    expr: product.category
+    display_name: Category
+  - name: product_name
+    expr: product.product_name
+    display_name: Product
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  # ---- base measures (additive)
+  - name: po_lines
+    expr: SUM(po_lines)
+    compare: py
+    display_name: PO lines
+  - name: closed_lines
+    expr: SUM(closed_lines)
+    compare: py
+    display_name: Received PO lines
+  - name: po_qty_closed
+    expr: SUM(po_qty_closed)
+    compare: py
+    display_name: Ordered units (received lines)
+  - name: received_qty
+    expr: SUM(received_qty)
+    compare: yoy
+    display_name: Received units
+  - name: on_time_lines
+    expr: SUM(on_time_lines)
+    compare: py
+    display_name: Lines received by the promised date
+  - name: in_full_lines
+    expr: SUM(in_full_lines)
+    compare: py
+    display_name: Lines received in full
+  - name: otif_lines
+    expr: SUM(otif_lines)
+    compare: py
+    display_name: OTIF lines
+  - name: lead_hours
+    expr: SUM(lead_hours_sum)
+    compare: py
+    display_name: Hours from release to goods receipt
+  - name: dock_lines
+    expr: SUM(dock_lines)
+    compare: py
+    display_name: Lines with an arrival time
+  - name: dock_hours
+    expr: SUM(dock_hours_sum)
+    compare: py
+    display_name: Hours from arrival to goods receipt
+  - name: abs_diff_qty
+    expr: SUM(abs_diff_qty)
+    compare: py
+    display_name: Units off the PO (either way)
+  - name: shortage_qty
+    expr: SUM(shortage_qty)
+    compare: yoy
+    display_name: Shortage units
+  - name: over_receipt_qty
+    expr: SUM(over_receipt_qty)
+    compare: yoy
+    display_name: Over-received units
+  - name: open_lines
+    expr: SUM(open_lines)
+    display_name: Open PO lines
+  # ---- KPIs (ratios of sums)
+  - name: inbound_lead_time_days
+    expr: MEASURE(lead_hours) / NULLIF(MEASURE(closed_lines), 0) / 24
+    compare: yoy
+    display_name: Inbound lead time (days)
+  - name: inbound_on_time_pct
+    expr: MEASURE(on_time_lines) / NULLIF(MEASURE(closed_lines), 0)
+    compare: yoy_pts
+    display_name: Inbound on time
+  - name: inbound_over_sla_pct
+    expr: 1 - MEASURE(inbound_on_time_pct)
+    compare: yoy_pts
+    display_name: Inbound over SLA
+  - name: supplier_otif_pct
+    expr: MEASURE(otif_lines) / NULLIF(MEASURE(closed_lines), 0)
+    compare: yoy_pts
+    display_name: Supplier OTIF
+  - name: dock_to_stock_hours
+    expr: MEASURE(dock_hours) / NULLIF(MEASURE(dock_lines), 0)
+    compare: yoy
+    display_name: Dock-to-stock (hours)
+  - name: qty_accuracy_pct
+    expr: 1 - MEASURE(abs_diff_qty) / NULLIF(MEASURE(po_qty_closed), 0)
+    compare: yoy_pts
+    display_name: Quantity accuracy
+  - name: shortage_rate
+    expr: MEASURE(shortage_qty) / NULLIF(MEASURE(po_qty_closed), 0)
+    compare: yoy_pts
+    display_name: Shortage rate
+  - name: po_aging_days
+    expr: SUM(open_age_days_sum) / NULLIF(SUM(open_lines), 0)
+    display_name: PO aging (days)

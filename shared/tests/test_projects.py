@@ -54,10 +54,10 @@ def _entrypoint(project_dir: Path):
 
 
 def test_every_project_is_discovered():
-    assert {"sales", "inventory", "finance", "governance", "platform_ops"} <= {
+    assert {"sales", "inventory", "finance", "scm", "governance", "platform_ops"} <= {
         p.name for p in PROJECTS
     }
-    assert {"sales", "inventory", "finance"} <= {p.name for p in DATA_PROJECTS}
+    assert {"sales", "inventory", "finance", "scm"} <= {p.name for p in DATA_PROJECTS}
 
 
 @pytest.mark.parametrize("project_dir", PROJECTS, ids=_ids(PROJECTS))
