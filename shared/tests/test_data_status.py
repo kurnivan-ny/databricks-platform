@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from fakes import FakeSpark
 from platform_common.dashboards import build, data_status_datasets
@@ -49,3 +51,19 @@ def test_specs_can_ask_for_the_datasets():
     spec = {"datasets": [{"data_status": "sales"}], "pages": []}
     names = [d["name"] for d in build(spec)["datasets"]]
     assert names == ["data_freshness", "data_status"]
+
+
+def test_store_ops_gold_tables_map_to_the_store_ops_project():
+    """The refresh time of a project comes from tables named fct_/agg_<project>_*."""
+    sql = view_sql("prod")
+    assert "concat('^(fct_|agg_)?', p.project, '_')" in sql
+    pattern = re.compile("^(fct_|agg_)?store_ops_")
+    for table in (
+        "fct_store_ops_shift_day",
+        "fct_store_ops_labour_location_day",
+        "fct_store_ops_headcount_month",
+        "store_ops_shifts",
+    ):
+        assert pattern.match(table), table
+    for table in ("fct_sales_store_day", "dim_store", "fct_finance_store_month"):
+        assert not pattern.match(table), table

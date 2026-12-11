@@ -3,8 +3,8 @@
 A local-first CI/CD platform built on **Databricks Free Edition**, **Databricks
 Asset Bundles** and **GitHub Actions**.
 
-* Every project under `projects/` is an independent bundle, deployed separately: four
-  business projects (`sales`, `inventory`, `finance`, `scm`, `merchandising`, one dashboard each), `governance`
+* Every project under `projects/` is an independent bundle, deployed separately: six
+  business projects (`sales`, `inventory`, `finance`, `scm`, `merchandising`, `store_ops`, one dashboard each), `governance`
   (access control) and `platform_ops` (monitoring).
 * DEV and PROD share one workspace and are separated by Unity Catalog catalogs (`dev`,
   `prod`).
@@ -45,6 +45,7 @@ New here? Read **[How it works](docs/how-it-works.md)** to understand the platfo
 | [Merchandising project](projects/merchandising/README.md) | Promotion sales and uplift, markdowns, price changes, range breadth and GMROI from the Neon `merch` schema, the till and the stock |
 | [Inventory project](projects/inventory/README.md) | Stock on hand, days of cover, stockouts and turnover from the Neon back-office stock movements |
 | [SCM project](projects/scm/README.md) | Supply chain: inbound, outbound and transport, online fulfilment, DC labour and DC stock |
+| [Store Operations project](projects/store_ops/README.md) | Store labour, attendance, headcount and the P&L staff cost from the Neon `hr` schema |
 | [Governance project](projects/governance/README.md) | ABAC on `prod`: region row filter, cost mask, access table |
 | [Platform Ops project](projects/platform_ops/README.md) | The Platform Ops dashboard (ingestion, data quality, access & usage), SQL alerts, retention |
 

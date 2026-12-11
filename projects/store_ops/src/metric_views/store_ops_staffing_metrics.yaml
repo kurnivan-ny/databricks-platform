@@ -1,0 +1,90 @@
+# Unity Catalog metric view: store staffing against demand by store and work day. Published by
+# publish_metric_views as <catalog>.<semantic_schema>.store_ops_staffing_metrics.
+# The fact joins the store's labour hours and cost (store_ops shifts) to its net sales,
+# receipts and door-counter traffic (the sales fact fct_sales_store_day, STORE channel), so
+# productivity and conversion are ratios of sums over the same store-days.
+# Labour cost is confidential (masked by ABAC unless the user may see costs), and so is every
+# ratio built on it.
+# Last year: `compare:` generates *_py (same store and day one year earlier), *_yoy = relative
+# change and *_yoy_pts = change of a rate in points (platform_common.metric_views).
+version: 1.1
+comment: >-
+  Store labour against demand per store and day: hours worked, sales per labour hour, labour
+  cost as a share of sales (confidential), visitors and receipts per labour hour, and conversion.
+source: ${catalog}.${gold_schema}.fct_store_ops_labour_location_day
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: work_date
+    expr: work_date
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  # ---- base measures (additive)
+  - name: labour_hours
+    expr: SUM(worked_hours)
+    compare: yoy
+    display_name: Labour hours
+  - name: scheduled_hours
+    expr: SUM(scheduled_hours)
+    compare: py
+    display_name: Scheduled hours
+  - name: labour_cost
+    expr: SUM(labour_cost)
+    compare: yoy
+    display_name: Labour cost
+  - name: net_sales
+    expr: SUM(net_sales)
+    compare: yoy
+    display_name: Net sales
+  - name: transactions
+    expr: SUM(transactions)
+    compare: py
+    display_name: Transactions
+  - name: traffic
+    expr: SUM(traffic)
+    compare: py
+    display_name: Traffic
+  - name: units_sold
+    expr: SUM(units_sold)
+    compare: py
+    display_name: Units sold
+  # ---- KPIs (ratios of sums)
+  - name: sales_per_labour_hour
+    expr: MEASURE(net_sales) / NULLIF(MEASURE(labour_hours), 0)
+    compare: yoy
+    display_name: Sales per labour hour
+  - name: labour_cost_pct
+    expr: MEASURE(labour_cost) / NULLIF(MEASURE(net_sales), 0)
+    compare: yoy_pts
+    display_name: Labour cost % of sales
+  - name: traffic_per_labour_hour
+    expr: MEASURE(traffic) / NULLIF(MEASURE(labour_hours), 0)
+    compare: yoy
+    display_name: Visitors per labour hour
+  - name: transactions_per_labour_hour
+    expr: MEASURE(transactions) / NULLIF(MEASURE(labour_hours), 0)
+    compare: yoy
+    display_name: Transactions per labour hour
+  - name: conversion_rate
+    expr: MEASURE(transactions) / NULLIF(MEASURE(traffic), 0)
+    compare: yoy_pts
+    display_name: Conversion rate

@@ -181,3 +181,28 @@ year's count day.
 
 Lost units of online orders shipped from a DC are booked to `S900` and are not store stockouts,
 so they are not in this view.
+
+## Store operations and HR KPIs (store_ops project)
+
+Implemented once in the metric views `store_ops_shift_metrics`, `store_ops_staffing_metrics` and
+`store_ops_headcount_metrics` (`projects/store_ops/src/metric_views/`). Every ratio is a ratio of
+sums, and every KPI with `compare` has a last-year (`*_py`) and a change (`*_yoy` or `*_yoy_pts`)
+measure for the same store, role and calendar day (headcount: the same month). Stores only; DC
+labour is in the supply chain KPIs. Labour cost is confidential.
+
+| Group | KPI (measure) | Formula |
+|---|---|---|
+| Labour | Labour hours (`labour_hours`) | hours worked: actual end - actual start of WORKED shifts (overtime included) |
+| | Labour cost (`labour_cost`, confidential) | (hours worked + 0.5 x overtime hours) x hourly rate; the staff cost line of the finance P&L |
+| | Sales per labour hour (`sales_per_labour_hour`) | net sales (STORE channel) ÷ labour hours |
+| | Labour cost % of sales (`labour_cost_pct`, confidential) | labour cost ÷ net sales |
+| | Visitors per labour hour (`traffic_per_labour_hour`) | door-counter traffic ÷ labour hours |
+| | Conversion rate (`conversion_rate`) | transactions ÷ traffic (the sales definition, over the staffed store-days) |
+| Attendance | Schedule adherence (`schedule_adherence_pct`) | hours worked inside the planned window ÷ scheduled hours; absent and sick shifts count 0, a late start lowers it, overtime does not raise it (target 95 %) |
+| | Absenteeism (`absenteeism_pct`) | (ABSENT + SICK shifts) ÷ scheduled shifts (target 3 %) |
+| | Overtime (`overtime_pct`) | overtime hours ÷ hours worked |
+| | Late arrivals (`late_shift_rate`, `avg_late_minutes`) | WORKED shifts that started after the planned start ÷ worked shifts; minutes late ÷ late shifts |
+| People | Headcount (`headcount`) | employees on the payroll, averaged over the days of each month, then over the months selected |
+| | Joiners / leavers (`joiners`, `leavers`) | employees whose `hired_at` / `left_at` falls in the month |
+| | Staff turnover (`staff_turnover_pct`) | leavers x 12 ÷ the sum of the monthly average headcounts (annualised) |
+| | Trainings per employee (`trainings_per_employee`) | completed training courses ÷ headcount (the source has no training hours) |

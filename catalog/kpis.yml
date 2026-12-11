@@ -1014,32 +1014,154 @@ kpis:
   status: existing
   views:
   - scm_dc_stock_metrics
-- {name: labour_hours, domain: store_ops, label: Labour hours, definition: Hours worked in stores, formula: SUM(hours
-    worked), unit: hours, better: neutral, compare: yoy, owner_role: Head of Store Operations}
-- {name: sales_per_labour_hour, domain: store_ops, label: Sales per labour hour, definition: Net sales
-    per hour worked, formula: net_sales ÷ labour_hours, unit: usd, better: up, compare: yoy, owner_role: Head
-    of Store Operations}
-- {name: labour_cost_pct, domain: store_ops, label: Labour cost % of sales, definition: Store staff cost
-    as share of net sales, formula: staff_cost ÷ net_sales, unit: pct, better: down, compare: yoy_pts,
-  confidential: true, owner_role: Head of Store Operations}
-- {name: schedule_adherence_pct, domain: store_ops, label: Schedule adherence, definition: Share of scheduled
-    hours actually worked, formula: worked scheduled hours ÷ scheduled hours, unit: pct, better: up, compare: yoy_pts,
-  target: 0.95, owner_role: Head of Store Operations}
-- {name: absenteeism_pct, domain: store_ops, label: Absenteeism, definition: Share of scheduled shifts
-    missed, formula: absent shifts ÷ scheduled shifts, unit: pct, better: down, compare: yoy_pts, target: 0.03,
-  owner_role: Head of Store Operations}
-- {name: overtime_pct, domain: store_ops, label: Overtime, definition: Overtime hours as share of hours
-    worked, formula: overtime hours ÷ labour_hours, unit: pct, better: down, compare: yoy_pts, owner_role: Head
-    of Store Operations}
-- {name: headcount, domain: store_ops, label: Headcount, definition: Employees on the payroll at period
-    end, formula: COUNT(active employees) at period end, unit: count, better: neutral, compare: yoy, owner_role: Head
-    of Store Operations}
-- {name: staff_turnover_pct, domain: store_ops, label: Staff turnover, definition: Leavers in the last
-    12 months ÷ average headcount, formula: leavers ÷ avg headcount (12 months), unit: pct, better: down,
-  compare: yoy_pts, owner_role: Head of Store Operations}
-- {name: training_hours_per_employee, domain: store_ops, label: Training hours, definition: Training hours
-    per employee, formula: SUM(training hours) ÷ headcount, unit: hours, better: up, compare: yoy, owner_role: Head
-    of Store Operations}
+- name: labour_hours
+  domain: store_ops
+  label: Labour hours
+  definition: Hours worked in stores
+  formula: SUM(actual end - actual start) of worked shifts (overtime included)
+  unit: hours
+  better: neutral
+  compare: yoy
+  owner_role: Head of Store Operations
+  status: existing
+  views: &id_so_labour
+  - store_ops_staffing_metrics
+  - store_ops_shift_metrics
+- name: sales_per_labour_hour
+  domain: store_ops
+  label: Sales per labour hour
+  definition: Net sales per hour worked
+  formula: net_sales ÷ labour_hours
+  unit: usd
+  better: up
+  compare: yoy
+  owner_role: Head of Store Operations
+  status: existing
+  views:
+  - store_ops_staffing_metrics
+- name: labour_cost
+  domain: store_ops
+  label: Labour cost
+  definition: Store staff cost, the staff cost line of the finance P&L
+  formula: SUM((hours worked + 0.5 × overtime hours) × hourly rate)
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: Head of Store Operations
+  status: existing
+  views: *id_so_labour
+- name: labour_cost_pct
+  domain: store_ops
+  label: Labour cost % of sales
+  definition: Store staff cost as share of net sales
+  formula: labour_cost ÷ net_sales
+  unit: pct
+  better: down
+  compare: yoy_pts
+  confidential: true
+  owner_role: Head of Store Operations
+  status: existing
+  views:
+  - store_ops_staffing_metrics
+- name: traffic_per_labour_hour
+  domain: store_ops
+  label: Visitors per labour hour
+  definition: Door-counter visitors per hour worked
+  formula: traffic ÷ labour_hours
+  unit: ratio
+  better: neutral
+  compare: yoy
+  owner_role: Head of Store Operations
+  status: existing
+  views:
+  - store_ops_staffing_metrics
+- name: schedule_adherence_pct
+  domain: store_ops
+  label: Schedule adherence
+  definition: Share of scheduled hours actually worked inside the planned window
+  formula: worked scheduled hours ÷ scheduled hours (late start, early leave, absence reduce it; overtime does not count)
+  unit: pct
+  better: up
+  compare: yoy_pts
+  target: 0.95
+  owner_role: Head of Store Operations
+  status: existing
+  views:
+  - store_ops_shift_metrics
+- name: absenteeism_pct
+  domain: store_ops
+  label: Absenteeism
+  definition: Share of scheduled shifts missed (absent or sick)
+  formula: (absent + sick shifts) ÷ scheduled shifts
+  unit: pct
+  better: down
+  compare: yoy_pts
+  target: 0.03
+  owner_role: Head of Store Operations
+  status: existing
+  views:
+  - store_ops_shift_metrics
+- name: overtime_pct
+  domain: store_ops
+  label: Overtime
+  definition: Overtime hours as share of hours worked
+  formula: overtime hours ÷ labour_hours
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Store Operations
+  status: existing
+  views:
+  - store_ops_shift_metrics
+- name: late_shift_rate
+  domain: store_ops
+  label: Late arrivals
+  definition: Share of worked shifts that started after the planned start
+  formula: late shifts ÷ worked shifts
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Store Operations
+  status: existing
+  views:
+  - store_ops_shift_metrics
+- name: headcount
+  domain: store_ops
+  label: Headcount
+  definition: Employees on the payroll, averaged over the days of each month and the months selected
+  formula: SUM(monthly average headcount) ÷ months selected
+  unit: count
+  better: neutral
+  compare: yoy
+  owner_role: Head of Store Operations
+  status: existing
+  views:
+  - store_ops_headcount_metrics
+- name: staff_turnover_pct
+  domain: store_ops
+  label: Staff turnover
+  definition: Annualised leavers as share of average headcount
+  formula: leavers × 12 ÷ SUM(monthly average headcount)
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Store Operations
+  status: existing
+  views:
+  - store_ops_headcount_metrics
+- name: trainings_per_employee
+  domain: store_ops
+  label: Trainings per employee
+  definition: Completed training courses per employee (the source has no training hours)
+  formula: SUM(trainings completed) ÷ headcount
+  unit: ratio
+  better: up
+  compare: yoy
+  owner_role: Head of Store Operations
+  status: existing
+  views:
+  - store_ops_headcount_metrics
 - name: budget_net_sales
   domain: finance
   label: Budget

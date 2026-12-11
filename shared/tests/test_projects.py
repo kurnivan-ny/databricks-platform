@@ -58,6 +58,20 @@ def test_every_project_is_discovered():
         p.name for p in PROJECTS
     }
     assert {"sales", "inventory", "finance", "scm"} <= {p.name for p in DATA_PROJECTS}
+    assert "store_ops" in {p.name for p in DATA_PROJECTS}
+
+
+def _cron_minutes(project: str) -> int:
+    (job,) = project_jobs(REPO / "projects" / project).values()
+    _, minute, hour, *_ = job["schedule"]["quartz_cron_expression"].split()
+    return int(hour) * 60 + int(minute)
+
+
+def test_daily_schedules_follow_the_data_dependencies():
+    """A project runs after the projects whose gold it reads: store_ops reads core and sales,
+    finance reads sales and store_ops (its staff cost)."""
+    assert _cron_minutes("core") < _cron_minutes("sales") + 24 * 60  # core may run the day before
+    assert _cron_minutes("sales") < _cron_minutes("store_ops") < _cron_minutes("finance")
 
 
 @pytest.mark.parametrize("project_dir", PROJECTS, ids=_ids(PROJECTS))

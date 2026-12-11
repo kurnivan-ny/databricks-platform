@@ -28,6 +28,14 @@ def metric_view(project_dir):
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
+def entrypoint(project_dir):
+    path = project_dir / "src" / "jobs" / "entrypoint.py"
+    spec = importlib.util.spec_from_file_location("finance_entrypoint_checks", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def dashboard(project_dir):
     path = project_dir / "dashboards" / "finance_overview.lvdash.json"
     return json.loads(path.read_text(encoding="utf-8"))
@@ -103,9 +111,12 @@ def test_costs_and_profit_are_confidential_and_region_is_filtered(project_dir):
     assert not {"net_sales", "budget_net_sales"} & set(gold.column_tags)
 
 
-def test_reads_only_its_own_tables_and_the_sales_fact(project_dir):
+def test_reads_only_its_own_tables_and_the_sales_and_store_ops_facts(project_dir):
     """Other domains are read only through gold fct_* / dim_* - never their silver."""
-    allowed = {("gold_schema", "fct_sales_store_month")}
+    allowed = {
+        ("gold_schema", "fct_sales_store_month"),
+        ("gold_schema", "fct_store_ops_labour_location_day"),
+    }
     for sql_file in (project_dir / "src" / "tables").rglob("*.sql"):
         text = sql_file.read_text(encoding="utf-8")
         for schema, table in re.findall(r"\$\{\w+\}\.\$\{(\w+)\}\.(\w+)", text):
@@ -144,3 +155,35 @@ def test_no_reference_to_the_retired_sales_tables(project_dir):
                 and "type: view}" not in line
             )
             assert not retired.search(text), path
+
+
+def test_staff_cost_comes_from_store_ops_and_booked_staff_rows_are_not_counted(project_dir):
+    """Phase 7: STAFF rows of finance.store_expenses are excluded from the P&L (no double
+    counting); staff cost is the store_ops labour cost, reconciled with the STAFF rows."""
+    sql = (project_dir / "src/tables/gold/fct_finance_store_month.sql").read_text(encoding="utf-8")
+    code = "\n".join(line for line in sql.splitlines() if not line.lstrip().startswith("--"))
+    assert "category <> 'STAFF'" in code
+    assert "category = 'STAFF'" not in code
+    assert "fct_store_ops_labour_location_day" in code
+    checks = {c.name: c for c in entrypoint(project_dir).build_checks("prod", "silver", "gold")}
+    assert {
+        "opex_equals_booked_expenses_plus_labour",
+        "staff_cost_equals_store_ops_labour_cost",
+        "store_ops_labour_equals_source_staff_expense",
+    } <= set(checks)
+    source = checks["store_ops_labour_equals_source_staff_expense"].sql
+    assert "category = 'STAFF'" in source and "FULL OUTER JOIN" in source
+    assert "`prod`.`gold`.`fct_store_ops_labour_location_day`" in source
+    assert "category <> 'STAFF'" in checks["opex_equals_booked_expenses_plus_labour"].sql
+
+
+def test_job_runs_after_store_ops(project_dir):
+    """finance reads store_ops gold: its schedule is later than store_ops' (06:20 UTC)."""
+    store_ops = project_jobs(project_dir.parent / "store_ops")["store_ops_daily"]
+    finance = project_jobs(project_dir)["finance_daily"]
+
+    def minutes(job):
+        _, minute, hour, *_ = job["schedule"]["quartz_cron_expression"].split()
+        return int(hour) * 60 + int(minute)
+
+    assert minutes(store_ops) < minutes(finance)

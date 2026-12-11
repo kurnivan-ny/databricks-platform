@@ -1,0 +1,118 @@
+# Table registry of the store_ops (store operations and HR) project, executed by
+# platform_common.tables. Logic lives in the SQL files (SELECT only); tables build top to bottom.
+# Write modes: merge (silver, on keys), replace (gold).
+#
+# Cross-project reads (declared, tested): core's dimension dim_store (current version, for the
+# region and to keep stores only) and the sales fact gold.fct_sales_store_day (net sales,
+# receipts, units, traffic). Other domains are read only through gold dim_* / fct_*
+# (docs/data-contracts.md), never their silver. The job runs after core and sales (06:20 UTC)
+# and before finance, which reads fct_store_ops_labour_location_day for the P&L staff cost.
+#
+# Personal data: hr.employees has full_name, email and phone. They stay in bronze; silver and
+# gold carry employee_id, role, contract and store only. hourly_rate and labour_cost are
+# confidential (ABAC mask without cost access).
+#
+# Gold facts have one row per key and DAY (month for headcount), zero-filled from the first to the
+# latest day, with additive measures; every ratio KPI is a ratio of two sums computed in the
+# metric views. prior_year adds <column>_py (same keys, same day one year earlier). Region (row
+# scope) is on every fact.
+
+settings:
+  catalog: catalog
+  schemas:
+    bronze: bronze_schema
+    silver: silver_schema
+    gold: gold_schema
+
+tables:
+  # Bronze is loaded from Neon over JDBC by the ingest task (src/ingestion/sources.yml).
+
+  # ------------------------------------------------------------------ silver (clean)
+  - name: store_ops_employees
+    layer: silver
+    comment: One row per employee (store and DC staff) with role, contract, store or DC, hourly rate and hire and leave date. No name, e-mail or phone (personal data stays in bronze).
+    sql: silver/store_ops_employees.sql
+    write: merge
+    keys: [employee_id]
+    column_tags:
+      hourly_rate: {sensitivity: confidential}
+    expect_or_drop:
+      known_contract: contract IN ('FULL', 'PART')
+      positive_rate: hourly_rate > 0
+      left_after_hire: left_at IS NULL OR left_at >= hired_at
+    expect_or_fail:
+      key_present: employee_id IS NOT NULL AND location_id IS NOT NULL
+
+  - name: store_ops_shifts
+    layer: silver
+    comment: One row per employee shift (store and DC) with planned and actual times, status WORKED, ABSENT or SICK, and overtime hours.
+    sql: silver/store_ops_shifts.sql
+    write: merge
+    keys: [shift_id]
+    expect_or_drop:
+      known_status: status IN ('WORKED', 'ABSENT', 'SICK')
+      planned_end_after_start: planned_end > planned_start
+      overtime_not_negative: overtime_hours >= 0
+      worked_has_actual_times: status <> 'WORKED' OR (actual_start IS NOT NULL AND actual_end IS NOT NULL AND actual_end > actual_start)
+    expect_or_fail:
+      key_present: shift_id IS NOT NULL AND employee_id IS NOT NULL AND work_date IS NOT NULL
+
+  - name: store_ops_trainings
+    layer: silver
+    comment: One row per completed training course of an employee.
+    sql: silver/store_ops_trainings.sql
+    write: merge
+    keys: [training_id]
+    expect_or_fail:
+      key_present: training_id IS NOT NULL AND employee_id IS NOT NULL
+
+  # ------------------------------------------------------------------ gold (measures)
+  - name: fct_store_ops_shift_day
+    layer: gold
+    comment: Store shifts per store, role and work day (zero-filled) with scheduled and worked hours, absence, sickness, lateness, overtime and labour cost, with last year (*_py). Keys, measures and region only; store attributes in gold.dim_store. No personal data.
+    sql: gold/fct_store_ops_shift_day.sql
+    write: replace
+    prior_year:
+      keys: [store_id, role]
+      date: work_date
+      offset: 12 months
+      columns: [scheduled_shifts, worked_shifts, absent_shifts, sick_shifts, late_shifts, late_minutes, overtime_shifts, scheduled_hours, worked_hours, on_plan_hours, overtime_hours, paid_hours, labour_cost]
+    column_tags:
+      region: {row_scope: region}
+      labour_cost: {sensitivity: confidential}
+      labour_cost_py: {sensitivity: confidential}
+    expect_or_fail:
+      scheduled_shifts_present: scheduled_shifts IS NOT NULL
+      shifts_add_up: scheduled_shifts = worked_shifts + absent_shifts + sick_shifts
+
+  - name: fct_store_ops_labour_location_day
+    layer: gold
+    comment: Store labour against demand per store and work day (zero-filled) with scheduled and worked hours, labour cost and the net sales, receipts, units and traffic from the sales fact, with last year (*_py). The P&L staff cost of finance is the monthly sum of labour_cost.
+    sql: gold/fct_store_ops_labour_location_day.sql
+    write: replace
+    prior_year:
+      keys: [store_id]
+      date: work_date
+      offset: 12 months
+      columns: [scheduled_hours, worked_hours, paid_hours, labour_cost, net_sales, transactions, units_sold, traffic]
+    column_tags:
+      region: {row_scope: region}
+      labour_cost: {sensitivity: confidential}
+      labour_cost_py: {sensitivity: confidential}
+    expect_or_fail:
+      worked_hours_present: worked_hours IS NOT NULL
+
+  - name: fct_store_ops_headcount_month
+    layer: gold
+    comment: Store headcount, joiners, leavers and completed trainings per store and month (zero-filled), with last year (*_py). Counts only, no personal data.
+    sql: gold/fct_store_ops_headcount_month.sql
+    write: replace
+    prior_year:
+      keys: [store_id]
+      date: month
+      offset: 12 months
+      columns: [headcount_avg, headcount_end, joiners, leavers, trainings_completed]
+    column_tags:
+      region: {row_scope: region}
+    expect_or_fail:
+      headcount_present: headcount_avg IS NOT NULL

@@ -1,0 +1,119 @@
+# Unity Catalog metric view: store attendance and labour KPIs by store, role and work day.
+# Published by publish_metric_views as <catalog>.<semantic_schema>.store_ops_shift_metrics.
+# Star schema: the fact carries keys, additive measures and region (ABAC row filter); store
+# attributes come from core's current dim_store (join). No personal data: employees are only
+# counted (shifts and hours per store and role).
+# Every ratio is a ratio of two sums, so it is right at any level (store, role, month, total).
+# Labour cost is confidential (masked by ABAC unless the user may see costs).
+# Last year: `compare:` generates *_py (same store, role and day one year earlier), *_yoy =
+# relative change and *_yoy_pts = change of a rate in points (platform_common.metric_views).
+version: 1.1
+comment: >-
+  Store shifts per store, role and day: hours worked, schedule adherence, absenteeism, late
+  arrivals, overtime and labour cost (confidential).
+source: ${catalog}.${gold_schema}.fct_store_ops_shift_day
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: work_date
+    expr: work_date
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: role
+    expr: role
+    display_name: Role
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  # ---- base measures (additive)
+  - name: scheduled_shifts
+    expr: SUM(scheduled_shifts)
+    compare: yoy
+    display_name: Scheduled shifts
+  - name: worked_shifts
+    expr: SUM(worked_shifts)
+    compare: yoy
+    display_name: Worked shifts
+  - name: missed_shifts
+    expr: SUM(absent_shifts) + SUM(sick_shifts)
+    compare: yoy
+    py_expr: SUM(absent_shifts_py) + SUM(sick_shifts_py)
+    display_name: Missed shifts (absent or sick)
+  - name: late_shifts
+    expr: SUM(late_shifts)
+    compare: py
+    display_name: Late shifts
+  - name: late_minutes
+    expr: SUM(late_minutes)
+    compare: py
+    display_name: Minutes late
+  - name: overtime_shifts
+    expr: SUM(overtime_shifts)
+    compare: py
+    display_name: Shifts with overtime
+  - name: scheduled_hours
+    expr: SUM(scheduled_hours)
+    compare: yoy
+    display_name: Scheduled hours
+  - name: labour_hours
+    expr: SUM(worked_hours)
+    compare: yoy
+    py_expr: SUM(worked_hours_py)
+    display_name: Labour hours
+  - name: on_plan_hours
+    expr: SUM(on_plan_hours)
+    compare: py
+    display_name: Hours worked as planned
+  - name: overtime_hours
+    expr: SUM(overtime_hours)
+    compare: yoy
+    display_name: Overtime hours
+  - name: paid_hours
+    expr: SUM(paid_hours)
+    compare: py
+    display_name: Paid hours (overtime at 1.5x)
+  - name: labour_cost
+    expr: SUM(labour_cost)
+    compare: yoy
+    display_name: Labour cost
+  # ---- KPIs (ratios of sums)
+  - name: schedule_adherence_pct
+    expr: MEASURE(on_plan_hours) / NULLIF(MEASURE(scheduled_hours), 0)
+    compare: yoy_pts
+    display_name: Schedule adherence
+  - name: absenteeism_pct
+    expr: MEASURE(missed_shifts) / NULLIF(MEASURE(scheduled_shifts), 0)
+    compare: yoy_pts
+    display_name: Absenteeism
+  - name: overtime_pct
+    expr: MEASURE(overtime_hours) / NULLIF(MEASURE(labour_hours), 0)
+    compare: yoy_pts
+    display_name: Overtime
+  - name: late_shift_rate
+    expr: MEASURE(late_shifts) / NULLIF(MEASURE(worked_shifts), 0)
+    compare: yoy_pts
+    display_name: Late arrivals
+  - name: avg_late_minutes
+    expr: MEASURE(late_minutes) / NULLIF(MEASURE(late_shifts), 0)
+    compare: yoy
+    display_name: Minutes late per late shift
+  - name: labour_cost_per_hour
+    expr: MEASURE(labour_cost) / NULLIF(MEASURE(paid_hours), 0)
+    compare: yoy
+    display_name: Labour cost per paid hour

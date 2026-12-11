@@ -1,0 +1,79 @@
+# Unity Catalog metric view: store headcount, joiners, leavers, staff turnover and trainings by
+# store and month. Published by publish_metric_views as
+# <catalog>.<semantic_schema>.store_ops_headcount_metrics.
+# Counts only: no names, contacts or birth dates exist in gold. Store attributes come from
+# core's current dim_store (join).
+# Headcount is the average number of employees on the payroll over the days of the month,
+# averaged over the months selected (the monthly fact carries the average, so any period works).
+# Staff turnover is annualised: leavers x 12 / the sum of the monthly average headcounts, which is
+# leavers over 12 months / average headcount when 12 months are selected.
+# Last year: `compare:` generates *_py (same store, month one year earlier), *_yoy = relative
+# change and *_yoy_pts = change of a rate in points (platform_common.metric_views).
+version: 1.1
+comment: >-
+  Store headcount, joiners, leavers, annualised staff turnover and completed trainings per
+  store and month.
+source: ${catalog}.${gold_schema}.fct_store_ops_headcount_month
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  # ---- base measures (additive)
+  - name: headcount_months
+    expr: SUM(headcount_avg)
+    compare: py
+    display_name: Headcount months (sum of monthly averages)
+  - name: joiners
+    expr: SUM(joiners)
+    compare: yoy
+    display_name: Joiners
+  - name: leavers
+    expr: SUM(leavers)
+    compare: yoy
+    display_name: Leavers
+  - name: trainings_completed
+    expr: SUM(trainings_completed)
+    compare: yoy
+    display_name: Trainings completed
+  - name: months_in_period
+    expr: COUNT(DISTINCT month)
+    display_name: Months in the period
+  - name: months_with_last_year
+    expr: COUNT(DISTINCT month) FILTER (WHERE headcount_avg_py IS NOT NULL)
+    display_name: Months with last-year data
+  # ---- KPIs (ratios of sums)
+  - name: headcount
+    expr: MEASURE(headcount_months) / NULLIF(MEASURE(months_in_period), 0)
+    compare: yoy
+    py_expr: MEASURE(headcount_months_py) / NULLIF(MEASURE(months_with_last_year), 0)
+    display_name: Headcount
+  - name: staff_turnover_pct
+    expr: 12 * MEASURE(leavers) / NULLIF(MEASURE(headcount_months), 0)
+    compare: yoy_pts
+    display_name: Staff turnover (annualised)
+  - name: trainings_per_employee
+    expr: MEASURE(trainings_completed) / NULLIF(MEASURE(headcount), 0)
+    compare: yoy
+    display_name: Trainings per employee

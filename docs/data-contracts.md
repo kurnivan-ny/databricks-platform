@@ -197,7 +197,7 @@ same rows (`ON CONFLICT DO NOTHING`).
 | crm | `fct_crm_customer_month` (customer, month: spend, visits, RFM), `fct_crm_campaign` (campaign), `fct_crm_service_ticket` (ticket) |
 | inventory | `fct_inventory_stock_day` (store, product, date: stores only; DC stock is `fct_inventory_dc_stock_day`), **built (phase 8):** `fct_inventory_loss_day` (store, product, date: shrink, damage, count adjustments, cycle counts, lost sales, in-stock flag; one fact instead of the planned `fct_inventory_adjustment`, `fct_inventory_count` and `fct_inventory_lost_sales_day`, so every KPI has last year on one calendar) |
 | scm | **built (phase 4):** `fct_scm_inbound_day` (dc, supplier, product, PO day), `fct_scm_outbound_day` (dc, store, transporter, order day), `fct_scm_journey_step_day` (process, step, dc, day), `fct_scm_fulfillment_day` (location, type, order day), `fct_scm_productivity_day` (dc, area, brand, day). Planned order-level grains (PO line, DO, order) became **day grains** so last year can be compared; the order grain stays in silver. DC stock: `fct_inventory_dc_stock_day` (inventory project), read by the scm metric view `scm_dc_stock_metrics` |
-| store_ops | `fct_store_ops_shift_day` (employee, date), `fct_store_ops_labour_location_day` (location, date) |
+| store_ops | **built (phase 7):** `fct_store_ops_shift_day` (store, role, day), `fct_store_ops_labour_location_day` (store, day: labour hours and cost next to net sales, receipts and traffic from `fct_sales_store_day`), `fct_store_ops_headcount_month` (store, month). The planned employee-level grain is **not built**: gold stays at store/role level so no person is identifiable |
 | finance | `fct_finance_store_month` (store, month: full P&L), `fct_finance_dc_month` (dc, month), `fct_finance_working_capital_month` (location, month) |
 | forecasting | `fct_forecast_product_week` (store, product, week, model_version), `fct_forecast_accuracy_week` (store, product, week) |
 
@@ -248,5 +248,14 @@ Genie never show personal data. Only silver is masked, as a second line of defen
   from DC or store stock and every one has a `scm.fulfillment_orders` row.
 - Merchandising (phase 5): `fct_merchandising_sales_day` (store, product, day: promotion and markdown sales, closing stock, `*_py`) is added next to the three planned facts, because promo share, markdown % and GMROI need every sales day and last year. `fct_merchandising_price_change` is price-list level (no store, so no `region`). The tables use the project name as prefix (`merchandising_`, `fct_merchandising_`). Sales are read from `gold.fct_sales_product_day` (STORE channel: units, gross, discounts, returns, net sales, cogs, `promo_*`), never from sales silver; net sales and cogs are net of returns, as in the sales project. List-price sales and markdowns are approximated as units sold × the list price in force (price history) against the average price charged; promo funding = promo discounts × the funding % of the calendar promotion (deepest discount when promotions overlap). The promotion fact has one row per store, product and day and the baseline is a 28-day average until the forecast arrives (`forecast_baseline_units`).
 - Phase 8: `inventory.lost_sales.store_id` is the **selling** store, so lost units of online orders shipped from a DC are booked to `S900`; `fct_inventory_loss_day` (physical stores) leaves them out. Counts: `counted_qty - system_qty` equals the `COUNT_ADJ` movement booked for the line (`source_ref = count_id`); lines are 0 or 1 per store, product and day. `fct_sales_product_day` is not zero-filled (rows only where there was a sale or return).
+- **Phase 7 (hr, store_ops, finance).** `hr.shifts` and `hr.employees` also hold DC staff
+  (`location_id` is a DC); store_ops joins them out (DC labour is `scm.manpower_shifts`).
+  `hr` has no `is_deleted`: a leaver keeps the row with `left_at`. `hr.trainings` has no hours,
+  so the KPI is trainings per employee. `finance.store_expenses` **still has the `STAFF` rows**
+  (the simulator is unchanged; the contract's table above shows the end state): finance excludes
+  them from the P&L, takes staff cost from `fct_store_ops_labour_location_day` (hours worked + 0.5
+  x overtime, times the hourly rate) and reconciles the two per store and month in
+  `quality_checks`. Silver `store_ops_employees` omits the personal columns instead of masking
+  them, so no `sensitivity = pii` tag is needed for it (`hourly_rate` is tagged confidential).
 - The virtual online store `S900` has NULL region, city, area and DC; the DCs `DC01` and `DC02`
   exist only in `mdm.distribution_centers`.

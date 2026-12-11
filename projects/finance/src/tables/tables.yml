@@ -3,7 +3,13 @@
 # Cross-project read (declared, tested): the sales fact gold.fct_sales_store_month (net
 # sales, COGS, region, selling area), so finance revenue always equals sales revenue. Other
 # domains are read only through gold dim_* / fct_* (docs/data-contracts.md). The job runs
-# after core and sales_daily (06:45 UTC).
+# after core, sales_daily and store_ops_daily (06:45 UTC).
+#
+# Staff cost (phase 7): comes from gold.fct_store_ops_labour_location_day (store_ops: worked
+# hours + 0.5 x overtime, times the hourly rate, from hr.shifts), summed per store and month.
+# The STAFF rows the simulator still writes to finance.store_expenses are kept in silver (they
+# stay a faithful copy of the source) but are excluded from the P&L so staff is not counted
+# twice; quality_checks reconcile them with the store_ops labour cost.
 
 settings:
   catalog: catalog

@@ -1,0 +1,94 @@
+# Databricks Asset Bundle for the "store_ops" project (phase 7).
+# Deployed independently of other projects: scripts/bundle.sh store_ops <dev|prod> <command>
+bundle:
+  name: store_ops
+
+include:
+  - resources/*.yml
+
+# The daily job is defined in Python (resources/__init__.py -> platform_common.bundle),
+# so every project shares one definition. The CLI runs it with this interpreter.
+python:
+  venv_path: ../../.venv
+  resources:
+    - "resources:load_resources"
+
+sync:
+  # Ship the shared Python package with the bundle (files land under
+  # ${workspace.file_path}/projects/store_ops/... and .../shared/python/...).
+  paths:
+    - .
+    - ../../shared/python
+  exclude:
+    - tests/**
+
+variables:
+  catalog:
+    description: Unity Catalog catalog for this environment (dev or prod).
+  bronze_schema:
+    description: Schema for bronze tables (raw copies of the source systems).
+    default: bronze
+  silver_schema:
+    description: Schema for cleaned tables.
+    default: silver
+  gold_schema:
+    description: Schema for base-measure tables and metric views.
+    default: gold
+  semantic_schema:
+    description: Schema with the metric views business users and dashboards query.
+    default: semantic
+  ops_schema:
+    description: Schema for the ops tables (ingestion runs, watermarks, data quality).
+    default: ops
+  neon_secret_scope:
+    description: Secret scope with the read-only source login (host, database, user, password).
+  bronze_snapshot_from:
+    description: >-
+      Catalog to copy bronze from instead of reading the source (DEV: prod, a frozen
+      snapshot; tables PROD does not have yet are read from the source). Empty = source.
+    default: ""
+  warehouse_id:
+    description: SQL warehouse (Free Edition has exactly one).
+    lookup:
+      warehouse: Serverless Starter Warehouse
+  name_prefix:
+    description: Prefix for job and dashboard names. Empty in prod.
+    default: ""
+
+targets:
+  dev:
+    default: true
+    workspace:
+      root_path: /Workspace/databricks-platform/dev/${bundle.name}
+    permissions:
+      - level: CAN_MANAGE
+        group_name: users
+    presets:
+      trigger_pause_status: PAUSED
+      tags:
+        project: store_ops
+        environment: dev
+    variables:
+      catalog: dev
+      neon_secret_scope: neon-prod
+      bronze_snapshot_from: prod
+      name_prefix: "[dev] "
+
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/databricks-platform/prod/${bundle.name}
+    presets:
+      tags:
+        project: store_ops
+        environment: prod
+    variables:
+      catalog: prod
+      neon_secret_scope: neon-prod
+    run_as:
+      user_name: ${workspace.current_user.userName}
+    permissions:
+      - level: CAN_MANAGE
+        user_name: ${workspace.current_user.userName}
+      - level: CAN_VIEW
+        group_name: users

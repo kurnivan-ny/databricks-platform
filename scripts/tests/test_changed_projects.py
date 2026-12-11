@@ -94,11 +94,20 @@ def test_consumers_deploy_after_producers():
         "governance",
         "platform_ops",
     ]
+    # finance reads store_ops' labour cost (and the other domains' gold): it comes after them
     assert deploy_order(["inventory", "core", "finance", "sales"]) == [
         "core",
         "sales",
-        "finance",
         "inventory",
+        "finance",
+    ]
+    assert deploy_order(["finance", "store_ops", "scm", "governance", "sales", "core"]) == [
+        "core",
+        "sales",
+        "scm",
+        "store_ops",
+        "finance",
+        "governance",
     ]
     # scm reads core's dimensions and inventory's DC stock fact: after both, before the
     # projects that check or monitor what the domains produce.

@@ -11,6 +11,6 @@ SELECT 7, 'Store-months with a budget',
        concat(CAST(COUNT(budget_net_sales) AS STRING), ' of ', CAST(COUNT(*) AS STRING))
 FROM ${catalog}.${gold_schema}.fct_finance_store_month
 UNION ALL
-SELECT 8, 'Refresh schedule', 'Daily at 06:45 UTC (job finance_daily), after sales_daily'
+SELECT 8, 'Refresh schedule', 'Daily at 06:45 UTC (job finance_daily), after sales_daily and store_ops_daily'
 UNION ALL
 SELECT 9, 'Source', 'finance_metrics (metric view, semantic schema)'
