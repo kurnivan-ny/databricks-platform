@@ -1,0 +1,85 @@
+# Unity Catalog metric view: member versus total sales by selling store, region, channel
+# and month.
+# Published by publish_metric_views as <catalog>.<semantic_schema>.crm_store_metrics.
+# Star schema: the fact carries keys, measures and region (ABAC row filter); store name and
+# city come from core's current dim_store (join).
+# Total sales are the sales project's net sales and receipts; member sales are the member
+# receipts of the sales project (same definition), so the share is a ratio of two sums.
+# Last year: `compare:` generates *_py (same store and channel, same calendar days one
+# year earlier), *_yoy = relative change and *_yoy_pts = change of a rate in points
+# (platform_common.metric_views).
+version: 1.1
+comment: >-
+  Member sales share of net sales, member and non-member net sales and average
+  transaction value (ATV), by selling store, region, channel and month. Online orders
+  book to the fulfilling store or the virtual store S900 Online.
+source: ${catalog}.${gold_schema}.fct_crm_store_month
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: channel
+    expr: channel
+    display_name: Channel
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: total_net_sales
+    expr: SUM(total_net_sales)
+    compare: yoy
+    display_name: Net sales (all customers)
+  - name: total_transactions
+    expr: SUM(total_transactions)
+    compare: py
+    display_name: Transactions (all customers)
+  - name: member_net_sales
+    expr: SUM(member_net_sales)
+    compare: yoy
+    display_name: Member net sales
+  - name: member_transactions
+    expr: SUM(member_transactions)
+    compare: yoy
+    display_name: Member transactions
+  - name: member_sales_share
+    expr: MEASURE(member_net_sales) / NULLIF(MEASURE(total_net_sales), 0)
+    compare: yoy_pts
+    display_name: Member sales share
+  - name: member_transaction_share
+    expr: MEASURE(member_transactions) / NULLIF(MEASURE(total_transactions), 0)
+    compare: yoy_pts
+    display_name: Member transaction share
+  - name: member_atv
+    expr: MEASURE(member_net_sales) / NULLIF(MEASURE(member_transactions), 0)
+    compare: yoy
+    display_name: Member ATV
+  - name: non_member_net_sales
+    expr: MEASURE(total_net_sales) - MEASURE(member_net_sales)
+    compare: py
+    display_name: Non-member net sales
+  - name: non_member_transactions
+    expr: MEASURE(total_transactions) - MEASURE(member_transactions)
+    compare: py
+    display_name: Non-member transactions
+  - name: non_member_atv
+    expr: MEASURE(non_member_net_sales) / NULLIF(MEASURE(non_member_transactions), 0)
+    compare: yoy
+    display_name: Non-member ATV

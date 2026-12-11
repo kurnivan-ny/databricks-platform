@@ -322,6 +322,7 @@ def test_gold_facts_are_named_fct_and_read_the_dimensions(project_dir):
         "fct_sales_category_month",
         "fct_sales_product_day",  # phase 8
         "fct_sales_channel_month",  # phase 8
+        "fct_sales_member_txn",
     }
     sql = {n: (registry.base_dir / t.sql).read_text(encoding="utf-8") for n, t in gold.items()}
     assert "gold_schema}.dim_store" in sql["fct_sales_store_day"]

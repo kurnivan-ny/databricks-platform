@@ -54,10 +54,10 @@ def _entrypoint(project_dir: Path):
 
 
 def test_every_project_is_discovered():
-    assert {"sales", "inventory", "finance", "scm", "governance", "platform_ops"} <= {
+    assert {"sales", "inventory", "finance", "scm", "crm", "governance", "platform_ops"} <= {
         p.name for p in PROJECTS
     }
-    assert {"sales", "inventory", "finance", "scm"} <= {p.name for p in DATA_PROJECTS}
+    assert {"sales", "inventory", "finance", "scm", "crm"} <= {p.name for p in DATA_PROJECTS}
     assert "store_ops" in {p.name for p in DATA_PROJECTS}
 
 
@@ -213,3 +213,16 @@ def test_every_referenced_variable_is_defined(project_dir):
         for name in re.findall(r"\$\{var\.([A-Za-z_][A-Za-z0-9_]*)\}", path.read_text("utf-8"))
     }
     assert used <= defined, sorted(used - defined)
+
+
+PERSONAL_COLUMNS = ("full_name", "first_name", "last_name", "email", "phone", "birth_date")
+
+
+@pytest.mark.parametrize("project_dir", PROJECTS, ids=lambda p: p.name)
+def test_personal_data_stays_in_bronze(project_dir):
+    """No silver or gold SQL reads a personal column (decision: no pii tag, PII stays in
+    bronze); comments are ignored."""
+    for path in (project_dir / "src" / "tables").rglob("*.sql"):
+        text = re.sub(r"--[^\n]*", "", path.read_text(encoding="utf-8")).lower()
+        for column in PERSONAL_COLUMNS:
+            assert not re.search(rf"\b{column}\b", text), (project_dir.name, path.name, column)

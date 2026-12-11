@@ -1,0 +1,146 @@
+# Unity Catalog metric view: member base, member sales and loyalty points by home store,
+# region, tier and month.
+# Published by publish_metric_views as <catalog>.<semantic_schema>.crm_member_metrics.
+# Star schema: the fact carries keys, measures and region (ABAC row filter); the home store
+# and member attributes come from core's current dim_store and the crm dim_customer (joins).
+# Member counts are month-end stocks: the view averages them over the months in the filter
+# (members, active_members), so a one-month filter gives that month's count and a quarter
+# the average month, never a sum of stocks. New members, visits, sales and points are
+# flows and add up.
+# Points liability and outstanding points are confidential (ABAC mask).
+# Last year: `compare:` generates *_py (the same members one year earlier), *_yoy =
+# relative change and *_yoy_pts = change of a rate in points; `py_expr` where *_py cannot be
+# derived from `expr` (platform_common.metric_views). NULL = less than a year of data.
+version: 1.1
+comment: >-
+  Members, new members, active members (bought in 12 months), repeat rate and churn,
+  member sales and visits, loyalty points earned, redeemed and expired, outstanding points
+  and their value, by home store, region, tier and month. Tier is the tier held in the
+  month; current_tier is the tier today. All data is synthetic and pseudonymous.
+source: ${catalog}.${gold_schema}.fct_crm_customer_month
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.home_store_id = store.store_id AND store.is_current
+  - name: customer
+    source: ${catalog}.${gold_schema}.dim_customer
+    "on": source.customer_id = customer.customer_id AND customer.is_current
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_name
+    expr: store.store_name
+    display_name: Home store
+  - name: city
+    expr: store.city
+    display_name: Home city
+  - name: tier
+    expr: tier
+    display_name: Tier in month
+  - name: current_tier
+    expr: customer.tier
+    display_name: Tier today
+  - name: joined_month
+    expr: customer.joined_month
+    display_name: Joined month
+  - name: consent_marketing
+    expr: customer.consent_marketing
+    display_name: Marketing consent
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: months
+    expr: COUNT(DISTINCT month)
+    compare: py
+    py_expr: COUNT(DISTINCT month) FILTER (WHERE is_member_py IS NOT NULL)
+    display_name: Months
+  - name: member_months
+    expr: SUM(is_member)
+    compare: py
+    display_name: Member-months
+  - name: members
+    expr: MEASURE(member_months) / NULLIF(MEASURE(months), 0)
+    compare: yoy
+    display_name: Members (month-end average)
+  - name: new_members
+    expr: SUM(is_new_member)
+    compare: yoy
+    display_name: New members
+  - name: active_months
+    expr: COUNT(DISTINCT month) FILTER (WHERE active_12m IS NOT NULL)
+    compare: py
+    py_expr: COUNT(DISTINCT month) FILTER (WHERE active_12m_py IS NOT NULL)
+    display_name: Months with 12 months of history
+  - name: active_member_months
+    expr: SUM(active_12m)
+    compare: py
+    display_name: Active member-months
+  - name: active_members
+    expr: MEASURE(active_member_months) / NULLIF(MEASURE(active_months), 0)
+    compare: yoy
+    display_name: Active members (bought in 12 months)
+  - name: repeat_member_months
+    expr: SUM(is_repeat_12m)
+    compare: py
+    display_name: Repeat member-months
+  - name: repeat_rate
+    expr: MEASURE(repeat_member_months) / NULLIF(MEASURE(active_member_months), 0)
+    compare: yoy_pts
+    display_name: Repeat rate
+  - name: churned_members
+    expr: SUM(churned)
+    compare: py
+    display_name: Members lost
+  - name: churn_base_members
+    expr: SUM(churn_base)
+    compare: py
+    display_name: Active members a month earlier
+  - name: churn_rate
+    expr: MEASURE(churned_members) / NULLIF(MEASURE(churn_base_members), 0)
+    compare: yoy_pts
+    display_name: Churn rate (monthly)
+  - name: member_visits
+    expr: SUM(visits)
+    compare: yoy
+    display_name: Member visits
+  - name: member_net_sales
+    expr: SUM(net_sales)
+    compare: yoy
+    display_name: Member net sales
+  - name: points_earned
+    expr: SUM(points_earned)
+    compare: yoy
+    display_name: Points earned
+  - name: points_redeemed
+    expr: SUM(points_redeemed)
+    compare: yoy
+    display_name: Points redeemed
+  - name: points_expired
+    expr: SUM(points_expired)
+    display_name: Points expired
+  - name: redemption_rate
+    expr: MEASURE(points_redeemed) / NULLIF(MEASURE(points_earned), 0)
+    compare: yoy_pts
+    display_name: Redemption rate
+  - name: points_balance_months
+    expr: SUM(points_balance_end)
+    compare: py
+    display_name: Points balance (point-months)
+  - name: points_outstanding
+    expr: MEASURE(points_balance_months) / NULLIF(MEASURE(months), 0)
+    compare: yoy
+    display_name: Outstanding points (month-end average)
+  - name: points_liability
+    expr: MEASURE(points_outstanding) * 0.01
+    compare: yoy
+    display_name: Points liability (1 point = 0.01)

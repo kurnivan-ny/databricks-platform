@@ -12,6 +12,7 @@ How to read the business dashboards, and how to change them. Five minutes.
 | **Supply Chain** (`scm`) | Do suppliers deliver, and do stores and online customers get goods on time? | Overview · Inbound · Outbound & transport · DC stock & productivity · About |
 | **Merchandising & Pricing** (`merchandising`) | Do promotions, prices and range earn their keep? | Promotions · Pricing & range · About |
 | **Store Operations** (`store_ops`) | Are stores staffed right, and do people show up? | Labour & staffing · Attendance & schedule · People · About |
+| **Customer & Loyalty** (`crm`) | Who are our members, what share of sales do they make, how do campaigns and customer service perform? | Overview · Members & loyalty · Campaigns · Customer service · About |
 
 In DEV the names start with `[dev] `. The *Platform Ops* dashboard (ingestion, data quality,
 access) is for the platform team; see [Platform Ops](../projects/platform_ops/README.md).
@@ -37,7 +38,8 @@ access) is for the platform team; see [Platform Ops](../projects/platform_ops/RE
 | Region, Store | all | in PROD you only see the regions you have access to |
 | Category | all | Inventory and Merchandising (Sales has *Store type*) |
 | DC | all | Supply Chain only; Region applies to store-level data (deliveries, store-fulfilled online orders) |
-| Month status | *Closed month* | Inventory, Finance, Supply Chain and Merchandising; add *Month to date* to see the running month |
+| Month status | *Closed month* | Inventory, Finance, Supply Chain, Merchandising and Customer & Loyalty; add *Month to date* to see the running month |
+| Tier | all | Customer & Loyalty, member pages only (the tier the member held in the month) |
 
 **Why "Closed month"?** The running month is not finished: sales, costs and deliveries are
 still coming in, so trend lines would drop at the end. *Stock on hand* and *Stock value*
@@ -46,7 +48,7 @@ always show the latest day and ignore the month filters.
 ## Good to know
 
 * **Numbers agree everywhere.** Every KPI comes from a metric view (`sales_store_metrics`, `sales_category_metrics`,
-  `inventory_metrics`, `finance_metrics`, `scm_*_metrics`, `merchandising_*_metrics`), the same formula for dashboards, SQL and Genie.
+  `inventory_metrics`, `finance_metrics`, `scm_*_metrics`, `merchandising_*_metrics`, `crm_*_metrics`), the same formula for dashboards, SQL and Genie.
   Formulas: [KPI definitions](kpi-definitions.md) and each project README.
 * **Finance revenue = Sales revenue.** Finance reads net sales and COGS from the sales project,
   and a check fails the job if they differ.

@@ -1,0 +1,294 @@
+# DQX rules of the crm project (platform_common.dq): dq_silver runs bronze + silver
+# right after build_silver, data_quality runs gold. enforce: true (error rules in silver or
+# gold only) stops the job when the rule fails; bronze is report-only.
+# SCD2 "one current version": is_unique on [key, valid_to] with nulls_distinct: false.
+
+settings:
+  catalog: catalog
+  schemas:
+    bronze: bronze_schema
+    silver: silver_schema
+    gold: gold_schema
+
+tables:
+  # ------------------------------------------------------------------ bronze: source quality
+  - table: crm_customers
+    layer: bronze
+    checks:
+      - name: customer_id_unique
+        description: Each member appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [customer_id]}}
+      - name: valid_tier
+        description: Tier is BASIC, SILVER or GOLD
+        dimension: validity
+        criticality: error
+        check:
+          function: is_in_list
+          arguments: {column: tier, allowed: ["'BASIC'", "'SILVER'", "'GOLD'"]}
+      - name: erased_member_has_no_contact_data
+        description: A soft-deleted member (erasure request) has no e-mail or phone left
+        dimension: consistency
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: "NOT is_deleted OR (email IS NULL AND phone IS NULL)", msg: erased member still has contact data}}
+
+  - table: crm_loyalty_ledger
+    layer: bronze
+    checks:
+      - name: entry_id_unique
+        description: Each ledger entry appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [entry_id]}}
+      - name: points_sign_matches_type
+        description: EARN adds points; REDEEM, EXPIRE and REVERSAL take points away
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: "(entry_type = 'EARN' AND points > 0) OR (entry_type <> 'EARN' AND points < 0)", msg: points sign does not match entry_type}}
+
+  - table: crm_campaigns
+    layer: bronze
+    checks:
+      - name: campaign_id_unique
+        description: Each campaign appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [campaign_id]}}
+      - name: cost_not_negative
+        description: Campaign cost is zero or more
+        dimension: validity
+        criticality: error
+        check: {function: is_not_less_than, arguments: {column: cost, limit: 0}}
+
+  - table: crm_campaign_responses
+    layer: bronze
+    checks:
+      - name: campaign_member_unique
+        description: One response per campaign and member
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [campaign_id, customer_id]}}
+
+  - table: crm_service_tickets
+    layer: bronze
+    checks:
+      - name: ticket_id_unique
+        description: Each ticket appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [ticket_id]}}
+      - name: resolved_after_opened
+        description: A ticket is resolved after it was opened
+        dimension: consistency
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: "resolved_at IS NULL OR resolved_at >= opened_at", msg: ticket resolved before it was opened}}
+      - name: csat_only_when_resolved
+        description: A rating exists only on a resolved ticket
+        dimension: consistency
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: "csat IS NULL OR resolved_at IS NOT NULL", msg: CSAT rating on an open ticket}}
+
+  # ------------------------------------------------------------------ silver: after cleaning
+  - table: crm_customers
+    layer: silver
+    checks:
+      - name: customer_id_unique
+        description: One row per member after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [customer_id]}}
+      - name: home_store_exists
+        description: Every member's home store is a known store
+        dimension: integrity
+        criticality: warn
+        check:
+          function: foreign_key
+          arguments: {columns: [home_store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
+      - name: erased_has_date
+        description: An erased member has an erasure date
+        dimension: consistency
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: "NOT is_deleted OR erased_date IS NOT NULL", msg: erased member without erasure date}}
+
+  - table: crm_customers_history
+    layer: silver
+    checks:
+      - name: one_current_version
+        description: Each member has exactly one current version
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [customer_id, valid_to], nulls_distinct: false}}
+
+  - table: crm_loyalty_ledger
+    layer: silver
+    checks:
+      - name: entry_id_unique
+        description: One row per ledger entry after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [entry_id]}}
+      - name: member_exists
+        description: Every ledger entry belongs to a known member
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [customer_id], ref_columns: [customer_id], ref_table: "${catalog}.${silver_schema}.crm_customers"}
+
+  - table: crm_campaigns
+    layer: silver
+    checks:
+      - name: campaign_id_unique
+        description: One row per campaign after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [campaign_id]}}
+
+  - table: crm_campaign_responses
+    layer: silver
+    checks:
+      - name: campaign_exists
+        description: Every response belongs to a known campaign
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [campaign_id], ref_columns: [campaign_id], ref_table: "${catalog}.${silver_schema}.crm_campaigns"}
+      - name: member_exists
+        description: Every response belongs to a known member
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [customer_id], ref_columns: [customer_id], ref_table: "${catalog}.${silver_schema}.crm_customers"}
+
+  - table: crm_service_tickets
+    layer: silver
+    checks:
+      - name: ticket_id_unique
+        description: One row per ticket after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [ticket_id]}}
+      - name: store_exists
+        description: Every ticket belongs to a known store
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
+      - name: resolution_within_10_days
+        description: Resolution takes at most 10 days
+        dimension: accuracy
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: "resolution_hours IS NULL OR resolution_hours <= 240", msg: ticket open for more than 10 days}}
+
+  # ------------------------------------------------------------------ gold: business sanity
+  - table: dim_customer
+    layer: gold
+    checks:
+      - name: one_current_version
+        description: Each member has exactly one current version
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [customer_id, valid_to], nulls_distinct: false}}
+      - name: has_region
+        description: Every member's home store has a region
+        dimension: completeness
+        criticality: warn
+        check: {function: is_not_null, arguments: {column: region}}
+
+  - table: fct_crm_customer_month
+    layer: gold
+    checks:
+      - name: member_month_unique
+        description: One row per member and month
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [customer_id, month]}}
+      - name: balance_not_negative
+        description: A points balance never goes below zero
+        dimension: accuracy
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: points_balance_end >= 0, msg: negative points balance}}
+      - name: active_implies_member
+        description: Only members are active
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "active_12m IS NULL OR active_12m <= is_member", msg: active member that is not a member}}
+
+  - table: fct_crm_store_month
+    layer: gold
+    checks:
+      - name: store_month_channel_unique
+        description: One row per store, month and channel
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, month, channel]}}
+      - name: member_sales_within_total
+        description: Member net sales do not exceed total net sales
+        dimension: consistency
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: member_net_sales <= total_net_sales + 0.005, msg: member net sales above total net sales}}
+
+  - table: fct_crm_campaign
+    layer: gold
+    checks:
+      - name: campaign_region_unique
+        description: One row per campaign and region
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [campaign_id, region]}}
+      - name: opened_within_contacted
+        description: Opened is at most contacted
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: opened <= contacted, msg: more opens than contacted members}}
+
+  - table: fct_crm_campaign_month
+    layer: gold
+    checks:
+      - name: campaign_month_unique
+        description: One row per month, region, channel and segment
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [month, region, channel, segment]}}
+      - name: responded_within_contacted
+        description: Responders are at most the contacted members
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: responded <= contacted, msg: more responders than contacted members}}
+
+  - table: fct_crm_service_month
+    layer: gold
+    checks:
+      - name: service_month_unique
+        description: One row per store, month, channel and reason
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, month, channel, reason]}}
+      - name: rated_within_resolved
+        description: Only resolved tickets are rated
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: rated_tickets <= resolved_tickets, msg: rated tickets above resolved tickets}}

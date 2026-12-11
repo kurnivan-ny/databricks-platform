@@ -108,3 +108,14 @@ tables:
       region: {row_scope: region}
       cogs: {sensitivity: confidential}
       cogs_py: {sensitivity: confidential}
+
+  - name: fct_sales_member_txn
+    layer: gold
+    comment: One row per member receipt (sale or return with a customer_id) with net sales on the same definition as fct_sales_store_day. Pseudonymous customer key only; the crm project builds member KPIs from it.
+    sql: gold/fct_sales_member_txn.sql
+    write: replace
+    column_tags:
+      region: {row_scope: region}
+    expect_or_fail:
+      txn_id_present: txn_id IS NOT NULL AND customer_id IS NOT NULL
+      net_sales_reconciles: abs(net_sales - (gross_sales - discounts - returns)) < 0.005

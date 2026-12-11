@@ -1,0 +1,173 @@
+# Table registry of the crm project (members, loyalty, campaigns, customer service),
+# executed by platform_common.tables. Logic lives in the SQL files (SELECT only); tables
+# build top to bottom. Write modes: merge (silver, on keys), scd2 (history), replace (gold).
+#
+# Cross-project reads (declared, tested), gold only: core's gold.dim_store (current
+# version: home-store region) and the sales facts gold.fct_sales_store_day and
+# gold.fct_sales_member_txn (member receipts: net sales, visits). The job runs after core
+# and sales_daily.
+#
+# gold.dim_customer is built here, not in core: the data contract puts it in core, but a
+# project ingests one Neon schema and core's job reads only mdm. It moves to core with its
+# ingestion when core's job can read a second schema.
+#
+# Personal data (name, e-mail, phone, birth date) stays in bronze; silver and gold carry
+# customer_id and segment attributes only.
+
+settings:
+  catalog: catalog
+  schemas:
+    bronze: bronze_schema
+    silver: silver_schema
+    gold: gold_schema
+
+tables:
+  # Bronze is loaded from Neon over JDBC by the ingest task (src/ingestion/sources.yml):
+  # crm_customers, crm_loyalty_ledger, crm_campaigns, crm_campaign_responses,
+  # crm_service_tickets (Neon schema crm).
+
+  # ------------------------------------------------------------------ silver (clean)
+  - name: crm_customers
+    layer: silver
+    comment: One row per loyalty member without personal data (pseudonymous), with home store, city, current tier, join date, marketing consent and the soft-delete (erasure) flag.
+    sql: silver/crm_customers.sql
+    write: merge
+    keys: [customer_id]
+    expect_or_drop:
+      customer_id_present: customer_id IS NOT NULL
+      valid_tier: tier IN ('BASIC', 'SILVER', 'GOLD')
+      joined_at_present: joined_at IS NOT NULL
+    expect:
+      home_store_present: home_store_id IS NOT NULL
+
+  - name: crm_customers_history
+    layer: silver
+    comment: Member history (SCD Type 2), one row per member version with valid_from, valid_to and is_current. A new version opens when the tier, home store, city, consent or erasure flag changes.
+    sql: silver/crm_customers_history.sql
+    write: scd2
+    keys: [customer_id]
+    effective_from: updated_at
+    expect_or_fail:
+      customer_id_present: customer_id IS NOT NULL
+
+  - name: crm_loyalty_ledger
+    layer: silver
+    comment: One row per loyalty points movement. points is positive for EARN and negative for REDEEM, EXPIRE and REVERSAL; the balance of a member is the sum of their points.
+    sql: silver/crm_loyalty_ledger.sql
+    write: merge
+    keys: [entry_id]
+    expect_or_drop:
+      entry_id_present: entry_id IS NOT NULL
+      customer_id_present: customer_id IS NOT NULL
+      valid_entry_type: entry_type IN ('EARN', 'REDEEM', 'EXPIRE', 'REVERSAL')
+      sign_matches_type: (entry_type = 'EARN' AND points > 0) OR (entry_type <> 'EARN' AND points < 0)
+      business_date_present: business_date IS NOT NULL
+
+  - name: crm_campaigns
+    layer: silver
+    comment: One row per marketing campaign (EMAIL or SMS to a member segment) with send time and total cost.
+    sql: silver/crm_campaigns.sql
+    write: merge
+    keys: [campaign_id]
+    expect_or_drop:
+      campaign_id_present: campaign_id IS NOT NULL
+      valid_channel: channel IN ('EMAIL', 'SMS')
+      cost_not_negative: cost >= 0
+
+  - name: crm_campaign_responses
+    layer: silver
+    comment: One row per contacted member and campaign, written when the 7-day response window closes; converted_txn_id is the first receipt of the member inside the window.
+    sql: silver/crm_campaign_responses.sql
+    write: merge
+    keys: [campaign_id, customer_id]
+    expect_or_drop:
+      key_present: campaign_id IS NOT NULL AND customer_id IS NOT NULL
+      opened_present: opened IS NOT NULL
+
+  - name: crm_service_tickets
+    layer: silver
+    comment: One row per customer service ticket with open and resolve time, resolution hours and the CSAT rating (1-5, only once resolved). A ticket without a store books to the virtual store S900.
+    sql: silver/crm_service_tickets.sql
+    write: merge
+    keys: [ticket_id]
+    expect_or_drop:
+      ticket_id_present: ticket_id IS NOT NULL
+      valid_channel: channel IN ('STORE', 'ONLINE', 'PHONE')
+      valid_reason: reason IN ('RETURN', 'COMPLAINT', 'DELIVERY')
+      opened_at_present: opened_at IS NOT NULL
+      resolved_after_opened: resolved_at IS NULL OR resolved_at >= opened_at
+      valid_csat: csat IS NULL OR csat BETWEEN 1 AND 5
+
+  # ------------------------------------------------------------------ gold
+  # column_tags are the ABAC attributes (platform_common.governance): region rows are
+  # filtered by the user's regions, money-like columns masked unless the user may see costs.
+  - name: dim_customer
+    layer: gold
+    comment: Member dimension (SCD Type 2), pseudonymous (no name, e-mail, phone or birth date); join is_current for current attributes. region is the region of the home store.
+    sql: gold/dim_customer.sql
+    write: replace
+    column_tags:
+      region: {row_scope: region}
+    expect_or_fail:
+      customer_id_present: customer_id IS NOT NULL
+
+  - name: fct_crm_customer_month
+    layer: gold
+    comment: One row per member and month from the join month - member base (members, new, active in 12 months, repeat, churn), member sales (visits, net sales) and loyalty points (earned, redeemed, expired, reversed, balance), with last-year columns. Keys, measures and region only; attributes in gold.dim_customer / dim_store.
+    sql: gold/fct_crm_customer_month.sql
+    write: replace
+    column_tags:
+      region: {row_scope: region}
+      points_balance_end: {sensitivity: confidential}
+      points_balance_end_py: {sensitivity: confidential}
+    expect_or_fail:
+      customer_id_present: customer_id IS NOT NULL AND month IS NOT NULL
+      valid_tier: tier IN ('BASIC', 'SILVER', 'GOLD')
+
+  - name: fct_crm_store_month
+    layer: gold
+    comment: Member versus total net sales and receipts per selling store, month and channel, with like-for-like last year. Source of member sales share and member vs non-member average transaction value.
+    sql: gold/fct_crm_store_month.sql
+    write: replace
+    column_tags:
+      region: {row_scope: region}
+    expect_or_fail:
+      key_present: store_id IS NOT NULL AND month IS NOT NULL AND channel IS NOT NULL
+
+  - name: fct_crm_campaign
+    layer: gold
+    comment: Campaign results per campaign and region of the home store of the contacted members - contacted, opened, responded, attributed net sales and allocated cost. A campaign inside its 7-day response window has no contacted members yet.
+    sql: gold/fct_crm_campaign.sql
+    write: replace
+    column_tags:
+      region: {row_scope: region}
+      cost_allocated: {sensitivity: confidential}
+    expect_or_fail:
+      campaign_id_present: campaign_id IS NOT NULL
+      responded_within_contacted: responded <= contacted
+
+  - name: fct_crm_campaign_month
+    layer: gold
+    comment: Campaign results per month sent, region, channel and segment (contacted, opened, responded, attributed net sales, cost) rolled up from fct_crm_campaign, with like-for-like last year.
+    sql: gold/fct_crm_campaign_month.sql
+    write: replace
+    column_tags:
+      region: {row_scope: region}
+      cost_allocated: {sensitivity: confidential}
+      closed_cost: {sensitivity: confidential}
+      cost_allocated_py: {sensitivity: confidential}
+      closed_cost_py: {sensitivity: confidential}
+    expect_or_fail:
+      key_present: month IS NOT NULL AND channel IS NOT NULL
+      responded_within_contacted: responded <= contacted
+
+  - name: fct_crm_service_month
+    layer: gold
+    comment: Customer service tickets per store, month opened, channel and reason - volume, resolved, resolution hours, within SLA and CSAT ratings, with like-for-like last year.
+    sql: gold/fct_crm_service_month.sql
+    write: replace
+    column_tags:
+      region: {row_scope: region}
+    expect_or_fail:
+      key_present: store_id IS NOT NULL AND month IS NOT NULL
+      resolved_within_tickets: resolved_tickets <= tickets

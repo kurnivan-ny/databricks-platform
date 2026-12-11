@@ -238,3 +238,12 @@ tables:
         criticality: error
         check: {function: sql_expression, arguments: {expression: click_collect_transactions = 0 OR (channel = 'ONLINE' AND click_collect_transactions <= transactions), msg: click-and-collect receipts do not fit the channel}}
 
+  - table: fct_sales_member_txn
+    layer: gold
+    checks:
+      - name: txn_unique
+        description: One row per member receipt
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [txn_id]}}
