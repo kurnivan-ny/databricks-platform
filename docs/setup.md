@@ -76,12 +76,11 @@ databricks api post /api/2.1/tag-policies --json '{"tag_key": "row_scope", "valu
 
    ```sql
    CREATE ROLE lakehouse_ro WITH LOGIN PASSWORD '<24+ random characters>';
-   CREATE ROLE lakehouse_reader NOLOGIN;   -- only needed because migration V002 grants to it
    ```
 
    Make a password with `python -c "import secrets; print(secrets.token_urlsafe(24))"` and
-   keep it for step 4. The migrations later give `lakehouse_ro` `SELECT` on the schemas
-   `pos`, `inventory` and `finance`, nothing else.
+   keep it for step 4. The migrations later give `lakehouse_ro` `SELECT` on the simulator
+   schemas, nothing else.
 4. **Copy the writer connection string.** **Connect** → branch `main`, database `sales`,
    role `app_writer`, **connection pooling off**. It looks like
    `postgresql://app_writer:<password>@ep-<id>.us-east-2.aws.neon.tech/sales?sslmode=require`.
@@ -137,7 +136,7 @@ pull request, require the status check **Lint and unit tests**, block force push
    `seed` (history from `2025-01-01`). After that it runs `tick` every 2 hours
    by itself.
 2. **PROD.** **Actions → Deploy PROD → Run workflow** once per project, in this order:
-   `sales`, `inventory`, `finance`, `governance`, `platform_ops` (ref `main`). Approve each
+   `core`, `sales`, `inventory`, `finance`, `scm`, `merchandising`, `store_ops`, `crm`, `governance`, `platform_ops` (ref `main`). Approve each
    run. Later, every merge deploys only the projects it changes.
 3. **DEV.** **Actions → Deploy DEV → Run workflow** with `all`. Later, every pull request
    deploys its projects to DEV when CI is green.
@@ -152,9 +151,9 @@ pull request, require the status check **Lint and unit tests**, block force push
 
 | Check | Where | Good |
 |---|---|---|
-| Jobs ran | Databricks **Jobs & Pipelines** | `sales_daily`, `inventory_daily`, `finance_daily` succeeded |
+| Jobs ran | Databricks **Jobs & Pipelines** | every `<project>_daily` job succeeded |
 | Ingestion | *Platform Ops* dashboard → Ingestion | every source `SUCCESS` |
-| Dashboards | *Sales & Store Performance*, *Inventory*, *Finance* | KPI cards filled, LY shown |
+| Dashboards | every business dashboard (Sales, Inventory, Finance, Supply Chain, Merchandising, Store Operations) | KPI cards filled, LY shown |
 | Every dashboard query | the **Deploy PROD** run (its *Verify* step) | green; locally for DEV: `bash scripts/bundle.sh <project> dev verify` → `0 failures` |
 
 Something wrong? See [Troubleshooting](runbook.md#troubleshooting). Every secret, its

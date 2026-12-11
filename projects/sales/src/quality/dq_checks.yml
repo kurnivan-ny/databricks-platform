@@ -247,3 +247,33 @@ tables:
         criticality: error
         enforce: true
         check: {function: is_unique, arguments: {columns: [txn_id]}}
+
+  - table: fct_sales_store_month
+    layer: gold
+    checks:
+      - name: store_month_unique
+        description: One row per store and month
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, month]}}
+      - name: net_sales_reconciles
+        description: Net sales = gross sales - discounts - returns
+        dimension: consistency
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: abs(net_sales - (gross_sales - discounts - returns)) < 0.005, msg: net_sales does not reconcile}}
+
+  - table: fct_sales_category_month
+    layer: gold
+    checks:
+      - name: store_month_category_unique
+        description: One row per store, month and category
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, month, category]}}
+      - name: net_sales_reconciles
+        description: Net sales = gross sales - discounts - returns
+        dimension: consistency
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: abs(net_sales - (gross_sales - discounts - returns)) < 0.005, msg: net_sales does not reconcile}}

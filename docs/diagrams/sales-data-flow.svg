@@ -15,12 +15,12 @@
 
   <!-- main row -->
   <g font-size="12" fill="#475569" text-anchor="middle">
-    <rect x="24" y="112" width="120" height="88" rx="10" fill="#f8fafc" stroke="#64748b"/>
+    <rect x="24" y="112" width="120" height="88" rx="10" fill="#f8fafc" stroke="#94a3b8"/>
     <text x="84" y="146" font-size="13" font-weight="700" fill="#0f172a">Neon Postgres</text>
     <text x="84" y="168">pos schema</text>
     <text x="84" y="186">simulator writes</text>
 
-    <rect x="200" y="112" width="120" height="88" rx="10" fill="#f8fafc" stroke="#64748b"/>
+    <rect x="200" y="112" width="120" height="88" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
     <text x="260" y="146" font-size="13" font-weight="700" fill="#0f172a">JDBC ingest</text>
     <text x="260" y="168">sources.yml</text>
     <text x="260" y="186">watermarks</text>
@@ -28,7 +28,7 @@
     <rect x="376" y="112" width="120" height="88" rx="10" fill="#f6e7d8" stroke="#a0693a"/>
     <text x="436" y="146" font-size="13" font-weight="700" fill="#0f172a">Bronze</text>
     <text x="436" y="168">sales_pos tables</text>
-    <text x="436" y="186">append · merge · snapshot</text>
+    <text x="436" y="186">append · update</text>
 
     <rect x="552" y="112" width="120" height="88" rx="10" fill="#eceff4" stroke="#7b8494"/>
     <text x="612" y="146" font-size="13" font-weight="700" fill="#0f172a">Silver</text>
@@ -64,11 +64,11 @@
 
   <!-- second row -->
   <g font-size="12" fill="#475569" text-anchor="middle">
-    <rect x="200" y="248" width="120" height="56" rx="10" fill="#f8fafc" stroke="#64748b"/>
+    <rect x="200" y="248" width="120" height="56" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
     <text x="260" y="272" font-size="13" font-weight="700" fill="#0f172a">ops schema</text>
     <text x="260" y="292">runs · DQ results</text>
 
-    <rect x="376" y="248" width="120" height="56" rx="10" fill="#f8fafc" stroke="#64748b"/>
+    <rect x="376" y="248" width="120" height="56" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
     <text x="436" y="272" font-size="13" font-weight="700" fill="#0f172a">DQX checks</text>
     <text x="436" y="292">bronze → gold</text>
 
@@ -76,7 +76,7 @@
     <text x="612" y="272" font-size="13" font-weight="700" fill="#0f172a">Quarantine</text>
     <text x="612" y="292">*_quarantine</text>
 
-    <rect x="728" y="248" width="120" height="56" rx="10" fill="#f8fafc" stroke="#64748b"/>
+    <rect x="728" y="248" width="120" height="56" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
     <text x="788" y="272" font-size="13" font-weight="700" fill="#0f172a">Quality checks</text>
     <text x="788" y="292">vs Python ref</text>
 

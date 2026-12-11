@@ -10,14 +10,12 @@
   <text x="24" y="56" font-size="12" fill="#64748b">left: the layers · right: the one file that defines each layer</text>
 
   <!-- layer rows: y = 76 + i*76, h = 60 -->
-  <g fill="#f8fafc" stroke="#94a3b8">
-    <rect x="24" y="76" width="640" height="60" rx="10"/>
-    <rect x="24" y="152" width="640" height="60" rx="10"/>
-    <rect x="24" y="228" width="640" height="60" rx="10"/>
-    <rect x="24" y="304" width="640" height="60" rx="10"/>
-  </g>
-  <rect x="24" y="380" width="640" height="60" rx="10" fill="#eff6ff" stroke="#2563eb"/>
-  <rect x="24" y="456" width="640" height="60" rx="10" fill="#fff7f3" stroke="#e0a084"/>
+  <rect x="24" y="76" width="640" height="60" rx="10" fill="#f8fafc" stroke="#94a3b8"/>
+  <rect x="24" y="152" width="640" height="60" rx="10" fill="#f6e7d8" stroke="#a0693a"/>
+  <rect x="24" y="228" width="640" height="60" rx="10" fill="#eceff4" stroke="#7b8494"/>
+  <rect x="24" y="304" width="640" height="60" rx="10" fill="#fbf0c9" stroke="#b8901a"/>
+  <rect x="24" y="380" width="640" height="60" rx="10" fill="#e6eefc" stroke="#3563c9"/>
+  <rect x="24" y="456" width="640" height="60" rx="10" fill="#e7f6ee" stroke="#2a8c55"/>
 
   <g font-size="13" font-weight="700" fill="#0f172a">
     <text x="40" y="100">Neon sources</text>
@@ -58,7 +56,7 @@
     <text x="728" y="176">src/ingestion/sources.yml</text>
     <text x="728" y="252">tables.yml + dq_checks.yml</text>
     <text x="728" y="328">tables.yml (prior_year:) + SELECT files</text>
-    <text x="728" y="404">catalog/kpis.yml → metric views</text>
+    <text x="728" y="404">src/metric_views/*.yaml</text>
     <text x="728" y="480">dashboard spec YAML → JSON</text>
   </g>
   <g font-size="11" fill="#475569">

@@ -7,26 +7,26 @@
   </defs>
   <rect width="1064" height="400" rx="16" fill="#ffffff"/>
   <text x="24" y="40" font-size="18" font-weight="700" fill="#0f172a">CRM data flow</text>
-  <text x="24" y="60" font-size="12" fill="#64748b">job crm_daily · 07:00 UTC, after core_daily and sales_daily · same code for catalogs dev and prod</text>
+  <text x="24" y="60" font-size="12" fill="#64748b">job crm_daily runs after core_daily and sales_daily · same code for catalogs dev and prod</text>
 
   <g font-size="12" fill="#475569" text-anchor="middle">
     <!-- source -->
-    <rect x="24" y="110" width="130" height="120" rx="10" fill="#f8fafc" stroke="#64748b"/>
+    <rect x="24" y="110" width="130" height="120" rx="10" fill="#f8fafc" stroke="#94a3b8"/>
     <text x="89" y="142" font-size="13" font-weight="700" fill="#0f172a">Neon Postgres</text>
     <text x="89" y="164">crm schema</text>
     <text x="89" y="182">members, ledger,</text>
     <text x="89" y="198">campaigns, tickets</text>
 
     <!-- bronze -->
-    <rect x="204" y="110" width="140" height="120" rx="10" fill="#fff7ed" stroke="#c2410c"/>
+    <rect x="204" y="110" width="140" height="120" rx="10" fill="#f6e7d8" stroke="#a0693a"/>
     <text x="274" y="142" font-size="13" font-weight="700" fill="#0f172a">Bronze</text>
     <text x="274" y="164">raw copy over JDBC</text>
     <text x="274" y="182">update by updated_at</text>
     <text x="274" y="198">append by created_at</text>
-    <text x="274" y="216" fill="#b91c1c">personal data stays here</text>
+    <text x="274" y="216" fill="#a0693a">personal data stays here</text>
 
     <!-- silver -->
-    <rect x="394" y="110" width="150" height="120" rx="10" fill="#f1f5f9" stroke="#475569"/>
+    <rect x="394" y="110" width="150" height="120" rx="10" fill="#eceff4" stroke="#7b8494"/>
     <text x="469" y="142" font-size="13" font-weight="700" fill="#0f172a">Silver</text>
     <text x="469" y="164">typed, deduplicated</text>
     <text x="469" y="182">pseudonymous (no PII)</text>
@@ -34,7 +34,7 @@
     <text x="469" y="216">member history (SCD2)</text>
 
     <!-- gold -->
-    <rect x="594" y="84" width="200" height="232" rx="10" fill="#eff6ff" stroke="#2563eb"/>
+    <rect x="594" y="84" width="200" height="232" rx="10" fill="#fbf0c9" stroke="#b8901a"/>
     <text x="694" y="114" font-size="13" font-weight="700" fill="#0f172a">Gold</text>
     <text x="694" y="140">dim_customer</text>
     <text x="694" y="162">fct_crm_customer_month</text>
@@ -46,24 +46,25 @@
     <text x="694" y="298" fill="#64748b">and points masked (ABAC)</text>
 
     <!-- metric views -->
-    <rect x="844" y="110" width="196" height="120" rx="10" fill="#ecfdf5" stroke="#15803d"/>
-    <text x="942" y="142" font-size="13" font-weight="700" fill="#0f172a">Metric views</text>
-    <text x="942" y="164">crm_member_metrics</text>
-    <text x="942" y="180">crm_store_metrics</text>
-    <text x="942" y="196">crm_campaign_metrics</text>
-    <text x="942" y="212">crm_service_metrics</text>
+    <rect x="844" y="104" width="196" height="146" rx="10" fill="#e6eefc" stroke="#3563c9"/>
+    <text x="942" y="132" font-size="13" font-weight="700" fill="#0f172a">Metric views</text>
+    <text x="942" y="154">crm_member_metrics</text>
+    <text x="942" y="170">crm_store_metrics</text>
+    <text x="942" y="186">crm_campaign_metrics</text>
+    <text x="942" y="202">crm_campaign_detail_metrics</text>
+    <text x="942" y="218">crm_service_metrics</text>
   </g>
 
   <!-- upstream inputs -->
   <g font-size="12" fill="#475569" text-anchor="middle">
-    <rect x="594" y="340" width="200" height="40" rx="10" fill="#f8fafc" stroke="#64748b" stroke-dasharray="4 3"/>
+    <rect x="594" y="340" width="200" height="40" rx="10" fill="#ffffff" stroke="#c2410c" stroke-dasharray="4 3"/>
     <text x="694" y="357">from sales: fct_sales_member_txn,</text>
     <text x="694" y="372">fct_sales_store_day; core: dim_store</text>
   </g>
 
   <!-- dashboard -->
   <g font-size="12" fill="#475569" text-anchor="middle">
-    <rect x="844" y="290" width="196" height="90" rx="10" fill="#faf5ff" stroke="#7e22ce"/>
+    <rect x="844" y="290" width="196" height="90" rx="10" fill="#e7f6ee" stroke="#2a8c55"/>
     <text x="942" y="318" font-size="13" font-weight="700" fill="#0f172a">Customer &amp; Loyalty</text>
     <text x="942" y="338">Overview · Members &amp; loyalty</text>
     <text x="942" y="354">Campaigns · Customer service</text>

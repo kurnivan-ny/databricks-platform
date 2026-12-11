@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1064 520" width="1064" height="520" role="img" aria-label="Store operations data flow: the Neon hr schema (employees, shifts, trainings) is loaded by the store_ops job into bronze and silver; personal data stays in bronze. Three gold facts hold shifts per store, role and day, labour against sales and traffic per store and day, and headcount per store and month. The sales project publishes the sales fact and core publishes the store dimension. Three metric views feed the Store Operations dashboard. Finance reads the labour cost fact for the P&amp;L staff cost and reconciles it with the booked STAFF expense." font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1064 536" width="1064" height="536" role="img" aria-label="Store operations data flow: the Neon hr schema (employees, shifts, trainings) is loaded by the store_ops job into bronze and silver; personal data stays in bronze. Three gold facts hold shifts per store, role and day, labour against sales and traffic per store and day, and headcount per store and month. The sales project publishes the sales fact and core publishes the store dimension. Three metric views feed the Store Operations dashboard. Finance reads the labour cost fact for the P&amp;L staff cost and reconciles it with the booked STAFF expense." font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
   <title>Store operations data flow</title>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -8,9 +8,9 @@
       <path d="M0,0 L10,5 L0,10 z" fill="#c2410c"/>
     </marker>
   </defs>
-  <rect width="1064" height="520" rx="16" fill="#ffffff"/>
+  <rect width="1064" height="536" rx="16" fill="#ffffff"/>
   <text x="24" y="40" font-size="18" font-weight="700" fill="#0f172a">Store operations data flow</text>
-  <text x="24" y="60" font-size="12" fill="#64748b">one Neon source · store_ops job: 3 tables → 3 facts · sales and core inputs · 3 metric views · 1 dashboard · finance reads the labour cost</text>
+  <text x="24" y="60" font-size="12" fill="#64748b">one Neon source · store_ops job → gold facts · sales and core inputs · metric views · one dashboard · finance reads the labour cost</text>
 
   <!-- zone labels -->
   <g font-size="13" font-weight="700" fill="#0f172a">
@@ -40,11 +40,11 @@
   </g>
 
   <!-- store_ops job -->
-  <rect x="250" y="112" width="190" height="84" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
-  <text x="266" y="136" font-size="13" font-weight="700" fill="#0f172a">store_ops_* (3 tables)</text>
+  <rect x="250" y="112" width="190" height="84" rx="10" fill="#eceff4" stroke="#7b8494"/>
+  <text x="266" y="136" font-size="13" font-weight="700" fill="#0f172a">store_ops_* tables</text>
   <g font-size="12" fill="#475569">
     <text x="266" y="156">merge on keys, typed, bad rows</text>
-    <text x="266" y="172">to quarantine; names, e-mail and</text>
+    <text x="266" y="172">to quarantine; names, e-mail,</text>
     <text x="266" y="188">phone stay in bronze</text>
   </g>
 
@@ -57,12 +57,12 @@
   <text x="266" y="340" font-size="12" fill="#475569">ingests the STAFF rows</text>
 
   <!-- gold -->
-  <g fill="#ffffff" stroke="#cbd5e1">
+  <g fill="#fbf0c9" stroke="#b8901a">
     <rect x="476" y="112" width="190" height="84" rx="10"/>
     <rect x="476" y="214" width="190" height="64" rx="10"/>
     <rect x="476" y="296" width="190" height="64" rx="10"/>
   </g>
-  <text x="492" y="136" font-size="13" font-weight="700" fill="#0f172a">3 fct_store_ops_* facts</text>
+  <text x="492" y="136" font-size="13" font-weight="700" fill="#0f172a">fct_store_ops_* facts</text>
   <g font-size="12" fill="#475569">
     <text x="492" y="156">shift_day (store, role, day),</text>
     <text x="492" y="172">headcount_month · zero-filled,</text>
@@ -70,14 +70,14 @@
   </g>
   <text x="492" y="238" font-size="13" font-weight="700" fill="#0f172a">labour_location_day</text>
   <g font-size="12" fill="#475569">
-    <text x="492" y="258">hours and cost next to net sales,</text>
-    <text x="492" y="272">receipts and visitors per store-day</text>
+    <text x="492" y="256">labour hours and cost next</text>
+    <text x="492" y="272">to sales and visitors per day</text>
   </g>
   <text x="492" y="320" font-size="13" font-weight="700" fill="#0f172a">fct_finance_store_month</text>
   <text x="492" y="340" font-size="12" fill="#475569">staff_cost = labour cost</text>
 
   <!-- metric views -->
-  <rect x="700" y="112" width="160" height="248" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+  <rect x="700" y="112" width="160" height="248" rx="10" fill="#e6eefc" stroke="#3563c9"/>
   <text x="716" y="136" font-size="13" font-weight="700" fill="#0f172a">semantic.store_ops_*</text>
   <g font-size="12" fill="#475569">
     <text x="716" y="160">shift_metrics</text>
@@ -91,7 +91,7 @@
   </g>
 
   <!-- dashboard -->
-  <rect x="890" y="112" width="150" height="248" rx="10" fill="#fff7f3" stroke="#e0a084"/>
+  <rect x="890" y="112" width="150" height="248" rx="10" fill="#e7f6ee" stroke="#2a8c55"/>
   <text x="906" y="136" font-size="13" font-weight="700" fill="#0f172a">Store Operations</text>
   <g font-size="12" fill="#475569">
     <text x="906" y="160">Labour &amp; staffing</text>
@@ -119,10 +119,11 @@
     <path d="M440,328 H474" stroke-dasharray="5 4"/>
   </g>
 
-  <rect x="24" y="388" width="1016" height="102" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
-  <text x="40" y="410" font-size="12" font-weight="700" fill="#0f172a">Run order each day (UTC)</text>
-  <text x="40" y="428" font-size="12" fill="#475569">core 05:45, sales 06:00, store_ops 06:20, inventory 06:30, scm 06:40, then finance 06:45. store_ops reads core's store dimension and the sales fact, never sales silver.</text>
+  <rect x="24" y="388" width="1016" height="120" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="40" y="410" font-size="12" font-weight="700" fill="#0f172a">Run order each day</text>
+  <text x="40" y="428" font-size="12" fill="#475569">core and sales run first, then store_ops, and finance last. store_ops reads the store dimension and the sales fact, never sales silver.</text>
   <text x="40" y="450" font-size="12" font-weight="700" fill="#c2410c">Staff cost</text>
-  <text x="40" y="468" font-size="12" fill="#475569">Finance takes staff cost from labour_location_day (hours worked + 0.5 × overtime, times the hourly rate) and leaves the booked STAFF rows out of the P&amp;L, so staff is not counted twice.</text>
-  <text x="40" y="484" font-size="12" fill="#475569">A finance check compares the two per store and month (rounding only, 0.05 tolerance). Hourly rate and labour cost are confidential; no personal data reaches silver or gold.</text>
+  <text x="40" y="468" font-size="12" fill="#475569">Finance takes staff cost from labour_location_day (hours worked + overtime, times the hourly rate)</text>
+  <text x="40" y="484" font-size="12" fill="#475569">and leaves the booked STAFF rows out of the P&amp;L, so staff is not counted twice. A finance check compares the two.</text>
+  <text x="40" y="500" font-size="12" fill="#475569">Hourly rate and labour cost are confidential; no personal data reaches silver or gold.</text>
 </svg>

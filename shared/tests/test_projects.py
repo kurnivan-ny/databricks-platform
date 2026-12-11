@@ -72,6 +72,10 @@ def test_daily_schedules_follow_the_data_dependencies():
     finance reads sales and store_ops (its staff cost)."""
     assert _cron_minutes("core") < _cron_minutes("sales") + 24 * 60  # core may run the day before
     assert _cron_minutes("sales") < _cron_minutes("store_ops") < _cron_minutes("finance")
+    # inventory and merchandising read the sales product-day fact; merchandising also reads
+    # inventory stock; scm reads the inventory DC stock fact.
+    assert _cron_minutes("sales") < _cron_minutes("inventory") < _cron_minutes("scm")
+    assert _cron_minutes("inventory") < _cron_minutes("merchandising")
 
 
 @pytest.mark.parametrize("project_dir", PROJECTS, ids=_ids(PROJECTS))
@@ -226,3 +230,19 @@ def test_personal_data_stays_in_bronze(project_dir):
         text = re.sub(r"--[^\n]*", "", path.read_text(encoding="utf-8")).lower()
         for column in PERSONAL_COLUMNS:
             assert not re.search(rf"\b{column}\b", text), (project_dir.name, path.name, column)
+
+
+@pytest.mark.parametrize("project_dir", DATA_PROJECTS, ids=_ids(DATA_PROJECTS))
+def test_every_gold_fact_checks_its_grain_is_unique(project_dir):
+    """Each fct_* table has a uniqueness rule, so a join fan-out cannot double count silently."""
+    src = project_dir / "src"
+    registry = load_registry(src / "tables" / "tables.yml")
+    config = load_dq_config(src / "quality" / "dq_checks.yml", VALUES)
+    unique = {
+        table.table
+        for table in config.tables
+        for check in table.checks
+        if (check.get("check") or {}).get("function") == "is_unique"
+    }
+    facts = {t.name for t in registry.tables if t.layer == "gold" and t.name.startswith("fct_")}
+    assert facts <= unique, f"no is_unique rule for: {sorted(facts - unique)}"

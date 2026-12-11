@@ -2,8 +2,9 @@
 
 The agreed shape of the connected retail platform: which domain owns which data, what the
 Neon source looks like, how one simulated business day flows through it, and what each
-domain publishes in the lakehouse. Status: **phase 0 design**; phase 3 adapts core, sales,
-inventory and finance to the new source shape (other domains follow).
+domain publishes in the lakehouse. Status: the design of phase 0, kept up to date for the built domains (see
+*Deviations in the built simulator* at the end); `crm`, `forecasting` and `retail_overview`
+are not built yet.
 
 ![Domain map](diagrams/domain-map.svg)
 
@@ -32,7 +33,7 @@ Conventions for every table: `created_at`, `updated_at timestamptz` (trigger
 `lakehouse_ro` by the schema's migration. **Load** = how bronze reads it:
 *append* = insert-only, watermark `created_at`; *update* = mutable, watermark `updated_at`,
 merged on the key. Rows are estimated for 8 stores, 40 products, 3,000 members, 2 DCs and
-history from 2025-08-01 to 2026-12 (~500 days).
+history from 2025-01-01 (the row counts below are the original design estimates).
 
 Legend: **new** = new table, **changed** = existing table with changes, unmarked = unchanged.
 
@@ -143,7 +144,7 @@ Neon, otherwise reduce history or members.
 ## 3. The daily simulation loop
 
 One `tick` = one business day, in this order (the `seed` command runs it for every day since
-2025-08-01):
+2025-01-01):
 
 | # | Step | Writes |
 |---|---|---|

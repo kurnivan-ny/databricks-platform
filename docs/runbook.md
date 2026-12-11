@@ -86,7 +86,7 @@ runs against Neon only in PROD; watch the Platform Ops *Ingestion* page after a 
    deploys it again.
 
 Data is not rolled back. To restore a table, use Delta time travel, e.g.
-`RESTORE TABLE prod.gold.sales_store_monthly TO VERSION AS OF <n>`.
+`RESTORE TABLE prod.gold.fct_sales_store_month TO VERSION AS OF <n>`.
 
 ## Change tables, KPIs or the dashboard
 
@@ -160,18 +160,6 @@ Then put `lakehouse_ro` and its password in the Databricks secret scope
 (`databricks secrets put-secret neon-prod user --string-value lakehouse_ro`, and
 `... put-secret neon-prod password` at the prompt), and run `migrate`: migration V009 grants
 `lakehouse_ro` read access.
-
-The old console role `lakehouse_reader` is not used for logins, but migration V009 grants to it,
-so it must **exist** whenever `migrate` runs. Replace the console role (which inherits
-`neon_superuser`) with a harmless SQL role that cannot log in, and keep it:
-
-```sql
--- after deleting the console role lakehouse_reader, or on a brand-new database
-CREATE ROLE lakehouse_reader NOLOGIN;
-```
-
-If `migrate` fails with `role "lakehouse_reader" does not exist`, run that statement on the
-branch and re-run `migrate`.
 
 **Schemas** (`simulator/sql/V001`-`V009`): `pos` (stores, products, transactions, lines,
 traffic), `mdm` (master data), `merch` (prices, promotions, assortment), `crm` (customers,
@@ -372,8 +360,7 @@ for the tokens and both Neon passwords: [secrets.md](secrets.md#rotate).
 | `ingest_neon`: `SchemaDriftError … TYPE_CHANGED` | A source column changed type. Drop that bronze table and its `ops.ingestion_watermarks` row, then run with `--full-refresh --tables=<table>`. |
 | `ingest_neon`: `connection attempt failed` / timeout | Neon compute waking up or the secret scope points at a wrong host. Re-run; check `databricks secrets list-secrets neon-prod`. |
 | `ingest_neon`: `Secret does not exist with scope: neon-prod` | The scope or a key is missing. Create it ([setup guide](setup.md#4-databricks-secret-scope)). |
-| Simulator: `role "lakehouse_reader" does not exist` | The console role was deleted before `migrate`. Run `CREATE ROLE lakehouse_reader NOLOGIN;` on that Neon branch, then `migrate` again. |
-| Databricks: `permission denied for schema pos` | Migration V003 has not run on that branch (it grants `lakehouse_ro`). Run `migrate` for that target. |
+| Databricks: `permission denied for schema pos` | Migration V009 has not run on that branch (it grants `lakehouse_ro`). Run `migrate` for that target. |
 | `relation "pos.…" does not exist` from the simulator | The schema is missing on that Neon branch. Run the workflow with `migrate`, then `seed`. |
 | `pos.transactions is empty; run seed first` | `tick` needs history. Run `seed` once for that branch. |
 | `migration V… was edited after it was applied` | An applied SQL file changed. Revert it and add a new `V<NNN>__*.sql` instead. |

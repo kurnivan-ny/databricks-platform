@@ -10,8 +10,8 @@
   <text x="24" y="60" font-size="12" fill="#64748b">GitHub Actions + Databricks Asset Bundles · only changed projects deploy</text>
 
   <!-- lanes -->
-  <rect x="16" y="72" width="992" height="136" rx="12" fill="#f8fafc" stroke="#e2e8f0"/>
-  <rect x="16" y="240" width="992" height="136" rx="12" fill="#f8fafc" stroke="#e2e8f0"/>
+  <rect x="16" y="72" width="992" height="136" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>
+  <rect x="16" y="240" width="992" height="136" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>
   <g font-size="12" font-weight="700" fill="#64748b" letter-spacing="0.5">
     <text x="984" y="96" text-anchor="end">pull request → DEV · automatic</text>
     <text x="984" y="264" text-anchor="end">merge to main → PROD · manual approval</text>
@@ -24,12 +24,12 @@
     <text x="128" y="162">local development</text>
     <text x="128" y="180">pytest · ruff</text>
 
-    <rect x="296" y="112" width="176" height="80" rx="10" fill="#eef4ff" stroke="#3563c9"/>
+    <rect x="296" y="112" width="176" height="80" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
     <text x="384" y="142" font-size="13" font-weight="700" fill="#0f172a">CI · ci.yml</text>
     <text x="384" y="162">lint · unit tests</text>
     <text x="384" y="180">bundle validate</text>
 
-    <rect x="552" y="112" width="176" height="80" rx="10" fill="#eef4ff" stroke="#3563c9"/>
+    <rect x="552" y="112" width="176" height="80" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
     <text x="640" y="142" font-size="13" font-weight="700" fill="#0f172a">Deploy DEV</text>
     <text x="640" y="162">changed projects</text>
     <text x="640" y="180">deploy → run → verify</text>
@@ -42,12 +42,12 @@
 
   <!-- lane 2 boxes -->
   <g font-size="12" fill="#475569" text-anchor="middle">
-    <rect x="40" y="280" width="176" height="80" rx="10" fill="#eef4ff" stroke="#3563c9"/>
+    <rect x="40" y="280" width="176" height="80" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
     <text x="128" y="310" font-size="13" font-weight="700" fill="#0f172a">CI · ci.yml</text>
     <text x="128" y="330">lint · unit tests</text>
     <text x="128" y="348">bundle validate</text>
 
-    <rect x="296" y="280" width="176" height="80" rx="10" fill="#eef4ff" stroke="#3563c9"/>
+    <rect x="296" y="280" width="176" height="80" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
     <text x="384" y="310" font-size="13" font-weight="700" fill="#0f172a">Deploy PROD</text>
     <text x="384" y="330">changed projects</text>
     <text x="384" y="348">deploy-prod.yml</text>
