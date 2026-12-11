@@ -47,10 +47,6 @@ variables:
       Catalog to copy bronze from instead of reading the source (DEV: prod, a frozen
       snapshot; tables PROD does not have yet are read from the source). Empty = source.
     default: ""
-  warehouse_id:
-    description: SQL warehouse (Free Edition has exactly one).
-    lookup:
-      warehouse: Serverless Starter Warehouse
   name_prefix:
     description: Prefix for job and dashboard names. Empty in prod.
     default: ""

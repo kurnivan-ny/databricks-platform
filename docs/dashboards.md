@@ -51,7 +51,7 @@ always show the latest day and ignore the month filters.
 * **Hidden values in PROD.** Cost columns (COGS, expenses, margin, profit, stock value) need
   cost access; otherwise they are empty. Ask an admin to add you to
   `prod.governance.user_access` ([runbook](runbook.md#grant-or-revoke-data-access)).
-* **History starts Aug 2025**, so last-year values exist from Aug 2026 on.
+* **History starts Jan 2025**, so last-year values exist from Jan 2026 on.
 * **Data is synthetic:** a simulated shop database in Neon.
 
 ## Change a dashboard

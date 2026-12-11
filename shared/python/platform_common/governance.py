@@ -39,9 +39,34 @@ FILTER_POLICY = "filter_by_region"
 MASK_FUNCTION = "cost_mask"
 FILTER_FUNCTION = "region_filter"
 
-# Columns that must carry a tag before anything is granted (lower-case name patterns, SQL LIKE).
+# Columns that must carry a tag before anything is granted (lower-case name patterns, SQL LIKE;
+# `_` matches one character, so `rent_py` also covers `rent_py` itself). Money and cost
+# columns are masked, so a forgotten tag would leak them: any name with cost, margin or profit
+# (staff_cost, transport_cost, manpower_cost, labour_cost, unit_cost, gross_margin,
+# operating_profit, ...) and the specific confidential measures. Bare words that could also
+# name a text column (rent, opex, utilities, marketing) match exactly, plus their `_py`
+# prior-year column. A public ratio with such a name (e.g. gross_margin_pct) would be caught
+# too: rename it, or tag it, because the mask function takes decimals only.
 REQUIRED_TAGS = {
-    SENSITIVITY_TAG: ("cogs%",),
+    SENSITIVITY_TAG: (
+        "cogs%",
+        "%cost%",
+        "%margin%",
+        "%profit%",
+        "opex",
+        "opex_py",
+        "rent",
+        "rent_py",
+        "utilities",
+        "utilities_py",
+        "marketing",
+        "marketing_py",
+        "stock_value%",
+        "%funding%",
+        "hourly_rate%",
+        "markdown_amount%",
+        "points_balance%",
+    ),
     ROW_SCOPE_TAG: ("region",),
 }
 

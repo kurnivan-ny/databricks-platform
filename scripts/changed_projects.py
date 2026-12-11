@@ -10,7 +10,9 @@ Modes
   select  --projects a,b|all  validate an explicit list (manual workflow runs).
 
 A project is a folder ``projects/<name>/`` containing ``databricks.yml``. Changes under
-GLOBAL_PATHS affect every project. ``--github-output`` also writes ``projects=<json>``
+GLOBAL_PATHS affect every project (deployed everywhere; diff mode also writes ``run=``,
+the projects whose DEV job runs: own changes plus core and sales, or all with --run-all).
+``--github-output`` also writes ``projects=<json>``
 to $GITHUB_OUTPUT. Pure git + Python, so it runs unchanged in GitLab CI.
 """
 
@@ -26,6 +28,9 @@ from pathlib import Path
 
 PROJECTS_DIR = "projects"
 GLOBAL_PATHS = ("shared/",)
+# On a shared/-only change every project is validated and deployed to DEV, but only the
+# projects whose own files changed, plus these representatives, run their DEV job.
+RUN_REPRESENTATIVES = ("core", "sales")
 DEPLOY_TAG = "deploy/{env}/{project}"
 # Projects that others read deploy first, in this order: core owns the shared dimensions
 # (dim_store, dim_product, dim_date) and sales owns fct_sales_store_month, which finance
@@ -55,6 +60,16 @@ def affected_by_paths(changed: Iterable[str], projects: Sequence[str]) -> list[s
     if any(c.startswith(GLOBAL_PATHS) for c in changed):
         return sorted(projects)
     return sorted(p for p in projects if any(c.startswith(f"{PROJECTS_DIR}/{p}/") for c in changed))
+
+
+def run_selection(changed: Iterable[str], projects: Sequence[str]) -> list[str]:
+    """Projects whose DEV job runs on a pull request: those with own changed files, plus
+    RUN_REPRESENTATIVES when a GLOBAL_PATHS file changed (the rest are only deployed)."""
+    changed = [c.replace("\\", "/") for c in changed]
+    own = {p for p in projects if any(c.startswith(f"{PROJECTS_DIR}/{p}/") for c in changed)}
+    if any(c.startswith(GLOBAL_PATHS) for c in changed):
+        own |= {p for p in RUN_REPRESENTATIVES if p in projects}
+    return sorted(own)
 
 
 def changed_files(repo: Path, base: str, head: str = "HEAD") -> list[str]:
@@ -112,6 +127,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base", help="diff: base ref, e.g. origin/main")
     parser.add_argument("--env", choices=["dev", "prod"], help="deploy: environment")
     parser.add_argument("--projects", help="select: comma-separated names or 'all'")
+    parser.add_argument("--run-all", action="store_true", help="diff: run every DEV job")
     parser.add_argument("--head", default="HEAD")
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--github-output", action="store_true")
@@ -120,9 +136,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.mode == "diff":
         if not args.base:
             parser.error("diff needs --base")
-        projects = affected_by_paths(
-            changed_files(args.repo, args.base, args.head), discover_projects(args.repo)
-        )
+        files = changed_files(args.repo, args.base, args.head)
+        known = discover_projects(args.repo)
+        projects = affected_by_paths(files, known)
+        run = known if args.run_all else run_selection(files, known)
     elif args.mode == "deploy":
         if not args.env:
             parser.error("deploy needs --env")
@@ -137,6 +154,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.github_output and os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
             handle.write(f"projects={payload}\n")
+            if args.mode == "diff":
+                handle.write(f"run={json.dumps(deploy_order(run))}\n")
     return 0
 
 

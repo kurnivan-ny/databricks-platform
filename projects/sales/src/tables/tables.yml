@@ -108,18 +108,3 @@ tables:
       region: {row_scope: region}
       cogs: {sensitivity: confidential}
       cogs_py: {sensitivity: confidential}
-
-# ---------------------------------------------------------------------- retire (phase 2.3)
-# Objects replaced by the core dimensions and the fct_* facts (reconciled in DEV and PROD,
-# 0 mismatches). Dropped IF EXISTS at the end of the build of their layer; remove this
-# list once PROD has run it.
-retire:
-  - {schema: gold, name: sales_store_daily, type: table}
-  - {schema: gold, name: sales_store_monthly, type: table}
-  - {schema: gold, name: sales_category_monthly, type: table}
-  - {schema: silver, name: sales_stores, type: table}
-  - {schema: silver, name: sales_stores_history, type: table}
-  - {schema: silver, name: sales_products, type: table}
-  - {schema: silver, name: sales_products_history, type: table}
-  - {schema: bronze, name: sales_pos_stores, type: table}
-  - {schema: bronze, name: sales_pos_products, type: table}

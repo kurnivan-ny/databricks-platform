@@ -15,6 +15,10 @@ on:
         description: JSON array of project names.
         type: string
         required: true
+      run_projects:
+        description: JSON array of projects that run their job and verify (empty = all).
+        type: string
+        default: ""
       ref:
         description: Git ref to deploy (empty = the triggering commit).
         type: string
@@ -56,8 +60,10 @@ jobs:
       - name: Deploy
         run: bash scripts/bundle.sh "${{ matrix.project }}" "${{ inputs.target }}" deploy
       - name: Run job (integration test)
+        if: inputs.run_projects == '' || contains(fromJSON(inputs.run_projects), matrix.project)
         run: bash scripts/bundle.sh "${{ matrix.project }}" "${{ inputs.target }}" run
       - name: Verify
+        if: inputs.run_projects == '' || contains(fromJSON(inputs.run_projects), matrix.project)
         run: bash scripts/bundle.sh "${{ matrix.project }}" "${{ inputs.target }}" verify
       - name: Tag deployed commit
         if: inputs.target == 'prod'

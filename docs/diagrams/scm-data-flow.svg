@@ -117,7 +117,7 @@
   </g>
 
   <rect x="24" y="388" width="1016" height="62" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
-  <text x="40" y="410" font-size="12" font-weight="700" fill="#0f172a">Run order each day (UTC)</text>
-  <text x="40" y="428" font-size="12" fill="#475569">core 05:45, sales 06:00, inventory 06:30, then scm 06:40. scm reads core's dimensions and inventory's DC stock fact, never their silver.</text>
+  <text x="40" y="410" font-size="12" font-weight="700" fill="#0f172a">Run order each day</text>
+  <text x="40" y="428" font-size="12" fill="#475569">core, then sales, then inventory, then scm. scm reads core's dimensions and inventory's DC stock fact, never their silver.</text>
   <text x="40" y="444" font-size="12" fill="#475569">Purchase orders, DC stock and DC labour have no region (a DC serves several regions); deliveries to stores and store-fulfilled online orders do.</text>
 </svg>

@@ -134,7 +134,7 @@ pull request, require the status check **Lint and unit tests**, block force push
 ## 6. First run
 
 1. **Source data.** **Actions → OLTP simulator → Run workflow**: first `migrate`, then
-   `seed` (13+ months of history from `2025-08-01`). After that it runs `tick` every 2 hours
+   `seed` (history from `2025-01-01`). After that it runs `tick` every 2 hours
    by itself.
 2. **PROD.** **Actions → Deploy PROD → Run workflow** once per project, in this order:
    `sales`, `inventory`, `finance`, `governance`, `platform_ops` (ref `main`). Approve each
