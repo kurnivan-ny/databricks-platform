@@ -38,6 +38,10 @@ DEPLOY_TAG = "deploy/{env}/{project}"
 # fact that scm reads, so inventory deploys (and runs) before scm; merchandising reads the
 # sales gold product-day fact and the inventory stock fact, so it also stays behind inventory.
 DEPLOY_FIRST = ("core", "sales")
+# Projects that read other business projects' gold deploy after all of them, in this order:
+# finance takes the P&L staff cost from store_ops (and, in the target design, reads scm,
+# inventory and merchandising too), so it runs after every other domain.
+DEPLOY_AFTER_DOMAINS = ("finance",)
 # Projects that read what the others produce deploy last, in this order: governance checks
 # the column tags the project jobs set before it grants access, and platform_ops reads the
 # ops tables the project jobs write.
@@ -114,12 +118,14 @@ def select(repo: Path, requested: str) -> list[str]:
 
 
 def deploy_order(projects: Iterable[str]) -> list[str]:
-    """Alphabetical, except DEPLOY_FIRST projects go first and DEPLOY_LAST ones at the end
-    (each in its own order)."""
+    """Alphabetical, except DEPLOY_FIRST projects go first, DEPLOY_AFTER_DOMAINS ones after
+    the other domains and DEPLOY_LAST ones at the end (each in its own order)."""
     names = sorted(set(projects))
     first = [p for p in DEPLOY_FIRST if p in names]
+    late = [p for p in DEPLOY_AFTER_DOMAINS if p in names]
     last = [p for p in DEPLOY_LAST if p in names]
-    return first + [p for p in names if p not in first and p not in last] + last
+    middle = [p for p in names if p not in first and p not in late and p not in last]
+    return first + middle + late + last
 
 
 def main(argv: list[str] | None = None) -> int:

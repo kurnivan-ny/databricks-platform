@@ -182,15 +182,18 @@ checks that every `existing` KPI is in the views it lists and that its `_py` / `
 
 | KPI | Definition | Better | Target |
 |---|---|---|---|
-| **Labour hours** `labour_hours` *(planned)* | Hours worked in stores | – neutral |  |
-| **Sales per labour hour** `sales_per_labour_hour` *(planned)* | Net sales per hour worked | ↑ higher |  |
-| **Labour cost % of sales** `labour_cost_pct` 🔒 *(planned)* | Store staff cost as share of net sales | ↓ lower |  |
-| **Schedule adherence** `schedule_adherence_pct` *(planned)* | Share of scheduled hours actually worked | ↑ higher | 95 % |
-| **Absenteeism** `absenteeism_pct` *(planned)* | Share of scheduled shifts missed | ↓ lower | 3 % |
-| **Overtime** `overtime_pct` *(planned)* | Overtime hours as share of hours worked | ↓ lower |  |
-| **Headcount** `headcount` *(planned)* | Employees on the payroll at period end | – neutral |  |
-| **Staff turnover** `staff_turnover_pct` *(planned)* | Leavers in the last 12 months ÷ average headcount | ↓ lower |  |
-| **Training hours** `training_hours_per_employee` *(planned)* | Training hours per employee | ↑ higher |  |
+| **Labour hours** `labour_hours` | Hours worked in stores | – neutral |  |
+| **Labour cost** `labour_cost` 🔒 | Store staff cost, the P&L staff cost line | ↓ lower |  |
+| **Sales per labour hour** `sales_per_labour_hour` | Net sales per hour worked | ↑ higher |  |
+| **Labour cost % of sales** `labour_cost_pct` 🔒 | Store staff cost as share of net sales | ↓ lower |  |
+| **Visitors per labour hour** `traffic_per_labour_hour` | Door-counter visitors per hour worked | – neutral |  |
+| **Schedule adherence** `schedule_adherence_pct` | Share of scheduled hours worked inside the planned window | ↑ higher | 95 % |
+| **Absenteeism** `absenteeism_pct` | Share of scheduled shifts missed (absent or sick) | ↓ lower | 3 % |
+| **Overtime** `overtime_pct` | Overtime hours as share of hours worked | ↓ lower |  |
+| **Late arrivals** `late_shift_rate` | Worked shifts that started after the planned start | ↓ lower |  |
+| **Headcount** `headcount` | Employees on the payroll, averaged over the days and months selected | – neutral |  |
+| **Staff turnover** `staff_turnover_pct` | Annualised leavers ÷ average headcount | ↓ lower |  |
+| **Trainings per employee** `trainings_per_employee` | Completed training courses per employee (the source has no training hours) | ↑ higher |  |
 
 ### Finance
 

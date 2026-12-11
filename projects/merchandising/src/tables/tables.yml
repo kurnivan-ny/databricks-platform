@@ -109,6 +109,7 @@ tables:
     column_tags:
       region: {row_scope: region}
       promo_funding: {sensitivity: confidential}
+      funding_pct: {sensitivity: confidential}
     expect_or_fail:
       promo_within_total: promo_units <= units_sold
       baseline_not_negative: baseline_units IS NULL OR baseline_units >= 0

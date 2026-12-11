@@ -1,0 +1,167 @@
+# DQX rules of the store_ops project (platform_common.dq): dq_silver runs bronze + silver right
+# after build_silver, data_quality runs gold. enforce: true stops the job when the rule
+# fails (error rules in silver or gold only); bronze is report-only.
+# Rows that break a silver expect_or_drop rule (tables.yml) never reach silver: they are in
+# <table>_quarantine. References point at core's shared dimension (gold.dim_store).
+# The bronze employees table holds personal data: rules read only ids and business columns.
+
+settings:
+  catalog: catalog
+  schemas:
+    bronze: bronze_schema
+    silver: silver_schema
+    gold: gold_schema
+
+tables:
+  # ------------------------------------------------------------------ bronze: source quality
+  - table: store_ops_employees
+    layer: bronze
+    checks:
+      - name: employee_id_unique
+        description: Each employee appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [employee_id]}}
+      - name: hourly_rate_positive
+        description: The hourly rate is above zero
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: hourly_rate > 0, msg: hourly rate is zero or negative}}
+      - name: left_after_hire
+        description: The last day of employment is not before the hire date
+        dimension: consistency
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: "left_at IS NULL OR left_at >= hired_at", msg: leave date before hire date}}
+
+  - table: store_ops_shifts
+    layer: bronze
+    checks:
+      - name: shift_id_unique
+        description: Each shift appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [shift_id]}}
+      - name: employee_day_unique
+        description: An employee has one shift per day
+        dimension: uniqueness
+        criticality: warn
+        check: {function: is_unique, arguments: {columns: [employee_id, work_date]}}
+      - name: worked_shift_has_times
+        description: A WORKED shift has actual start and end
+        dimension: completeness
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: "status <> 'WORKED' OR (actual_start IS NOT NULL AND actual_end IS NOT NULL)", msg: worked shift without actual times}}
+
+  - table: store_ops_trainings
+    layer: bronze
+    checks:
+      - name: training_id_unique
+        description: Each training appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [training_id]}}
+
+  # ------------------------------------------------------------------ silver: after cleaning
+  - table: store_ops_employees
+    layer: silver
+    checks:
+      - name: employee_id_unique
+        description: One row per employee after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [employee_id]}}
+
+  - table: store_ops_shifts
+    layer: silver
+    checks:
+      - name: shift_id_unique
+        description: One row per shift after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [shift_id]}}
+      - name: employee_exists
+        description: Every shift belongs to a known employee
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [employee_id], ref_columns: [employee_id], ref_table: "${catalog}.${silver_schema}.store_ops_employees"}
+
+  - table: store_ops_trainings
+    layer: silver
+    checks:
+      - name: training_id_unique
+        description: One row per training after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [training_id]}}
+      - name: employee_exists
+        description: Every training belongs to a known employee
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [employee_id], ref_columns: [employee_id], ref_table: "${catalog}.${silver_schema}.store_ops_employees"}
+
+  # ------------------------------------------------------------------ gold: business sanity
+  - table: fct_store_ops_shift_day
+    layer: gold
+    checks:
+      - name: store_role_day_unique
+        description: One row per store, role and day
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, role, work_date]}}
+      - name: worked_not_above_scheduled_plus_overtime
+        description: Worked hours stay within scheduled hours plus overtime
+        dimension: consistency
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: worked_hours <= scheduled_hours + overtime_hours + 0.001, msg: worked more than scheduled plus overtime}}
+      - name: on_plan_not_above_worked
+        description: Hours worked inside the plan do not exceed hours worked
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: on_plan_hours <= worked_hours + 0.001, msg: on-plan hours above worked hours}}
+      - name: labour_cost_not_negative
+        description: Labour cost is zero or more
+        dimension: validity
+        criticality: error
+        enforce: true
+        check: {function: is_not_less_than, arguments: {column: labour_cost, limit: 0}}
+
+  - table: fct_store_ops_labour_location_day
+    layer: gold
+    checks:
+      - name: store_day_unique
+        description: One row per store and day
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, work_date]}}
+      - name: traffic_not_below_receipts
+        description: A store has at most as many receipts as visitors
+        dimension: consistency
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: transactions <= traffic OR traffic = 0, msg: more receipts than visitors}}
+
+  - table: fct_store_ops_headcount_month
+    layer: gold
+    checks:
+      - name: store_month_unique
+        description: One row per store and month
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, month]}}
+      - name: leavers_not_above_headcount
+        description: A store loses no more people in a month than it employed
+        dimension: consistency
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: leavers <= headcount_avg + joiners + 1, msg: more leavers than people employed}}

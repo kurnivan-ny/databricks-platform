@@ -11,6 +11,7 @@ How to read the business dashboards, and how to change them. Five minutes.
 | **Finance** (`finance`) | Do stores make money, and are we on budget? | Profit & loss · Costs · About |
 | **Supply Chain** (`scm`) | Do suppliers deliver, and do stores and online customers get goods on time? | Overview · Inbound · Outbound & transport · DC stock & productivity · About |
 | **Merchandising & Pricing** (`merchandising`) | Do promotions, prices and range earn their keep? | Promotions · Pricing & range · About |
+| **Store Operations** (`store_ops`) | Are stores staffed right, and do people show up? | Labour & staffing · Attendance & schedule · People · About |
 
 In DEV the names start with `[dev] `. The *Platform Ops* dashboard (ingestion, data quality,
 access) is for the platform team; see [Platform Ops](../projects/platform_ops/README.md).

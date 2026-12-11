@@ -9,7 +9,7 @@ policies, so development data stays unrestricted.
 | Piece | Where | What it does |
 |---|---|---|
 | Governed tags `sensitivity`, `row_scope` | account (created once, see below) | the attributes; only the allowed values can be set |
-| Column tags | `column_tags` in each project's `tables.yml`, set by the table builder on every build | `region` columns get `row_scope = region`; cost columns get `sensitivity = confidential` (sales: `cogs`; finance: COGS, expenses, margin, profit; inventory: `stock_value`; scm: `transport_cost`, `manpower_cost`, each with its `_py`) |
+| Column tags | `column_tags` in each project's `tables.yml`, set by the table builder on every build | `region` columns get `row_scope = region`; cost columns get `sensitivity = confidential` (sales: `cogs`; finance: COGS, expenses, margin, profit; inventory: `stock_value`; scm: `transport_cost`, `manpower_cost`; store_ops: `labour_cost`, `hourly_rate`; each with its `_py`) |
 | Access table | `prod.governance.user_access` | who may see which regions and whether they may see costs |
 | Functions | `prod.governance.region_filter`, `prod.governance.cost_mask` | look up `current_user()` in the access table |
 | Policies | `filter_by_region` (row filter), `mask_confidential` (column mask) **on catalog `prod`** | apply the functions to every table whose columns carry the tags, for `account users` except the deployer |

@@ -3396,7 +3396,7 @@
                 "\n",
                 "- **Operating expenses:** rent + staff + utilities + marketing.\n",
                 "- **Rent:** 25 per m² per month. **Utilities:** 4 per m², higher in winter and summer.\n",
-                "- **Staff:** 4,500 per month + 0.35 per visitor. **Marketing:** 2 % of net sales.\n",
+                "- **Staff:** the store_ops labour cost: (hours worked + 0.5 × overtime) × hourly rate, from the shift roster. **Marketing:** 2 % of net sales.\n",
                 "- **Opex % / staff cost %:** the cost ÷ net sales.\n"
               ]
             }
@@ -3415,7 +3415,7 @@
               "lines": [
                 "### Where the data comes from\n",
                 "\n",
-                "Back-office expenses and budgets in Neon → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (P&L per store and month, with net sales and COGS from the sales project) → **metric view** (`finance_metrics`) → this dashboard. Every run checks that finance revenue equals sales revenue and that operating expenses equal the booked expenses.\n"
+                "Back-office expenses and budgets in Neon (rent, utilities, marketing) plus the staff cost from the store_ops project's labour fact → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (P&L per store and month, with net sales and COGS from the sales project) → **metric view** (`finance_metrics`) → this dashboard. Every run checks that finance revenue equals sales revenue, that operating expenses equal the booked expenses plus staff cost, and that store_ops labour cost equals the booked staff expense.\n"
               ]
             }
           },

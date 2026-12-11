@@ -1,0 +1,687 @@
+# Dashboard spec: projects/store_ops/dashboards/store_ops_overview.lvdash.json is generated from this file.
+#   python scripts/build_dashboards.py generate   (check: verify the JSON is up to date)
+# Widget types and keys: shared/python/platform_common/dashboards (docs/dashboards.md).
+project: store_ops
+schedule: Daily 06:20 UTC
+datasets:
+- {name: staff_metrics, display: Staffing metrics (metric view), metric_view: store_ops_staffing_metrics}
+- {name: staff_all_months, display: 'Staffing metrics, all months (trends)', metric_view: store_ops_staffing_metrics}
+- {name: shift_metrics, display: Shift metrics (metric view), metric_view: store_ops_shift_metrics}
+- {name: shift_all_months, display: 'Shift metrics, all months (trends)', metric_view: store_ops_shift_metrics}
+- {name: head_metrics, display: Headcount metrics (metric view), metric_view: store_ops_headcount_metrics}
+- {name: head_all_months, display: 'Headcount metrics, all months (trends)', metric_view: store_ops_headcount_metrics}
+- name: scorecard_staffing
+  display: Store staffing scorecard
+  parameters: [period, month_status]
+  sql: |-
+    WITH per_store AS (
+      SELECT
+        store_name,
+        region,
+        MEASURE(labour_hours) AS labour_hours,
+        MEASURE(labour_hours_yoy) AS labour_hours_yoy,
+        MEASURE(sales_per_labour_hour) AS sales_per_labour_hour,
+        MEASURE(sales_per_labour_hour_yoy) AS sales_per_labour_hour_yoy,
+        MEASURE(labour_cost) AS labour_cost,
+        MEASURE(labour_cost_pct) AS labour_cost_pct,
+        MEASURE(labour_cost_pct_yoy_pts) AS labour_cost_pct_yoy_pts,
+        MEASURE(traffic_per_labour_hour) AS traffic_per_labour_hour,
+        MEASURE(traffic_per_labour_hour_yoy) AS traffic_per_labour_hour_yoy,
+        MEASURE(conversion_rate) AS conversion_rate,
+        MEASURE(conversion_rate_yoy_pts) AS conversion_rate_yoy_pts
+      FROM store_ops_staffing_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      GROUP BY store_name, region
+    )
+    SELECT
+      store_name,
+      region,
+      labour_hours,
+      @yoy(labour_hours_yoy),
+      sales_per_labour_hour,
+      @yoy(sales_per_labour_hour_yoy),
+      @money(labour_cost),
+      labour_cost_pct,
+      @yoy_pts(labour_cost_pct_yoy_pts),
+      traffic_per_labour_hour,
+      @yoy(traffic_per_labour_hour_yoy),
+      conversion_rate,
+      @yoy_pts(conversion_rate_yoy_pts)
+    FROM per_store
+    ORDER BY sales_per_labour_hour DESC
+- name: scorecard_attendance
+  display: Store attendance scorecard
+  parameters: [period, month_status]
+  sql: |-
+    WITH per_store AS (
+      SELECT
+        store_name,
+        region,
+        MEASURE(scheduled_hours) AS scheduled_hours,
+        MEASURE(schedule_adherence_pct) AS schedule_adherence_pct,
+        MEASURE(schedule_adherence_pct_yoy_pts) AS schedule_adherence_pct_yoy_pts,
+        MEASURE(absenteeism_pct) AS absenteeism_pct,
+        MEASURE(absenteeism_pct_yoy_pts) AS absenteeism_pct_yoy_pts,
+        MEASURE(overtime_pct) AS overtime_pct,
+        MEASURE(overtime_pct_yoy_pts) AS overtime_pct_yoy_pts,
+        MEASURE(late_shift_rate) AS late_shift_rate,
+        MEASURE(avg_late_minutes) AS avg_late_minutes
+      FROM store_ops_shift_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      GROUP BY store_name, region
+    )
+    SELECT
+      store_name,
+      region,
+      scheduled_hours,
+      schedule_adherence_pct,
+      @yoy_pts(schedule_adherence_pct_yoy_pts),
+      absenteeism_pct,
+      @yoy_pts(absenteeism_pct_yoy_pts),
+      overtime_pct,
+      @yoy_pts(overtime_pct_yoy_pts),
+      late_shift_rate,
+      avg_late_minutes
+    FROM per_store
+    ORDER BY absenteeism_pct DESC
+- name: scorecard_people
+  display: Store people scorecard
+  parameters: [period, month_status]
+  sql: |-
+    WITH per_store AS (
+      SELECT
+        store_name,
+        region,
+        MEASURE(headcount) AS headcount,
+        MEASURE(headcount_yoy) AS headcount_yoy,
+        MEASURE(joiners) AS joiners,
+        MEASURE(leavers) AS leavers,
+        MEASURE(staff_turnover_pct) AS staff_turnover_pct,
+        MEASURE(staff_turnover_pct_yoy_pts) AS staff_turnover_pct_yoy_pts,
+        MEASURE(trainings_completed) AS trainings_completed,
+        MEASURE(trainings_per_employee) AS trainings_per_employee
+      FROM store_ops_headcount_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      GROUP BY store_name, region
+    )
+    SELECT
+      store_name,
+      region,
+      headcount,
+      @yoy(headcount_yoy),
+      joiners,
+      leavers,
+      staff_turnover_pct,
+      @yoy_pts(staff_turnover_pct_yoy_pts),
+      trainings_completed,
+      trainings_per_employee
+    FROM per_store
+    ORDER BY headcount DESC
+- name: movers_productivity
+  display: Biggest movers by store (sales per labour hour)
+  parameters: [period, month_status]
+  sql: |-
+    WITH per_store AS (
+      SELECT store_name, region, CAST(MEASURE(sales_per_labour_hour_yoy) AS DOUBLE) AS sales_per_labour_hour_yoy
+      FROM store_ops_staffing_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      GROUP BY store_name, region
+    )
+    SELECT store_name, region, sales_per_labour_hour_yoy, CASE WHEN sales_per_labour_hour_yoy >= 0 THEN 'Growing' ELSE 'Declining' END AS direction
+    FROM per_store
+    WHERE sales_per_labour_hour_yoy IS NOT NULL
+- name: movers_absenteeism
+  display: Biggest movers by store (absenteeism, points)
+  parameters: [period, month_status]
+  sql: |-
+    WITH per_store AS (
+      SELECT store_name, region, CAST(MEASURE(absenteeism_pct_yoy_pts) AS DOUBLE) AS absenteeism_pct_yoy_pts
+      FROM store_ops_shift_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      GROUP BY store_name, region
+    )
+    SELECT store_name, region, absenteeism_pct_yoy_pts, CASE WHEN absenteeism_pct_yoy_pts <= 0 THEN 'Fewer absences' ELSE 'More absences' END AS direction
+    FROM per_store
+    WHERE absenteeism_pct_yoy_pts IS NOT NULL
+- data_status: store_ops
+  extra: |
+    SELECT sort_order, item, detail FROM __CATALOG__.__SEMANTIC_SCHEMA__.store_ops_data_coverage
+pages:
+- name: labour
+  title: Labour & staffing
+  widgets:
+  - type: text
+    name: labour_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Labour & staffing
+
+      Hours worked, what they cost and how they match visitors and sales, per store. Every comparison is against the same months last year. Use the filter panel to narrow by month, region or store.
+  - type: freshness
+    name: labour_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_labour_hours
+    at: [0, 2, 2, 4]
+    dataset: staff_metrics
+    measure: labour_hours
+    target: labour_hours_py
+    title: Labour hours
+    description: Hours worked in stores
+    format: num
+  - type: kpi
+    name: kpi_sales_per_labour_hour
+    at: [2, 2, 2, 4]
+    dataset: staff_metrics
+    measure: sales_per_labour_hour
+    target: sales_per_labour_hour_py
+    title: Sales per labour hour
+    description: Net sales ÷ hours worked
+    format: usd
+  - type: kpi
+    name: kpi_labour_cost_pct
+    at: [4, 2, 2, 4]
+    dataset: staff_metrics
+    measure: labour_cost_pct
+    target: labour_cost_pct_py
+    title: Labour cost % of sales
+    description: Lower is better
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_labour_cost
+    at: [6, 2, 2, 4]
+    dataset: staff_metrics
+    measure: labour_cost
+    target: labour_cost_py
+    title: Labour cost
+    description: Needs cost access · lower is better
+    format: usd
+    better: down
+  - type: kpi
+    name: kpi_traffic_per_hour
+    at: [8, 2, 2, 4]
+    dataset: staff_metrics
+    measure: traffic_per_labour_hour
+    target: traffic_per_labour_hour_py
+    title: Visitors per labour hour
+    description: Door-counter visitors ÷ hours
+    format: num2
+  - type: kpi
+    name: kpi_conversion
+    at: [10, 2, 2, 4]
+    dataset: staff_metrics
+    measure: conversion_rate
+    target: conversion_rate_py
+    title: Conversion rate
+    description: Transactions ÷ traffic
+    format: pct
+  - type: trend
+    name: sales_per_hour_trend
+    at: [0, 6, 6, 6]
+    dataset: staff_all_months
+    series:
+    - [sales_per_labour_hour, Sales per labour hour]
+    - [sales_per_labour_hour_py, Sales per labour hour LY]
+    title: Sales per labour hour vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: usd
+  - type: trend
+    name: labour_hours_trend
+    at: [6, 6, 6, 6]
+    dataset: staff_all_months
+    series:
+    - [labour_hours, Labour hours]
+    - [labour_hours_py, Labour hours LY]
+    title: Labour hours vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: num
+  - type: scatter
+    name: staffing_matrix
+    at: [0, 12, 6, 7]
+    dataset: staff_metrics
+    x: [traffic_per_labour_hour, Visitors per labour hour]
+    y: [conversion_rate, Conversion rate]
+    colour_by: [store_name, Store]
+    title: Staffing vs conversion
+    description: Few staff for many visitors, and does conversion suffer?
+    x_format: num2
+    y_format: pct
+  - type: bars
+    name: sales_per_hour_by_store
+    at: [6, 12, 6, 7]
+    dataset: staff_metrics
+    category: [store_name, Store]
+    measure: [sales_per_labour_hour, Sales per labour hour]
+    title: Sales per labour hour by store
+    description: Highest first
+    format: usd
+  - type: movers
+    name: movers_by_store
+    at: [0, 19, 6, 6]
+    dataset: movers_productivity
+    category: [store_name, Store]
+    value: [sales_per_labour_hour_yoy, Sales per labour hour YoY]
+    title: 'Biggest movers: stores'
+    description: Sales per labour hour YoY · stores without LY hidden
+  - type: bars_cy_ly
+    name: labour_hours_by_store
+    at: [6, 19, 6, 6]
+    dataset: staff_metrics
+    category: [store_name, Store]
+    current: [labour_hours, Labour hours]
+    last_year: [labour_hours_py, Labour hours LY]
+    title: Labour hours by store
+    description: Largest first · blue CY, grey LY
+    format: num
+  - type: scorecard
+    name: staffing_scorecard
+    at: [0, 25, 12, 5]
+    dataset: scorecard_staffing
+    columns:
+    - [store_name, Store]
+    - [region, Region]
+    - [labour_hours, Labour hours, num]
+    - [labour_hours_yoy, Labour hours YoY, null, yoy]
+    - [sales_per_labour_hour, Sales / labour hour, usd]
+    - [sales_per_labour_hour_yoy, Sales / hour YoY, null, yoy]
+    - [labour_cost, Labour cost]
+    - [labour_cost_pct, Labour cost %, pct]
+    - [labour_cost_pct_yoy_pts, Labour cost % YoY, null, yoy]
+    - [traffic_per_labour_hour, Visitors / hour, num2]
+    - [traffic_per_labour_hour_yoy, Visitors / hour YoY, null, yoy]
+    - [conversion_rate, Conversion, pct]
+    - [conversion_rate_yoy_pts, Conversion YoY, null, yoy]
+    title: Store staffing scorecard
+    description: Filtered months · — = no data for the same months last year
+- name: attendance
+  title: Attendance & schedule
+  widgets:
+  - type: text
+    name: attendance_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Attendance & schedule
+
+      How closely stores keep to their rota: shifts missed, hours worked as planned, lateness and overtime, against the same months last year.
+  - type: freshness
+    name: attendance_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_schedule_adherence
+    at: [0, 2, 2, 4]
+    dataset: shift_metrics
+    measure: schedule_adherence_pct
+    target: schedule_adherence_pct_py
+    title: Schedule adherence
+    description: Target 95 % · scheduled hours worked as planned
+    format: pct
+  - type: kpi
+    name: kpi_absenteeism
+    at: [2, 2, 2, 4]
+    dataset: shift_metrics
+    measure: absenteeism_pct
+    target: absenteeism_pct_py
+    title: Absenteeism
+    description: Target 3 % · absent or sick shifts
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_overtime
+    at: [4, 2, 2, 4]
+    dataset: shift_metrics
+    measure: overtime_pct
+    target: overtime_pct_py
+    title: Overtime
+    description: Overtime ÷ hours worked · lower is better
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_late_arrivals
+    at: [6, 2, 2, 4]
+    dataset: shift_metrics
+    measure: late_shift_rate
+    target: late_shift_rate_py
+    title: Late arrivals
+    description: Worked shifts started late · lower is better
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_missed_shifts
+    at: [8, 2, 2, 4]
+    dataset: shift_metrics
+    measure: missed_shifts
+    target: missed_shifts_py
+    title: Missed shifts
+    description: Absent or sick · lower is better
+    format: num
+    better: down
+  - type: kpi
+    name: kpi_scheduled_hours
+    at: [10, 2, 2, 4]
+    dataset: shift_metrics
+    measure: scheduled_hours
+    target: scheduled_hours_py
+    title: Scheduled hours
+    description: Planned hours on the rota
+    format: num
+  - type: trend
+    name: adherence_trend
+    at: [0, 6, 6, 6]
+    dataset: shift_all_months
+    series:
+    - [schedule_adherence_pct, Schedule adherence]
+    - [schedule_adherence_pct_py, Schedule adherence LY]
+    title: Schedule adherence vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: pct
+  - type: trend
+    name: absenteeism_trend
+    at: [6, 6, 6, 6]
+    dataset: shift_all_months
+    series:
+    - [absenteeism_pct, Absenteeism]
+    - [absenteeism_pct_py, Absenteeism LY]
+    title: Absenteeism vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: pct
+  - type: bars
+    name: absenteeism_by_role
+    at: [0, 12, 6, 6]
+    dataset: shift_metrics
+    category: [role, Role]
+    measure: [absenteeism_pct, Absenteeism]
+    title: Absenteeism by role
+    description: Highest first
+    format: pct
+  - type: heatmap
+    name: absenteeism_store_role
+    at: [6, 12, 6, 6]
+    dataset: shift_metrics
+    x: [role, Role]
+    y: [store_name, Store]
+    measure: [absenteeism_pct, Absenteeism]
+    title: Absenteeism by store × role
+    description: Darker = more missed shifts
+    format: pct
+  - type: movers
+    name: movers_absenteeism_store
+    at: [0, 18, 6, 6]
+    dataset: movers_absenteeism
+    category: [store_name, Store]
+    value: [absenteeism_pct_yoy_pts, Absenteeism change]
+    labels: [Fewer absences, More absences]
+    title: 'Biggest movers: stores'
+    description: Absenteeism change in points · green = fewer absences
+  - type: bars_cy_ly
+    name: overtime_by_store
+    at: [6, 18, 6, 6]
+    dataset: shift_metrics
+    category: [store_name, Store]
+    current: [overtime_hours, Overtime hours]
+    last_year: [overtime_hours_py, Overtime hours LY]
+    title: Overtime hours by store
+    description: Largest first · blue CY, grey LY
+    format: num
+  - type: scorecard
+    name: attendance_scorecard
+    at: [0, 24, 12, 5]
+    dataset: scorecard_attendance
+    columns:
+    - [store_name, Store]
+    - [region, Region]
+    - [scheduled_hours, Scheduled hours, num]
+    - [schedule_adherence_pct, Adherence, pct]
+    - [schedule_adherence_pct_yoy_pts, Adherence YoY, null, yoy]
+    - [absenteeism_pct, Absenteeism, pct]
+    - [absenteeism_pct_yoy_pts, Absenteeism YoY, null, yoy]
+    - [overtime_pct, Overtime, pct]
+    - [overtime_pct_yoy_pts, Overtime YoY, null, yoy]
+    - [late_shift_rate, Late arrivals, pct]
+    - [avg_late_minutes, Minutes late, one]
+    title: Store attendance scorecard
+    description: Filtered months · — = no data for the same months last year
+- name: people
+  title: People
+  widgets:
+  - type: text
+    name: people_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## People
+
+      Headcount, joiners and leavers, staff turnover and training per store, against the same months last year. Only counts: no names or personal data.
+  - type: freshness
+    name: people_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_headcount
+    at: [0, 2, 2, 4]
+    dataset: head_metrics
+    measure: headcount
+    target: headcount_py
+    title: Headcount
+    description: Average employees on the payroll
+    format: num
+  - type: kpi
+    name: kpi_joiners
+    at: [2, 2, 2, 4]
+    dataset: head_metrics
+    measure: joiners
+    target: joiners_py
+    title: Joiners
+    description: Hired in the months
+    format: num
+  - type: kpi
+    name: kpi_leavers
+    at: [4, 2, 2, 4]
+    dataset: head_metrics
+    measure: leavers
+    target: leavers_py
+    title: Leavers
+    description: Left in the months · lower is better
+    format: num
+    better: down
+  - type: kpi
+    name: kpi_turnover
+    at: [6, 2, 2, 4]
+    dataset: head_metrics
+    measure: staff_turnover_pct
+    target: staff_turnover_pct_py
+    title: Staff turnover
+    description: Annualised · lower is better
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_trainings
+    at: [8, 2, 2, 4]
+    dataset: head_metrics
+    measure: trainings_completed
+    target: trainings_completed_py
+    title: Trainings completed
+    description: Courses completed
+    format: num
+  - type: kpi
+    name: kpi_trainings_per_employee
+    at: [10, 2, 2, 4]
+    dataset: head_metrics
+    measure: trainings_per_employee
+    target: trainings_per_employee_py
+    title: Trainings per employee
+    description: Courses ÷ average headcount
+    format: num2
+  - type: trend
+    name: headcount_trend
+    at: [0, 6, 6, 6]
+    dataset: head_all_months
+    series:
+    - [headcount, Headcount]
+    - [headcount_py, Headcount LY]
+    title: Headcount vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: num
+  - type: trend
+    name: turnover_trend
+    at: [6, 6, 6, 6]
+    dataset: head_all_months
+    series:
+    - [staff_turnover_pct, Staff turnover]
+    - [staff_turnover_pct_py, Staff turnover LY]
+    title: Staff turnover vs last year
+    description: 'All months · annualised · blue: this year, grey: last year'
+    format: pct
+  - type: month_bars
+    name: leavers_by_month
+    at: [0, 12, 6, 6]
+    dataset: head_all_months
+    measure: [leavers, Leavers]
+    title: Leavers by month
+    description: All months · people who left
+    format: num
+  - type: bars
+    name: turnover_by_store
+    at: [6, 12, 6, 6]
+    dataset: head_metrics
+    category: [store_name, Store]
+    measure: [staff_turnover_pct, Staff turnover]
+    title: Staff turnover by store
+    description: Annualised · highest first
+    format: pct
+  - type: bars_cy_ly
+    name: headcount_by_store
+    at: [0, 18, 12, 6]
+    dataset: head_metrics
+    category: [store_name, Store]
+    current: [headcount, Headcount]
+    last_year: [headcount_py, Headcount LY]
+    title: Headcount by store
+    description: Largest first · blue CY, grey LY
+    format: num
+  - type: scorecard
+    name: people_scorecard
+    at: [0, 24, 12, 5]
+    dataset: scorecard_people
+    columns:
+    - [store_name, Store]
+    - [region, Region]
+    - [headcount, Headcount, num]
+    - [headcount_yoy, Headcount YoY, null, yoy]
+    - [joiners, Joiners, num]
+    - [leavers, Leavers, num]
+    - [staff_turnover_pct, Turnover, pct]
+    - [staff_turnover_pct_yoy_pts, Turnover YoY, null, yoy]
+    - [trainings_completed, Trainings, num]
+    - [trainings_per_employee, Trainings / employee, num2]
+    title: Store people scorecard
+    description: Filtered months · — = no data for the same months last year
+- name: about
+  title: About
+  widgets:
+  - type: text
+    name: about_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## About this dashboard
+
+      What the dashboard shows, where the numbers come from, and how fresh they are. All data is synthetic: the simulator writes shifts, staff and trainings for every store each day.
+  - type: freshness
+    name: about_freshness
+    at: [9, 0, 3, 2]
+  - type: status
+    name: data_status_table
+    at: [0, 2, 6, 6]
+  - type: text
+    name: about_how_to_read
+    at: [6, 2, 6, 6]
+    markdown: |
+      ### How to read it
+
+      - **Filters** (month, region, store, month status) sit in the filter panel and apply to every page.
+      - **Period:** KPI cards, store charts and scorecards follow the month filter (default: the last 3 complete months). Trend charts always show every month.
+      - **Month status** starts at *Closed month*: the running month does not pull the trends down. Add *Month to date* to see it.
+      - **CY vs LY:** every KPI card shows the current value, last year (**LY**) and the change %. LY means the same store and the same calendar days (headcount: the same month) one year earlier.
+      - **Charts:** blue is this year, grey is last year.
+      - **Ratios** are ratios of sums at the level you filter to, never averages of per-store ratios.
+      - **Access:** you see only your regions; labour cost needs cost access (ABAC). Personal data (names, contacts) is not in this dashboard or in gold.
+  - type: text
+    name: about_kpis_labour
+    at: [0, 8, 6, 4]
+    markdown: |
+      ### KPI definitions: labour & staffing
+
+      - **Labour hours:** hours worked by store staff (actual end − actual start, overtime included).
+      - **Labour cost:** (hours worked + 0.5 × overtime hours) × hourly rate. This is the staff cost in the finance P&L.
+      - **Sales per labour hour:** net sales ÷ labour hours. **Labour cost %:** labour cost ÷ net sales.
+      - **Visitors per labour hour:** traffic ÷ labour hours. **Conversion:** transactions ÷ traffic.
+  - type: text
+    name: about_kpis_attendance
+    at: [6, 8, 6, 4]
+    markdown: |
+      ### KPI definitions: attendance & schedule
+
+      - **Schedule adherence:** scheduled hours actually worked inside the planned window ÷ scheduled hours (target 95 %).
+      - **Absenteeism:** absent or sick shifts ÷ scheduled shifts (target 3 %).
+      - **Overtime:** overtime hours ÷ hours worked.
+      - **Late arrivals:** worked shifts that started after the planned start ÷ worked shifts.
+  - type: text
+    name: about_kpis_people
+    at: [0, 12, 12, 3]
+    markdown: |
+      ### KPI definitions: people
+
+      - **Headcount:** employees on the payroll, averaged over the days of each month and over the months selected. **Joiners / leavers:** hired / left in the months.
+      - **Staff turnover:** leavers × 12 ÷ the sum of the monthly average headcounts (annualised; the last 12 months give the usual annual rate).
+      - **Trainings per employee:** completed courses ÷ headcount. The source has no training hours.
+  - type: text
+    name: about_lineage
+    at: [0, 15, 12, 3]
+    markdown: |
+      ### Where the data comes from
+
+      The staff schema in Neon (employees, shifts, trainings) → **bronze** (JDBC, incremental) → **silver** (cleaned, invalid rows quarantined, personal data dropped) → **gold** (shifts per store, role and day; labour against sales and traffic per store and day; headcount per store and month) → **metric views** (`store_ops_shift_metrics`, `store_ops_staffing_metrics`, `store_ops_headcount_metrics`) → this dashboard. Sales and traffic come from the sales project's gold fact. Every run checks gold against silver; finance reconciles labour cost with the booked staff expense.
+  - type: owner
+    name: about_owner
+    at: [0, 18, 12, 2]
+- name: filters
+  title: Filters
+  type: filters
+  widgets:
+  - type: filter
+    name: filter_month
+    at: [0, 0, 3, 2]
+    title: Month
+    widget: date_range
+    field: month
+    fields_on: [staff_metrics, shift_metrics, head_metrics]
+    params_on: [scorecard_staffing, scorecard_attendance, scorecard_people, movers_productivity, movers_absenteeism]
+    param: period
+    default: last_3_complete_months
+  - type: filter
+    name: filter_region
+    at: [3, 0, 3, 2]
+    title: Region
+    widget: multi_select
+    field: region
+    fields_on: [staff_metrics, staff_all_months, shift_metrics, shift_all_months, head_metrics, head_all_months, scorecard_staffing, scorecard_attendance, scorecard_people, movers_productivity, movers_absenteeism]
+  - type: filter
+    name: filter_store
+    at: [6, 0, 3, 2]
+    title: Store
+    widget: multi_select
+    field: store_name
+    fields_on: [staff_metrics, staff_all_months, shift_metrics, shift_all_months, head_metrics, head_all_months, scorecard_staffing, scorecard_attendance, scorecard_people, movers_productivity, movers_absenteeism]
+  - type: filter
+    name: filter_month_status
+    at: [9, 0, 3, 2]
+    title: Month status
+    widget: multi_select
+    field: month_status
+    fields_on: [staff_metrics, staff_all_months, shift_metrics, shift_all_months, head_metrics, head_all_months]
+    params_on: [scorecard_staffing, scorecard_attendance, scorecard_people, movers_productivity, movers_absenteeism]
+    param: month_status
+    default: closed_month
