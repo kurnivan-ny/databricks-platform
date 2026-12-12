@@ -1,19 +1,18 @@
 # KPI catalog
 
 One list of every business KPI, for all divisions: [`catalog/kpis.yml`](../catalog/kpis.yml).
-Each KPI is defined **once** there; the rest of the platform is generated from it.
+Each KPI is listed **once** there, with its owner, direction and target. The formula itself
+lives in the metric views.
 
 ![KPI tree](diagrams/kpi-tree.svg)
 
 ## What it is used for
 
-| Consumer | Takes from the catalog |
+| Consumer | Today |
 |---|---|
-| Metric views | the measure name and `compare`; the view writes the measure once with the same `compare:` and gets `_py` and `_yoy` (or `_yoy_pts` for rates) generated |
-| Dashboard KPI cards | title (`label`), subtitle (`definition`), colour of the change (`better`), comparison (LY or `target`) |
-| About pages | the KPI definitions table |
-| Genie | the instructions that explain each measure |
-| ABAC | `confidential` measures are masked for users without cost access |
+| Metric views | each measure is written once with `compare:`; `_py` and `_yoy` (or `_yoy_pts` for rates) are generated. A test checks the catalog against the views. |
+| Dashboard specs, About pages, Genie | written by hand from the same wording; generating them from the catalog is a later step |
+| ABAC | `confidential` marks the measures that need the cost mask (set on columns through `tables.yml`) |
 
 The formula itself (`expr`) lives in the metric view; `shared/tests/test_kpi_catalog.py`
 checks that every `existing` KPI is in the views it lists and that its `_py` / `_yoy` /

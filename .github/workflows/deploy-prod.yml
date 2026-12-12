@@ -43,9 +43,12 @@ jobs:
           REF: ${{ inputs.ref }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            git rev-parse --verify --quiet "$REF^{commit}" > /dev/null \
-              || git rev-parse --verify --quiet "origin/$REF^{commit}" > /dev/null \
+            sha=$(git rev-parse --verify --quiet "$REF^{commit}" \
+              || git rev-parse --verify --quiet "origin/$REF^{commit}") \
               || { echo "unknown ref '$REF'"; exit 1; }
+            # PROD only runs code that is on main (a release tag is on main by construction).
+            git merge-base --is-ancestor "$sha" origin/main \
+              || { echo "ref '$REF' is not on main; PROD deploys only code from main"; exit 1; }
             python scripts/changed_projects.py select --projects "$PROJECT" --github-output
             echo "ref=$REF" >> "$GITHUB_OUTPUT"
           else

@@ -7,10 +7,10 @@
   </defs>
   <rect width="1124" height="400" rx="16" fill="#ffffff"/>
   <text x="24" y="40" font-size="18" font-weight="700" fill="#0f172a">Merchandising data flow</text>
-  <text x="24" y="60" font-size="12" fill="#64748b">job merchandising_daily · 06:50 UTC · after core, sales_daily and inventory_daily</text>
+  <text x="24" y="60" font-size="12" fill="#64748b">job merchandising_daily · runs after core, sales_daily and inventory_daily</text>
 
   <g font-size="12" fill="#475569" text-anchor="middle">
-    <rect x="24" y="100" width="130" height="120" rx="10" fill="#f8fafc" stroke="#64748b"/>
+    <rect x="24" y="100" width="130" height="120" rx="10" fill="#f8fafc" stroke="#94a3b8"/>
     <text x="89" y="128" font-size="13" font-weight="700" fill="#0f172a">Neon merch</text>
     <text x="89" y="152">price_history</text>
     <text x="89" y="170">promotions</text>
@@ -19,13 +19,13 @@
 
     <rect x="196" y="100" width="120" height="120" rx="10" fill="#f6e7d8" stroke="#a0693a"/>
     <text x="256" y="136" font-size="13" font-weight="700" fill="#0f172a">Bronze</text>
-    <text x="256" y="160">4 source tables</text>
+    <text x="256" y="160">source tables</text>
     <text x="256" y="178">JDBC, incremental</text>
     <text x="256" y="196">append · update</text>
 
     <rect x="358" y="100" width="120" height="120" rx="10" fill="#eceff4" stroke="#7b8494"/>
     <text x="418" y="136" font-size="13" font-weight="700" fill="#0f172a">Silver</text>
-    <text x="418" y="160">4 clean tables</text>
+    <text x="418" y="160">clean tables</text>
     <text x="418" y="178">typed, merged</text>
     <text x="418" y="196">DQ gate</text>
 
@@ -47,19 +47,19 @@
     <text x="877" y="240">price_metrics</text>
     <text x="877" y="282">range_metrics</text>
 
-    <rect x="984" y="100" width="120" height="120" rx="10" fill="#e8f5ec" stroke="#2f8a4f"/>
+    <rect x="984" y="100" width="120" height="120" rx="10" fill="#e7f6ee" stroke="#2a8c55"/>
     <text x="1044" y="136" font-size="13" font-weight="700" fill="#0f172a">Dashboard</text>
     <text x="1044" y="160">Merchandising</text>
     <text x="1044" y="178">&amp; Pricing</text>
     <text x="1044" y="196">global filters</text>
 
-    <rect x="196" y="280" width="282" height="86" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-dasharray="5 4"/>
+    <rect x="196" y="280" width="282" height="86" rx="10" fill="#ffffff" stroke="#c2410c" stroke-dasharray="5 4"/>
     <text x="337" y="306" font-size="13" font-weight="700" fill="#0f172a">Read from other projects</text>
     <text x="337" y="326">sales: fct_sales_product_day (gold)</text>
     <text x="337" y="344">inventory: fct_inventory_stock_day</text>
     <text x="337" y="360">core: dim_store · dim_product</text>
 
-    <rect x="520" y="316" width="422" height="50" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-dasharray="5 4"/>
+    <rect x="520" y="316" width="422" height="50" rx="10" fill="#ffffff" stroke="#c2410c" stroke-dasharray="5 4"/>
     <text x="731" y="338" font-size="13" font-weight="700" fill="#0f172a">quality_checks</text>
     <text x="731" y="356">fail on empty facts · promo and gross sales = sales gold</text>
   </g>

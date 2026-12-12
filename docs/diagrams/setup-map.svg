@@ -13,10 +13,10 @@
   <rect x="24" y="112" width="320" height="200" rx="12" fill="#f8fafc" stroke="#94a3b8"/>
   <rect x="24" y="336" width="320" height="96" rx="12" fill="#f8fafc" stroke="#94a3b8"/>
   <rect x="408" y="112" width="320" height="320" rx="12" fill="#fff7f3" stroke="#e0a084"/>
-  <rect x="792" y="112" width="248" height="320" rx="12" fill="#f6f8fa" stroke="#94a3b8"/>
+  <rect x="792" y="112" width="248" height="320" rx="12" fill="#f8fafc" stroke="#94a3b8"/>
 
   <!-- step badges -->
-  <g fill="#2563eb">
+  <g fill="#3563c9">
     <circle cx="48" cy="131" r="11"/>
     <circle cx="48" cy="355" r="11"/>
     <circle cx="432" cy="131" r="11"/>
@@ -43,7 +43,7 @@
     <rect x="40" y="372" width="288" height="44" rx="8"/>
     <rect x="424" y="148" width="288" height="44" rx="8"/>
     <rect x="424" y="200" width="288" height="44" rx="8"/>
-    <rect x="424" y="252" width="288" height="44" rx="8" stroke="#2563eb" stroke-width="2"/>
+    <rect x="424" y="252" width="288" height="44" rx="8" stroke="#3563c9" stroke-width="2"/>
     <rect x="424" y="304" width="288" height="44" rx="8"/>
     <rect x="424" y="356" width="288" height="44" rx="8"/>
     <rect x="808" y="148" width="216" height="44" rx="8"/>
@@ -71,13 +71,13 @@
     <text x="52" y="235">DATABRICKS_TOKEN (prod) · required reviewer</text>
     <text x="52" y="287">NEON_DATABASE_URL · no reviewer</text>
     <text x="52" y="407">~/.databrickscfg · .venv with the dev tools</text>
-    <text x="436" y="183">bronze, silver, gold, ops, governance</text>
+    <text x="436" y="183">bronze · silver · gold · semantic · ops</text>
     <text x="436" y="235">github-ci-dev · github-ci-prod</text>
     <text x="436" y="287">host · database · user · password</text>
     <text x="436" y="339">sensitivity · row_scope (ABAC)</text>
     <text x="436" y="391">prod.governance.user_access (who sees what)</text>
     <text x="820" y="183">branch main · us-east-2</text>
-    <text x="820" y="235">pos · inventory · finance</text>
+    <text x="820" y="235">schemas pos, mdm, merch, hr, …</text>
     <text x="820" y="287">read/write · used by the simulator</text>
     <text x="820" y="339">read-only · create with SQL</text>
   </g>

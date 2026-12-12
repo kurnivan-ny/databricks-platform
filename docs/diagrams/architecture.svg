@@ -7,11 +7,11 @@
   </defs>
   <rect width="1064" height="488" rx="16" fill="#ffffff"/>
   <text x="24" y="40" font-size="18" font-weight="700" fill="#0f172a">Platform architecture</text>
-  <text x="24" y="60" font-size="12" fill="#64748b">local-first · one Databricks Free Edition workspace · catalogs dev and prod</text>
+  <text x="24" y="60" font-size="12" fill="#64748b">local-first · one Databricks Free Edition workspace · catalogs dev and prod · source data in Neon PostgreSQL</text>
 
   <!-- zones -->
   <rect x="24" y="80" width="248" height="352" rx="12" fill="#f8fafc" stroke="#94a3b8"/>
-  <rect x="344" y="80" width="320" height="352" rx="12" fill="#f6f8fa" stroke="#94a3b8"/>
+  <rect x="344" y="80" width="320" height="352" rx="12" fill="#f8fafc" stroke="#94a3b8"/>
   <rect x="736" y="80" width="304" height="352" rx="12" fill="#fff7f3" stroke="#e0a084"/>
   <g font-size="13" font-weight="700" fill="#0f172a">
     <text x="40" y="106">Local development</text>
@@ -58,8 +58,8 @@
     <text x="376" y="324">dev · prod + required reviewer</text>
     <text x="376" y="404">DATABRICKS_HOST · DATABRICKS_TOKEN</text>
     <text x="768" y="164">/databricks-platform/{dev,prod}/&lt;project&gt;</text>
-    <text x="768" y="244">serverless · tables → metric views</text>
-    <text x="768" y="324">catalogs dev, prod · bronze/silver/gold</text>
+    <text x="768" y="244">Neon JDBC → tables → metric views</text>
+    <text x="768" y="324">dev, prod · bronze/silver/gold/semantic</text>
     <text x="768" y="404">Serverless Starter Warehouse</text>
   </g>
 

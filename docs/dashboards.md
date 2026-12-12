@@ -21,7 +21,7 @@ access) is for the platform team; see [Platform Ops](../projects/platform_ops/RE
 
 ![Dashboard anatomy](diagrams/dashboard-anatomy.svg)
 
-1. **Set the filters first.** They sit in the *Filters* panel and apply to every page.
+1. **Set the filters first.** They sit on the *Filters* page and apply to every page.
 2. **KPI cards:** big number = selected months; below it last year (or budget); the change %
    is green when it is good and red when it is bad. For costs, opex % and stockout rate lower
    is better, so the colours flip. Grey means neutral (more stock is not good or bad).
@@ -98,5 +98,5 @@ Scorecard SQL can format text with macros: `@yoy(x)`, `@yoy_pts(x)`, `@money(x)`
 `bash scripts/bundle.sh <project> dev capture-dashboard <key>` writes it back to the JSON.
 Copy what you like into the spec and run `generate`: the spec wins.
 
-The tests keep the four dashboards alike: same theme, page types, six KPI cards with a
+The tests keep every business dashboard alike: same theme, page types, six KPI cards with a
 comparison, and an About page.

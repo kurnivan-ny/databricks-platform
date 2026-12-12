@@ -49,7 +49,7 @@ One Databricks workspace, split into two separate areas:
 | Bronze data | a frozen copy of PROD bronze | read from Neon every day |
 | Code lives in folder | `/Workspace/databricks-platform/dev/sales` | `/Workspace/databricks-platform/prod/sales` |
 | Deploy | automatic when CI passes on a pull request | only after **you click Approve** |
-| Daily schedule | paused | every day: sales 06:00, inventory 06:30, finance 06:45, merchandising 06:50 UTC |
+| Daily schedule | paused | every day (UTC), in data order: core 05:45, sales 06:00, store_ops 06:20, inventory 06:30, scm 06:40, finance 06:45, merchandising 06:50, crm 07:00 |
 
 DEV is where mistakes are allowed. PROD is what people trust.
 
@@ -75,7 +75,7 @@ Example: you change the formula for **net sales**.
 
 ## 4. What happens inside Databricks
 
-Every project job (`sales_daily`, `inventory_daily`, `finance_daily`, `merchandising_daily`) runs the same steps;
+Every data project job (`sales_daily`, `inventory_daily`, `finance_daily`, `scm_daily`, ...) runs the same steps;
 data quality runs beside the metric views:
 
 ```text
@@ -93,8 +93,8 @@ Neon       ─JDBC─▶ BRONZE → SILVER → DQ GATE → GOLD → METRIC VIEWS
 | **Gold** | totals per store per day and month | cooked dishes |
 | **Metric views** | every KPI formula, written once (net sales, SSSG, ATV, UPT, YoY, …) | the official recipe book |
 | **Data quality (DQX)** | measures rules on bronze, silver and gold; results on the Platform Ops dashboard | the hygiene inspector's report |
-| **Quality checks** | 10 automatic tests on the results | taste test before serving |
-| **Dashboard** | one per project: *Sales & Store Performance*, *Inventory*, *Finance*, *Merchandising & Pricing* (same layout, see the [dashboard guide](dashboards.md)); *Platform Ops* shows ingestion and data quality | the plate the customer sees |
+| **Quality checks** | automatic tests on the results (for example metric views against the Python reference) | taste test before serving |
+| **Dashboard** | one per project: *Sales & Store Performance*, *Inventory*, *Finance*, *Supply Chain*, *Merchandising & Pricing*, *Store Operations* (same layout, see the [dashboard guide](dashboards.md)); *Platform Ops* shows ingestion and data quality | the plate the customer sees |
 
 * **Why metric views?** A KPI such as *conversion rate* is defined in one place only. The
   dashboard, SQL and Genie all use that same formula, so the numbers always agree.
@@ -127,7 +127,7 @@ its own without touching the others.
 
 ## 6. `databricks.yml`, section by section
 
-[`projects/sales/databricks.yml`](../projects/sales/databricks.yml) has five parts.
+[`projects/sales/databricks.yml`](../projects/sales/databricks.yml) has these parts.
 
 ### `bundle`: the name
 
@@ -196,8 +196,11 @@ variables:
   warehouse_id:
     lookup:
       warehouse: Serverless Starter Warehouse   # name → ID, looked up at deploy time
+  semantic_schema: {default: semantic}          # metric views: what users and dashboards read
   ops_schema:    {default: ops}                 # ingestion run log, watermarks
   neon_secret_scope:                            # neon-prod (read-only) for both targets
+  bronze_snapshot_from: {default: ""}           # dev: prod (frozen bronze copy)
+  name_prefix:   {default: ""}                  # dev: "[dev] "
 ```
 
 Variables are like blanks in a form. Resource files use them as `${var.catalog}`, and the
@@ -294,13 +297,14 @@ dashboards:
     file_path: ../.build/dashboards/sales_overview.lvdash.json
     warehouse_id: ${var.warehouse_id}
     dataset_catalog: ${var.catalog}
-    dataset_schema: ${var.gold_schema}
+    dataset_schema: ${var.semantic_schema}
+    embed_credentials: false
 ```
 
 * The dashboard design is a JSON file. The committed template,
-  `dashboards/sales_overview.lvdash.json`, contains placeholders like
+  `dashboards/sales_overview.lvdash.json` (generated from `sales_overview.spec.yml`), contains placeholders like
   `__CATALOG__.__SEMANTIC_SCHEMA__.sales_store_metrics`.
-* Before each deploy, `scripts/bundle.sh` fills them in (`dev.gold...` or `prod.gold...`)
+* Before each deploy, `scripts/bundle.sh` fills them in (`dev.semantic...` or `prod.semantic...`)
   and writes the result to `.build/`, which is not committed. The bundle deploys that
   filled-in copy.
 * The placeholders are needed because metric-view datasets require full names, and bundle
@@ -313,7 +317,7 @@ dashboards:
 | **Sales** | KPI cards, net sales and SSSG trends, net sales by region, growth heatmap (store × category), biggest movers, category mix, store sales scorecard |
 | **Store performance** | KPI cards, traffic and conversion trends, footfall vs conversion, store rankings, store performance scorecard |
 | **About** | Data freshness and status, how to read the dashboard, KPI definitions, lineage, owner |
-| **Global filters** | Month, region, store, store type; they apply to every page |
+| **Filters** | Month, region, store, store type; they apply to every page |
 
 Design rules that are easy to break when editing:
 
@@ -477,7 +481,7 @@ bash scripts/bundle.sh sales dev verify
 | **Target** | One place a bundle can be deployed to: here `dev` or `prod`. |
 | **Resource** | Something the bundle creates in Databricks: a job or a dashboard. |
 | **Variable** | A blank such as `${var.catalog}`, filled in per target. |
-| **Catalog / schema** | Unity Catalog's folders for tables: `dev.gold.sales_store_monthly`. |
+| **Catalog / schema** | Unity Catalog's folders for tables: `dev.gold.fct_sales_store_month`. |
 | **Secret scope** | A Databricks store for passwords; jobs read it, logs show `[REDACTED]`. |
 | **Watermark** | The newest change time already loaded; the next load reads only newer rows. |
 | **Metric view** | A view that stores KPI formulas, queried with `MEASURE(...)`. |
