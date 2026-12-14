@@ -11,7 +11,9 @@ Model name: ``<catalog>.<gold_schema>.<model>``; the promoted version carries th
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from posixpath import dirname
 from typing import Any
 
 REGISTRY_URI = "databricks-uc"
@@ -41,11 +43,27 @@ def _mlflow(mlflow: Any | None) -> Any:
     return real
 
 
-def setup(experiment: str, mlflow: Any | None = None) -> Any:
-    """Point MLflow at the UC registry and the project's experiment."""
+def _workspace_mkdirs(path: str) -> None:
+    from databricks.sdk import WorkspaceClient
+
+    WorkspaceClient().workspace.mkdirs(path)
+
+
+def setup(
+    experiment: str,
+    mlflow: Any | None = None,
+    mkdirs: Callable[[str], None] | None = None,
+) -> Any:
+    """Point MLflow at the UC registry and the project's experiment.
+
+    ``set_experiment`` does not create missing workspace folders, so the experiment's parent
+    folder (e.g. ``/Shared/databricks-platform/dev``) is created first; mkdirs is idempotent.
+    """
     mlflow = _mlflow(mlflow)
+    mkdirs = mkdirs or _workspace_mkdirs
     try:
         mlflow.set_registry_uri(REGISTRY_URI)
+        mkdirs(dirname(experiment))
         mlflow.set_experiment(experiment)
     except Exception as exc:
         raise RegistryUnavailable(f"cannot set up MLflow: {exc}") from exc

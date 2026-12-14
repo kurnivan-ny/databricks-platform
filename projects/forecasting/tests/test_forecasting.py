@@ -454,8 +454,23 @@ def test_an_unavailable_registry_raises_one_clear_error():
             FakeMlflow(fail="uri"),
         )
     with pytest.raises(registry.RegistryUnavailable):
-        registry.setup("/Shared/x", FakeMlflow(fail="uri"))
+        registry.setup("/Shared/x", FakeMlflow(fail="uri"), mkdirs=lambda path: None)
     assert registry.full_name("dev", "gold", "m") == "dev.gold.m"
+
+
+def test_setup_creates_the_experiment_folder_before_setting_the_experiment():
+    made, mlflow = [], FakeMlflow()
+    registry.setup("/Shared/databricks-platform/dev/forecasting", mlflow, mkdirs=made.append)
+    assert made == ["/Shared/databricks-platform/dev"]
+    assert ("experiment", "/Shared/databricks-platform/dev/forecasting") in mlflow.calls
+
+
+def test_a_folder_that_cannot_be_created_means_no_registry():
+    def refuse(path):
+        raise PermissionError(path)
+
+    with pytest.raises(registry.RegistryUnavailable):
+        registry.setup("/Shared/a/b", FakeMlflow(), mkdirs=refuse)
 
 
 # ------------------------------------------------------------------ tables
