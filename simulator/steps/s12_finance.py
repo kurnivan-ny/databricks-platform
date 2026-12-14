@@ -11,7 +11,8 @@
 * Phase 12: ``finance.opex_budget`` (a year at a time), ``finance.store_capex`` (on the capex
   date) and ``finance.depreciation`` (the month's charge on its first day) from
   ``simulator.capex``; and the monthly supplier rafaksi claims with their progress
-  (``merch.supplier_claims``, ``simulator.rafaksi``), written when a day is over.
+  (``merch.supplier_claims``, ``simulator.rafaksi``), written when a day is over; and the
+  supplier back-margin invoices (``merch.supplier_income``, ``simulator.terms``).
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from decimal import Decimal
 
-from simulator import capex, rafaksi, schedule
+from simulator import capex, rafaksi, schedule, terms
 from simulator import reference as ref
 from simulator.capex import utilities_factor
 from simulator.model import DayContext
@@ -40,6 +41,7 @@ def run(ctx: DayContext) -> None:
     _capex(ctx)
     if ctx.complete:
         _claims(ctx)
+        _income(ctx)
 
 
 def _capex(ctx: DayContext) -> None:
@@ -75,6 +77,20 @@ def _claims(ctx: DayContext) -> None:
             del world.claims[claim_id]
     if day.day == 1:
         rafaksi.forget_before(world, schedule.month_start(day - timedelta(days=1)))
+
+
+def _income(ctx: DayContext) -> None:
+    """Back-margin invoices (``merch.supplier_income``): raised on their invoice day, settled
+    15-55 days later."""
+    world, day = ctx.world, ctx.day
+    for item in terms.new_invoices(world, day):
+        world.income[item.income_id] = item
+    for income_id in sorted(world.income):
+        item = world.income[income_id]
+        if day in (item.invoiced_date, item.settle_on):
+            ctx.out.upsert("merch.supplier_income", item.row(day))
+        if day >= item.settle_on:
+            del world.income[income_id]
 
 
 def _expenses(ctx: DayContext) -> None:

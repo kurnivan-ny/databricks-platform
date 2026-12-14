@@ -107,6 +107,27 @@ TABLES: tuple[Table, ...] = (
         True,
     ),
     _t(
+        "merch.product_terms",
+        "product_id purchase_type commission_pct valid_from valid_to",
+        "product_id valid_from",
+        True,
+        True,
+    ),
+    _t(
+        "merch.supplier_terms",
+        "supplier_id year listing_fee_per_sku display_fee_per_promo rebate_threshold rebate_pct",
+        "supplier_id year",
+        True,
+        True,
+    ),
+    _t(
+        "merch.supplier_income",
+        "income_id supplier_id income_type period_start period_end basis_amount rate amount "
+        "invoiced_date status settled_date settlement_method",
+        "income_id",
+        True,
+    ),
+    _t(
         "merch.assortment",
         "store_id product_id is_listed listed_from delisted_at",
         "store_id product_id",
@@ -138,7 +159,8 @@ TABLES: tuple[Table, ...] = (
     _t(
         "pos.transactions",
         "txn_id store_id business_date txn_ts txn_type original_txn_id channel customer_id "
-        "fulfillment_type payment_method",
+        "fulfillment_type payment_method order_origin ordering_store_id ordering_employee_id "
+        "return_channel",
         "txn_id",
     ),
     _t(
@@ -162,6 +184,20 @@ TABLES: tuple[Table, ...] = (
         "order_id store_id business_date ordered_at cancelled_at reason customer_id "
         "fulfillment_type payment_method units order_value",
         "order_id",
+    ),
+    _t(
+        "pos.gift_cards",
+        "card_id issued_at issuing_store_id issuing_channel card_type initial_value expiry_date "
+        "status",
+        "card_id",
+        True,
+    ),
+    _t("pos.gift_card_ledger", "entry_id card_id entry_date entry_type amount txn_id", "entry_id"),
+    _t(
+        "pos.cash_counts",
+        "store_id business_date cashier_id supervisor_id opening_float cash_sales cash_refunds "
+        "expected_cash counted_cash difference counted_at",
+        "store_id business_date cashier_id",
     ),
     # --- crm facts
     _t(
@@ -205,8 +241,13 @@ TABLES: tuple[Table, ...] = (
     ),
     _t(
         "inventory.lost_sales",
-        "store_id product_id business_date lost_units",
+        "store_id product_id business_date lost_units saved_units",
         "store_id product_id business_date",
+    ),
+    _t(
+        "inventory.consignment_chargebacks",
+        "business_date supplier_id product_id movement_type units amount",
+        "business_date product_id movement_type",
     ),
     _t(
         "inventory.expiry_checks",
@@ -235,7 +276,7 @@ TABLES: tuple[Table, ...] = (
     ),
     _t(
         "scm.po_lines",
-        "po_id line_no product_id po_qty checked_qty received_qty gr_at",
+        "po_id line_no product_id po_qty checked_qty received_qty gr_at purchase_type",
         "po_id line_no",
         True,
     ),

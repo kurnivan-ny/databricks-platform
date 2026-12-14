@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, time, timedelta
 
-from simulator import rafaksi, schedule
+from simulator import rafaksi, schedule, terms
 from simulator import reference as ref
 from simulator.config import CALENDAR_AHEAD_DAYS
 from simulator.model import DayContext
@@ -106,6 +106,13 @@ def run(ctx: DayContext) -> None:
             "pos.products",
             (product.product_id, product.name, product.category, price, cost, deleted, deleted_at),
         )
+
+    visible = {p.product_id for p in ref.PRODUCTS if schedule.product_visible(p, day)}
+    for row in terms.product_term_rows(day):
+        if row[0] in visible:
+            out.upsert("merch.product_terms", row)
+    for row in terms.supplier_term_rows(day):
+        out.upsert("merch.supplier_terms", row)
 
     # Calendar rows are published ahead of time (so the lakehouse has next months' dates).
     first = day if ctx.world.calendar_through is None else ctx.world.calendar_through + timedelta(1)

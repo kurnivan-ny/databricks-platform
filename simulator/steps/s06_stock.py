@@ -17,11 +17,12 @@
 
 from __future__ import annotations
 
-from simulator import perishables, schedule
+from simulator import perishables, schedule, terms
 from simulator import reference as ref
 from simulator.config import START_DATE
 from simulator.model import DayContext
 
+CHARGED_BACK = ("SHRINK", "DAMAGE", "SCRAP")  # of consignment products: charged to the supplier
 SHRINK_RATE, DAMAGE_RATE = 0.0125, 0.004  # of units sold
 COUNT_DIFF_CHANCE = 0.28
 COUNT_DIFFS = (-3, -2, -1, -1, -1, 1, 1, 2)
@@ -32,17 +33,33 @@ def persist(ctx: DayContext) -> None:
         return
     ledger, out, day = ctx.world.ledger, ctx.out, ctx.day
     moves, touched = ledger.drain(day)
+    charged: dict[tuple[str, str], int] = {}
     for move in moves:
         out.insert("inventory.stock_movements", move.as_row())
+        if move.movement_type in CHARGED_BACK and terms.is_consignment(move.product_id):
+            key = (move.product_id, move.movement_type)
+            charged[key] = charged.get(key, 0) - move.quantity
+    for (product, movement_type), units in sorted(charged.items()):
+        cost = schedule.list_price(ref.PRODUCT_BY_ID[product], day)[1]
+        supplier = ref.BRAND_BY_ID[ref.PRODUCT_BY_ID[product].brand_id].supplier_id
+        out.insert(
+            "inventory.consignment_chargebacks",
+            (day, supplier, product, movement_type, units, schedule.money(cost * units)),
+        )
     for location, product in touched:
         key = (location, product)
         out.upsert(
             "inventory.stock_on_hand",
             (location, product, ledger.qty[key], ledger.on_order.get(key, 0), day),
         )
+    saved = ctx.data.saved_units
     for (store, product), units in sorted(ctx.data.lost_units.items()):
-        out.insert("inventory.lost_sales", (store, product, day, units))
+        if units > 0:
+            out.insert(
+                "inventory.lost_sales", (store, product, day, units, saved.get((store, product), 0))
+            )
     ctx.data.lost_units.clear()
+    saved.clear()
 
 
 def run(ctx: DayContext) -> None:

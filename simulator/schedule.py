@@ -11,6 +11,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from functools import cache
 
 from simulator import reference as ref
+from simulator import terms
 from simulator.config import ANNUAL_GROWTH, HORIZON_END, START_DATE, TRAFFIC_SCALE
 from simulator.rng import make_rng
 
@@ -137,7 +138,10 @@ def _price_path(product_id: str) -> tuple[tuple[date, ...], tuple[tuple[Decimal,
     price, cost = money(product.unit_price), money(product.unit_cost)
     dates, values = [START_DATE], [(price, cost)]
     for when, step in events:
-        new_price = max(Decimal("0.90"), money(round(float(price) * (1 + step)) - 0.10))
+        if product.category == ref.GROCERY:  # cheap lines move in 5-cent steps
+            new_price = max(Decimal("0.50"), money(round(float(price) * (1 + step) * 20) / 20))
+        else:
+            new_price = max(Decimal("0.90"), money(round(float(price) * (1 + step)) - 0.10))
         if new_price == price:
             continue
         cost = money(float(cost) * (1 + step / 2))
@@ -150,7 +154,11 @@ def _price_path(product_id: str) -> tuple[tuple[date, ...], tuple[tuple[Decimal,
 def list_price(product: ref.ProductRef, day: date) -> tuple[Decimal, Decimal]:
     """(list price, unit cost) on ``day``."""
     dates, values = _price_path(product.product_id)
-    return values[max(0, bisect.bisect_right(dates, day) - 1)]
+    price, cost = values[max(0, bisect.bisect_right(dates, day) - 1)]
+    commission = terms.commission_pct(product.product_id, day)
+    if commission:  # consignment: the retailer's "cost" is the price less its commission
+        cost = money(float(price) * (100 - commission) / 100)
+    return price, cost
 
 
 def markdown_pct(product: ref.ProductRef, day: date) -> int:

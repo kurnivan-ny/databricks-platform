@@ -21,7 +21,7 @@ VEHICLES = (("VAN", 450, 6.5), ("TRUCK_4T", 1100, 15.0), ("TRUCK_8T", 2400, 32.0
 MAX_STOPS = 4
 # m3 per unit by category (packed)
 VOLUME_PER_UNIT = {"Apparel": 0.012, "Footwear": 0.022, "Accessories": 0.008, "Beauty": 0.006,
-                   "Home": 0.018}  # fmt: skip
+                   "Home": 0.018, "Food & Grocery": 0.004}  # fmt: skip
 # km from a DC to the cities it serves, and between two stores of the same city
 DISTANCE_KM = {
     ("Northport", "Northport"): 14,

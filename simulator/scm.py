@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
+from simulator import o2o
 from simulator import reference as ref
 from simulator.rng import make_rng
 from simulator.schedule import money
@@ -219,6 +220,8 @@ class Fulfilment:
             )
             self.shipped_at = None
             self.delivered_at = self.picked_at + timedelta(hours=rng.uniform(1, 20))  # collected
+            if o2o.not_collected(self.order_id):  # the deadline passes: the order is cancelled
+                self.delivered_at = self.picked_at + timedelta(days=o2o.PICKUP_DAYS)
             return
         slow = rng.random() < (0.10 if from_dc else 0.06)
         pick = rng.uniform(14, 30) if slow else rng.uniform(1, 6 if from_dc else 4)
@@ -234,6 +237,8 @@ class Fulfilment:
     def status(self, cutoff: datetime) -> str:
         collect = self.kind == "CLICK_COLLECT"
         if cutoff >= self.delivered_at:
+            if collect and o2o.not_collected(self.order_id):
+                return "NOT_COLLECTED"
             return "COLLECTED" if collect else "DELIVERED"
         if self.shipped_at is not None and cutoff >= self.shipped_at:
             return "SHIPPED"

@@ -84,13 +84,15 @@ SUPPLIERS = (
     SupplierRef("SUP01", "Northwind Textiles", 7, 0.95),
     SupplierRef("SUP02", "Lumen Trading", 10, 0.90),
     SupplierRef("SUP03", "Harbor Goods", 14, 0.85),
+    SupplierRef("SUP04", "Orchard Provisions", 3, 0.93),  # fresh and grocery: short lead time
 )
 
 BRANDS = (
     BrandRef("B01", "Northwind", "SUP01"),
     BrandRef("B02", "Lumen", "SUP02"),
     BrandRef("B03", "Harbor Home", "SUP03", is_own_brand=True),
-    BrandRef("B04", "Meadow Fresh", "SUP02", is_own_brand=True),
+    BrandRef("B04", "Meadow Fresh", "SUP04", is_own_brand=True),  # grocery own brand
+    BrandRef("B05", "Sunrise Pantry", "SUP04"),
 )
 
 DCS = (
@@ -130,6 +132,9 @@ ALL_STORES: tuple[StoreRef, ...] = (*STORES, ONLINE_STORE)
 STORE_BY_ID = {s.store_id: s for s in ALL_STORES}
 DC_BY_ID = {d.dc_id: d for d in DCS}
 BRAND_BY_ID = {b.brand_id: b for b in BRANDS}
+
+
+GROCERY = "Food & Grocery"
 
 
 def _p(
@@ -215,17 +220,18 @@ PRODUCTS: tuple[ProductRef, ...] = (
         None,
         date(2026, 2, 1),
     ),
-    # Phase 12: short-life lines (fresh 3-10 days, chilled 14-45 days) and more packaged ones.
-    _p("P041", "Fresh Flower Bouquet", "Home", "Decor", "B04", 14.90, 7.50, 3.0, 6, shelf=5),
-    _p("P042", "Potted Herb", "Home", "Decor", "B04", 6.90, 3.20, 3.0, 12, shelf=10),
-    _p("P043", "Fruit Gift Basket", "Home", "Kitchen", "B04", 24.90, 13.50, 2.0, 6, shelf=7),
-    _p("P044", "Cut Herb Pack", "Home", "Kitchen", "B04", 3.90, 1.60, 3.5, 24, shelf=3),
-    _p("P045", "Chilled Face Mask", "Beauty", "Skincare", "B04", 6.90, 2.10, 3.0, 24, shelf=21),
-    _p("P046", "Cold-Pressed Serum", "Beauty", "Skincare", "B02", 22.90, 7.00, 2.0, 12, shelf=30),
-    _p("P047", "Fresh Body Butter", "Beauty", "Skincare", "B04", 14.90, 4.80, 2.5, 12, shelf=45),
-    _p("P048", "Reed Diffuser", "Home", "Decor", "B03", 18.90, 8.10, 2.5, 12, shelf=540),
-    _p("P049", "Bath Salts", "Beauty", "Bath", "B04", 9.90, 3.00, 3.0, 24, shelf=360),
-    _p("P050", "Essential Oil Set", "Beauty", "Fragrance", "B02", 19.90, 6.50, 2.0, 12, shelf=540),
+    # Phase 12: Food & Grocery with its own shelf lives (fresh 3-10 days, chilled 14-45 days,
+    # packaged 180-540 days): low price and margin, high purchase frequency.
+    _p("P041", "Fresh Bread Loaf", GROCERY, "Bakery", "B04", 2.90, 2.00, 8.0, 12, shelf=4),
+    _p("P042", "Garden Salad Pack", GROCERY, "Produce", "B04", 3.50, 2.40, 6.0, 12, shelf=5),
+    _p("P043", "Cut Fruit Cup", GROCERY, "Produce", "B05", 2.90, 1.90, 6.0, 12, shelf=3),
+    _p("P044", "Chicken Fillet", GROCERY, "Meat", "B05", 6.50, 5.00, 5.0, 6, shelf=7),
+    _p("P045", "Fresh Milk 1L", GROCERY, "Dairy", "B04", 1.90, 1.45, 9.0, 12, shelf=14),
+    _p("P046", "Plain Yoghurt", GROCERY, "Dairy", "B05", 1.50, 1.05, 6.0, 24, shelf=28),
+    _p("P047", "Cheddar Cheese Block", GROCERY, "Dairy", "B05", 4.90, 3.60, 3.0, 12, shelf=45),
+    _p("P048", "Instant Noodles", GROCERY, "Pantry", "B05", 0.90, 0.62, 8.0, 40, shelf=300),
+    _p("P049", "Butter Biscuits", GROCERY, "Pantry", "B04", 2.20, 1.50, 5.0, 24, shelf=365),
+    _p("P050", "Ground Coffee 250g", GROCERY, "Pantry", "B05", 6.90, 4.90, 3.0, 12, shelf=540),
 )
 
 # Shelf life of the older lines that expire (packaged beauty and home products).

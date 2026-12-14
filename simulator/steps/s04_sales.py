@@ -29,10 +29,11 @@ so stock and numbering do not depend on when the run happens.
 from __future__ import annotations
 
 import itertools
-from datetime import datetime, time, timedelta
+from collections import defaultdict
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
-from simulator import people, rafaksi, sales_ext, schedule
+from simulator import cash, giftcards, o2o, people, rafaksi, sales_ext, schedule, scm, terms
 from simulator import reference as ref
 from simulator.config import CLOSE_HOUR, ONLINE_STORE_ID, OPEN_HOUR
 from simulator.demand import (
@@ -97,6 +98,7 @@ class _Day:
 
 def run(ctx: DayContext) -> None:
     day = _Day(ctx)
+    _reversals(ctx)
     for store in ref.STORES:
         if store.store_id in ctx.data.traffic:
             _store(ctx, day, store)
@@ -107,9 +109,11 @@ def run(ctx: DayContext) -> None:
 
 
 def _funnel(ctx: DayContext) -> None:
-    """``pos.web_sessions_day``: orders placed = completed receipts + cancelled orders."""
+    """``pos.web_sessions_day``: orders placed = completed WEB/APP receipts + cancelled orders."""
     cancelled = len(ctx.data.cancelled)
-    placed = len(ctx.data.online_orders) + cancelled
+    # endless aisle orders are placed by store staff, not on the web or in the app
+    web_orders = [t for t in ctx.data.online_orders if t.order_origin != "ENDLESS_AISLE"]
+    placed = len(web_orders) + cancelled
     conversion = {source: conv for source, _, conv in WEB_SOURCES}
     for row in sales_ext.funnel_rows(
         ctx.rng(4, "funnel"), ctx.day, ctx.data.web, conversion, placed, cancelled
@@ -143,22 +147,30 @@ def _basket(ctx: DayContext, rng, day: _Day, txn: Txn, products, cum, taste_stor
         if granted < qty:
             key = (txn.store_id or ONLINE_STORE_ID, product_id)
             ctx.data.lost_units[key] = ctx.data.lost_units.get(key, 0) + qty - granted
-        if not granted:
-            continue
-        product = ref.PRODUCT_BY_ID[product_id]
-        price = world.shelf.get(product_id) or schedule.shelf_price(product, ctx.day)[0]
-        cost = schedule.list_price(product, ctx.day)[1]
-        promo = day.promo_for(txn.store_id or ONLINE_STORE_ID, product_id)
-        discount, promo_id = Decimal("0.00"), None
-        if promo and promo.mechanism == "PCT_OFF":
-            discount = schedule.money(granted * price * promo.discount_pct / 100)
-            promo_id = promo.promo_id
-        elif promo and granted >= 3:
-            discount = schedule.money((granted // 3) * price)
-            promo_id = promo.promo_id
-        txn.lines.append(
-            Line(len(txn.lines) + 1, product_id, granted, price, discount, cost, promo_id)
-        )
+        if granted:
+            _add_line(ctx, day, txn, product_id, granted)
+
+
+def _add_line(ctx: DayContext, day: _Day, txn: Txn, product_id: str, granted: int) -> None:
+    """Append the receipt line of ``granted`` units. A consignment line costs the price paid less
+    the supplier's commission, so COGS = sales x (1 - commission)."""
+    world = ctx.world
+    product = ref.PRODUCT_BY_ID[product_id]
+    price = world.shelf.get(product_id) or schedule.shelf_price(product, ctx.day)[0]
+    cost = schedule.list_price(product, ctx.day)[1]
+    promo = day.promo_for(txn.store_id or ONLINE_STORE_ID, product_id)
+    discount, promo_id = Decimal("0.00"), None
+    if promo and promo.mechanism == "PCT_OFF":
+        discount = schedule.money(granted * price * promo.discount_pct / 100)
+        promo_id = promo.promo_id
+    elif promo and granted >= 3:
+        discount = schedule.money((granted // 3) * price)
+        promo_id = promo.promo_id
+    commission = terms.commission_pct(product_id, ctx.day)
+    if commission:
+        net = granted * price - discount
+        cost = schedule.money(float(net) / granted * (100 - commission) / 100)
+    txn.lines.append(Line(len(txn.lines) + 1, product_id, granted, price, discount, cost, promo_id))
 
 
 def _finish_day(ctx: DayContext, rng, sales: list[Txn], prefix: str) -> list[Txn]:
@@ -168,14 +180,21 @@ def _finish_day(ctx: DayContext, rng, sales: list[Txn], prefix: str) -> list[Txn
     for sale in sales:
         if not sale.lines:
             continue
-        if rng.random() < RETURN_SHARE:
+        if rng.random() < RETURN_SHARE and not _never_collected(sale):
             returns += 1
             line = rng.choice(sale.lines)
             closing = datetime.combine(sale.day, time(CLOSE_HOUR))
             ts = min(closing, sale.ts + timedelta(minutes=rng.randrange(10, 240)))
+            return_channel, return_store, location = "IN_STORE", sale.store_id, sale.stock_location
+            if sale.channel == "ONLINE":
+                return_channel = "COURIER"
+                if o2o.is_boris(sale.txn_id):
+                    boris = _boris_store(ctx, sale, line.product_id)
+                    if boris:
+                        return_channel, return_store, location = "BORIS", boris, boris
             ret = Txn(
                 f"{prefix}-R{returns:05d}",
-                sale.store_id,
+                return_store,
                 sale.day,
                 ts,
                 "RETURN",
@@ -183,7 +202,8 @@ def _finish_day(ctx: DayContext, rng, sales: list[Txn], prefix: str) -> list[Txn
                 sale.customer_id,
                 sale.txn_id,
                 None,
-                sale.stock_location,
+                location,
+                return_channel=return_channel,
                 lines=[
                     Line(
                         1,
@@ -196,7 +216,7 @@ def _finish_day(ctx: DayContext, rng, sales: list[Txn], prefix: str) -> list[Txn
                     )
                 ],
             )
-            ctx.world.ledger.restock_return(sale.stock_location, line.product_id, line.quantity)
+            ctx.world.ledger.restock_return(location, line.product_id, line.quantity)
             result.append(ret)
         if sale.channel == "STORE" and rng.random() < BAD_RECORD_RATE:
             bad = Txn(
@@ -215,6 +235,56 @@ def _finish_day(ctx: DayContext, rng, sales: list[Txn], prefix: str) -> list[Txn
             )
             result.append(bad)
     return result
+
+
+def _never_collected(sale: Txn) -> bool:
+    return (
+        sale.fulfillment_type == "CLICK_COLLECT"
+        and sale.store_id != ONLINE_STORE_ID
+        and o2o.not_collected(sale.txn_id)
+    )
+
+
+def _boris_store(ctx: DayContext, sale: Txn, product_id: str) -> str | None:
+    """The store an online order is returned at: the store that picked it, else one of the open
+    stores that list the product (None: no store, the return goes by courier)."""
+    if sale.store_id != ONLINE_STORE_ID:
+        return sale.store_id
+    options = sorted(
+        s.store_id
+        for s in ref.STORES
+        if schedule.store_open(s, ctx.day) and ctx.world.listed.get((s.store_id, product_id))
+    )
+    return o2o.pick(sale.txn_id, options) if options else None
+
+
+def _reversals(ctx: DayContext) -> None:
+    """Click and collect orders never collected: at the pickup deadline the receipt is reversed
+    like a return (refunded as paid) and the picked units go back into the store's stock."""
+    reversed_orders = []
+    for sale in ctx.world.pending_pickups.pop(ctx.day, []):
+        deadline = scm.Fulfilment(
+            sale.txn_id, sale.ts, "CLICK_COLLECT", sale.stock_location
+        ).delivered_at
+        ret = Txn(
+            sale.txn_id.replace("-S", "-U", 1),
+            sale.store_id,
+            ctx.day,
+            deadline,
+            "RETURN",
+            "ONLINE",
+            sale.customer_id,
+            sale.txn_id,
+            None,
+            sale.stock_location,
+            return_channel="NOT_COLLECTED",
+            lines=[Line(x.line_no, x.product_id, x.quantity, x.unit_price, x.discount_amount,
+                        x.unit_cost, x.promo_id) for x in sale.lines],
+        )  # fmt: skip
+        for line in ret.lines:
+            ctx.world.ledger.restock_return(sale.stock_location, line.product_id, line.quantity)
+        reversed_orders.append(ret)
+    _record(ctx, reversed_orders)
 
 
 def _store(ctx: DayContext, day: _Day, store: ref.StoreRef) -> None:
@@ -300,6 +370,7 @@ def _online(ctx: DayContext, day: _Day) -> None:
             customer,
             fulfillment_type="CLICK_COLLECT" if click_collect else "DELIVERY",
             stock_location=location,
+            order_origin=o2o.order_origin(f"WEB-{ctx.day:%Y%m%d}-S{seq:05d}"),
         )
         products, cum = day.weights(ONLINE_STORE_ID, home.store_id if from_store else None)
         crng = ctx.rng(4, "cancel", seq)  # own stream: the other orders are not affected
@@ -312,11 +383,67 @@ def _online(ctx: DayContext, day: _Day) -> None:
             _cancel(ctx, crng, txn, "OUT_OF_STOCK", [], [])
             continue
         sales.append(txn)
+    sales += _endless_aisle(ctx, day, len(customers))
+    for sale in sales:
+        if _never_collected(sale):  # reversed at the pickup deadline
+            due = scm.Fulfilment(
+                sale.txn_id, sale.ts, "CLICK_COLLECT", sale.stock_location
+            ).delivered_at
+            ctx.world.pending_pickups.setdefault(due.date(), []).append(sale)
     result = _finish_day(ctx, rng, sales, f"WEB-{ctx.day:%Y%m%d}")
     _record(ctx, result)
     ctx.data.online_orders += [
         t for t in result if t.txn_type == "SALE" and t.lines and t.channel == "ONLINE"
     ]
+
+
+def _endless_aisle(ctx: DayContext, day: _Day, last_seq: int) -> list[Txn]:
+    """Store staff save part of the demand the shelf could not serve: an online home-delivery
+    order served from the store's DC. The saved units move from lost to saved sales."""
+    wanted: dict[str, list[tuple[str, int]]] = defaultdict(list)
+    for (store_id, product_id), lost in sorted(ctx.data.lost_units.items()):
+        if store_id == ONLINE_STORE_ID:
+            continue
+        rng = ctx.rng(4, "endless", store_id, product_id)
+        expected = lost * rng.uniform(*o2o.ENDLESS_SHARE)
+        saved = min(int(expected) + (rng.random() < expected - int(expected)), lost - 1)
+        if saved > 0:  # at least one unit stays lost: lost_units is always above 0
+            wanted[store_id].append((product_id, saved))
+    orders: list[Txn] = []
+    seq = last_seq
+    for store_id, items in sorted(wanted.items()):
+        store = ref.STORE_BY_ID[store_id]
+        rng = ctx.rng(4, "endless-orders", store_id)
+        staff = sales_ext.till_staff(store_id, ctx.day)
+        groups = [items[i : i + 2] for i in range(0, len(items), 2)]
+        for ts, group in zip(_timestamps(rng, ctx.day, len(groups)), groups, strict=True):
+            employee = rng.choice(staff).employee_id if staff else None
+            seq += 1
+            txn = Txn(
+                f"WEB-{ctx.day:%Y%m%d}-S{seq:05d}",
+                ONLINE_STORE_ID,
+                ctx.day,
+                ts,
+                "SALE",
+                "ONLINE",
+                None,
+                fulfillment_type="DELIVERY",
+                stock_location=store.dc_id,
+                order_origin="ENDLESS_AISLE",
+                ordering_store_id=store_id,
+                ordering_employee_id=employee,
+            )
+            for product_id, units in group:
+                granted = ctx.world.ledger.sell(store.dc_id, product_id, units)
+                if not granted:
+                    continue
+                key = (store_id, product_id)
+                ctx.data.lost_units[key] -= granted
+                ctx.data.saved_units[key] = ctx.data.saved_units.get(key, 0) + granted
+                _add_line(ctx, day, txn, product_id, granted)
+            if txn.lines:
+                orders.append(txn)
+    return orders
 
 
 def _cancel(ctx: DayContext, rng, txn: Txn, reason: str, products, cum) -> None:
@@ -353,9 +480,20 @@ def _cancel(ctx: DayContext, rng, txn: Txn, reason: str, products, cum) -> None:
 
 def _record(ctx: DayContext, txns: list[Txn]) -> None:
     for txn in txns:
-        if not txn.lines or not ctx.visible(txn.ts):
+        if not txn.lines:
             continue
-        ctx.data.txns.append(txn)
+        ctx.data.day_txns.append(txn)
+        if ctx.visible(txn.ts):
+            ctx.data.txns.append(txn)
+
+
+def _sale_day(txn_id: str, default: date) -> date:
+    """The day a receipt id was issued (``WEB-yyyymmdd-...``): a refund goes back the way the
+    sale was paid, and the payment mix drifts over time."""
+    try:
+        return datetime.strptime(txn_id.split("-")[1], "%Y%m%d").date()
+    except (IndexError, ValueError):
+        return default
 
 
 def _publish(ctx: DayContext) -> None:
@@ -364,10 +502,32 @@ def _publish(ctx: DayContext) -> None:
     for order in ctx.data.cancelled:
         if ctx.visible(order[4]):
             out.insert("pos.online_order_cancellations", order)
-    for txn in ctx.data.txns:
+
+    open_stores = [s for s in ref.STORES if schedule.store_open(s, ctx.day)]
+    gifts = giftcards.run_day(
+        world, ctx.day, ctx.rng(4, "giftcards"), ctx.data.day_txns, open_stores
+    )
+
+    def method_of(txn: Txn) -> str:
+        if txn.txn_id in gifts.pay_override:
+            return gifts.pay_override[txn.txn_id]
         # a refund goes back the way the sale was paid
         paid_as = txn.original_txn_id or txn.txn_id
-        method = sales_ext.payment_method(paid_as, ctx.day, txn.channel == "ONLINE")
+        return sales_ext.payment_method(
+            paid_as, _sale_day(paid_as, ctx.day), txn.channel == "ONLINE"
+        )
+
+    for card in gifts.cards:
+        if card.issued_at.date() < ctx.day or ctx.visible(card.issued_at):
+            out.upsert("pos.gift_cards", card.row())
+    for entry in gifts.entries:
+        if ctx.visible(gifts.entry_ts[entry[0]]):
+            out.insert("pos.gift_card_ledger", entry)
+    if ctx.complete:
+        for row in cash.cash_count_rows(ctx.day, ctx.data.day_txns, method_of):
+            out.insert("pos.cash_counts", row)
+
+    for txn in ctx.data.txns:
         out.insert(
             "pos.transactions",
             (
@@ -380,7 +540,11 @@ def _publish(ctx: DayContext) -> None:
                 txn.channel,
                 txn.customer_id,
                 txn.fulfillment_type,
-                method,
+                method_of(txn),
+                txn.order_origin,
+                txn.ordering_store_id,
+                txn.ordering_employee_id,
+                txn.return_channel,
             ),
         )
         for line in txn.lines:

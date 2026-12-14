@@ -45,11 +45,12 @@ Install: `pip install -r simulator/requirements.txt`. Tests: `pytest simulator`
   overtime (x1.5) from `hr.shifts`.
 * History starts 2025-01-01 (about 710 days up to 2026-12-10).
 
-## Phase 12 sources (V010-V016)
+## Phase 12 sources (V010-V019)
 
 Source data for the next KPIs, all written inside the existing steps (no new step):
 
-* **Scrap** (step 6, `perishables.py`): 19 of 50 products have a `shelf_life_days`; expired stock
+* **Scrap** (step 6, `perishables.py`): 19 of 50 products have a `shelf_life_days` (the ten new
+  `Food & Grocery` products P041-P050 plus nine older packaged beauty and home ones); expired stock
   leaves as `SCRAP` movements (chance from days of cover and shelf life, never below zero) and
   every Monday `inventory.expiry_checks` lists what is about to expire.
 * **Rafaksi** (step 12, `rafaksi.py`): monthly supplier claims for promotion funding and
@@ -65,6 +66,18 @@ Source data for the next KPIs, all written inside the existing steps (no new ste
   `hr.safety_incidents`, `scm.dc_capacity`, `scm.truck_trips` and `truck_trip_stops` (delivery
   orders of one DC, day and transporter on trucks, loads equal the shipped quantities).
 * **Finance** (step 12, `capex.py`): `finance.opex_budget`, `store_capex`, `depreciation`.
+
+* **Online-to-offline** (step 4, `o2o.py`): BORIS returns (`return_channel`, stock back into the
+  returning store), click and collect orders never collected (the receipt is reversed at the
+  7 day deadline, `scm.fulfillment_orders` ends `NOT_COLLECTED`) and endless aisle orders
+  (`order_origin`, saved units in `inventory.lost_sales.saved_units`).
+* **Trading terms** (`terms.py`): consignment vs outright (`merch.product_terms`; consignment
+  `unit_cost` = price paid x (1 - commission), chargebacks of shrink/damage/scrap, no markdown
+  rafaksi) and back margin (`merch.supplier_terms`, `supplier_income`: listing and display fees,
+  quarterly volume rebate).
+* **Cash and gift cards** (step 4, `cash.py`, `giftcards.py`): `pos.cash_counts` per cashier and
+  day (adds up to the CASH payments), `pos.gift_cards` and `pos.gift_card_ledger` (sales are not
+  net sales, redemption is payment method `GIFT_CARD`, breakage on expiry).
 
 Everything is deterministic per (day, step, part); streams of the earlier steps are untouched,
 so only the stock and sales that scrap, cancellations and the ten new products change.

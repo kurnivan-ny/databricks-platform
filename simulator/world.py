@@ -14,10 +14,12 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from simulator import rafaksi, schedule, scm
+from simulator import giftcards, o2o, rafaksi, schedule, scm, terms
 from simulator import reference as ref
+from simulator.config import ONLINE_STORE_ID
 from simulator.demand import Promo
 from simulator.ledger import WINDOW_DAYS, StockLedger
+from simulator.model import Line, Txn
 from simulator.schedule import month_start
 from simulator.tables import TABLES
 
@@ -67,6 +69,13 @@ class World:
         default_factory=dict
     )  # (product, markdown start, month)
     claims: dict[str, rafaksi.Claim] = field(default_factory=dict)
+    # phase 12 trading terms and O2O: purchases at cost of outright products per (supplier,
+    # month), back-margin invoices not settled yet, click and collect sales to be reversed on
+    # their pickup deadline, and gift cards with a balance
+    purchases: dict[tuple[str, date], Decimal] = field(default_factory=dict)
+    income: dict[str, terms.Income] = field(default_factory=dict)
+    pending_pickups: dict[date, list] = field(default_factory=dict)
+    cards: dict[str, giftcards.Card] = field(default_factory=dict)
     otb_synced: bool = False  # open-to-buy plan of the month checked once for this run
     finance_synced: bool = False  # opex budget, capex and depreciation checked once
 
@@ -95,6 +104,7 @@ class World:
         world._load_money(db, as_of)
         world._load_scm(db, as_of)
         world._load_rafaksi(db, as_of)
+        world._load_phase12(db, as_of)
         world.calendar_through = db.query("SELECT max(date) FROM mdm.calendar")[0][0]
         return world
 
@@ -218,6 +228,71 @@ class World:
             if claim.plan.last_event >= as_of:
                 self.claims[claim.claim_id] = claim
 
+    def _load_phase12(self, db: Postgres, as_of: date) -> None:
+        """Purchases of the open rebate quarters, invoices not settled, click and collect orders
+        waiting for their pickup deadline and gift cards with a balance."""
+        start = datetime.combine(as_of, time())
+        first = terms._month_add(month_start(as_of), -4)
+        for supplier, product_id, day, units in db.query(
+            "SELECT o.supplier_id, l.product_id, l.gr_at::date, sum(l.received_qty)"
+            " FROM scm.po_lines AS l JOIN scm.purchase_orders AS o USING (po_id)"
+            " WHERE l.received_qty > 0 AND l.gr_at >= %s AND l.gr_at < %s GROUP BY 1, 2, 3",
+            (datetime.combine(first, time()), start),
+        ):
+            self.add_purchase(supplier, product_id, day, int(units))
+        for row in db.query(
+            "SELECT income_id, supplier_id, income_type, period_start, period_end, basis_amount,"
+            " rate, amount, invoiced_date FROM merch.supplier_income"
+            " WHERE invoiced_date < %s AND (settled_date IS NULL OR settled_date >= %s)",
+            (as_of, as_of),
+        ):
+            self.income[row[0]] = terms.Income(*row)
+        self._load_pickups(db, as_of)
+        for card_id, issued, store, channel, kind, initial, expiry, balance in db.query(
+            "SELECT c.card_id, c.issued_at, c.issuing_store_id, c.issuing_channel, c.card_type,"
+            " c.initial_value, c.expiry_date, sum(l.amount)"
+            " FROM pos.gift_cards AS c JOIN pos.gift_card_ledger AS l USING (card_id)"
+            " WHERE l.entry_date < %s AND c.issued_at < %s GROUP BY 1, 2, 3, 4, 5, 6, 7"
+            " HAVING sum(l.amount) > 0",
+            (as_of, start),
+        ):
+            self.cards[card_id] = giftcards.Card(
+                card_id, issued, store, channel, kind, initial, expiry, balance
+            )
+
+    def add_purchase(self, supplier: str, product_id: str, day: date, units: int) -> None:
+        """Purchases at cost of outright products (consignment stock is not bought)."""
+        if terms.is_consignment(product_id):
+            return
+        cost = schedule.list_price(ref.PRODUCT_BY_ID[product_id], day)[1]
+        key = (supplier, month_start(day))
+        self.purchases[key] = self.purchases.get(key, Decimal(0)) + cost * units
+
+    def _load_pickups(self, db: Postgres, as_of: date) -> None:
+        """Click and collect receipts of the last days that will never be collected."""
+        orders: dict[str, Txn] = {}
+        for txn_id, store, day, ts, customer in db.query(
+            "SELECT txn_id, store_id, business_date, txn_ts, customer_id FROM pos.transactions"
+            " WHERE channel = 'ONLINE' AND txn_type = 'SALE' AND fulfillment_type = 'CLICK_COLLECT'"
+            " AND store_id <> %s AND business_date >= %s AND business_date < %s ORDER BY txn_id",
+            (ONLINE_STORE_ID, as_of - timedelta(days=o2o.PICKUP_DAYS + 3), as_of),
+        ):
+            if o2o.not_collected(txn_id):
+                orders[txn_id] = Txn(
+                    txn_id, store, day, ts, "SALE", "ONLINE", customer, None, "CLICK_COLLECT",
+                    store,
+                )  # fmt: skip
+        for txn_id, no, product, qty, price, discount, cost, promo in db.query(
+            "SELECT txn_id, line_no, product_id, quantity, unit_price, discount_amount, unit_cost,"
+            " promo_id FROM pos.transaction_lines WHERE txn_id = ANY(%s) ORDER BY txn_id, line_no",
+            (sorted(orders),),
+        ):
+            orders[txn_id].lines.append(Line(no, product, qty, price, discount, cost, promo))
+        for txn in orders.values():
+            due = scm.Fulfilment(txn.txn_id, txn.ts, "CLICK_COLLECT", txn.store_id).delivered_at
+            if due.date() >= as_of:
+                self.pending_pickups.setdefault(due.date(), []).append(txn)
+
     def _load_scm(self, db: Postgres, as_of: date) -> None:
         """Rebuild the orders in flight at the start of ``as_of``: their timelines are pure
         functions of their ids, so only the ids and lines come from the database."""
@@ -285,7 +360,7 @@ class World:
             "SELECT f.order_id, f.fulfilled_from, t.txn_ts, t.fulfillment_type"
             " FROM scm.fulfillment_orders AS f JOIN pos.transactions AS t ON t.txn_id = f.order_id"
             " WHERE t.business_date < %s AND t.business_date >= %s",
-            (as_of, as_of - timedelta(days=7)),
+            (as_of, as_of - timedelta(days=o2o.PICKUP_DAYS + 3)),
         ):
             order = scm.Fulfilment(order_id, placed, kind, source)
             if order.delivered_at >= start:

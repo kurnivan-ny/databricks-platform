@@ -23,13 +23,13 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from simulator import reference as ref
-from simulator import schedule
+from simulator import schedule, terms
 from simulator.config import START_DATE
 from simulator.rng import make_rng
 from simulator.schedule import money
 
 # MARKDOWN support share per supplier in the first year; +5 points every following year.
-MARKDOWN_SUPPORT = {"SUP01": 50, "SUP02": 40, "SUP03": 30}
+MARKDOWN_SUPPORT = {"SUP01": 50, "SUP02": 40, "SUP03": 30, "SUP04": 35}
 CLAIM_SHARE = (0.85, 1.0)  # of the entitlement
 APPROVED_SHARE = (0.90, 1.0)  # of the claimed amount
 REJECT_RATE = 0.08
@@ -73,8 +73,8 @@ def term_rows(day: date) -> list[tuple]:
 
 def markdown_start(product: ref.ProductRef, day: date) -> date | None:
     """First day of the clearance ``day`` belongs to (None outside a clearance)."""
-    if not schedule.markdown_pct(product, day):
-        return None
+    if terms.is_consignment(product.product_id) or not schedule.markdown_pct(product, day):
+        return None  # consignment: the supplier sets the price, no markdown support
     return date(day.year, 1, 6) if product.season == "W" else date(day.year, 8, 10)
 
 

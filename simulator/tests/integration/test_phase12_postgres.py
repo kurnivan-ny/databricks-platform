@@ -21,6 +21,9 @@ NEW_TABLES = (
     "pos.online_order_cancellations", "crm.nps_responses", "scm.dc_capacity",
     "scm.truck_trips", "scm.truck_trip_stops", "hr.store_audits", "hr.safety_incidents",
     "finance.opex_budget", "finance.store_capex", "finance.depreciation",
+    "merch.product_terms", "merch.supplier_terms", "merch.supplier_income",
+    "inventory.consignment_chargebacks", "pos.cash_counts", "pos.gift_cards",
+    "pos.gift_card_ledger",
 )  # fmt: skip
 
 
@@ -164,7 +167,8 @@ def test_cancelled_online_orders_are_not_sold_or_fulfilled(seeded):
             "SELECT count(*) FROM (SELECT business_date, sum(orders) o, sum(cancelled_orders) c"
             " FROM pos.web_sessions_day GROUP BY 1) w WHERE w.o - w.c <> (SELECT count(*)"
             " FROM pos.transactions t WHERE t.channel = 'ONLINE' AND t.txn_type = 'SALE'"
-            " AND t.business_date = w.business_date)"
+            " AND t.business_date = w.business_date"
+            " AND COALESCE(t.order_origin, '') <> 'ENDLESS_AISLE')"
             " OR w.c <> (SELECT count(*) FROM pos.online_order_cancellations x"
             " WHERE x.business_date = w.business_date)",
         )
@@ -191,7 +195,7 @@ def test_payment_voids_trucks_and_budget_are_consistent(seeded):
         )
         == 0
     )
-    assert scalar(seeded, "SELECT count(DISTINCT payment_method) FROM pos.transactions") == 5
+    assert scalar(seeded, "SELECT count(DISTINCT payment_method) FROM pos.transactions") == 6
     assert scalar(seeded, "SELECT count(DISTINCT void_type) FROM pos.voids") == 4
     # a trip carries exactly what its delivery orders shipped
     assert (
@@ -291,3 +295,213 @@ def test_claims_in_flight_continue_the_same_after_a_resume(seeded):
     engine.seed(seeded, START, datetime(2025, 2, 9))
     engine.seed(seeded, START, END)
     assert (seeded.query(claims + " ORDER BY 1"), counts(seeded)) == continuous
+
+
+def test_o2o_flows_are_consistent_in_the_database(seeded):
+    assert scalar(seeded, "SELECT count(*) FROM pos.transactions WHERE return_channel = 'BORIS'")
+    online_returns = scalar(
+        seeded,
+        "SELECT count(*) FROM pos.transactions WHERE txn_type = 'RETURN' AND channel = 'ONLINE'"
+        " AND return_channel IN ('BORIS', 'COURIER')",
+    )
+    boris = scalar(seeded, "SELECT count(*) FROM pos.transactions WHERE return_channel = 'BORIS'")
+    assert 0.2 <= boris / online_returns <= 0.5
+    # a BORIS return is at a physical store and goes back to that store's stock
+    assert (
+        scalar(
+            seeded,
+            "SELECT count(*) FROM pos.transactions WHERE return_channel = 'BORIS'"
+            " AND store_id = 'S900'",
+        )
+        == 0
+    )
+    # endless aisle: saved_units = the units of the orders; they are fulfilled like DC orders
+    assert scalar(
+        seeded, "SELECT count(*) FROM pos.transactions WHERE order_origin = 'ENDLESS_AISLE'"
+    )
+    assert (
+        scalar(
+            seeded,
+            "SELECT count(*) FROM (SELECT t.ordering_store_id s, l.product_id p, t.business_date"
+            " d, sum(l.quantity) u FROM pos.transactions t JOIN pos.transaction_lines l"
+            " USING (txn_id) WHERE t.order_origin = 'ENDLESS_AISLE' GROUP BY 1, 2, 3) e"
+            " FULL JOIN (SELECT store_id s, product_id p, business_date d, saved_units u"
+            " FROM inventory.lost_sales WHERE saved_units > 0) x USING (s, p, d)"
+            " WHERE e.u IS DISTINCT FROM x.u",
+        )
+        == 0
+    )
+    assert (
+        scalar(
+            seeded,
+            "SELECT count(*) FROM pos.transactions t WHERE t.order_origin = 'ENDLESS_AISLE'"
+            " AND NOT EXISTS (SELECT 1 FROM scm.fulfillment_orders f WHERE f.order_id = t.txn_id)",
+        )
+        == 0
+    )
+    # an uncollected click and collect order is reversed in full and the stock restored
+    assert scalar(
+        seeded, "SELECT count(*) FROM pos.transactions WHERE return_channel = 'NOT_COLLECTED'"
+    )
+    value = "SELECT sum(quantity * unit_price - discount_amount) FROM pos.transaction_lines"
+    assert (
+        scalar(
+            seeded,
+            "SELECT count(*) FROM pos.transactions r WHERE r.return_channel = 'NOT_COLLECTED'"
+            f" AND ({value} WHERE txn_id = r.txn_id) IS DISTINCT FROM"
+            f" ({value} WHERE txn_id = r.original_txn_id)",
+        )
+        == 0
+    )
+    assert (
+        scalar(
+            seeded,
+            "SELECT count(*) FROM pos.transactions r WHERE r.return_channel = 'NOT_COLLECTED'"
+            " AND NOT EXISTS (SELECT 1 FROM scm.fulfillment_orders f WHERE f.order_id ="
+            " r.original_txn_id AND f.status = 'NOT_COLLECTED')",
+        )
+        == 0
+    )
+    assert (
+        scalar(
+            seeded,
+            "SELECT count(*) FROM inventory.stock_movements WHERE movement_type = 'SALE'"
+            " AND quantity > 0",
+        )
+        == 0
+    )
+
+
+def test_consignment_and_back_margin_are_consistent_in_the_database(seeded):
+    assert scalar(seeded, "SELECT count(*) FROM merch.product_terms") >= 40
+    assert (
+        scalar(
+            seeded,
+            "SELECT count(*) FROM pos.transaction_lines l JOIN pos.transactions t USING (txn_id)"
+            " JOIN merch.product_terms p ON p.product_id = l.product_id AND t.business_date"
+            " BETWEEN p.valid_from AND COALESCE(p.valid_to, DATE '9999-12-31')"
+            " WHERE p.purchase_type = 'CONSIGNMENT' AND abs(l.quantity * l.unit_cost -"
+            " (l.quantity * l.unit_price - l.discount_amount) * (1 - p.commission_pct / 100))"
+            " > 0.01 * l.quantity",
+        )
+        == 0
+    )
+    assert scalar(
+        seeded,
+        "SELECT count(*) FROM pos.transaction_lines l JOIN merch.product_terms p"
+        " USING (product_id) WHERE p.purchase_type = 'CONSIGNMENT'",
+    )
+    assert (
+        scalar(
+            seeded,
+            "SELECT count(*) FROM merch.supplier_claims c JOIN merch.product_terms p"
+            " USING (product_id) WHERE c.claim_type = 'MARKDOWN'"
+            " AND p.purchase_type = 'CONSIGNMENT'",
+        )
+        == 0
+    )
+    assert scalar(seeded, "SELECT count(*) FROM inventory.consignment_chargebacks")
+    assert (
+        scalar(
+            seeded,
+            "SELECT count(*) FROM scm.po_lines l JOIN merch.product_terms p USING (product_id)"
+            " WHERE l.purchase_type <> p.purchase_type AND p.valid_to IS NULL",
+        )
+        == 0
+    )
+    assert scalar(seeded, "SELECT count(DISTINCT income_type) FROM merch.supplier_income") >= 2
+    assert (
+        scalar(
+            seeded,
+            "SELECT count(*) FROM merch.supplier_income"
+            " WHERE amount <> round(basis_amount * rate, 2)",
+        )
+        == 0
+    )
+
+
+def test_cash_counts_and_gift_cards_are_consistent_in_the_database(seeded):
+    sales = (
+        "SELECT t.store_id, t.business_date, sum(CASE WHEN t.txn_type = 'SALE' THEN a.v ELSE 0"
+        " END) s, sum(CASE WHEN t.txn_type = 'RETURN' THEN a.v ELSE 0 END) r FROM"
+        " pos.transactions t JOIN (SELECT txn_id, sum(quantity * unit_price - discount_amount) v"
+        " FROM pos.transaction_lines GROUP BY 1) a USING (txn_id) WHERE t.channel = 'STORE'"
+        " AND t.store_id IS NOT NULL AND t.payment_method = 'CASH' GROUP BY 1, 2"
+    )
+    counts = (
+        "SELECT store_id, business_date, sum(cash_sales) s, sum(cash_refunds) r"
+        " FROM pos.cash_counts GROUP BY 1, 2"
+    )
+    assert (
+        scalar(
+            seeded,
+            f"SELECT count(*) FROM ({sales}) a FULL JOIN ({counts}) b USING (store_id,"
+            " business_date) WHERE coalesce(a.s, 0) <> coalesce(b.s, 0)"
+            " OR coalesce(a.r, 0) <> coalesce(b.r, 0)",
+        )
+        == 0
+    )
+    assert scalar(seeded, "SELECT count(*) FROM pos.cash_counts WHERE difference <> 0")
+    assert (
+        scalar(
+            seeded,
+            "SELECT count(*) FROM (SELECT sum(amount) b FROM pos.gift_card_ledger GROUP BY"
+            " card_id) x WHERE b < 0",
+        )
+        == 0
+    )
+    receipts = (
+        "SELECT t.txn_id, sum(quantity * unit_price - discount_amount) v FROM pos.transactions t"
+        " JOIN pos.transaction_lines USING (txn_id) WHERE t.payment_method = 'GIFT_CARD'"
+        " AND t.txn_type = 'SALE' GROUP BY 1"
+    )
+    redeemed = "SELECT txn_id, -amount FROM pos.gift_card_ledger WHERE entry_type = 'REDEEM'"
+    assert scalar(seeded, f"SELECT count(*) FROM (({redeemed}) EXCEPT ({receipts})) x") == 0
+    assert scalar(seeded, f"SELECT count(*) FROM (({receipts}) EXCEPT ({redeemed})) x") == 0
+    assert scalar(
+        seeded, "SELECT count(*) FROM pos.transactions WHERE payment_method = 'GIFT_CARD'"
+    )
+    # a gift card sale is never a receipt
+    assert (
+        scalar(
+            seeded,
+            "SELECT count(*) FROM pos.gift_card_ledger e JOIN pos.transactions t ON"
+            " t.txn_id = e.card_id",
+        )
+        == 0
+    )
+
+
+def test_phase12_o2o_terms_and_gift_constraints_reject_bad_rows(seeded):
+    import psycopg
+
+    def rejected(sql: str) -> bool:
+        try:
+            with seeded.conn.transaction():
+                seeded.conn.execute(sql)
+        except psycopg.errors.CheckViolation:
+            return True
+        return False
+
+    assert rejected("UPDATE pos.transactions SET return_channel = 'DRONE'")
+    assert rejected(
+        "UPDATE pos.transactions SET order_origin = 'WEB' WHERE txn_id ="
+        " (SELECT min(txn_id) FROM pos.transactions WHERE txn_type = 'RETURN')"
+    )
+    assert rejected("UPDATE inventory.lost_sales SET lost_units = 0")
+    assert rejected(
+        "UPDATE merch.product_terms SET commission_pct = NULL WHERE purchase_type = 'CONSIGNMENT'"
+    )
+    assert rejected(
+        "UPDATE merch.product_terms SET purchase_type = 'OUTRIGHT' WHERE purchase_type ="
+        " 'CONSIGNMENT'"
+    )
+    assert rejected("UPDATE merch.supplier_income SET income_type = 'BRIBE'")
+    assert rejected(
+        "UPDATE merch.supplier_income SET status = 'SETTLED', settled_date = NULL WHERE income_id ="
+        " (SELECT min(income_id) FROM merch.supplier_income WHERE status = 'INVOICED')"
+    )
+    assert rejected("UPDATE pos.cash_counts SET counted_cash = counted_cash + 1")
+    assert rejected("UPDATE pos.gift_card_ledger SET amount = 5 WHERE entry_type = 'REDEEM'")
+    assert rejected("UPDATE pos.gift_cards SET card_type = 'VOUCHER'")
+    assert rejected("UPDATE pos.gift_cards SET status = 'LOST'")

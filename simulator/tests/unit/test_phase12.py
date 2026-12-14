@@ -53,6 +53,9 @@ NEW_TABLES = (
     "pos.online_order_cancellations", "crm.nps_responses", "scm.dc_capacity",
     "scm.truck_trips", "scm.truck_trip_stops", "hr.store_audits", "hr.safety_incidents",
     "finance.opex_budget", "finance.store_capex", "finance.depreciation",
+    "merch.product_terms", "merch.supplier_terms", "merch.supplier_income",
+    "inventory.consignment_chargebacks", "pos.cash_counts", "pos.gift_cards",
+    "pos.gift_card_ledger",
 )  # fmt: skip
 
 
@@ -93,14 +96,15 @@ def test_migrations_cover_every_new_table_and_never_edit_the_old_ones():
     for name in NEW_TABLES:
         assert f"CREATE TABLE {name} " in sql, name
     versions = [m.version for m in discover()]
-    assert versions == [f"{i:03d}" for i in range(1, 17)]
+    assert versions == [f"{i:03d}" for i in range(1, 20)]
     # every new table has the touch trigger and a watermark index
     for name in NEW_TABLES:
         table = name.split(".")[1]
         assert f"CREATE TRIGGER {table}_touch" in sql, name
         assert re.search(rf"CREATE INDEX \w+ ON {re.escape(name)} \((created|updated)_at\)", sql)
-    grants = (MIGRATIONS_DIR / "V016__lakehouse_ro_grants_phase12.sql").read_text()
-    assert "GRANT SELECT ON ALL TABLES IN SCHEMA" in grants and "lakehouse_ro" in grants
+    for grants_file in ("V016__lakehouse_ro_grants_phase12.sql", "V019__cash_giftcards.sql"):
+        grants = (MIGRATIONS_DIR / grants_file).read_text()
+        assert "GRANT SELECT ON ALL TABLES IN SCHEMA" in grants and "lakehouse_ro" in grants
 
 
 def test_check_constraints_are_in_the_migrations():
@@ -127,6 +131,12 @@ def test_master_data_has_perishables_with_realistic_shelf_lives():
     assert len(fresh) + len(chilled) + len(packaged) == len(lives)
     assert all(d >= 3 for d in fresh)
     assert set(lives) == ref.PERISHABLE_IDS
+    grocery = {p.product_id for p in ref.PRODUCTS if p.category == "Food & Grocery"}
+    assert len(grocery) == 10 and grocery <= set(lives)  # all fresh and chilled goods
+    assert {p for p, d in lives.items() if d < 100} <= grocery
+    brands = {ref.BRAND_BY_ID[ref.PRODUCT_BY_ID[p].brand_id] for p in grocery}
+    assert {b.is_own_brand for b in brands} == {True, False}
+    assert {b.supplier_id for b in brands} <= {s.supplier_id for s in ref.SUPPLIERS}
     own = {b.brand_id for b in ref.BRANDS if b.is_own_brand}
     assert own and own < {b.brand_id for b in ref.BRANDS}
     assert {p.brand_id for p in ref.PRODUCTS} <= {b.brand_id for b in ref.BRANDS}
@@ -325,12 +335,14 @@ def test_every_receipt_has_a_payment_method_and_a_refund_pays_back_the_same_way(
     _, out = month
     cols = TABLE_BY_NAME["pos.transactions"].columns
     rows = {r[0]: dict(zip(cols, r, strict=True)) for r in out.rows("pos.transactions")}
-    assert all(r["payment_method"] in sales_ext.METHODS for r in rows.values())
+    assert all(r["payment_method"] in (*sales_ext.METHODS, "GIFT_CARD") for r in rows.values())
     assert not [
         r for r in rows.values() if r["channel"] == "ONLINE" and r["payment_method"] == "CASH"
     ]
     for r in rows.values():
         if r["txn_type"] == "RETURN" and r["original_txn_id"] in rows:
+            if r["payment_method"] == "GIFT_CARD":  # refunded as store credit
+                continue
             assert r["payment_method"] == rows[r["original_txn_id"]]["payment_method"]
 
 
@@ -376,8 +388,10 @@ def test_web_funnel_adds_up_to_web_traffic_and_to_the_orders_of_the_day(month):
     assert set(funnel) == set(traffic)
     for key, cell in funnel.items():
         assert tuple(cell[:3]) == tuple(traffic[key])
-    receipts = Counter(
-        r[2] for r in out.rows("pos.transactions") if r[6] == "ONLINE" and r[4] == "SALE"
+    receipts = Counter(  # endless aisle orders are placed by store staff, not on the web
+        r[2]
+        for r in out.rows("pos.transactions")
+        if r[6] == "ONLINE" and r[4] == "SALE" and r[10] != "ENDLESS_AISLE"
     )
     cancels = Counter(r[2] for r in out.rows("pos.online_order_cancellations"))
     for day in {d for d, _ in funnel}:
