@@ -25,7 +25,7 @@ def load_dashboard(name):
 
 @pytest.fixture(scope="module")
 def dashboard():
-    """Platform Ops: ingestion, data quality."""
+    """Platform Ops: overview, ingestion, jobs and runs, data quality."""
     return load_dashboard("platform_ops")
 
 
@@ -111,6 +111,8 @@ OTHER_SOURCES = {
     "system.billing.usage",
     "system.billing.list_prices",
     "system.lakeflow.jobs",
+    "system.lakeflow.job_run_timeline",
+    "system.lakeflow.job_task_run_timeline",
     "system.compute.warehouses",
 }
 
@@ -144,7 +146,7 @@ def test_pages_match_the_sales_design(both):
     assert dashboard["uiSettings"] == sales["uiSettings"]
     pages = [(p["name"], p["pageType"]) for p in dashboard["pages"]]
     expected = {
-        "platform_ops": ["ingestion", "quality", "about"],
+        "platform_ops": ["overview", "ingestion", "jobs", "quality", "about"],
         "platform_usage": ["usage_cost", "access", "about"],
     }[name]
     assert pages == [(page, "PAGE_TYPE_CANVAS") for page in expected]
@@ -184,7 +186,7 @@ def test_about_page_names_owner_and_repo(both):
     assert "github.com/kurnivan-ny/databricks-platform" in text
 
 
-FILTER_VALUE_DATASETS = {"cost_filter_values"}
+FILTER_VALUE_DATASETS = {"cost_filter_values", "ov_filter_values", "jobs_filter_values"}
 
 
 def test_filters_are_per_page_and_bound_to_that_pages_datasets(both):
@@ -192,6 +194,8 @@ def test_filters_are_per_page_and_bound_to_that_pages_datasets(both):
     """Page-level filters (no global filter page): each filter only touches its own page."""
     datasets = {d["name"]: "".join(d["queryLines"]) for d in dashboard["datasets"]}
     expected = {
+        "overview": {"environment"},
+        "jobs": {"run_date", "environment", "project", "job"},
         "ingestion": {"run_date", "project", "source_table"},
         "quality": {"run_date", "project", "layer", "dimension"},
         "access": {"view_date", "dashboard"},
@@ -272,6 +276,8 @@ def test_only_naturally_empty_datasets_may_be_empty_and_none_fake_rows(both):
                 "dq_failing_rules",
                 "dq_rule_history",
                 "dq_errors",
+                "ov_attention",
+                "jobs_failed",
             },
             "platform_usage": {"access_list", "access_changes", "usage_daily", "usage_by_user"},
         }[name]
@@ -406,6 +412,148 @@ def test_about_page_explains_usage_and_cost(usage_dashboard):
         assert phrase in text
 
 
+# ------------------------------------------------------------------ Overview and Jobs & runs
+
+OVERVIEW_DATASETS = {"ov_kpis", "ov_attention", "ov_latest_jobs", "ov_filter_values"}
+JOBS_DATASETS = {
+    "jobs_runs",
+    "jobs_duration",
+    "jobs_failed",
+    "jobs_tasks",
+    "jobs_reliability",
+    "jobs_filter_values",
+    "jobs_freshness",
+}
+
+
+def page_of(dashboard, name):
+    return next(p for p in dashboard["pages"] if p["name"] == name)
+
+
+def sql_of(dashboard, name):
+    return next("".join(d["queryLines"]) for d in dashboard["datasets"] if d["name"] == name)
+
+
+def test_new_datasets_declare_exactly_the_parameters_they_use(dashboard):
+    for name in OVERVIEW_DATASETS | JOBS_DATASETS:
+        dataset = next(d for d in dashboard["datasets"] if d["name"] == name)
+        used = set(re.findall(r"(?<![\w:]):([a-z_]+)", "".join(dataset["queryLines"])))
+        declared = {p["keyword"] for p in dataset.get("parameters", [])}
+        assert used == declared, name
+
+
+def test_job_datasets_merge_hourly_timeline_rows_and_skip_deleted_jobs(dashboard):
+    for name in ("jobs_runs", "ov_kpis", "ov_latest_jobs", "jobs_reliability"):
+        sql = sql_of(dashboard, name)
+        assert "GROUP BY job_id, run_id" in sql, name  # one row per run, not per hour
+        assert "run_type = 'JOB_RUN'" in sql, name
+        assert (
+            "QUALIFY ROW_NUMBER() OVER (PARTITION BY job_id ORDER BY change_time DESC) = 1" in sql
+        )
+        assert "delete_time IS NULL" in sql, name
+
+
+def test_overview_page_has_cards_attention_and_latest_run_tables(dashboard):
+    page = page_of(dashboard, "overview")
+    by_name = {i["widget"]["name"]: i["widget"] for i in page["layout"]}
+    assert {
+        "overview_header",
+        "overview_freshness",
+        "ov_filter_env",
+        "ov_headline",
+        "ov_kpi_runs_ok",
+        "ov_kpi_runs_failed",
+        "ov_kpi_runs_running",
+        "ov_kpi_stale",
+        "ov_kpi_dq",
+        "ov_kpi_loads",
+        "ov_kpi_cost",
+        "ov_guide",
+        "ov_table_attention",
+        "ov_table_jobs",
+    } <= set(by_name)
+    # environment filter defaults to prod
+    selection = by_name["ov_filter_env"]["spec"]["selection"]["defaultSelection"]["values"]
+    assert selection["values"] == [{"value": "prod"}]
+    assert by_name["ov_kpi_cost"]["spec"]["encodings"]["value"]["format"]["currencyCode"] == "USD"
+    assert "List-price equivalent in USD" in by_name["ov_kpi_cost"]["spec"]["frame"]["description"]
+    guide = "".join(by_name["ov_guide"]["multilineTextboxSpec"]["lines"])
+    for phrase in ("Ingestion", "Jobs & runs", "Data quality", "Platform Usage & Governance"):
+        assert phrase in guide
+    # the same issue list feeds the headline count and the table
+    kpis, attention = sql_of(dashboard, "ov_kpis"), sql_of(dashboard, "ov_attention")
+    cte = kpis[kpis.index("failed_tasks AS (") : kpis.index("counts AS (")].rstrip().rstrip(",")
+    assert cte in attention
+    for issue in ("Job failed", "Load failed", "DQ rule failing", "Table stale"):
+        assert f"'{issue}'" in attention
+    assert "> 26" in attention  # the 26 h freshness rule of the Ingestion page
+    # cost uses the same price join as the usage dashboard
+    assert "price_end_time IS NULL OR u.usage_start_time < p.price_end_time" in kpis
+    assert "COALESCE(CAST(p.pricing.default AS DOUBLE), 0.0)" in kpis
+
+
+def test_overview_latest_run_table_colours_results_and_timing(dashboard):
+    page = page_of(dashboard, "overview")
+    table = next(i["widget"] for i in page["layout"] if i["widget"]["name"] == "ov_table_jobs")
+    styled = {
+        c["fieldName"]: {
+            r["condition"]["operand"]["value"]: r["foregroundColor"] for r in c["style"]["rules"]
+        }
+        for c in table["spec"]["encodings"]["columns"]
+        if "style" in c
+    }
+    assert styled["result"]["Failed"] == "#E5484D"
+    assert styled["result"]["Running"] == "#F2A600"
+    assert styled["result"]["Succeeded"] == "#00A972"
+    assert styled["timing"] == {"On time": "#00A972", "Late": "#F2A600"}
+
+
+def test_jobs_page_has_filters_kpis_charts_and_tables(dashboard):
+    page = page_of(dashboard, "jobs")
+    by_name = {i["widget"]["name"]: i["widget"] for i in page["layout"]}
+    assert {
+        "jobs_header",
+        "jobs_freshness",
+        "jobs_filter_day",
+        "jobs_filter_env",
+        "jobs_filter_project",
+        "jobs_filter_job",
+        "jobs_chart_runs_result",
+        "jobs_chart_runs_env",
+        "jobs_chart_duration",
+        "jobs_chart_failure_rate",
+        "jobs_table_reliability",
+        "jobs_table_failed",
+        "jobs_table_tasks",
+    } <= set(by_name)
+    assert len([n for n in by_name if n.startswith("jobs_kpi_")]) == 6
+    # failure rate: largest (worst) first
+    rate = by_name["jobs_chart_failure_rate"]["spec"]["encodings"]
+    assert rate["y"]["scale"]["sort"]["by"] == "x-reversed"
+    # widgets that ignore the day filter say so
+    description = by_name["jobs_table_reliability"]["spec"]["frame"]["description"]
+    assert "all history" in description and "follow the day filter" in description
+    # slowest tasks come from the task timeline
+    assert "system.lakeflow.job_task_run_timeline" in sql_of(dashboard, "jobs_tasks")
+    columns = [
+        c["fieldName"] for c in by_name["jobs_table_reliability"]["spec"]["encodings"]["columns"]
+    ]
+    for column in ("runs", "success_label", "avg_label", "median_label", "p95_label", "max_label"):
+        assert column in columns
+    assert {"last_success", "fails_in_row"} <= set(columns)
+
+
+def test_about_page_explains_overview_and_jobs(dashboard):
+    about = page_of(dashboard, "about")
+    sections = {i["widget"]["name"]: i["widget"] for i in about["layout"]}
+    overview = "".join(sections["about_overview"]["multilineTextboxSpec"]["lines"])
+    jobs = "".join(sections["about_jobs"]["multilineTextboxSpec"]["lines"])
+    for phrase in ("system.lakeflow.job_run_timeline", "Late", "Needs attention", "26 h"):
+        assert phrase in overview
+    for phrase in ("hourly", "Success rate", "Fails in a row", "Duration"):
+        assert phrase in jobs
+
+
 # ------------------------------------------------------------------ two admin dashboards
 
 
@@ -423,7 +571,12 @@ def test_the_split_leaves_no_moved_content_in_platform_ops(dashboard, usage_dash
     assert not moved & ops_datasets
     assert moved <= usage_datasets
     ops_text = json.dumps(dashboard)
-    assert "system.billing" not in ops_text and "system.access.audit" not in ops_text
+    assert "system.access.audit" not in ops_text
+    # the only billing read in Platform Ops is the cost card of the Overview
+    billing = {
+        d["name"] for d in dashboard["datasets"] if "system.billing" in "".join(d["queryLines"])
+    }
+    assert billing == {"ov_kpis"}
     assert "about_usage_cost" not in ops_text
     ops_about = next(p for p in dashboard["pages"] if p["name"] == "about")
     assert "about_usage_cost" not in {i["widget"]["name"] for i in ops_about["layout"]}
