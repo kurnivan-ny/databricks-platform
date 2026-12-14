@@ -29,7 +29,7 @@ tables:
     write: merge
     keys: [movement_id]
     expect_or_drop:
-      known_movement_type: movement_type IN ('OPENING', 'RECEIPT', 'SALE', 'RETURN', 'DC_RECEIPT', 'DC_ISSUE', 'SHRINK', 'DAMAGE', 'COUNT_ADJ')
+      known_movement_type: movement_type IN ('OPENING', 'RECEIPT', 'SALE', 'RETURN', 'DC_RECEIPT', 'DC_ISSUE', 'SHRINK', 'DAMAGE', 'SCRAP', 'COUNT_ADJ')
       quantity_not_zero: quantity <> 0
     expect_or_fail:
       movement_id_present: movement_id IS NOT NULL
