@@ -84,3 +84,30 @@ def build_forecast(
     out["run_id"] = run_id
     out["is_latest_run"] = True  # the table moves the flag when a newer as_of_week arrives
     return out[FORECAST_COLUMNS].sort_values([*SERIES_KEYS, "horizon_weeks"]).reset_index(drop=True)
+
+
+def backtest_forecast(
+    frame: pd.DataFrame,
+    series: pd.DataFrame,
+    origin: pd.Timestamp,
+    weeks: int,
+    run_date: date,
+    run_id: str,
+) -> pd.DataFrame:
+    """Seasonal-naive forecasts made "as of" each of the ``weeks`` closed weeks before ``origin``.
+
+    Written once, when the forecast table has no earlier run, so the accuracy table has closed
+    weeks to measure from the first run (and in DEV, whose frozen data never closes a new
+    week). The benchmark only uses last year's units, so it has no look-ahead; the model is
+    not used because the champion was fitted on these weeks.
+    """
+    blocks = []
+    for k in range(1, weeks + 1):
+        rows = frame[frame["origin_week"] == pd.Timestamp(origin) - pd.Timedelta(weeks=k)]
+        if not rows.empty:
+            blocks.append(build_forecast(rows, series, None, "", None, run_date, run_id))
+    if not blocks:
+        return pd.DataFrame(columns=FORECAST_COLUMNS)
+    out = pd.concat(blocks, ignore_index=True)
+    out["is_latest_run"] = False
+    return out

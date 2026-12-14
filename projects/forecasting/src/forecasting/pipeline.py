@@ -36,6 +36,7 @@ class Config:
     horizon_weeks: int = 4
     retrain_every_weeks: int = 4
     holdout_weeks: int = 8
+    backtest_weeks: int = 8
     min_history_weeks: int = 13
     promotion_margin: float = 0.0
     model_name: str = "forecast_weekly_demand"
@@ -252,8 +253,29 @@ def score_step(
         run_date or datetime.now(UTC).date(),
         job_run_id or "",
     )
+    if config.backtest_weeks and not has_earlier_runs(spark, names, origin):
+        backtest = scoring.backtest_forecast(
+            frame,
+            series,
+            origin,
+            config.backtest_weeks,
+            run_date or datetime.now(UTC).date(),
+            f"{job_run_id or ''}-backtest",
+        )
+        log(f"first run: adding a {config.backtest_weeks}-week seasonal-naive backtest")
+        forecast = pd.concat([backtest, forecast], ignore_index=True)
     tables.write_table(spark, tables.FORECAST, forecast, names.catalog, names.schemas)
     return forecast
+
+
+def has_earlier_runs(spark: Any, names: Names, origin: pd.Timestamp) -> bool:
+    """True when the forecast table already holds a run as of a week before ``origin``."""
+    target = names.table(tables.FORECAST)
+    if not spark.catalog.tableExists(target.replace("`", "")):
+        return False
+    week = pd.Timestamp(origin).date().isoformat()
+    query = f"SELECT COUNT(*) FROM {target} WHERE as_of_week < DATE'{week}'"
+    return spark.sql(query).collect()[0][0] > 0
 
 
 # ----------------------------------------------------------------------------- evaluate
