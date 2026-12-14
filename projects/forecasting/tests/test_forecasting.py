@@ -454,8 +454,23 @@ def test_an_unavailable_registry_raises_one_clear_error():
             FakeMlflow(fail="uri"),
         )
     with pytest.raises(registry.RegistryUnavailable):
-        registry.setup("/Shared/x", FakeMlflow(fail="uri"))
+        registry.setup("/Shared/x", FakeMlflow(fail="uri"), mkdirs=lambda path: None)
     assert registry.full_name("dev", "gold", "m") == "dev.gold.m"
+
+
+def test_setup_creates_the_experiment_folder_before_setting_the_experiment():
+    made, mlflow = [], FakeMlflow()
+    registry.setup("/Shared/databricks-platform/dev/forecasting", mlflow, mkdirs=made.append)
+    assert made == ["/Shared/databricks-platform/dev"]
+    assert ("experiment", "/Shared/databricks-platform/dev/forecasting") in mlflow.calls
+
+
+def test_a_folder_that_cannot_be_created_means_no_registry():
+    def refuse(path):
+        raise PermissionError(path)
+
+    with pytest.raises(registry.RegistryUnavailable):
+        registry.setup("/Shared/a/b", FakeMlflow(), mkdirs=refuse)
 
 
 # ------------------------------------------------------------------ tables
@@ -543,3 +558,22 @@ def test_full_replace_empties_the_table_first(series):
         full_replace=True,
     )
     assert spark.statements[1] == "DELETE FROM `dev`.`silver`.`forecasting_series_week`"
+
+
+def test_the_backtest_forecasts_past_weeks_with_the_benchmark_only(series, frame):
+    origin = series["week_start"].max()
+    out = scoring.backtest_forecast(frame, series, origin, 3, date(2026, 12, 14), "r-backtest")
+    weeks = sorted(out["as_of_week"].unique())
+    assert weeks == [origin - pd.Timedelta(weeks=k) for k in (3, 2, 1)]
+    assert set(out["forecast_method"]) == {scoring.METHOD_BENCHMARK}
+    assert (out["forecast_units"] == out["benchmark_units"]).all()
+    assert not out["is_latest_run"].any()
+    assert list(out.columns) == scoring.FORECAST_COLUMNS
+    accuracy = evaluation.accuracy_rows(out, series)
+    assert not accuracy.empty  # closed target weeks can be measured at once
+
+
+def test_no_backtest_when_the_history_is_too_short(series, frame):
+    origin = frame["origin_week"].min()
+    out = scoring.backtest_forecast(frame, series, origin, 4, date(2026, 12, 14), "r")
+    assert out.empty and list(out.columns) == scoring.FORECAST_COLUMNS

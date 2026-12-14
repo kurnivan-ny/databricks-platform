@@ -36,7 +36,7 @@ run it by hand as above. `full_refresh=true` forces a training run.
 | `evaluate` | Rebuilds `gold.fct_forecasting_accuracy_week`: each closed week against the forecast made before it, for every horizon |
 | `data_quality` / `quality_checks` | DQX rules (`src/quality/dq_checks.yml`) and reconciliation checks: forecast not empty and not negative, every series covered, accuracy reaches the last closed week, series equal gold sales |
 
-Settings (horizon, retrain cadence, holdout, promotion margin) are in `src/config.yml`.
+Settings (horizon, retrain cadence, holdout, backtest, promotion margin) are in `src/config.yml`.
 
 ## Model
 
@@ -72,7 +72,10 @@ Settings (horizon, retrain cadence, holdout, promotion margin) are in `src/confi
 * A week is forecast once per horizon, so **pick one horizon** when adding up units (the dashboard
   starts at `+1 wk`); the ratio KPIs are right at any mix.
 * Accuracy is **as-of**: `fct_forecasting_week` keeps every run, and each closed week is compared
-  with the forecast made `horizon` weeks before it. It starts filling one week after the first run.
+  with the forecast made `horizon` weeks before it. The first run also writes a seasonal-naive
+  **backtest** as of each of the last `backtest_weeks` (8) weeks, so accuracy shows at once
+  (method `seasonal_naive`, run id `<run>-backtest`); model accuracy follows week by week.
+  The model is not backtested: the champion was fitted on those weeks.
 * Weeks with zero actual units count in the weighted error but have no percentage error
   (`mean_ape` skips them).
 
@@ -95,6 +98,9 @@ instead of failing: `train` logs a warning, still records the run in `forecastin
 with `registry_status = unavailable: ...`, and `score` finds no champion and publishes the
 seasonal-naive benchmark with `forecast_method = seasonal_naive`. The dashboard About page and the
 Method filter show it. Deleting the alias or the model has the same effect.
+
+The experiment's parent folder (`/Shared/databricks-platform/<catalog>`) is created by `train`
+before `set_experiment`, which does not create folders (the first DEV run fell back for that reason).
 
 ## How other phases plug in
 
