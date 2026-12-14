@@ -128,7 +128,7 @@ def _shifts(ctx: DayContext, staff) -> None:
             by_location.setdefault(e.location_id, []).append(e)
     for location, employees in sorted(by_location.items()):
         is_dc = location in ref.DC_BY_ID
-        if not is_dc and not schedule.store_open(ref.STORE_BY_ID[location], day):
+        if not is_dc and not schedule.store_trading(ref.STORE_BY_ID[location], day):
             continue
         starts = DC_START if is_dc else STORE_START
         rng = ctx.rng(11, "shifts", location)

@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
+from simulator import holidays
 from simulator.config import CLOSE_HOUR, ONLINE_STORE_ID, OPEN_HOUR
 from simulator.model import Txn
 from simulator.sales_ext import poisson, unit_hash
@@ -34,13 +35,11 @@ USE_RATE = 0.03  # chance per day that a card holder redeems
 UNUSED_SHARE = 0.04  # of the cards are never redeemed
 MIN_RECEIPT = Decimal(8)  # a card is not used for a tiny basket
 CREDIT_SHARE = 0.10  # of the store refunds are issued as store credit
-LEBARAN = (date(2025, 3, 31), date(2026, 3, 20))
 
 
 def season_factor(day: date) -> float:
-    for lebaran in LEBARAN:
-        if 0 <= (lebaran - day).days <= 14:
-            return 2.5
+    if holidays.days_to_idul_fitri(day) in range(15):  # Idul Fitri date from mdm.holidays
+        return 2.5
     if day.month == 12:
         return 2.2 if day.day <= 24 else 1.2
     return 1.0
@@ -160,7 +159,7 @@ def run_day(world, day: date, rng: random.Random, txns: list[Txn], open_stores) 
     n = poisson(rng, CARDS_PER_DAY * season_factor(day))
     stores = [s for s in open_stores if s.store_id != ONLINE_STORE_ID]
     for seq in range(1, n + 1):
-        online = rng.random() < ONLINE_SHARE
+        online = rng.random() < ONLINE_SHARE or not stores
         store = (
             ONLINE_STORE_ID
             if online

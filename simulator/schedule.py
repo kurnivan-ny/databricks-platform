@@ -10,8 +10,8 @@ from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from functools import cache
 
+from simulator import holidays, terms
 from simulator import reference as ref
-from simulator import terms
 from simulator.config import ANNUAL_GROWTH, HORIZON_END, START_DATE, TRAFFIC_SCALE
 from simulator.rng import make_rng
 
@@ -23,7 +23,6 @@ PRODUCT_LEAD_DAYS = 7  # a new product is created in mdm this long before its la
 MARKDOWN_PCT = 30
 _WINTER = (1.6, 1.5, 1.0, 0.7, 0.5, 0.4, 0.4, 0.5, 0.7, 1.0, 1.4, 1.7)
 _SUMMER = tuple(_WINTER[(m + 6) % 12] for m in range(12))
-_HOLIDAY_BY_MD = {(m, d): (name, f) for m, d, name, f in ref.HOLIDAYS}
 
 _CENT = Decimal("0.01")
 
@@ -35,8 +34,9 @@ def money(value: float | Decimal | str) -> Decimal:
 # ----------------------------------------------------------------------------- calendar
 
 
-def holiday(day: date) -> tuple[str, float] | None:
-    return _HOLIDAY_BY_MD.get((day.month, day.day))
+def holiday(day: date) -> tuple[str, bool] | None:
+    """(name, True) on a religious or national holiday of ``mdm.holidays``."""
+    return holidays.calendar_holiday(day)
 
 
 def is_peak(day: date) -> bool:
@@ -48,9 +48,19 @@ def retail_week(day: date) -> date:
 
 
 def seasonality(day: date) -> float:
-    """Relative demand of a day (weekday x month x holiday); about 1.0 on average."""
-    h = holiday(day)
-    return DOW_FACTOR[day.weekday()] * MONTH_FACTOR[day.month - 1] * (h[1] if h else 1.0)
+    """Relative demand of a day from the weekday and the month only; about 1.0 on average."""
+    return DOW_FACTOR[day.weekday()] * MONTH_FACTOR[day.month - 1]
+
+
+def store_seasonality(day: date) -> float:
+    """Store demand: weekday x month x the holiday and payday effects of ``mdm.holidays``
+    (0 on a day the stores are closed)."""
+    return seasonality(day) * holidays.store_factor(day)
+
+
+def online_seasonality(day: date) -> float:
+    """Online demand: weekday x month x shopping events, Ramadan and payday effects."""
+    return seasonality(day) * holidays.online_factor(day)
 
 
 def calendar_row(day: date) -> tuple:
@@ -79,7 +89,13 @@ def store_visible(store: ref.StoreRef, day: date) -> bool:
 
 
 def store_open(store: ref.StoreRef, day: date) -> bool:
+    """The store has opened (it may still be closed for a holiday: see ``store_trading``)."""
     return day >= store.open_date and day >= START_DATE
+
+
+def store_trading(store: ref.StoreRef, day: date) -> bool:
+    """The store is open and not closed for a holiday (Idul Fitri days 1 and 2)."""
+    return store_open(store, day) and not holidays.closed(day)
 
 
 def traffic_mean(store: ref.StoreRef, day: date) -> float:
@@ -89,7 +105,11 @@ def traffic_mean(store: ref.StoreRef, day: date) -> float:
     years = (day - START_DATE).days / 365.25
     ramp = min(1.0, 0.6 + 0.4 * (day - store.open_date).days / RAMP_UP_DAYS)
     return (
-        store.base_traffic * TRAFFIC_SCALE * seasonality(day) * (1 + ANNUAL_GROWTH) ** years * ramp
+        store.base_traffic
+        * TRAFFIC_SCALE
+        * store_seasonality(day)
+        * (1 + ANNUAL_GROWTH) ** years
+        * ramp
     )
 
 

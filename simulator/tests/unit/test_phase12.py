@@ -55,7 +55,7 @@ NEW_TABLES = (
     "finance.opex_budget", "finance.store_capex", "finance.depreciation",
     "merch.product_terms", "merch.supplier_terms", "merch.supplier_income",
     "inventory.consignment_chargebacks", "pos.cash_counts", "pos.gift_cards",
-    "pos.gift_card_ledger",
+    "pos.gift_card_ledger", "mdm.holidays", "mdm.fiscal_calendar",
 )  # fmt: skip
 
 
@@ -96,7 +96,7 @@ def test_migrations_cover_every_new_table_and_never_edit_the_old_ones():
     for name in NEW_TABLES:
         assert f"CREATE TABLE {name} " in sql, name
     versions = [m.version for m in discover()]
-    assert versions == [f"{i:03d}" for i in range(1, 20)]
+    assert versions == [f"{i:03d}" for i in range(1, 21)]
     # every new table has the touch trigger and a watermark index
     for name in NEW_TABLES:
         table = name.split(".")[1]

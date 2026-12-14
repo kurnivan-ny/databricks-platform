@@ -58,7 +58,7 @@ def cash_count_rows(day: date, txns: list[Txn], method_of: Callable[[Txn], str])
     refunds: dict[tuple[str, str], Decimal] = defaultdict(Decimal)
     staff_of: dict[str, list] = {}
     for store in ref.STORES:
-        if schedule.store_open(store, day):
+        if schedule.store_trading(store, day):
             staff_of[store.store_id] = cashiers(store.store_id, day)
     for txn in txns:
         if txn.channel != "STORE" or txn.store_id not in staff_of or txn.invalid or not txn.lines:

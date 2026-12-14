@@ -252,13 +252,3 @@ DISCONTINUED: dict[str, tuple[date, date | None]] = {
     "P009": (date(2025, 11, 3), date(2026, 4, 15)),
     "P021": (date(2026, 6, 15), None),
 }
-
-# Fixed-date holidays (month, day, name, traffic factor). Peak season: 15 Nov .. 31 Dec.
-HOLIDAYS: tuple[tuple[int, int, str, float], ...] = (
-    (1, 1, "New Year's Day", 0.60),
-    (5, 1, "Labour Day", 1.10),
-    (8, 15, "Summer Holiday", 1.10),
-    (12, 24, "Christmas Eve", 1.25),
-    (12, 25, "Christmas Day", 0.50),
-    (12, 31, "New Year's Eve", 1.10),
-)

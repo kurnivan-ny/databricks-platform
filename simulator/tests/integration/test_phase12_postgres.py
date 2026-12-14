@@ -23,7 +23,7 @@ NEW_TABLES = (
     "finance.opex_budget", "finance.store_capex", "finance.depreciation",
     "merch.product_terms", "merch.supplier_terms", "merch.supplier_income",
     "inventory.consignment_chargebacks", "pos.cash_counts", "pos.gift_cards",
-    "pos.gift_card_ledger",
+    "pos.gift_card_ledger", "mdm.holidays", "mdm.fiscal_calendar",
 )  # fmt: skip
 
 
@@ -505,3 +505,50 @@ def test_phase12_o2o_terms_and_gift_constraints_reject_bad_rows(seeded):
     assert rejected("UPDATE pos.gift_card_ledger SET amount = 5 WHERE entry_type = 'REDEEM'")
     assert rejected("UPDATE pos.gift_cards SET card_type = 'VOUCHER'")
     assert rejected("UPDATE pos.gift_cards SET status = 'LOST'")
+
+
+def test_holiday_and_fiscal_calendars_fill_and_drive_the_closures(seeded):
+    assert scalar(seeded, "SELECT count(*) FROM mdm.holidays") == 215
+    assert scalar(seeded, "SELECT count(*) FROM mdm.fiscal_calendar") == 1095
+    assert scalar(seeded, "SELECT count(DISTINCT holiday_type) FROM mdm.holidays") == 4
+    assert (
+        scalar(
+            seeded,
+            "SELECT count(*) FROM mdm.fiscal_calendar f JOIN mdm.calendar c USING (date)"
+            " WHERE f.fiscal_week_start <> c.retail_week",
+        )
+        == 0
+    )
+    assert (
+        scalar(
+            seeded,
+            "SELECT count(*) FROM mdm.fiscal_calendar WHERE comparable_date_ly IS NOT NULL"
+            " AND (date - comparable_date_ly NOT IN (364, 371)"
+            " OR extract(isodow FROM comparable_date_ly) <> weekday)",
+        )
+        == 0
+    )
+    # stores are closed on Idul Fitri 2025 (31 March, 1 April): no store receipts, no visitors
+    closed = "SELECT holiday_date FROM mdm.holidays WHERE is_store_closed"
+    assert scalar(seeded, f"SELECT count(*) FROM ({closed}) x") == 6
+    assert (
+        scalar(
+            seeded,
+            "SELECT count(*) FROM pos.transactions WHERE channel = 'STORE'"
+            f" AND business_date IN ({closed})",
+        )
+        == 0
+    )
+    assert (
+        scalar(
+            seeded,
+            "SELECT count(*) FROM pos.store_traffic WHERE visitors > 0"
+            f" AND business_date IN ({closed})",
+        )
+        == 0
+    )
+    assert scalar(
+        seeded,
+        "SELECT count(*) FROM pos.transactions WHERE channel = 'ONLINE' AND business_date ="
+        " DATE '2025-03-31'",
+    )

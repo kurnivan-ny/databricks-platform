@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from simulator import fiscal
+
 
 @dataclass(frozen=True)
 class Table:
@@ -65,6 +67,14 @@ TABLES: tuple[Table, ...] = (
         True,
     ),
     _t("mdm.calendar", "date is_holiday holiday_name retail_week is_peak", "date", True),
+    _t(
+        "mdm.holidays",
+        "holiday_date holiday_code holiday_name holiday_type is_store_closed reduced_hours",
+        "holiday_date holiday_code",
+        True,
+        True,
+    ),
+    _t("mdm.fiscal_calendar", fiscal.COLUMNS, "date", True, True),
     # --- pos (till copy first: transactions reference it)
     _t(
         "pos.stores",

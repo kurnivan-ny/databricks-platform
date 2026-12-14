@@ -123,7 +123,7 @@ Legend: **new** = new table, **changed** = existing table with changes, unmarked
 | `dc_expenses` **new** | `dc_id, expense_month, category` | `RENT`, `UTILITIES` (labour and transport come from `scm`) | update | 70 |
 | `sales_budget` | `store_id, budget_month` | `budget_net_sales` | update | 140 |
 
-### Phase 12 sources (migrations V010-V019)
+### Phase 12 sources (migrations V010-V020)
 
 New source data for later KPIs. Every table lives in the schema of its owner and follows the
 conventions above (`created_at`/`updated_at` with the `pos.touch_updated_at` trigger, an index on
@@ -283,6 +283,45 @@ delivery order, so the trip tables always agree with `scm`.
   value of matured cards). A refund issued as store credit is a RETURN paid `GIFT_CARD` and a
   new `STORE_CREDIT` card (`ISSUE` with the return as `txn_id`). Balance = sum of a card's entries
   is never negative; the outstanding liability = the sum of balances of `ACTIVE` cards.
+
+**Holidays, seasonality and fiscal calendar (migration V020, schema `mdm`).** Both tables are fixed
+master data for 2025-01-01 .. 2027-12-31, written once at the start of a run (compared with the
+database, so a re-run changes nothing). They are the single source of truth: the simulator's own
+demand effects are derived from the `mdm.holidays` rows and the lakehouse should read them too.
+
+| Table | Key | Columns | Load |
+|---|---|---|---|
+| `mdm.holidays` | `holiday_date, holiday_code` (a date can carry several) | `holiday_name`, `holiday_type` (`RELIGIOUS`, `NATIONAL`, `SHOPPING_EVENT`, `SCHOOL`), `is_store_closed`, `reduced_hours` | full/upsert, 215 rows |
+| `mdm.fiscal_calendar` | `date` | `fiscal_year`, `fiscal_quarter`, `fiscal_month`, `fiscal_week`, `fiscal_week_start`, `fiscal_week_end`, `days_in_fiscal_week`, `fiscal_year_weeks`, `is_53_week_year`, `period_454`, `quarter_454`, `period_454_start`, `period_454_end`, `week_of_period_454`, `comparable_date_ly`, `weekday` (1 = Monday), `is_weekend`, `fiscal_week_year` | full/upsert, 1,095 rows |
+
+* **Holiday codes**: `NEW_YEAR`, `IMLEK`, `RAMADAN_START`, `NYEPI`, `IDUL_FITRI` (days 1 and 2, the
+  only rows with `is_store_closed`), `IDUL_FITRI_CUTI` (cuti bersama), `GOOD_FRIDAY`, `LABOUR_DAY`,
+  `WAISAK`, `ASCENSION`, `PANCASILA`, `IDUL_ADHA`, `ISLAMIC_NEW_YEAR`, `INDEPENDENCE_DAY`,
+  `MAULID`, `SHOP_99`, `SHOP_1111`, `SHOP_1212`, `CHRISTMAS_EVE`, `CHRISTMAS`, `CHRISTMAS_CUTI`,
+  `NEW_YEARS_EVE`, and the school periods `SCHOOL_HOLIDAY`, `BACK_TO_SCHOOL`,
+  `SCHOOL_HOLIDAY_YEAR_END`. Islamic dates are the published ones for 2025-2026 and approximate
+  for 2027 (may be a day off). `mdm.calendar.is_holiday` is true on religious and national rows.
+* **Demand effects** (multiplicative, normalised so the yearly volume stays about the same):
+  Ramadan traffic +3 %; THR window (14 to 7 days before Idul Fitri) +12 %, last week +8 %;
+  Idul Fitri days 1-2 stores closed (`pos.store_traffic` 0 visitors, no store receipts, shifts or
+  cash counts; online keeps running at about 70 %, and orders placed on a closed day are picked
+  after it); cuti bersama 45 % of the traffic; a two week post-Lebaran dip (85 %); payday 25th-5th
+  +7 %, 18th-24th -7 %; 12.12 and 11.11 online sessions x3.2 and conversion x1.3, 9.9 x2.2, with a
+  3 % store effect; reduced hours days 55 %. Category pick weights: Food & Grocery up in Ramadan
+  (x1.4 more in the first 3 days, x1.25 in the last 10 days), fashion x1.3 / x1.8 in the two weeks
+  before Idul Fitri, beauty x1.25, back-to-school x1.15 on apparel and footwear.
+* **Fiscal calendar rules.** The fiscal year is the calendar year; finance, budgets and opex budgets
+  stay monthly by calendar month (`fiscal_month`, `fiscal_quarter` are calendar based). Weeks run
+  Monday to Sunday (`fiscal_week_start` = `mdm.calendar.retail_week`, the weekly forecast week).
+  **Week 1** is the week containing 1 January when 1 January is Monday to Thursday, otherwise the
+  next week; weeks are never split, so the days at the turn of the year carry the
+  `fiscal_week_year` of their week (2025-12-29 is week 1 of week-year 2026), while `fiscal_year`
+  stays the calendar year (2025) for monthly finance. A year has 52 or 53 weeks (2026 has 53:
+  `is_53_week_year`). **4-5-4**: 12 periods, each quarter 4+5+4 weeks (13 weeks); in a 53-week year
+  the extra week is appended to period 12 (5 weeks, quarter 4 = 14 weeks). Example: week 5 of 2025
+  (2025-01-27) is week 1 of period 2; 2026-12-28 .. 2027-01-03 is week 53, period 12.
+  `comparable_date_ly` = same fiscal week and weekday last fiscal year, 364 days back (371 after
+  a 53-week year, e.g. 2027-01-04 -> 2025-12-29); it is NULL in week 53.
 
 ### Size check (Neon free storage ≈ 0.5 GB)
 

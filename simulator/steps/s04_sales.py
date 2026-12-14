@@ -253,7 +253,7 @@ def _boris_store(ctx: DayContext, sale: Txn, product_id: str) -> str | None:
     options = sorted(
         s.store_id
         for s in ref.STORES
-        if schedule.store_open(s, ctx.day) and ctx.world.listed.get((s.store_id, product_id))
+        if schedule.store_trading(s, ctx.day) and ctx.world.listed.get((s.store_id, product_id))
     )
     return o2o.pick(sale.txn_id, options) if options else None
 
@@ -358,6 +358,8 @@ def _online(ctx: DayContext, day: _Day) -> None:
             home = rng.choices(open_stores, weights=[s.base_traffic for s in open_stores])[0]
         click_collect = rng.random() >= DELIVERY_SHARE
         from_store = click_collect or rng.random() < SHIP_FROM_STORE_SHARE
+        if from_store and not schedule.store_trading(home, ctx.day):
+            click_collect = from_store = False  # the store is closed: the DC delivers
         selling = home.store_id if from_store else ONLINE_STORE_ID
         location = home.store_id if from_store else home.dc_id
         txn = Txn(
@@ -503,7 +505,7 @@ def _publish(ctx: DayContext) -> None:
         if ctx.visible(order[4]):
             out.insert("pos.online_order_cancellations", order)
 
-    open_stores = [s for s in ref.STORES if schedule.store_open(s, ctx.day)]
+    open_stores = [s for s in ref.STORES if schedule.store_trading(s, ctx.day)]
     gifts = giftcards.run_day(
         world, ctx.day, ctx.rng(4, "giftcards"), ctx.data.day_txns, open_stores
     )

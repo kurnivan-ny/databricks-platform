@@ -76,6 +76,7 @@ class World:
     income: dict[str, terms.Income] = field(default_factory=dict)
     pending_pickups: dict[date, list] = field(default_factory=dict)
     cards: dict[str, giftcards.Card] = field(default_factory=dict)
+    calendars_synced: bool = False  # holidays and fiscal calendar compared once per run
     otb_synced: bool = False  # open-to-buy plan of the month checked once for this run
     finance_synced: bool = False  # opex budget, capex and depreciation checked once
 

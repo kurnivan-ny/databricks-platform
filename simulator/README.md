@@ -45,7 +45,7 @@ Install: `pip install -r simulator/requirements.txt`. Tests: `pytest simulator`
   overtime (x1.5) from `hr.shifts`.
 * History starts 2025-01-01 (about 710 days up to 2026-12-10).
 
-## Phase 12 sources (V010-V019)
+## Phase 12 sources (V010-V020)
 
 Source data for the next KPIs, all written inside the existing steps (no new step):
 
@@ -82,3 +82,8 @@ Source data for the next KPIs, all written inside the existing steps (no new ste
 Everything is deterministic per (day, step, part); streams of the earlier steps are untouched,
 so only the stock and sales that scrap, cancellations and the ten new products change.
 Columns and tables are in `docs/data-contracts.md` (section *Phase 12 sources*).
+* **Indonesian seasonality** (`holidays.py`, `fiscal.py`, V020): `mdm.holidays` (215 rows) and
+  `mdm.fiscal_calendar` (1,095 rows, Monday weeks, 4-5-4 periods, `comparable_date_ly`) are
+  written by step 1 and are the only calendar: Ramadan, THR, Lebaran closures (no store receipts,
+  shifts or cash counts, online keeps working), payday, 12.12 / 11.11 / 9.9 online spikes and
+  category effects are all derived from them and normalised to keep the yearly volume.
