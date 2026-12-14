@@ -70,10 +70,10 @@ tables:
         criticality: error
         check: {function: is_in_list, arguments: {column: channel, allowed: ["'STORE'", "'ONLINE'"]}}
       - name: fulfillment_only_online
-        description: Only online orders have a fulfillment type (DELIVERY or CLICK_COLLECT)
+        description: Only online sales have a fulfillment type (DELIVERY or CLICK_COLLECT); returns carry none
         dimension: consistency
         criticality: warn
-        check: {function: sql_expression, arguments: {expression: "(channel = 'ONLINE') = (fulfillment_type IS NOT NULL)", msg: fulfillment_type does not match the channel}}
+        check: {function: sql_expression, arguments: {expression: "txn_type = 'RETURN' OR (channel = 'ONLINE') = (fulfillment_type IS NOT NULL)", msg: fulfillment_type does not match the channel}}
       - name: store_exists
         description: The receipt's store exists in the store master
         dimension: integrity
