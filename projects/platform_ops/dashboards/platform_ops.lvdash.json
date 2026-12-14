@@ -640,9 +640,2194 @@
         "FROM dq_results\n",
         "WHERE status = 'ERROR'\n"
       ]
+    },
+    {
+      "name": "ov_kpis",
+      "displayName": "Overview status cards",
+      "queryLines": [
+        "WITH jobs AS (\n",
+        "  SELECT job_id, job, project, environment, cron, paused\n",
+        "  FROM (\n",
+        "    SELECT\n",
+        "      job_id,\n",
+        "      name AS job,\n",
+        "      COALESCE(tags['project'], 'unknown') AS project,\n",
+        "      COALESCE(tags['environment'], 'unknown') AS environment,\n",
+        "      trigger.schedule.quartz_cron_expression AS cron,\n",
+        "      COALESCE(paused, false) AS paused,\n",
+        "      delete_time\n",
+        "    FROM system.lakeflow.jobs\n",
+        "    QUALIFY ROW_NUMBER() OVER (PARTITION BY job_id ORDER BY change_time DESC) = 1\n",
+        "  )\n",
+        "  WHERE delete_time IS NULL\n",
+        "),\n",
+        "runs AS (\n",
+        "  -- one row per run: a long run is split into hourly timeline rows\n",
+        "  SELECT\n",
+        "    job_id,\n",
+        "    run_id,\n",
+        "    MIN(period_start_time) AS started_at,\n",
+        "    MAX(period_end_time) AS ended_at,\n",
+        "    MAX(result_state) AS result_state,\n",
+        "    MAX(termination_code) AS termination_code,\n",
+        "    MAX(trigger_type) AS trigger_type\n",
+        "  FROM system.lakeflow.job_run_timeline\n",
+        "  WHERE run_type = 'JOB_RUN'\n",
+        "  GROUP BY job_id, run_id\n",
+        "),\n",
+        "labeled AS (\n",
+        "  SELECT\n",
+        "    j.job_id,\n",
+        "    r.run_id,\n",
+        "    j.job,\n",
+        "    j.project,\n",
+        "    j.environment,\n",
+        "    j.cron,\n",
+        "    j.paused,\n",
+        "    r.started_at,\n",
+        "    r.ended_at,\n",
+        "    r.termination_code,\n",
+        "    CASE\n",
+        "      WHEN r.result_state = 'SUCCEEDED' THEN 'Succeeded'\n",
+        "      WHEN r.result_state IN ('ERROR', 'FAILED', 'TIMED_OUT') THEN 'Failed'\n",
+        "      WHEN r.result_state IS NULL THEN IF(r.ended_at >= current_timestamp() - INTERVAL 3 HOURS, 'Running', 'Unknown')\n",
+        "      ELSE initcap(replace(lower(r.result_state), '_', ' '))\n",
+        "    END AS result,\n",
+        "    IF(r.trigger_type = 'CRON', 'Schedule', 'Manual') AS trigger_kind,\n",
+        "    IF(r.result_state IS NULL, NULL, CAST(unix_timestamp(r.ended_at) - unix_timestamp(r.started_at) AS BIGINT)) AS duration_seconds\n",
+        "  FROM runs AS r\n",
+        "  JOIN jobs AS j ON j.job_id = r.job_id\n",
+        "),\n",
+        "scoped AS (\n",
+        "  SELECT * FROM labeled WHERE (size(:environment) = 0 OR array_contains(:environment, environment))\n",
+        "),\n",
+        "failed_tasks AS (\n",
+        "  SELECT\n",
+        "    job_run_id AS run_id,\n",
+        "    concat_ws(', ', sort_array(collect_set(task_key))) AS tasks,\n",
+        "    MAX(termination_code) AS task_code\n",
+        "  FROM system.lakeflow.job_task_run_timeline\n",
+        "  WHERE result_state IN ('ERROR', 'FAILED', 'TIMED_OUT')\n",
+        "  GROUP BY job_run_id\n",
+        "),\n",
+        "last AS (\n",
+        "  SELECT * FROM scoped QUALIFY ROW_NUMBER() OVER (PARTITION BY job_id ORDER BY started_at DESC) = 1\n",
+        "),\n",
+        "tbl AS (\n",
+        "  SELECT\n",
+        "    project,\n",
+        "    source_table,\n",
+        "    MAX(IF(status = 'SUCCESS', finished_at, NULL)) AS last_success_at,\n",
+        "    MIN(IF(status = 'FAILED' AND started_at >= current_timestamp() - INTERVAL 24 HOURS, started_at, NULL)) AS first_failed_at,\n",
+        "    count_if(status = 'FAILED' AND started_at >= current_timestamp() - INTERVAL 24 HOURS) AS failed_24h,\n",
+        "    max_by(substring_index(error_message, '\\n', 1),\n",
+        "           IF(status = 'FAILED' AND started_at >= current_timestamp() - INTERVAL 24 HOURS, started_at, NULL)) AS last_error\n",
+        "  FROM ingestion_runs\n",
+        "  GROUP BY project, source_table\n",
+        "),\n",
+        "dq_rules AS (\n",
+        "  SELECT\n",
+        "    project,\n",
+        "    layer,\n",
+        "    table_name,\n",
+        "    rule,\n",
+        "    max_by(status, checked_at) AS status,\n",
+        "    max_by(rows_failed, checked_at) AS rows_failed,\n",
+        "    max_by(rows_checked, checked_at) AS rows_checked,\n",
+        "    MAX(IF(status = 'PASS', checked_at, NULL)) AS last_pass_at\n",
+        "  FROM dq_results\n",
+        "  GROUP BY project, layer, table_name, rule\n",
+        "),\n",
+        "dq_failing AS (\n",
+        "  -- failing since the first non-PASS check after the rule's last PASS\n",
+        "  SELECT r.project, r.layer, r.table_name, r.rule, r.status, r.rows_failed, r.rows_checked,\n",
+        "         MIN(d.checked_at) AS since\n",
+        "  FROM dq_rules AS r\n",
+        "  JOIN dq_results AS d\n",
+        "    ON d.project = r.project AND d.layer = r.layer AND d.table_name = r.table_name AND d.rule = r.rule\n",
+        "   AND d.checked_at > COALESCE(r.last_pass_at, TIMESTAMP'1900-01-01')\n",
+        "  WHERE r.status IN ('FAIL', 'ERROR')\n",
+        "  GROUP BY r.project, r.layer, r.table_name, r.rule, r.status, r.rows_failed, r.rows_checked\n",
+        "),\n",
+        "attention AS (\n",
+        "  SELECT 1 AS severity, 'Job failed' AS issue, l.job AS object, l.project, l.started_at AS since,\n",
+        "         concat(COALESCE(l.termination_code, 'error'), IF(f.tasks IS NULL, '', concat(' in ', f.tasks))) AS detail\n",
+        "  FROM last AS l\n",
+        "  LEFT JOIN failed_tasks AS f ON f.run_id = l.run_id\n",
+        "  WHERE l.result = 'Failed' AND l.started_at >= current_timestamp() - INTERVAL 8 DAYS\n",
+        "  UNION ALL\n",
+        "  SELECT 2, 'Load failed', source_table, project, first_failed_at,\n",
+        "         concat(failed_24h, ' failed load(s) in 24 h', IF(last_error IS NULL, '', concat(': ', last_error)))\n",
+        "  FROM tbl\n",
+        "  WHERE failed_24h > 0\n",
+        "  UNION ALL\n",
+        "  SELECT 3, 'DQ rule failing', concat(table_name, ' / ', rule), project, since,\n",
+        "         IF(status = 'ERROR', concat('check could not run (', layer, ')'),\n",
+        "            concat(rows_failed, ' of ', rows_checked, ' rows fail (', layer, ')'))\n",
+        "  FROM dq_failing\n",
+        "  UNION ALL\n",
+        "  SELECT 4, 'Table stale', source_table, project, last_success_at,\n",
+        "         IF(last_success_at IS NULL, 'never loaded successfully',\n",
+        "            concat('last success ', CAST(ROUND((unix_timestamp(current_timestamp()) - unix_timestamp(last_success_at)) / 3600, 0) AS INT), ' h ago, limit 26 h'))\n",
+        "  FROM tbl\n",
+        "  WHERE last_success_at IS NULL\n",
+        "     OR ROUND((unix_timestamp(current_timestamp()) - unix_timestamp(last_success_at)) / 3600, 1) > 26\n",
+        "),\n",
+        "counts AS (\n",
+        "  SELECT\n",
+        "    COUNT(*) AS issues,\n",
+        "    count_if(issue = 'Table stale') AS stale_tables,\n",
+        "    count_if(issue = 'DQ rule failing') AS dq_failing,\n",
+        "    count_if(issue = 'Load failed') AS failed_load_tables\n",
+        "  FROM attention\n",
+        "),\n",
+        "recent_runs AS (\n",
+        "  SELECT\n",
+        "    count_if(result = 'Succeeded') AS runs_ok,\n",
+        "    count_if(result = 'Failed') AS runs_failed,\n",
+        "    count_if(result = 'Running') AS runs_running\n",
+        "  FROM scoped\n",
+        "  WHERE started_at >= current_timestamp() - INTERVAL 24 HOURS\n",
+        "),\n",
+        "month_cost AS (\n",
+        "  SELECT COALESCE(SUM(u.usage_quantity * COALESCE(CAST(p.pricing.default AS DOUBLE), 0.0)), 0.0) AS cost_mtd_usd\n",
+        "  FROM system.billing.usage AS u\n",
+        "  LEFT JOIN system.billing.list_prices AS p\n",
+        "    ON u.sku_name = p.sku_name AND u.cloud = p.cloud AND u.usage_unit = p.usage_unit\n",
+        "    AND u.usage_start_time >= p.price_start_time\n",
+        "    AND (p.price_end_time IS NULL OR u.usage_start_time < p.price_end_time)\n",
+        "  WHERE u.usage_date >= trunc(current_date(), 'MM')\n",
+        "    AND (size(:environment) = 0\n",
+        "         OR array_contains(:environment, COALESCE(u.custom_tags['environment'], 'shared')))\n",
+        ")\n",
+        "SELECT\n",
+        "  c.issues,\n",
+        "  c.stale_tables,\n",
+        "  c.dq_failing,\n",
+        "  c.failed_load_tables,\n",
+        "  r.runs_ok,\n",
+        "  r.runs_failed,\n",
+        "  r.runs_running,\n",
+        "  m.cost_mtd_usd,\n",
+        "  CASE WHEN c.issues = 0 THEN 'All clear'\n",
+        "       WHEN c.issues = 1 THEN '1 issue needs attention'\n",
+        "       ELSE concat(c.issues, ' issues need attention') END AS headline\n",
+        "FROM counts AS c\n",
+        "CROSS JOIN recent_runs AS r\n",
+        "CROSS JOIN month_cost AS m\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "environment",
+          "keyword": "environment",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ov_attention",
+      "displayName": "Needs attention",
+      "queryLines": [
+        "-- verify: may be empty (nothing needs attention is the normal state)\n",
+        "WITH jobs AS (\n",
+        "  SELECT job_id, job, project, environment, cron, paused\n",
+        "  FROM (\n",
+        "    SELECT\n",
+        "      job_id,\n",
+        "      name AS job,\n",
+        "      COALESCE(tags['project'], 'unknown') AS project,\n",
+        "      COALESCE(tags['environment'], 'unknown') AS environment,\n",
+        "      trigger.schedule.quartz_cron_expression AS cron,\n",
+        "      COALESCE(paused, false) AS paused,\n",
+        "      delete_time\n",
+        "    FROM system.lakeflow.jobs\n",
+        "    QUALIFY ROW_NUMBER() OVER (PARTITION BY job_id ORDER BY change_time DESC) = 1\n",
+        "  )\n",
+        "  WHERE delete_time IS NULL\n",
+        "),\n",
+        "runs AS (\n",
+        "  -- one row per run: a long run is split into hourly timeline rows\n",
+        "  SELECT\n",
+        "    job_id,\n",
+        "    run_id,\n",
+        "    MIN(period_start_time) AS started_at,\n",
+        "    MAX(period_end_time) AS ended_at,\n",
+        "    MAX(result_state) AS result_state,\n",
+        "    MAX(termination_code) AS termination_code,\n",
+        "    MAX(trigger_type) AS trigger_type\n",
+        "  FROM system.lakeflow.job_run_timeline\n",
+        "  WHERE run_type = 'JOB_RUN'\n",
+        "  GROUP BY job_id, run_id\n",
+        "),\n",
+        "labeled AS (\n",
+        "  SELECT\n",
+        "    j.job_id,\n",
+        "    r.run_id,\n",
+        "    j.job,\n",
+        "    j.project,\n",
+        "    j.environment,\n",
+        "    j.cron,\n",
+        "    j.paused,\n",
+        "    r.started_at,\n",
+        "    r.ended_at,\n",
+        "    r.termination_code,\n",
+        "    CASE\n",
+        "      WHEN r.result_state = 'SUCCEEDED' THEN 'Succeeded'\n",
+        "      WHEN r.result_state IN ('ERROR', 'FAILED', 'TIMED_OUT') THEN 'Failed'\n",
+        "      WHEN r.result_state IS NULL THEN IF(r.ended_at >= current_timestamp() - INTERVAL 3 HOURS, 'Running', 'Unknown')\n",
+        "      ELSE initcap(replace(lower(r.result_state), '_', ' '))\n",
+        "    END AS result,\n",
+        "    IF(r.trigger_type = 'CRON', 'Schedule', 'Manual') AS trigger_kind,\n",
+        "    IF(r.result_state IS NULL, NULL, CAST(unix_timestamp(r.ended_at) - unix_timestamp(r.started_at) AS BIGINT)) AS duration_seconds\n",
+        "  FROM runs AS r\n",
+        "  JOIN jobs AS j ON j.job_id = r.job_id\n",
+        "),\n",
+        "scoped AS (\n",
+        "  SELECT * FROM labeled WHERE (size(:environment) = 0 OR array_contains(:environment, environment))\n",
+        "),\n",
+        "failed_tasks AS (\n",
+        "  SELECT\n",
+        "    job_run_id AS run_id,\n",
+        "    concat_ws(', ', sort_array(collect_set(task_key))) AS tasks,\n",
+        "    MAX(termination_code) AS task_code\n",
+        "  FROM system.lakeflow.job_task_run_timeline\n",
+        "  WHERE result_state IN ('ERROR', 'FAILED', 'TIMED_OUT')\n",
+        "  GROUP BY job_run_id\n",
+        "),\n",
+        "last AS (\n",
+        "  SELECT * FROM scoped QUALIFY ROW_NUMBER() OVER (PARTITION BY job_id ORDER BY started_at DESC) = 1\n",
+        "),\n",
+        "tbl AS (\n",
+        "  SELECT\n",
+        "    project,\n",
+        "    source_table,\n",
+        "    MAX(IF(status = 'SUCCESS', finished_at, NULL)) AS last_success_at,\n",
+        "    MIN(IF(status = 'FAILED' AND started_at >= current_timestamp() - INTERVAL 24 HOURS, started_at, NULL)) AS first_failed_at,\n",
+        "    count_if(status = 'FAILED' AND started_at >= current_timestamp() - INTERVAL 24 HOURS) AS failed_24h,\n",
+        "    max_by(substring_index(error_message, '\\n', 1),\n",
+        "           IF(status = 'FAILED' AND started_at >= current_timestamp() - INTERVAL 24 HOURS, started_at, NULL)) AS last_error\n",
+        "  FROM ingestion_runs\n",
+        "  GROUP BY project, source_table\n",
+        "),\n",
+        "dq_rules AS (\n",
+        "  SELECT\n",
+        "    project,\n",
+        "    layer,\n",
+        "    table_name,\n",
+        "    rule,\n",
+        "    max_by(status, checked_at) AS status,\n",
+        "    max_by(rows_failed, checked_at) AS rows_failed,\n",
+        "    max_by(rows_checked, checked_at) AS rows_checked,\n",
+        "    MAX(IF(status = 'PASS', checked_at, NULL)) AS last_pass_at\n",
+        "  FROM dq_results\n",
+        "  GROUP BY project, layer, table_name, rule\n",
+        "),\n",
+        "dq_failing AS (\n",
+        "  -- failing since the first non-PASS check after the rule's last PASS\n",
+        "  SELECT r.project, r.layer, r.table_name, r.rule, r.status, r.rows_failed, r.rows_checked,\n",
+        "         MIN(d.checked_at) AS since\n",
+        "  FROM dq_rules AS r\n",
+        "  JOIN dq_results AS d\n",
+        "    ON d.project = r.project AND d.layer = r.layer AND d.table_name = r.table_name AND d.rule = r.rule\n",
+        "   AND d.checked_at > COALESCE(r.last_pass_at, TIMESTAMP'1900-01-01')\n",
+        "  WHERE r.status IN ('FAIL', 'ERROR')\n",
+        "  GROUP BY r.project, r.layer, r.table_name, r.rule, r.status, r.rows_failed, r.rows_checked\n",
+        "),\n",
+        "attention AS (\n",
+        "  SELECT 1 AS severity, 'Job failed' AS issue, l.job AS object, l.project, l.started_at AS since,\n",
+        "         concat(COALESCE(l.termination_code, 'error'), IF(f.tasks IS NULL, '', concat(' in ', f.tasks))) AS detail\n",
+        "  FROM last AS l\n",
+        "  LEFT JOIN failed_tasks AS f ON f.run_id = l.run_id\n",
+        "  WHERE l.result = 'Failed' AND l.started_at >= current_timestamp() - INTERVAL 8 DAYS\n",
+        "  UNION ALL\n",
+        "  SELECT 2, 'Load failed', source_table, project, first_failed_at,\n",
+        "         concat(failed_24h, ' failed load(s) in 24 h', IF(last_error IS NULL, '', concat(': ', last_error)))\n",
+        "  FROM tbl\n",
+        "  WHERE failed_24h > 0\n",
+        "  UNION ALL\n",
+        "  SELECT 3, 'DQ rule failing', concat(table_name, ' / ', rule), project, since,\n",
+        "         IF(status = 'ERROR', concat('check could not run (', layer, ')'),\n",
+        "            concat(rows_failed, ' of ', rows_checked, ' rows fail (', layer, ')'))\n",
+        "  FROM dq_failing\n",
+        "  UNION ALL\n",
+        "  SELECT 4, 'Table stale', source_table, project, last_success_at,\n",
+        "         IF(last_success_at IS NULL, 'never loaded successfully',\n",
+        "            concat('last success ', CAST(ROUND((unix_timestamp(current_timestamp()) - unix_timestamp(last_success_at)) / 3600, 0) AS INT), ' h ago, limit 26 h'))\n",
+        "  FROM tbl\n",
+        "  WHERE last_success_at IS NULL\n",
+        "     OR ROUND((unix_timestamp(current_timestamp()) - unix_timestamp(last_success_at)) / 3600, 1) > 26\n",
+        ")\n",
+        "SELECT\n",
+        "  issue,\n",
+        "  object,\n",
+        "  project,\n",
+        "  COALESCE(date_format(since, 'yyyy-MM-dd HH:mm'), 'never') AS since,\n",
+        "  detail\n",
+        "FROM attention\n",
+        "ORDER BY severity, since NULLS FIRST, object\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "environment",
+          "keyword": "environment",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ov_latest_jobs",
+      "displayName": "Latest run per job",
+      "queryLines": [
+        "WITH jobs AS (\n",
+        "  SELECT job_id, job, project, environment, cron, paused\n",
+        "  FROM (\n",
+        "    SELECT\n",
+        "      job_id,\n",
+        "      name AS job,\n",
+        "      COALESCE(tags['project'], 'unknown') AS project,\n",
+        "      COALESCE(tags['environment'], 'unknown') AS environment,\n",
+        "      trigger.schedule.quartz_cron_expression AS cron,\n",
+        "      COALESCE(paused, false) AS paused,\n",
+        "      delete_time\n",
+        "    FROM system.lakeflow.jobs\n",
+        "    QUALIFY ROW_NUMBER() OVER (PARTITION BY job_id ORDER BY change_time DESC) = 1\n",
+        "  )\n",
+        "  WHERE delete_time IS NULL\n",
+        "),\n",
+        "runs AS (\n",
+        "  -- one row per run: a long run is split into hourly timeline rows\n",
+        "  SELECT\n",
+        "    job_id,\n",
+        "    run_id,\n",
+        "    MIN(period_start_time) AS started_at,\n",
+        "    MAX(period_end_time) AS ended_at,\n",
+        "    MAX(result_state) AS result_state,\n",
+        "    MAX(termination_code) AS termination_code,\n",
+        "    MAX(trigger_type) AS trigger_type\n",
+        "  FROM system.lakeflow.job_run_timeline\n",
+        "  WHERE run_type = 'JOB_RUN'\n",
+        "  GROUP BY job_id, run_id\n",
+        "),\n",
+        "labeled AS (\n",
+        "  SELECT\n",
+        "    j.job_id,\n",
+        "    r.run_id,\n",
+        "    j.job,\n",
+        "    j.project,\n",
+        "    j.environment,\n",
+        "    j.cron,\n",
+        "    j.paused,\n",
+        "    r.started_at,\n",
+        "    r.ended_at,\n",
+        "    r.termination_code,\n",
+        "    CASE\n",
+        "      WHEN r.result_state = 'SUCCEEDED' THEN 'Succeeded'\n",
+        "      WHEN r.result_state IN ('ERROR', 'FAILED', 'TIMED_OUT') THEN 'Failed'\n",
+        "      WHEN r.result_state IS NULL THEN IF(r.ended_at >= current_timestamp() - INTERVAL 3 HOURS, 'Running', 'Unknown')\n",
+        "      ELSE initcap(replace(lower(r.result_state), '_', ' '))\n",
+        "    END AS result,\n",
+        "    IF(r.trigger_type = 'CRON', 'Schedule', 'Manual') AS trigger_kind,\n",
+        "    IF(r.result_state IS NULL, NULL, CAST(unix_timestamp(r.ended_at) - unix_timestamp(r.started_at) AS BIGINT)) AS duration_seconds\n",
+        "  FROM runs AS r\n",
+        "  JOIN jobs AS j ON j.job_id = r.job_id\n",
+        "),\n",
+        "scoped AS (\n",
+        "  SELECT * FROM labeled WHERE (size(:environment) = 0 OR array_contains(:environment, environment))\n",
+        "),\n",
+        "last AS (\n",
+        "  SELECT * FROM scoped QUALIFY ROW_NUMBER() OVER (PARTITION BY job_id ORDER BY started_at DESC) = 1\n",
+        "),\n",
+        "step1 AS (\n",
+        "  -- quartz \"sec min hour dom month dow\": daily = dow '?', weekly = a day name (MON..SUN)\n",
+        "  SELECT\n",
+        "    *,\n",
+        "    split(cron, ' ')[5] <> '?' AS weekly,\n",
+        "    CAST(split(cron, ' ')[2] AS INT) AS hh,\n",
+        "    CAST(split(cron, ' ')[1] AS INT) AS mm,\n",
+        "    CASE split(cron, ' ')[5] WHEN 'SUN' THEN 1 WHEN 'MON' THEN 2 WHEN 'TUE' THEN 3 WHEN 'WED' THEN 4\n",
+        "      WHEN 'THU' THEN 5 WHEN 'FRI' THEN 6 WHEN 'SAT' THEN 7 END AS dow_num\n",
+        "  FROM last\n",
+        "),\n",
+        "step2 AS (\n",
+        "  SELECT\n",
+        "    *,\n",
+        "    IF(weekly, 7, 1) AS step_days,\n",
+        "    date_trunc('DAY', current_timestamp())\n",
+        "      + make_interval(0, 0, 0, IF(weekly, (dow_num - dayofweek(current_date()) + 7) % 7, 0), hh, mm, 0) AS slot\n",
+        "  FROM step1\n",
+        "),\n",
+        "step3 AS (\n",
+        "  SELECT *, IF(slot > current_timestamp(), slot, slot + make_interval(0, 0, 0, step_days, 0, 0, 0)) AS next_due\n",
+        "  FROM step2\n",
+        ")\n",
+        "SELECT\n",
+        "  job,\n",
+        "  project,\n",
+        "  environment,\n",
+        "  date_format(started_at, 'yyyy-MM-dd HH:mm') AS last_start,\n",
+        "  IF((duration_seconds) IS NULL, '-', IF((duration_seconds) >= 3600, concat(CAST(floor((duration_seconds) / 3600) AS INT), 'h ', lpad(CAST(floor(((duration_seconds) % 3600) / 60) AS INT), 2, '0'), 'm'), concat(CAST(floor((duration_seconds) / 60) AS INT), 'm ', lpad(CAST((duration_seconds) % 60 AS INT), 2, '0'), 's'))) AS duration,\n",
+        "  result,\n",
+        "  CASE\n",
+        "    WHEN paused THEN 'Paused'\n",
+        "    WHEN cron IS NULL THEN 'Manual only'\n",
+        "    WHEN started_at < next_due - make_interval(0, 0, 0, step_days, 0, 0, 0)\n",
+        "      AND current_timestamp() > next_due - make_interval(0, 0, 0, step_days, 0, 0, 0) + INTERVAL 2 HOURS THEN 'Late'\n",
+        "    ELSE 'On time'\n",
+        "  END AS timing,\n",
+        "  IF(paused OR cron IS NULL, '-', date_format(next_due, 'yyyy-MM-dd HH:mm')) AS next_due\n",
+        "FROM step3\n",
+        "ORDER BY\n",
+        "  CASE result WHEN 'Failed' THEN 0 WHEN 'Running' THEN 1 ELSE 2 END,\n",
+        "  IF(timing = 'Late', 0, 1),\n",
+        "  environment DESC,\n",
+        "  job\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "environment",
+          "keyword": "environment",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ov_filter_values",
+      "displayName": "Overview filter values",
+      "queryLines": [
+        "WITH jobs AS (\n",
+        "  SELECT job_id, job, project, environment, cron, paused\n",
+        "  FROM (\n",
+        "    SELECT\n",
+        "      job_id,\n",
+        "      name AS job,\n",
+        "      COALESCE(tags['project'], 'unknown') AS project,\n",
+        "      COALESCE(tags['environment'], 'unknown') AS environment,\n",
+        "      trigger.schedule.quartz_cron_expression AS cron,\n",
+        "      COALESCE(paused, false) AS paused,\n",
+        "      delete_time\n",
+        "    FROM system.lakeflow.jobs\n",
+        "    QUALIFY ROW_NUMBER() OVER (PARTITION BY job_id ORDER BY change_time DESC) = 1\n",
+        "  )\n",
+        "  WHERE delete_time IS NULL\n",
+        ")\n",
+        "SELECT DISTINCT environment FROM jobs\n"
+      ]
+    },
+    {
+      "name": "jobs_runs",
+      "displayName": "Job runs",
+      "queryLines": [
+        "WITH jobs AS (\n",
+        "  SELECT job_id, job, project, environment, cron, paused\n",
+        "  FROM (\n",
+        "    SELECT\n",
+        "      job_id,\n",
+        "      name AS job,\n",
+        "      COALESCE(tags['project'], 'unknown') AS project,\n",
+        "      COALESCE(tags['environment'], 'unknown') AS environment,\n",
+        "      trigger.schedule.quartz_cron_expression AS cron,\n",
+        "      COALESCE(paused, false) AS paused,\n",
+        "      delete_time\n",
+        "    FROM system.lakeflow.jobs\n",
+        "    QUALIFY ROW_NUMBER() OVER (PARTITION BY job_id ORDER BY change_time DESC) = 1\n",
+        "  )\n",
+        "  WHERE delete_time IS NULL\n",
+        "),\n",
+        "runs AS (\n",
+        "  -- one row per run: a long run is split into hourly timeline rows\n",
+        "  SELECT\n",
+        "    job_id,\n",
+        "    run_id,\n",
+        "    MIN(period_start_time) AS started_at,\n",
+        "    MAX(period_end_time) AS ended_at,\n",
+        "    MAX(result_state) AS result_state,\n",
+        "    MAX(termination_code) AS termination_code,\n",
+        "    MAX(trigger_type) AS trigger_type\n",
+        "  FROM system.lakeflow.job_run_timeline\n",
+        "  WHERE run_type = 'JOB_RUN'\n",
+        "  GROUP BY job_id, run_id\n",
+        "),\n",
+        "labeled AS (\n",
+        "  SELECT\n",
+        "    j.job_id,\n",
+        "    r.run_id,\n",
+        "    j.job,\n",
+        "    j.project,\n",
+        "    j.environment,\n",
+        "    j.cron,\n",
+        "    j.paused,\n",
+        "    r.started_at,\n",
+        "    r.ended_at,\n",
+        "    r.termination_code,\n",
+        "    CASE\n",
+        "      WHEN r.result_state = 'SUCCEEDED' THEN 'Succeeded'\n",
+        "      WHEN r.result_state IN ('ERROR', 'FAILED', 'TIMED_OUT') THEN 'Failed'\n",
+        "      WHEN r.result_state IS NULL THEN IF(r.ended_at >= current_timestamp() - INTERVAL 3 HOURS, 'Running', 'Unknown')\n",
+        "      ELSE initcap(replace(lower(r.result_state), '_', ' '))\n",
+        "    END AS result,\n",
+        "    IF(r.trigger_type = 'CRON', 'Schedule', 'Manual') AS trigger_kind,\n",
+        "    IF(r.result_state IS NULL, NULL, CAST(unix_timestamp(r.ended_at) - unix_timestamp(r.started_at) AS BIGINT)) AS duration_seconds\n",
+        "  FROM runs AS r\n",
+        "  JOIN jobs AS j ON j.job_id = r.job_id\n",
+        ")\n",
+        "SELECT\n",
+        "  run_id,\n",
+        "  job,\n",
+        "  project,\n",
+        "  environment,\n",
+        "  started_at,\n",
+        "  CAST(started_at AS DATE) AS run_date,\n",
+        "  date_format(started_at, 'yyyy-MM-dd HH:mm') AS started_label,\n",
+        "  duration_seconds,\n",
+        "  ROUND(duration_seconds / 60.0, 2) AS duration_minutes,\n",
+        "  result,\n",
+        "  trigger_kind,\n",
+        "  IF(result = 'Succeeded', 1, IF(result = 'Failed', 0, NULL)) AS is_success,\n",
+        "  IF(result = 'Failed', 1, 0) AS is_failed,\n",
+        "  -- share of run time started by hand or API: SUM over the filtered rows\n",
+        "  SUM(IF(trigger_kind = 'Manual', COALESCE(duration_seconds, 0), 0)) OVER ()\n",
+        "    / NULLIF(SUM(COALESCE(duration_seconds, 0)) OVER (), 0) AS manual_share\n",
+        "FROM labeled\n",
+        "WHERE (size(:environment) = 0 OR array_contains(:environment, environment))\n",
+        "  AND (size(:project) = 0 OR array_contains(:project, project))\n",
+        "  AND (size(:job) = 0 OR array_contains(:job, job))\n",
+        "  AND CAST(started_at AS DATE) BETWEEN CAST(:period.min AS DATE) AND CAST(:period.max AS DATE)\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-13d/d"
+              },
+              "max": {
+                "value": "now/d"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "environment",
+          "keyword": "environment",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "project",
+          "keyword": "project",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "job",
+          "keyword": "job",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "jobs_duration",
+      "displayName": "Run duration per job",
+      "queryLines": [
+        "WITH jobs AS (\n",
+        "  SELECT job_id, job, project, environment, cron, paused\n",
+        "  FROM (\n",
+        "    SELECT\n",
+        "      job_id,\n",
+        "      name AS job,\n",
+        "      COALESCE(tags['project'], 'unknown') AS project,\n",
+        "      COALESCE(tags['environment'], 'unknown') AS environment,\n",
+        "      trigger.schedule.quartz_cron_expression AS cron,\n",
+        "      COALESCE(paused, false) AS paused,\n",
+        "      delete_time\n",
+        "    FROM system.lakeflow.jobs\n",
+        "    QUALIFY ROW_NUMBER() OVER (PARTITION BY job_id ORDER BY change_time DESC) = 1\n",
+        "  )\n",
+        "  WHERE delete_time IS NULL\n",
+        "),\n",
+        "runs AS (\n",
+        "  -- one row per run: a long run is split into hourly timeline rows\n",
+        "  SELECT\n",
+        "    job_id,\n",
+        "    run_id,\n",
+        "    MIN(period_start_time) AS started_at,\n",
+        "    MAX(period_end_time) AS ended_at,\n",
+        "    MAX(result_state) AS result_state,\n",
+        "    MAX(termination_code) AS termination_code,\n",
+        "    MAX(trigger_type) AS trigger_type\n",
+        "  FROM system.lakeflow.job_run_timeline\n",
+        "  WHERE run_type = 'JOB_RUN'\n",
+        "  GROUP BY job_id, run_id\n",
+        "),\n",
+        "labeled AS (\n",
+        "  SELECT\n",
+        "    j.job_id,\n",
+        "    r.run_id,\n",
+        "    j.job,\n",
+        "    j.project,\n",
+        "    j.environment,\n",
+        "    j.cron,\n",
+        "    j.paused,\n",
+        "    r.started_at,\n",
+        "    r.ended_at,\n",
+        "    r.termination_code,\n",
+        "    CASE\n",
+        "      WHEN r.result_state = 'SUCCEEDED' THEN 'Succeeded'\n",
+        "      WHEN r.result_state IN ('ERROR', 'FAILED', 'TIMED_OUT') THEN 'Failed'\n",
+        "      WHEN r.result_state IS NULL THEN IF(r.ended_at >= current_timestamp() - INTERVAL 3 HOURS, 'Running', 'Unknown')\n",
+        "      ELSE initcap(replace(lower(r.result_state), '_', ' '))\n",
+        "    END AS result,\n",
+        "    IF(r.trigger_type = 'CRON', 'Schedule', 'Manual') AS trigger_kind,\n",
+        "    IF(r.result_state IS NULL, NULL, CAST(unix_timestamp(r.ended_at) - unix_timestamp(r.started_at) AS BIGINT)) AS duration_seconds\n",
+        "  FROM runs AS r\n",
+        "  JOIN jobs AS j ON j.job_id = r.job_id\n",
+        "),\n",
+        "scoped AS (\n",
+        "  SELECT * FROM labeled\n",
+        "  WHERE (size(:environment) = 0 OR array_contains(:environment, environment))\n",
+        "  AND (size(:project) = 0 OR array_contains(:project, project))\n",
+        "  AND (size(:job) = 0 OR array_contains(:job, job))\n",
+        "    AND CAST(started_at AS DATE) BETWEEN CAST(:period.min AS DATE) AND CAST(:period.max AS DATE)\n",
+        "    AND duration_seconds IS NOT NULL\n",
+        "),\n",
+        "top_jobs AS (\n",
+        "  SELECT job FROM scoped GROUP BY job ORDER BY AVG(duration_seconds) DESC LIMIT 8\n",
+        ")\n",
+        "SELECT\n",
+        "  s.started_at,\n",
+        "  s.job,\n",
+        "  ROUND(s.duration_seconds / 60.0, 2) AS duration_minutes\n",
+        "FROM scoped AS s\n",
+        "JOIN top_jobs AS t ON t.job = s.job\n",
+        "ORDER BY s.started_at\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-13d/d"
+              },
+              "max": {
+                "value": "now/d"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "environment",
+          "keyword": "environment",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "project",
+          "keyword": "project",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "job",
+          "keyword": "job",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "jobs_failed",
+      "displayName": "Failed job runs",
+      "queryLines": [
+        "-- verify: may be empty (no failed run is the normal state)\n",
+        "WITH jobs AS (\n",
+        "  SELECT job_id, job, project, environment, cron, paused\n",
+        "  FROM (\n",
+        "    SELECT\n",
+        "      job_id,\n",
+        "      name AS job,\n",
+        "      COALESCE(tags['project'], 'unknown') AS project,\n",
+        "      COALESCE(tags['environment'], 'unknown') AS environment,\n",
+        "      trigger.schedule.quartz_cron_expression AS cron,\n",
+        "      COALESCE(paused, false) AS paused,\n",
+        "      delete_time\n",
+        "    FROM system.lakeflow.jobs\n",
+        "    QUALIFY ROW_NUMBER() OVER (PARTITION BY job_id ORDER BY change_time DESC) = 1\n",
+        "  )\n",
+        "  WHERE delete_time IS NULL\n",
+        "),\n",
+        "runs AS (\n",
+        "  -- one row per run: a long run is split into hourly timeline rows\n",
+        "  SELECT\n",
+        "    job_id,\n",
+        "    run_id,\n",
+        "    MIN(period_start_time) AS started_at,\n",
+        "    MAX(period_end_time) AS ended_at,\n",
+        "    MAX(result_state) AS result_state,\n",
+        "    MAX(termination_code) AS termination_code,\n",
+        "    MAX(trigger_type) AS trigger_type\n",
+        "  FROM system.lakeflow.job_run_timeline\n",
+        "  WHERE run_type = 'JOB_RUN'\n",
+        "  GROUP BY job_id, run_id\n",
+        "),\n",
+        "labeled AS (\n",
+        "  SELECT\n",
+        "    j.job_id,\n",
+        "    r.run_id,\n",
+        "    j.job,\n",
+        "    j.project,\n",
+        "    j.environment,\n",
+        "    j.cron,\n",
+        "    j.paused,\n",
+        "    r.started_at,\n",
+        "    r.ended_at,\n",
+        "    r.termination_code,\n",
+        "    CASE\n",
+        "      WHEN r.result_state = 'SUCCEEDED' THEN 'Succeeded'\n",
+        "      WHEN r.result_state IN ('ERROR', 'FAILED', 'TIMED_OUT') THEN 'Failed'\n",
+        "      WHEN r.result_state IS NULL THEN IF(r.ended_at >= current_timestamp() - INTERVAL 3 HOURS, 'Running', 'Unknown')\n",
+        "      ELSE initcap(replace(lower(r.result_state), '_', ' '))\n",
+        "    END AS result,\n",
+        "    IF(r.trigger_type = 'CRON', 'Schedule', 'Manual') AS trigger_kind,\n",
+        "    IF(r.result_state IS NULL, NULL, CAST(unix_timestamp(r.ended_at) - unix_timestamp(r.started_at) AS BIGINT)) AS duration_seconds\n",
+        "  FROM runs AS r\n",
+        "  JOIN jobs AS j ON j.job_id = r.job_id\n",
+        "),\n",
+        "failed_tasks AS (\n",
+        "  SELECT\n",
+        "    job_run_id AS run_id,\n",
+        "    concat_ws(', ', sort_array(collect_set(task_key))) AS tasks,\n",
+        "    MAX(termination_code) AS task_code\n",
+        "  FROM system.lakeflow.job_task_run_timeline\n",
+        "  WHERE result_state IN ('ERROR', 'FAILED', 'TIMED_OUT')\n",
+        "  GROUP BY job_run_id\n",
+        ")\n",
+        "SELECT\n",
+        "  date_format(l.started_at, 'yyyy-MM-dd HH:mm') AS started_label,\n",
+        "  l.job,\n",
+        "  l.project,\n",
+        "  l.environment,\n",
+        "  COALESCE(f.tasks, '-') AS failed_tasks,\n",
+        "  COALESCE(l.termination_code, f.task_code, '-') AS termination_code,\n",
+        "  IF((l.duration_seconds) IS NULL, '-', IF((l.duration_seconds) >= 3600, concat(CAST(floor((l.duration_seconds) / 3600) AS INT), 'h ', lpad(CAST(floor(((l.duration_seconds) % 3600) / 60) AS INT), 2, '0'), 'm'), concat(CAST(floor((l.duration_seconds) / 60) AS INT), 'm ', lpad(CAST((l.duration_seconds) % 60 AS INT), 2, '0'), 's'))) AS duration,\n",
+        "  l.run_id\n",
+        "FROM labeled AS l\n",
+        "LEFT JOIN failed_tasks AS f ON f.run_id = l.run_id\n",
+        "WHERE l.result = 'Failed'\n",
+        "  AND (size(:environment) = 0 OR array_contains(:environment, l.environment))\n",
+        "  AND (size(:project) = 0 OR array_contains(:project, l.project))\n",
+        "  AND (size(:job) = 0 OR array_contains(:job, l.job))\n",
+        "  AND CAST(l.started_at AS DATE) BETWEEN CAST(:period.min AS DATE) AND CAST(:period.max AS DATE)\n",
+        "ORDER BY l.started_at DESC\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-13d/d"
+              },
+              "max": {
+                "value": "now/d"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "environment",
+          "keyword": "environment",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "project",
+          "keyword": "project",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "job",
+          "keyword": "job",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "jobs_tasks",
+      "displayName": "Slowest tasks",
+      "queryLines": [
+        "WITH jobs AS (\n",
+        "  SELECT job_id, job, project, environment, cron, paused\n",
+        "  FROM (\n",
+        "    SELECT\n",
+        "      job_id,\n",
+        "      name AS job,\n",
+        "      COALESCE(tags['project'], 'unknown') AS project,\n",
+        "      COALESCE(tags['environment'], 'unknown') AS environment,\n",
+        "      trigger.schedule.quartz_cron_expression AS cron,\n",
+        "      COALESCE(paused, false) AS paused,\n",
+        "      delete_time\n",
+        "    FROM system.lakeflow.jobs\n",
+        "    QUALIFY ROW_NUMBER() OVER (PARTITION BY job_id ORDER BY change_time DESC) = 1\n",
+        "  )\n",
+        "  WHERE delete_time IS NULL\n",
+        "),\n",
+        "task_runs AS (\n",
+        "  -- one row per task run: hourly timeline rows are merged\n",
+        "  SELECT\n",
+        "    job_id,\n",
+        "    task_key,\n",
+        "    run_id,\n",
+        "    MIN(period_start_time) AS started_at,\n",
+        "    MAX(period_end_time) AS ended_at,\n",
+        "    MAX(result_state) AS result_state\n",
+        "  FROM system.lakeflow.job_task_run_timeline\n",
+        "  GROUP BY job_id, task_key, run_id\n",
+        "),\n",
+        "timed AS (\n",
+        "  SELECT\n",
+        "    j.job,\n",
+        "    t.task_key,\n",
+        "    CAST(unix_timestamp(t.ended_at) - unix_timestamp(t.started_at) AS BIGINT) AS seconds\n",
+        "  FROM task_runs AS t\n",
+        "  JOIN jobs AS j ON j.job_id = t.job_id\n",
+        "  WHERE t.result_state IS NOT NULL\n",
+        "    AND (size(:environment) = 0 OR array_contains(:environment, j.environment))\n",
+        "  AND (size(:project) = 0 OR array_contains(:project, j.project))\n",
+        "  AND (size(:job) = 0 OR array_contains(:job, j.job))\n",
+        "    AND CAST(t.started_at AS DATE) BETWEEN CAST(:period.min AS DATE) AND CAST(:period.max AS DATE)\n",
+        ")\n",
+        "SELECT\n",
+        "  job,\n",
+        "  task_key,\n",
+        "  COUNT(*) AS runs,\n",
+        "  ROUND(AVG(seconds), 0) AS avg_seconds,\n",
+        "  MAX(seconds) AS max_seconds,\n",
+        "  IF((ROUND(AVG(seconds), 0)) IS NULL, '-', IF((ROUND(AVG(seconds), 0)) >= 3600, concat(CAST(floor((ROUND(AVG(seconds), 0)) / 3600) AS INT), 'h ', lpad(CAST(floor(((ROUND(AVG(seconds), 0)) % 3600) / 60) AS INT), 2, '0'), 'm'), concat(CAST(floor((ROUND(AVG(seconds), 0)) / 60) AS INT), 'm ', lpad(CAST((ROUND(AVG(seconds), 0)) % 60 AS INT), 2, '0'), 's'))) AS avg_label,\n",
+        "  IF((MAX(seconds)) IS NULL, '-', IF((MAX(seconds)) >= 3600, concat(CAST(floor((MAX(seconds)) / 3600) AS INT), 'h ', lpad(CAST(floor(((MAX(seconds)) % 3600) / 60) AS INT), 2, '0'), 'm'), concat(CAST(floor((MAX(seconds)) / 60) AS INT), 'm ', lpad(CAST((MAX(seconds)) % 60 AS INT), 2, '0'), 's'))) AS max_label\n",
+        "FROM timed\n",
+        "GROUP BY job, task_key\n",
+        "ORDER BY avg_seconds DESC\n",
+        "LIMIT 15\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-13d/d"
+              },
+              "max": {
+                "value": "now/d"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "environment",
+          "keyword": "environment",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "project",
+          "keyword": "project",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "job",
+          "keyword": "job",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "jobs_reliability",
+      "displayName": "Reliability per job",
+      "queryLines": [
+        "WITH jobs AS (\n",
+        "  SELECT job_id, job, project, environment, cron, paused\n",
+        "  FROM (\n",
+        "    SELECT\n",
+        "      job_id,\n",
+        "      name AS job,\n",
+        "      COALESCE(tags['project'], 'unknown') AS project,\n",
+        "      COALESCE(tags['environment'], 'unknown') AS environment,\n",
+        "      trigger.schedule.quartz_cron_expression AS cron,\n",
+        "      COALESCE(paused, false) AS paused,\n",
+        "      delete_time\n",
+        "    FROM system.lakeflow.jobs\n",
+        "    QUALIFY ROW_NUMBER() OVER (PARTITION BY job_id ORDER BY change_time DESC) = 1\n",
+        "  )\n",
+        "  WHERE delete_time IS NULL\n",
+        "),\n",
+        "runs AS (\n",
+        "  -- one row per run: a long run is split into hourly timeline rows\n",
+        "  SELECT\n",
+        "    job_id,\n",
+        "    run_id,\n",
+        "    MIN(period_start_time) AS started_at,\n",
+        "    MAX(period_end_time) AS ended_at,\n",
+        "    MAX(result_state) AS result_state,\n",
+        "    MAX(termination_code) AS termination_code,\n",
+        "    MAX(trigger_type) AS trigger_type\n",
+        "  FROM system.lakeflow.job_run_timeline\n",
+        "  WHERE run_type = 'JOB_RUN'\n",
+        "  GROUP BY job_id, run_id\n",
+        "),\n",
+        "labeled AS (\n",
+        "  SELECT\n",
+        "    j.job_id,\n",
+        "    r.run_id,\n",
+        "    j.job,\n",
+        "    j.project,\n",
+        "    j.environment,\n",
+        "    j.cron,\n",
+        "    j.paused,\n",
+        "    r.started_at,\n",
+        "    r.ended_at,\n",
+        "    r.termination_code,\n",
+        "    CASE\n",
+        "      WHEN r.result_state = 'SUCCEEDED' THEN 'Succeeded'\n",
+        "      WHEN r.result_state IN ('ERROR', 'FAILED', 'TIMED_OUT') THEN 'Failed'\n",
+        "      WHEN r.result_state IS NULL THEN IF(r.ended_at >= current_timestamp() - INTERVAL 3 HOURS, 'Running', 'Unknown')\n",
+        "      ELSE initcap(replace(lower(r.result_state), '_', ' '))\n",
+        "    END AS result,\n",
+        "    IF(r.trigger_type = 'CRON', 'Schedule', 'Manual') AS trigger_kind,\n",
+        "    IF(r.result_state IS NULL, NULL, CAST(unix_timestamp(r.ended_at) - unix_timestamp(r.started_at) AS BIGINT)) AS duration_seconds\n",
+        "  FROM runs AS r\n",
+        "  JOIN jobs AS j ON j.job_id = r.job_id\n",
+        "),\n",
+        "scoped AS (\n",
+        "  SELECT *, CAST(started_at AS DATE) BETWEEN CAST(:period.min AS DATE) AND CAST(:period.max AS DATE) AS in_range\n",
+        "  FROM labeled\n",
+        "  WHERE (size(:environment) = 0 OR array_contains(:environment, environment))\n",
+        "  AND (size(:project) = 0 OR array_contains(:project, project))\n",
+        "  AND (size(:job) = 0 OR array_contains(:job, job))\n",
+        "),\n",
+        "last_ok AS (\n",
+        "  SELECT job_id, MAX(IF(result = 'Succeeded', started_at, NULL)) AS last_success_at\n",
+        "  FROM scoped\n",
+        "  GROUP BY job_id\n",
+        "),\n",
+        "stats AS (\n",
+        "  SELECT\n",
+        "    s.job,\n",
+        "    MAX(s.project) AS project,\n",
+        "    MAX(s.environment) AS environment,\n",
+        "    count_if(s.in_range) AS runs,\n",
+        "    count_if(s.in_range AND s.result = 'Failed') AS failed_runs,\n",
+        "    count_if(s.in_range AND s.result = 'Succeeded')\n",
+        "      / NULLIF(count_if(s.in_range AND s.result IN ('Succeeded', 'Failed')), 0) AS success_rate,\n",
+        "    AVG(IF(s.in_range, s.duration_seconds, NULL)) AS avg_seconds,\n",
+        "    percentile(IF(s.in_range, s.duration_seconds, NULL), 0.5) AS median_seconds,\n",
+        "    percentile(IF(s.in_range, s.duration_seconds, NULL), 0.95) AS p95_seconds,\n",
+        "    MAX(IF(s.in_range, s.duration_seconds, NULL)) AS max_seconds,\n",
+        "    max_by(s.result, s.started_at) AS last_result,\n",
+        "    MAX(s.started_at) AS last_run_at,\n",
+        "    MAX(o.last_success_at) AS last_success_at,\n",
+        "    count_if(s.result = 'Failed' AND (o.last_success_at IS NULL OR s.started_at > o.last_success_at)) AS fails_in_row\n",
+        "  FROM scoped AS s\n",
+        "  JOIN last_ok AS o ON o.job_id = s.job_id\n",
+        "  GROUP BY s.job_id, s.job\n",
+        ")\n",
+        "SELECT\n",
+        "  job,\n",
+        "  project,\n",
+        "  environment,\n",
+        "  runs,\n",
+        "  failed_runs,\n",
+        "  success_rate,\n",
+        "  1 - success_rate AS failure_rate,\n",
+        "  IF(success_rate IS NULL, '-', concat(format_number(success_rate * 100, 1), ' %')) AS success_label,\n",
+        "  IF((avg_seconds) IS NULL, '-', IF((avg_seconds) >= 3600, concat(CAST(floor((avg_seconds) / 3600) AS INT), 'h ', lpad(CAST(floor(((avg_seconds) % 3600) / 60) AS INT), 2, '0'), 'm'), concat(CAST(floor((avg_seconds) / 60) AS INT), 'm ', lpad(CAST((avg_seconds) % 60 AS INT), 2, '0'), 's'))) AS avg_label,\n",
+        "  IF((median_seconds) IS NULL, '-', IF((median_seconds) >= 3600, concat(CAST(floor((median_seconds) / 3600) AS INT), 'h ', lpad(CAST(floor(((median_seconds) % 3600) / 60) AS INT), 2, '0'), 'm'), concat(CAST(floor((median_seconds) / 60) AS INT), 'm ', lpad(CAST((median_seconds) % 60 AS INT), 2, '0'), 's'))) AS median_label,\n",
+        "  IF((p95_seconds) IS NULL, '-', IF((p95_seconds) >= 3600, concat(CAST(floor((p95_seconds) / 3600) AS INT), 'h ', lpad(CAST(floor(((p95_seconds) % 3600) / 60) AS INT), 2, '0'), 'm'), concat(CAST(floor((p95_seconds) / 60) AS INT), 'm ', lpad(CAST((p95_seconds) % 60 AS INT), 2, '0'), 's'))) AS p95_label,\n",
+        "  IF((max_seconds) IS NULL, '-', IF((max_seconds) >= 3600, concat(CAST(floor((max_seconds) / 3600) AS INT), 'h ', lpad(CAST(floor(((max_seconds) % 3600) / 60) AS INT), 2, '0'), 'm'), concat(CAST(floor((max_seconds) / 60) AS INT), 'm ', lpad(CAST((max_seconds) % 60 AS INT), 2, '0'), 's'))) AS max_label,\n",
+        "  last_result,\n",
+        "  date_format(last_run_at, 'yyyy-MM-dd HH:mm') AS last_run,\n",
+        "  COALESCE(date_format(last_success_at, 'yyyy-MM-dd HH:mm'), 'never') AS last_success,\n",
+        "  fails_in_row\n",
+        "FROM stats\n",
+        "ORDER BY fails_in_row DESC, failure_rate DESC NULLS LAST, job\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-13d/d"
+              },
+              "max": {
+                "value": "now/d"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "environment",
+          "keyword": "environment",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "project",
+          "keyword": "project",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "job",
+          "keyword": "job",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "jobs_filter_values",
+      "displayName": "Jobs filter values",
+      "queryLines": [
+        "WITH jobs AS (\n",
+        "  SELECT job_id, job, project, environment, cron, paused\n",
+        "  FROM (\n",
+        "    SELECT\n",
+        "      job_id,\n",
+        "      name AS job,\n",
+        "      COALESCE(tags['project'], 'unknown') AS project,\n",
+        "      COALESCE(tags['environment'], 'unknown') AS environment,\n",
+        "      trigger.schedule.quartz_cron_expression AS cron,\n",
+        "      COALESCE(paused, false) AS paused,\n",
+        "      delete_time\n",
+        "    FROM system.lakeflow.jobs\n",
+        "    QUALIFY ROW_NUMBER() OVER (PARTITION BY job_id ORDER BY change_time DESC) = 1\n",
+        "  )\n",
+        "  WHERE delete_time IS NULL\n",
+        "),\n",
+        "runs AS (\n",
+        "  -- one row per run: a long run is split into hourly timeline rows\n",
+        "  SELECT\n",
+        "    job_id,\n",
+        "    run_id,\n",
+        "    MIN(period_start_time) AS started_at,\n",
+        "    MAX(period_end_time) AS ended_at,\n",
+        "    MAX(result_state) AS result_state,\n",
+        "    MAX(termination_code) AS termination_code,\n",
+        "    MAX(trigger_type) AS trigger_type\n",
+        "  FROM system.lakeflow.job_run_timeline\n",
+        "  WHERE run_type = 'JOB_RUN'\n",
+        "  GROUP BY job_id, run_id\n",
+        "),\n",
+        "labeled AS (\n",
+        "  SELECT\n",
+        "    j.job_id,\n",
+        "    r.run_id,\n",
+        "    j.job,\n",
+        "    j.project,\n",
+        "    j.environment,\n",
+        "    j.cron,\n",
+        "    j.paused,\n",
+        "    r.started_at,\n",
+        "    r.ended_at,\n",
+        "    r.termination_code,\n",
+        "    CASE\n",
+        "      WHEN r.result_state = 'SUCCEEDED' THEN 'Succeeded'\n",
+        "      WHEN r.result_state IN ('ERROR', 'FAILED', 'TIMED_OUT') THEN 'Failed'\n",
+        "      WHEN r.result_state IS NULL THEN IF(r.ended_at >= current_timestamp() - INTERVAL 3 HOURS, 'Running', 'Unknown')\n",
+        "      ELSE initcap(replace(lower(r.result_state), '_', ' '))\n",
+        "    END AS result,\n",
+        "    IF(r.trigger_type = 'CRON', 'Schedule', 'Manual') AS trigger_kind,\n",
+        "    IF(r.result_state IS NULL, NULL, CAST(unix_timestamp(r.ended_at) - unix_timestamp(r.started_at) AS BIGINT)) AS duration_seconds\n",
+        "  FROM runs AS r\n",
+        "  JOIN jobs AS j ON j.job_id = r.job_id\n",
+        ")\n",
+        "SELECT DISTINCT CAST(started_at AS DATE) AS run_date, environment, project, job\n",
+        "FROM labeled\n"
+      ]
+    },
+    {
+      "name": "jobs_freshness",
+      "displayName": "Job timeline freshness",
+      "queryLines": [
+        "SELECT\n",
+        "  concat(date_format(MAX(period_end_time), 'd MMM yyyy, HH:mm'), ' UTC') AS last_run_label,\n",
+        "  ROUND((unix_timestamp(current_timestamp()) - unix_timestamp(MAX(period_end_time))) / 3600, 1) AS hours_since_run\n",
+        "FROM system.lakeflow.job_run_timeline\n"
+      ]
     }
   ],
   "pages": [
+    {
+      "name": "overview",
+      "displayName": "Overview",
+      "layout": [
+        {
+          "widget": {
+            "name": "overview_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Overview\n",
+                "\n",
+                "Morning check: did last night's jobs run, is the data fresh, do the quality rules pass? Start here, then follow the guide below. The filter below applies to this page.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "overview_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "freshness",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "hours_since_run",
+                      "expression": "`hours_since_run`"
+                    },
+                    {
+                      "name": "last_run_label",
+                      "expression": "`last_run_label`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_run",
+                  "displayName": "Latest run",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{last_run_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Latest ingestion run",
+                "showDescription": true,
+                "description": "Table loads of the last job run"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ov_filter_env",
+            "queries": [
+              {
+                "name": "ov_filter_env_values",
+                "query": {
+                  "datasetName": "ov_filter_values",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "ov_filter_env_ov_kpis",
+                "query": {
+                  "datasetName": "ov_kpis",
+                  "parameters": [
+                    {
+                      "name": "environment",
+                      "keyword": "environment"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "ov_filter_env_ov_attention",
+                "query": {
+                  "datasetName": "ov_attention",
+                  "parameters": [
+                    {
+                      "name": "environment",
+                      "keyword": "environment"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "ov_filter_env_ov_latest_jobs",
+                "query": {
+                  "datasetName": "ov_latest_jobs",
+                  "parameters": [
+                    {
+                      "name": "environment",
+                      "keyword": "environment"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "environment",
+                    "displayName": "Environment",
+                    "queryName": "ov_filter_env_values"
+                  },
+                  {
+                    "parameterName": "environment",
+                    "queryName": "ov_filter_env_ov_kpis"
+                  },
+                  {
+                    "parameterName": "environment",
+                    "queryName": "ov_filter_env_ov_attention"
+                  },
+                  {
+                    "parameterName": "environment",
+                    "queryName": "ov_filter_env_ov_latest_jobs"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Environment"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "prod"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ov_headline",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ov_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "issues",
+                      "expression": "SUM(`issues`)"
+                    },
+                    {
+                      "name": "headline",
+                      "expression": "MAX(`headline`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "issues",
+                  "displayName": "Status",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "formatTemplate": "{{headline}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Status",
+                "showDescription": true,
+                "description": "Rows in Needs attention below"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 8,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ov_kpi_runs_ok",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ov_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`runs_ok`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Runs succeeded",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Runs succeeded",
+                "showDescription": true,
+                "description": "Job runs started in the last 24 h"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "ov_kpi_runs_failed",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ov_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`runs_failed`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Runs failed",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Runs failed",
+                "showDescription": true,
+                "description": "Started in the last 24 h · see Needs attention"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "ov_kpi_runs_running",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ov_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`runs_running`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Still running",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Still running",
+                "showDescription": true,
+                "description": "Started in the last 24 h, no result yet"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "ov_kpi_stale",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ov_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`stale_tables`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Tables past freshness",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Tables past freshness",
+                "showDescription": true,
+                "description": "No successful load for 26 h · Reads this dashboard's own catalog; the environment filter doesn't apply"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "ov_kpi_dq",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ov_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`dq_failing`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "DQ rules failing",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "DQ rules failing",
+                "showDescription": true,
+                "description": "Error-level rule failing or not run · Reads this dashboard's own catalog; the environment filter doesn't apply"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "ov_kpi_loads",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ov_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`failed_load_tables`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Tables with failed loads",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Tables with failed loads",
+                "showDescription": true,
+                "description": "Failed ingestion load in the last 24 h · Reads this dashboard's own catalog; the environment filter doesn't apply"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "ov_kpi_cost",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ov_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`cost_mtd_usd`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Cost month to date",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Cost month to date",
+                "showDescription": true,
+                "description": "List-price equivalent in USD; Free Edition is not billed · usage tagged to the environment"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 3,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "ov_guide",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### What to check each morning\n",
+                "\n",
+                "1. **Status** above says *All clear*? Then you are done.\n",
+                "2. Otherwise read **Needs attention**: one row per issue, worst first.\n",
+                "3. *Job failed* or *Load failed*: open **Jobs & runs** (failed runs) or **Ingestion** (failed loads) for the task and error.\n",
+                "4. *Table stale*: open **Ingestion**, table *Current status per table*.\n",
+                "5. *DQ rule failing*: open **Data quality**, *Rules failing now* and the sample failing rows.\n",
+                "6. **Latest run per job** shows red for a failed run and amber for a late or running job.\n",
+                "7. Cost: see the **Platform Usage & Governance** dashboard.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 8,
+            "width": 9,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "ov_sec_attention",
+            "multilineTextboxSpec": {
+              "lines": [
+                "#### Needs attention\n",
+                "One row per open issue, worst first, then oldest first. Empty = all clear.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "ov_table_attention",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ov_attention",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "issue",
+                      "expression": "`issue`"
+                    },
+                    {
+                      "name": "object",
+                      "expression": "`object`"
+                    },
+                    {
+                      "name": "project",
+                      "expression": "`project`"
+                    },
+                    {
+                      "name": "since",
+                      "expression": "`since`"
+                    },
+                    {
+                      "name": "detail",
+                      "expression": "`detail`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "issue",
+                    "displayName": "Issue",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "Job failed"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "Load failed"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "DQ rule failing"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#F2A600"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "Table stale"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#F2A600"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "object",
+                    "displayName": "Object"
+                  },
+                  {
+                    "fieldName": "project",
+                    "displayName": "Project"
+                  },
+                  {
+                    "fieldName": "since",
+                    "displayName": "Since (UTC)"
+                  },
+                  {
+                    "fieldName": "detail",
+                    "displayName": "Detail"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Needs attention",
+                "showDescription": true,
+                "description": "Job failed = latest run failed (last 8 days) · Load failed = failed ingestion load in 24 h · DQ rule failing = FAIL or ERROR · Table stale = no success for 26 h · job rows follow the environment filter, the rest read this catalog"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 13,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "ov_sec_jobs",
+            "multilineTextboxSpec": {
+              "lines": [
+                "#### Latest run per job\n",
+                "The most recent run of every job, and when it is due next.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "ov_table_jobs",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ov_latest_jobs",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "job",
+                      "expression": "`job`"
+                    },
+                    {
+                      "name": "project",
+                      "expression": "`project`"
+                    },
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    },
+                    {
+                      "name": "last_start",
+                      "expression": "`last_start`"
+                    },
+                    {
+                      "name": "duration",
+                      "expression": "`duration`"
+                    },
+                    {
+                      "name": "result",
+                      "expression": "`result`"
+                    },
+                    {
+                      "name": "timing",
+                      "expression": "`timing`"
+                    },
+                    {
+                      "name": "next_due",
+                      "expression": "`next_due`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "job",
+                    "displayName": "Job"
+                  },
+                  {
+                    "fieldName": "project",
+                    "displayName": "Project"
+                  },
+                  {
+                    "fieldName": "environment",
+                    "displayName": "Environment"
+                  },
+                  {
+                    "fieldName": "last_start",
+                    "displayName": "Last start (UTC)"
+                  },
+                  {
+                    "fieldName": "duration",
+                    "displayName": "Duration"
+                  },
+                  {
+                    "fieldName": "result",
+                    "displayName": "Result",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "Succeeded"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "Failed"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "Running"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#F2A600"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "Unknown"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#F2A600"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "timing",
+                    "displayName": "Timing",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "On time"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "Late"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#F2A600"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "next_due",
+                    "displayName": "Next due (UTC)"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Latest run per job",
+                "showDescription": true,
+                "description": "Day filter doesn't apply · late = no run since the last scheduled time + 2 h · next due comes from the job's schedule; DEV schedules are paused"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 20,
+            "width": 12,
+            "height": 8
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
     {
       "name": "ingestion",
       "displayName": "Ingestion",
@@ -3142,6 +5327,1650 @@
       ]
     },
     {
+      "name": "jobs",
+      "displayName": "Jobs & runs",
+      "layout": [
+        {
+          "widget": {
+            "name": "jobs_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Jobs & runs\n",
+                "\n",
+                "Databricks job runs from the system tables: how many, how reliable, how long, and which tasks are slow. The filters below apply to this page; widgets that ignore the day filter say so.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "jobs_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "jobs_freshness",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "hours_since_run",
+                      "expression": "`hours_since_run`"
+                    },
+                    {
+                      "name": "last_run_label",
+                      "expression": "`last_run_label`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_run",
+                  "displayName": "Latest run",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{last_run_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Latest job run record",
+                "showDescription": true,
+                "description": "System tables arrive a few minutes to hours late"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "jobs_filter_day",
+            "queries": [
+              {
+                "name": "jobs_filter_day_values",
+                "query": {
+                  "datasetName": "jobs_filter_values",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "run_date",
+                      "expression": "`run_date`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "jobs_filter_day_jobs_runs",
+                "query": {
+                  "datasetName": "jobs_runs",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "jobs_filter_day_jobs_duration",
+                "query": {
+                  "datasetName": "jobs_duration",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "jobs_filter_day_jobs_failed",
+                "query": {
+                  "datasetName": "jobs_failed",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "jobs_filter_day_jobs_tasks",
+                "query": {
+                  "datasetName": "jobs_tasks",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "jobs_filter_day_jobs_reliability",
+                "query": {
+                  "datasetName": "jobs_reliability",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "run_date",
+                    "displayName": "Day",
+                    "queryName": "jobs_filter_day_values"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "jobs_filter_day_jobs_runs"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "jobs_filter_day_jobs_duration"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "jobs_filter_day_jobs_failed"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "jobs_filter_day_jobs_tasks"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "jobs_filter_day_jobs_reliability"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Day"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "range": {
+                    "dataType": "DATE",
+                    "min": {
+                      "value": "now-13d/d"
+                    },
+                    "max": {
+                      "value": "now/d"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "jobs_filter_env",
+            "queries": [
+              {
+                "name": "jobs_filter_env_values",
+                "query": {
+                  "datasetName": "jobs_filter_values",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "jobs_filter_env_jobs_runs",
+                "query": {
+                  "datasetName": "jobs_runs",
+                  "parameters": [
+                    {
+                      "name": "environment",
+                      "keyword": "environment"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "jobs_filter_env_jobs_duration",
+                "query": {
+                  "datasetName": "jobs_duration",
+                  "parameters": [
+                    {
+                      "name": "environment",
+                      "keyword": "environment"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "jobs_filter_env_jobs_failed",
+                "query": {
+                  "datasetName": "jobs_failed",
+                  "parameters": [
+                    {
+                      "name": "environment",
+                      "keyword": "environment"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "jobs_filter_env_jobs_tasks",
+                "query": {
+                  "datasetName": "jobs_tasks",
+                  "parameters": [
+                    {
+                      "name": "environment",
+                      "keyword": "environment"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "jobs_filter_env_jobs_reliability",
+                "query": {
+                  "datasetName": "jobs_reliability",
+                  "parameters": [
+                    {
+                      "name": "environment",
+                      "keyword": "environment"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "environment",
+                    "displayName": "Environment",
+                    "queryName": "jobs_filter_env_values"
+                  },
+                  {
+                    "parameterName": "environment",
+                    "queryName": "jobs_filter_env_jobs_runs"
+                  },
+                  {
+                    "parameterName": "environment",
+                    "queryName": "jobs_filter_env_jobs_duration"
+                  },
+                  {
+                    "parameterName": "environment",
+                    "queryName": "jobs_filter_env_jobs_failed"
+                  },
+                  {
+                    "parameterName": "environment",
+                    "queryName": "jobs_filter_env_jobs_tasks"
+                  },
+                  {
+                    "parameterName": "environment",
+                    "queryName": "jobs_filter_env_jobs_reliability"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Environment"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "jobs_filter_project",
+            "queries": [
+              {
+                "name": "jobs_filter_project_values",
+                "query": {
+                  "datasetName": "jobs_filter_values",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "project",
+                      "expression": "`project`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "jobs_filter_project_jobs_runs",
+                "query": {
+                  "datasetName": "jobs_runs",
+                  "parameters": [
+                    {
+                      "name": "project",
+                      "keyword": "project"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "jobs_filter_project_jobs_duration",
+                "query": {
+                  "datasetName": "jobs_duration",
+                  "parameters": [
+                    {
+                      "name": "project",
+                      "keyword": "project"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "jobs_filter_project_jobs_failed",
+                "query": {
+                  "datasetName": "jobs_failed",
+                  "parameters": [
+                    {
+                      "name": "project",
+                      "keyword": "project"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "jobs_filter_project_jobs_tasks",
+                "query": {
+                  "datasetName": "jobs_tasks",
+                  "parameters": [
+                    {
+                      "name": "project",
+                      "keyword": "project"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "jobs_filter_project_jobs_reliability",
+                "query": {
+                  "datasetName": "jobs_reliability",
+                  "parameters": [
+                    {
+                      "name": "project",
+                      "keyword": "project"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "project",
+                    "displayName": "Project",
+                    "queryName": "jobs_filter_project_values"
+                  },
+                  {
+                    "parameterName": "project",
+                    "queryName": "jobs_filter_project_jobs_runs"
+                  },
+                  {
+                    "parameterName": "project",
+                    "queryName": "jobs_filter_project_jobs_duration"
+                  },
+                  {
+                    "parameterName": "project",
+                    "queryName": "jobs_filter_project_jobs_failed"
+                  },
+                  {
+                    "parameterName": "project",
+                    "queryName": "jobs_filter_project_jobs_tasks"
+                  },
+                  {
+                    "parameterName": "project",
+                    "queryName": "jobs_filter_project_jobs_reliability"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Project"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "jobs_filter_job",
+            "queries": [
+              {
+                "name": "jobs_filter_job_values",
+                "query": {
+                  "datasetName": "jobs_filter_values",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "job",
+                      "expression": "`job`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "jobs_filter_job_jobs_runs",
+                "query": {
+                  "datasetName": "jobs_runs",
+                  "parameters": [
+                    {
+                      "name": "job",
+                      "keyword": "job"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "jobs_filter_job_jobs_duration",
+                "query": {
+                  "datasetName": "jobs_duration",
+                  "parameters": [
+                    {
+                      "name": "job",
+                      "keyword": "job"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "jobs_filter_job_jobs_failed",
+                "query": {
+                  "datasetName": "jobs_failed",
+                  "parameters": [
+                    {
+                      "name": "job",
+                      "keyword": "job"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "jobs_filter_job_jobs_tasks",
+                "query": {
+                  "datasetName": "jobs_tasks",
+                  "parameters": [
+                    {
+                      "name": "job",
+                      "keyword": "job"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "jobs_filter_job_jobs_reliability",
+                "query": {
+                  "datasetName": "jobs_reliability",
+                  "parameters": [
+                    {
+                      "name": "job",
+                      "keyword": "job"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "job",
+                    "displayName": "Job",
+                    "queryName": "jobs_filter_job_values"
+                  },
+                  {
+                    "parameterName": "job",
+                    "queryName": "jobs_filter_job_jobs_runs"
+                  },
+                  {
+                    "parameterName": "job",
+                    "queryName": "jobs_filter_job_jobs_duration"
+                  },
+                  {
+                    "parameterName": "job",
+                    "queryName": "jobs_filter_job_jobs_failed"
+                  },
+                  {
+                    "parameterName": "job",
+                    "queryName": "jobs_filter_job_jobs_tasks"
+                  },
+                  {
+                    "parameterName": "job",
+                    "queryName": "jobs_filter_job_jobs_reliability"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Job"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "jobs_kpi_runs",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "jobs_runs",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "COUNT(`run_id`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Runs",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Runs",
+                "showDescription": true,
+                "description": "Job runs in the filter"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "jobs_kpi_success",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "jobs_runs",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "AVG(`is_success`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Success rate",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Success rate",
+                "showDescription": true,
+                "description": "Succeeded ÷ (succeeded + failed); cancelled and running excluded"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "jobs_kpi_failed",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "jobs_runs",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`is_failed`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Failed runs",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Failed runs",
+                "showDescription": true,
+                "description": "Details in Failed runs below"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "jobs_kpi_avg",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "jobs_runs",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "AVG(`duration_minutes`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Average duration (min)",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Average duration (min)",
+                "showDescription": true,
+                "description": "Finished runs, start to end"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "jobs_kpi_longest",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "jobs_runs",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "MAX(`duration_minutes`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Longest run (min)",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Longest run (min)",
+                "showDescription": true,
+                "description": "Finished runs"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "jobs_kpi_manual",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "jobs_runs",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "MAX(`manual_share`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Manual share of run time",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Manual share of run time",
+                "showDescription": true,
+                "description": "Run time of runs started by hand or API (CI, Run now) ÷ all run time; the rest is schedule"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "jobs_sec_runs",
+            "multilineTextboxSpec": {
+              "lines": [
+                "#### Runs per day\n",
+                "How many runs, and how they ended.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "jobs_chart_runs_result",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "jobs_runs",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "run_date",
+                      "expression": "`run_date`"
+                    },
+                    {
+                      "name": "runs",
+                      "expression": "COUNT(`run_id`)"
+                    },
+                    {
+                      "name": "result",
+                      "expression": "`result`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "run_date",
+                  "displayName": "Day",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "runs",
+                  "displayName": "Runs",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "result",
+                  "displayName": "Result",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Succeeded",
+                        "color": "#00A972"
+                      },
+                      {
+                        "value": "Failed",
+                        "color": "#E5484D"
+                      },
+                      {
+                        "value": "Running",
+                        "color": "#F2A600"
+                      },
+                      {
+                        "value": "Cancelled",
+                        "color": "#A3ADBB"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Runs per day by result",
+                "showDescription": true,
+                "description": "Respects every filter · stacked"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "jobs_chart_runs_env",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "jobs_runs",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "run_date",
+                      "expression": "`run_date`"
+                    },
+                    {
+                      "name": "runs",
+                      "expression": "COUNT(`run_id`)"
+                    },
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "run_date",
+                  "displayName": "Day",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "runs",
+                  "displayName": "Runs",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "environment",
+                  "displayName": "Environment",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "prod",
+                        "color": "#2563EB"
+                      },
+                      {
+                        "value": "dev",
+                        "color": "#F47230"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Runs per day, dev vs prod",
+                "showDescription": true,
+                "description": "Respects every filter · stacked · use it to pace DEV against the Free Edition daily limit"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 9,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "jobs_sec_perf",
+            "multilineTextboxSpec": {
+              "lines": [
+                "#### Duration and reliability\n",
+                "Which jobs got slower, which ones fail, and which tasks take the time.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "jobs_chart_duration",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "jobs_duration",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "started_at",
+                      "expression": "`started_at`"
+                    },
+                    {
+                      "name": "duration_minutes",
+                      "expression": "`duration_minutes`"
+                    },
+                    {
+                      "name": "job",
+                      "expression": "`job`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "started_at",
+                  "displayName": "Run start",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "duration_minutes",
+                      "displayName": "Minutes"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "job",
+                  "displayName": "Job",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Duration per job (min)",
+                "showDescription": true,
+                "description": "Respects every filter · the 8 jobs with the longest average, one point per finished run"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 16,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "jobs_chart_failure_rate",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "jobs_reliability",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "job",
+                      "expression": "`job`"
+                    },
+                    {
+                      "name": "failure_rate",
+                      "expression": "`failure_rate`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "failure_rate",
+                  "displayName": "Failure rate",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "job",
+                  "displayName": "Job",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Failure rate per job (worst first)",
+                "showDescription": true,
+                "description": "Respects every filter · failed ÷ (succeeded + failed) = 100 % minus the success rate"
+              },
+              "mark": {
+                "colors": [
+                  "#E5484D"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 16,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "jobs_sec_detail",
+            "multilineTextboxSpec": {
+              "lines": [
+                "#### Details\n",
+                "Reliability per job, failed runs and the slowest tasks.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 22,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "jobs_table_reliability",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "jobs_reliability",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "job",
+                      "expression": "`job`"
+                    },
+                    {
+                      "name": "project",
+                      "expression": "`project`"
+                    },
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    },
+                    {
+                      "name": "runs",
+                      "expression": "`runs`"
+                    },
+                    {
+                      "name": "failed_runs",
+                      "expression": "`failed_runs`"
+                    },
+                    {
+                      "name": "success_label",
+                      "expression": "`success_label`"
+                    },
+                    {
+                      "name": "avg_label",
+                      "expression": "`avg_label`"
+                    },
+                    {
+                      "name": "median_label",
+                      "expression": "`median_label`"
+                    },
+                    {
+                      "name": "p95_label",
+                      "expression": "`p95_label`"
+                    },
+                    {
+                      "name": "max_label",
+                      "expression": "`max_label`"
+                    },
+                    {
+                      "name": "last_result",
+                      "expression": "`last_result`"
+                    },
+                    {
+                      "name": "last_run",
+                      "expression": "`last_run`"
+                    },
+                    {
+                      "name": "last_success",
+                      "expression": "`last_success`"
+                    },
+                    {
+                      "name": "fails_in_row",
+                      "expression": "`fails_in_row`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "job",
+                    "displayName": "Job"
+                  },
+                  {
+                    "fieldName": "project",
+                    "displayName": "Project"
+                  },
+                  {
+                    "fieldName": "environment",
+                    "displayName": "Environment"
+                  },
+                  {
+                    "fieldName": "runs",
+                    "displayName": "Runs"
+                  },
+                  {
+                    "fieldName": "failed_runs",
+                    "displayName": "Failed"
+                  },
+                  {
+                    "fieldName": "success_label",
+                    "displayName": "Success rate"
+                  },
+                  {
+                    "fieldName": "avg_label",
+                    "displayName": "Avg"
+                  },
+                  {
+                    "fieldName": "median_label",
+                    "displayName": "Median"
+                  },
+                  {
+                    "fieldName": "p95_label",
+                    "displayName": "P95"
+                  },
+                  {
+                    "fieldName": "max_label",
+                    "displayName": "Max"
+                  },
+                  {
+                    "fieldName": "last_result",
+                    "displayName": "Last result",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "Succeeded"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "Failed"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "Running"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#F2A600"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "last_run",
+                    "displayName": "Last run (UTC)"
+                  },
+                  {
+                    "fieldName": "last_success",
+                    "displayName": "Last success (UTC)"
+                  },
+                  {
+                    "fieldName": "fails_in_row",
+                    "displayName": "Fails in a row"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Reliability per job",
+                "showDescription": true,
+                "description": "Runs, success rate and durations follow the day filter · last result, last success and fails in a row look at all history (project, job and environment filters apply)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 23,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "jobs_table_failed",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "jobs_failed",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "started_label",
+                      "expression": "`started_label`"
+                    },
+                    {
+                      "name": "job",
+                      "expression": "`job`"
+                    },
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    },
+                    {
+                      "name": "failed_tasks",
+                      "expression": "`failed_tasks`"
+                    },
+                    {
+                      "name": "termination_code",
+                      "expression": "`termination_code`"
+                    },
+                    {
+                      "name": "duration",
+                      "expression": "`duration`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "started_label",
+                    "displayName": "Started (UTC)"
+                  },
+                  {
+                    "fieldName": "job",
+                    "displayName": "Job"
+                  },
+                  {
+                    "fieldName": "environment",
+                    "displayName": "Environment"
+                  },
+                  {
+                    "fieldName": "failed_tasks",
+                    "displayName": "Failed task"
+                  },
+                  {
+                    "fieldName": "termination_code",
+                    "displayName": "Termination code"
+                  },
+                  {
+                    "fieldName": "duration",
+                    "displayName": "Duration"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Failed runs",
+                "showDescription": true,
+                "description": "Empty = no failed run in the range · the system tables hold no error message: open the run from the job page (run ID in Details)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 30,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "jobs_table_tasks",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "jobs_tasks",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "job",
+                      "expression": "`job`"
+                    },
+                    {
+                      "name": "task_key",
+                      "expression": "`task_key`"
+                    },
+                    {
+                      "name": "runs",
+                      "expression": "`runs`"
+                    },
+                    {
+                      "name": "avg_label",
+                      "expression": "`avg_label`"
+                    },
+                    {
+                      "name": "max_label",
+                      "expression": "`max_label`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "job",
+                    "displayName": "Job"
+                  },
+                  {
+                    "fieldName": "task_key",
+                    "displayName": "Task"
+                  },
+                  {
+                    "fieldName": "runs",
+                    "displayName": "Runs"
+                  },
+                  {
+                    "fieldName": "avg_label",
+                    "displayName": "Average"
+                  },
+                  {
+                    "fieldName": "max_label",
+                    "displayName": "Longest"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Slowest tasks",
+                "showDescription": true,
+                "description": "Top 15 by average duration · follows the filters"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 30,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
       "name": "quality",
       "displayName": "Data quality",
       "pageType": "PAGE_TYPE_CANVAS",
@@ -5590,6 +9419,50 @@
             "y": 20,
             "width": 6,
             "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "about_overview",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Overview page\n",
+                "\n",
+                "- **Sources:** `system.lakeflow.jobs`, `system.lakeflow.job_run_timeline`, `system.lakeflow.job_task_run_timeline`, `system.billing.usage` + `list_prices`, and the `ops` tables (`ingestion_runs`, `dq_results`) of this catalog.\n",
+                "- **Environment filter:** applies to job runs and cost (job tag `environment`). Tables and quality rules come from this dashboard's catalog (`dev` or `prod`) and ignore it.\n",
+                "- **Last night's runs:** job runs started in the last 24 h. **Needs attention** counts open issues, one row each: job failed (latest run failed, last 8 days), load failed (a failed ingestion load in 24 h), DQ rule failing (latest result FAIL or ERROR), table stale (no successful load for 26 h, same rule as Ingestion).\n",
+                "- **Late:** a scheduled, unpaused job with no run since its last scheduled time + 2 h. **Next due** is read from the job's cron schedule. DEV schedules are paused, so DEV jobs show *Paused* and DEV tables go stale.\n",
+                "- **Cost month to date:** usage × list price (same join as the Usage & Governance dashboard); unpriced SKUs count 0.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 29,
+            "width": 6,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "about_jobs",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Jobs & runs page\n",
+                "\n",
+                "- **Run:** one row per `run_id` of type JOB_RUN. A long run has several hourly rows in `job_run_timeline`, so rows are merged: start = earliest start, end = latest end, result = the one row that has a `result_state`.\n",
+                "- **Duration** = end − start of the run; runs without a result are still running and have no duration. Task duration is computed the same way from `job_task_run_timeline`.\n",
+                "- **Success rate** = succeeded ÷ (succeeded + failed). Failed = ERROR, FAILED or TIMED_OUT. Cancelled and running runs are left out.\n",
+                "- **Fails in a row** = failed runs since the job's last success. **Manual** = trigger other than CRON (Run now, API, CI); the share is by run time.\n",
+                "- Jobs come from `system.lakeflow.jobs` (latest row per job, deleted jobs left out); one-time submit runs without a job are not shown. System tables arrive a few minutes to hours late.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 29,
+            "width": 6,
+            "height": 8
           }
         }
       ]

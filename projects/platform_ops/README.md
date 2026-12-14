@@ -3,7 +3,8 @@
 Two admin dashboards over the shared `ops` schema of each catalog, **SQL alerts** and a
 weekly **retention** job:
 
-* **Platform Ops** (`[dev] Platform Ops` in dev): daily operations, ingestion and data quality.
+* **Platform Ops** (`[dev] Platform Ops` in dev): daily operations: the morning overview, ingestion,
+  job runs and data quality.
 * **Platform Usage & Governance** (`[dev] Platform Usage & Governance` in dev): what the
   platform would cost, who may see what and who uses which dashboard. More pages are planned.
 
@@ -20,6 +21,16 @@ permissions. Both use the same theme as the business dashboards.
 Each page has its own filter row (page-level filters, no global filter page). Widgets that
 show the latest state or full history ignore the day filter and say so in their subtitle.
 
+* **Overview** (first page, the morning check): filter environment (default prod).
+  * Status cards: runs succeeded / failed / still running (started in the last 24 h), tables
+    past the 26 h freshness rule, error-level DQ rules failing, tables with a failed load in 24 h,
+    list-price cost month to date (USD) and a one-line headline (*All clear* or *N issues need
+    attention*).
+  * *Needs attention*: one row per issue (job failed, load failed, DQ rule failing, table
+    stale) with object, project, since and detail, worst first, then oldest first.
+  * *Latest run per job*: last start, duration, result, timing (on time, late, paused) and next
+    due. Red = failed, amber = late or running, green = succeeded.
+  * A short guide: what to check each morning and which page to open next.
 * **Ingestion**: filters day (default last 14 days), project, source table.
   * KPI cards: table loads, success rate, failed loads, rows loaded, average load time,
     tables needing attention.
@@ -34,6 +45,18 @@ show the latest state or full history ignore the day filter and say so in their 
     flag, loads with no new rows).
   * *Run history and failures:* ingestion runs (with attempt number) and failed loads.
   * *Schema evolution:* columns added, removed or retyped and the action taken.
+* **Jobs & runs**: filters day (default last 14 days), environment, project, job. Data comes
+  from `system.lakeflow.*`.
+  * KPI cards: runs, success rate, failed runs, average duration, longest run, manual share of
+    run time.
+  * *Runs per day*: by result (stacked) and by environment (to pace DEV against the Free
+    Edition daily limit).
+  * *Duration and reliability*: duration per job (8 longest jobs), failure rate per job (worst
+    first).
+  * *Details*: reliability per job (runs, success %, avg / median / P95 / max duration, last
+    result, last success, fails in a row), failed runs (job, failed task, termination code) and
+    the 15 slowest tasks. Reliability's last result, last success and fails in a row ignore the
+    day filter.
 * **Data quality**: filters day, project, layer, dimension.
   * KPI cards: rules, rules passing, failing, warning, rows breaking error rules, tables
     checked.
@@ -117,6 +140,13 @@ Measured = written by the jobs or read from system tables. Derived = computed by
 | Rule status | measured | PASS no failing rows, WARN warn rule failing, FAIL error rule failing, ERROR check could not run |
 | Rules passing | derived | rules with status PASS / rules (latest result per rule) |
 | Times failed | derived | checks of a rule with status FAIL or WARN (ERROR counted separately) |
+| Needs attention | derived | open issues, one row each: *Job failed* = the job's latest run failed (last 8 days); *Load failed* = a failed ingestion load in the last 24 h; *DQ rule failing* = latest result FAIL or ERROR; *Table stale* = no successful load for 26 h (same rule as Ingestion) |
+| Job run | measured | one `run_id` of type JOB_RUN in `system.lakeflow.job_run_timeline`; the hourly rows of a long run are merged (start = earliest start, end = latest end, result = the row that has one) |
+| Run duration | derived | run end minus run start; runs without a result are still running and have none. Task duration is computed the same way from `job_task_run_timeline` |
+| Job success rate | derived | succeeded / (succeeded + failed); failed = ERROR, FAILED or TIMED_OUT; cancelled and running runs excluded |
+| Fails in a row (job) | derived | failed runs since the job's last success |
+| Late | derived | a scheduled, unpaused job with no run since its last scheduled time + 2 h; the schedule is read from the cron of `system.lakeflow.jobs` |
+| Manual share | derived | run time of runs not started by the CRON trigger (Run now, API, CI) / all run time |
 
 ### Platform Usage & Governance
 
@@ -138,8 +168,17 @@ Times are UTC everywhere.
 * **Thresholds are fixed in the dashboard SQL**: 26 h freshness, 3× / ⅓ volume, 2× + 10 s
   duration. Change them in the dataset SQL of `dashboards/platform_ops.lvdash.json` and the
   About text together.
-* **The schedule is not read from the job.** "Due by" assumes the daily 06:00 UTC run. Dev's
-  schedule is paused, so dev tables go stale unless someone runs the job.
+* **Ingestion "due by" assumes the daily 06:00 UTC run.** Dev's schedules are paused, so dev
+  tables go stale (and show on the Overview) unless someone runs the job, and dev jobs are
+  never flagged *Late*. Job *next due* and *Late* on the Overview do read each job's cron.
+* **The Overview mixes two scopes.** Job runs and cost follow the environment filter (job
+  tag); tables and quality rules come from the `ops` schema of the catalog the dashboard is
+  deployed to and ignore it.
+* **System tables arrive late**, from a few minutes to hours. A run that just finished may show
+  as running; a run with no result for 3 h shows as *Unknown*. The timeline holds hourly rows
+  of a long run, so rows are merged per run; one-time submit runs without a job are not shown.
+* **No error message.** `system.lakeflow` has termination codes and failed tasks, not the
+  error text: open the run from its job page.
 * **Retries**: a retried job task shows as attempt 2 in *Ingestion runs*. Tasks have no retries
   configured today.
 * **Volume baselines need history**: the volume check says "Not enough history" until a table
