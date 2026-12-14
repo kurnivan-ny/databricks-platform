@@ -14,6 +14,14 @@ Returns: a share of sales is returned the same day (one full line, refunded at t
 paid) and the units go back on the shelf. A few receipts are deliberately dirty duplicates
 without a store (silver-layer expectations).
 
+Phase 12 additions: every receipt gets a payment method (``simulator.sales_ext``); each store
+has till voids (line voids, receipt cancellations, no-sale, refunds without receipt, a few
+employees far above the rest); about 3 % of online orders are cancelled before they are picked
+(``pos.online_order_cancellations``: no receipt, no stock taken, no fulfilment), and an online
+order whose basket the stock cannot serve at all is cancelled as OUT_OF_STOCK; the day's web
+funnel per device and source is written when the day is over; the discount and markdown value
+sold feed the supplier claims (``simulator.rafaksi``).
+
 Today's receipts only appear up to ``now`` (``ctx.visible``), but the whole day is simulated
 so stock and numbering do not depend on when the run happens.
 """
@@ -24,7 +32,7 @@ import itertools
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 
-from simulator import people, schedule
+from simulator import people, rafaksi, sales_ext, schedule
 from simulator import reference as ref
 from simulator.config import CLOSE_HOUR, ONLINE_STORE_ID, OPEN_HOUR
 from simulator.demand import (
@@ -34,6 +42,7 @@ from simulator.demand import (
     base_weight,
 )
 from simulator.model import DayContext, Line, Txn
+from simulator.steps.s03_traffic import WEB_SOURCES
 
 CONVERSION_NOISE = 0.02
 RETURN_SHARE = 0.035
@@ -93,6 +102,19 @@ def run(ctx: DayContext) -> None:
             _store(ctx, day, store)
     _online(ctx, day)
     _publish(ctx)
+    if ctx.complete:
+        _funnel(ctx)
+
+
+def _funnel(ctx: DayContext) -> None:
+    """``pos.web_sessions_day``: orders placed = completed receipts + cancelled orders."""
+    cancelled = len(ctx.data.cancelled)
+    placed = len(ctx.data.online_orders) + cancelled
+    conversion = {source: conv for source, _, conv in WEB_SOURCES}
+    for row in sales_ext.funnel_rows(
+        ctx.rng(4, "funnel"), ctx.day, ctx.data.web, conversion, placed, cancelled
+    ):
+        ctx.out.insert("pos.web_sessions_day", row)
 
 
 # ------------------------------------------------------------------ baskets
@@ -221,7 +243,30 @@ def _store(ctx: DayContext, day: _Day, store: ref.StoreRef) -> None:
         )
         _basket(ctx, rng, day, txn, products, cum, store.store_id)
         sales.append(txn)
+    _voids(ctx, day, store, len(sales), products, cum)
     _record(ctx, _finish_day(ctx, rng, sales, f"{store.store_id}-{ctx.day:%Y%m%d}"))
+
+
+def _voids(ctx: DayContext, day: _Day, store, receipts: int, products, cum) -> None:
+    world = ctx.world
+
+    def price_of(product_id: str) -> Decimal:
+        return (
+            world.shelf.get(product_id)
+            or schedule.shelf_price(ref.PRODUCT_BY_ID[product_id], ctx.day)[0]
+        )
+
+    rows = sales_ext.void_rows(
+        ctx.rng(4, "voids", store.store_id),
+        store.store_id,
+        ctx.day,
+        receipts,
+        lambda r: r.choices(products, cum_weights=cum)[0].product_id,
+        price_of,
+    )
+    for row in rows:
+        if ctx.visible(row[3]):
+            ctx.out.insert("pos.voids", row)
 
 
 def _online(ctx: DayContext, day: _Day) -> None:
@@ -257,13 +302,50 @@ def _online(ctx: DayContext, day: _Day) -> None:
             stock_location=location,
         )
         products, cum = day.weights(ONLINE_STORE_ID, home.store_id if from_store else None)
+        crng = ctx.rng(4, "cancel", seq)  # own stream: the other orders are not affected
+        reason = sales_ext.cancel_reason(crng)
+        if reason:  # cancelled before picking: no stock is taken, no receipt exists
+            _cancel(ctx, crng, txn, reason, products, cum)
+            continue
         _basket(ctx, rng, day, txn, products, cum, ONLINE_STORE_ID)
+        if not txn.lines:  # nothing the stock could serve
+            _cancel(ctx, crng, txn, "OUT_OF_STOCK", [], [])
+            continue
         sales.append(txn)
     result = _finish_day(ctx, rng, sales, f"WEB-{ctx.day:%Y%m%d}")
     _record(ctx, result)
     ctx.data.online_orders += [
         t for t in result if t.txn_type == "SALE" and t.lines and t.channel == "ONLINE"
     ]
+
+
+def _cancel(ctx: DayContext, rng, txn: Txn, reason: str, products, cum) -> None:
+    """Record a cancelled online order; its basket is what the customer wanted (priced at the
+    shelf, stock is not touched)."""
+    units, value = 0, Decimal("0.00")
+    if products:
+        for _ in range(rng.choices(_COUNTS, cum_weights=_COUNT_CUM)[0]):
+            product = rng.choices(products, cum_weights=cum)[0]
+            quantity = 2 if rng.random() < MULTI_UNIT_SHARE else 1
+            price = (
+                ctx.world.shelf.get(product.product_id) or schedule.shelf_price(product, ctx.day)[0]
+            )
+            units, value = units + quantity, value + price * quantity
+    ctx.data.cancelled.append(
+        (
+            txn.txn_id,
+            txn.store_id,
+            ctx.day,
+            txn.ts,
+            sales_ext.cancelled_at(rng, txn.ts, reason),
+            reason,
+            txn.customer_id,
+            txn.fulfillment_type,
+            sales_ext.payment_method(txn.txn_id, ctx.day, online=True),
+            units,
+            value,
+        )
+    )
 
 
 # ------------------------------------------------------------------ output
@@ -279,7 +361,13 @@ def _record(ctx: DayContext, txns: list[Txn]) -> None:
 def _publish(ctx: DayContext) -> None:
     world, out = ctx.world, ctx.out
     month = schedule.month_start(ctx.day)
+    for order in ctx.data.cancelled:
+        if ctx.visible(order[4]):
+            out.insert("pos.online_order_cancellations", order)
     for txn in ctx.data.txns:
+        # a refund goes back the way the sale was paid
+        paid_as = txn.original_txn_id or txn.txn_id
+        method = sales_ext.payment_method(paid_as, ctx.day, txn.channel == "ONLINE")
         out.insert(
             "pos.transactions",
             (
@@ -292,6 +380,7 @@ def _publish(ctx: DayContext) -> None:
                 txn.channel,
                 txn.customer_id,
                 txn.fulfillment_type,
+                method,
             ),
         )
         for line in txn.lines:
@@ -310,6 +399,12 @@ def _publish(ctx: DayContext) -> None:
             )
         if txn.invalid:
             continue
+        sign = 1 if txn.txn_type == "SALE" else -1
+        for line in txn.lines:
+            rafaksi.book_line(
+                world, line.product_id, ctx.day, line.promo_id, line.discount_amount,
+                line.unit_price, line.quantity, sign,
+            )  # fmt: skip
         world.net_sales[(txn.store_id, month)] += txn.net
         if txn.customer_id and txn.txn_type == "SALE":
             world.member_txns[txn.customer_id].append((ctx.day, txn.txn_id))

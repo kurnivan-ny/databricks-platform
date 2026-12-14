@@ -8,25 +8,26 @@
 * ``finance.dc_expenses``: RENT and UTILITIES per DC and month.
 * ``finance.sales_budget``: last year's net sales of the month x 1.05, inserted once per store
   and month (months without last-year sales get none).
+* Phase 12: ``finance.opex_budget`` (a year at a time), ``finance.store_capex`` (on the capex
+  date) and ``finance.depreciation`` (the month's charge on its first day) from
+  ``simulator.capex``; and the monthly supplier rafaksi claims with their progress
+  (``merch.supplier_claims``, ``simulator.rafaksi``), written when a day is over.
 """
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
+from simulator import capex, rafaksi, schedule
 from simulator import reference as ref
-from simulator import schedule
+from simulator.capex import utilities_factor
 from simulator.model import DayContext
 from simulator.schedule import money
 
 RENT_PER_M2, UTILITIES_PER_M2 = 25, 4
 MARKETING_SHARE = Decimal("0.02")
 BUDGET_GROWTH = Decimal("1.05")
-
-
-def utilities_factor(month_number: int) -> float:
-    return 1.2 if month_number in (12, 1, 2) else 1.1 if month_number in (6, 7, 8) else 1.0
 
 
 def run(ctx: DayContext) -> None:
@@ -36,6 +37,44 @@ def run(ctx: DayContext) -> None:
     if (day.month == 1 and day.day == 1) or not ctx.world.budget_synced:
         _budget(ctx)
     ctx.world.budget_synced = True
+    _capex(ctx)
+    if ctx.complete:
+        _claims(ctx)
+
+
+def _capex(ctx: DayContext) -> None:
+    day, out = ctx.day, ctx.out
+    for item in capex.capex_due(day):
+        out.insert("finance.store_capex", item.row())
+    if day.day == 1 or not ctx.world.finance_synced:
+        for row in capex.depreciation_rows(schedule.month_start(day)):
+            out.insert("finance.depreciation", row)
+    # a year at a time; a store that appears in master data later gets its budget that day
+    if (day.month == 1 and day.day == 1) or not ctx.world.finance_synced:
+        stores = [s for s in ref.ALL_STORES if schedule.store_visible(s, day)]
+    else:
+        stores = [
+            s for s in ref.ALL_STORES
+            if s.open_date - timedelta(days=schedule.STORE_LEAD_DAYS) == day
+        ]  # fmt: skip
+    for row in capex.opex_budget_rows(day.year, stores):
+        out.insert("finance.opex_budget", row)
+    ctx.world.finance_synced = True
+
+
+def _claims(ctx: DayContext) -> None:
+    """Submit last month's claims (5th-7th), then move every claim in flight along its plan."""
+    world, day = ctx.world, ctx.day
+    for claim in rafaksi.new_claims(world, day):
+        world.claims[claim.claim_id] = claim
+    for claim_id in sorted(world.claims):
+        claim = world.claims[claim_id]
+        if day in claim.event_days():
+            ctx.out.upsert("merch.supplier_claims", claim.row(day))
+        if day >= claim.plan.last_event:
+            del world.claims[claim_id]
+    if day.day == 1:
+        rafaksi.forget_before(world, schedule.month_start(day - timedelta(days=1)))
 
 
 def _expenses(ctx: DayContext) -> None:

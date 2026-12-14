@@ -44,3 +44,28 @@ Install: `pip install -r simulator/requirements.txt`. Tests: `pytest simulator`
 * `finance.store_expenses` keeps `STAFF` until phase 7: worked hours x hourly rate plus
   overtime (x1.5) from `hr.shifts`.
 * History starts 2025-01-01 (about 710 days up to 2026-12-10).
+
+## Phase 12 sources (V010-V016)
+
+Source data for the next KPIs, all written inside the existing steps (no new step):
+
+* **Scrap** (step 6, `perishables.py`): 19 of 50 products have a `shelf_life_days`; expired stock
+  leaves as `SCRAP` movements (chance from days of cover and shelf life, never below zero) and
+  every Monday `inventory.expiry_checks` lists what is about to expire.
+* **Rafaksi** (step 12, `rafaksi.py`): monthly supplier claims for promotion funding and
+  markdowns (`merch.supplier_claims`, a row that moves SUBMITTED, APPROVED or REJECTED, SETTLED),
+  with `merch.rafaksi_terms` for the markdown share. The month's discount and markdown value is
+  kept in the World and rebuilt from the receipts on resume.
+* **Sales and online** (steps 3-5, `sales_ext.py`): `payment_method` on receipts, `pos.voids`,
+  `pos.web_sessions_day` and `pos.online_order_cancellations` (cancelled orders are never
+  receipts, stock movements or fulfilment orders), `crm.nps_responses`.
+* **Merchandising** (step 2, `planning.py`): `merch.competitor_prices` (weekly, three fictional
+  competitors), `merch.otb_plan`, `mdm.brands.is_own_brand`.
+* **Operations** (steps 8 and 11, `ops.py`, `trucks.py`): `hr.store_audits`,
+  `hr.safety_incidents`, `scm.dc_capacity`, `scm.truck_trips` and `truck_trip_stops` (delivery
+  orders of one DC, day and transporter on trucks, loads equal the shipped quantities).
+* **Finance** (step 12, `capex.py`): `finance.opex_budget`, `store_capex`, `depreciation`.
+
+Everything is deterministic per (day, step, part); streams of the earlier steps are untouched,
+so only the stock and sales that scrap, cancellations and the ten new products change.
+Columns and tables are in `docs/data-contracts.md` (section *Phase 12 sources*).

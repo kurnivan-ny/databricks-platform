@@ -32,7 +32,7 @@ Conventions for every table: `created_at`, `updated_at timestamptz` (trigger
 `pos.touch_updated_at`), indexes on the watermark column, `SELECT` granted to
 `lakehouse_ro` by the schema's migration. **Load** = how bronze reads it:
 *append* = insert-only, watermark `created_at`; *update* = mutable, watermark `updated_at`,
-merged on the key. Rows are estimated for 8 stores, 40 products, 3,000 members, 2 DCs and
+merged on the key. Rows are estimated for 8 stores, 40 products (50 since phase 12), 3,000 members, 2 DCs and
 history from 2025-01-01 (the row counts below are the original design estimates).
 
 Legend: **new** = new table, **changed** = existing table with changes, unmarked = unchanged.
@@ -123,6 +123,90 @@ Legend: **new** = new table, **changed** = existing table with changes, unmarked
 | `dc_expenses` **new** | `dc_id, expense_month, category` | `RENT`, `UTILITIES` (labour and transport come from `scm`) | update | 70 |
 | `sales_budget` | `store_id, budget_month` | `budget_net_sales` | update | 140 |
 
+### Phase 12 sources (migrations V010-V016)
+
+New source data for later KPIs. Every table lives in the schema of its owner and follows the
+conventions above (`created_at`/`updated_at` with the `pos.touch_updated_at` trigger, an index on
+the watermark column, `SELECT` for `lakehouse_ro` by V016). **Load** is the way bronze should read
+it. Rows are for the full seed 2025-01-01 .. 2026-12-10. All new rows of a *day aggregate* are
+written once the day is over.
+
+**Changed tables** (new columns are added with `ALTER TABLE`; existing rows keep NULL until the
+simulator rewrites them):
+
+| Table | Change |
+|---|---|
+| `mdm.products` | + `shelf_life_days int` (NULL = does not expire; fresh 3-10, chilled 14-45, packaged 180-540). 19 of 50 products expire. Ten products (`P041`-`P050`) are new. |
+| `mdm.brands` | + `is_own_brand bool` (private label: `B03`, new `B04`). |
+| `inventory.stock_movements` | new `movement_type` **`SCRAP`**: expired goods thrown away, quantity < 0, one row per location, product and day (`source_ref` = the date). The type CHECK is replaced (V010). |
+| `pos.transactions` | + `payment_method` (`CASH`, `DEBIT`, `CREDIT`, `QRIS`, `EWALLET`); online receipts are never `CASH`; a RETURN has the method of the sale it reverses. NULL only on receipts written before V012. |
+
+**`inventory`** (owner: inventory)
+
+| Table | Key / grain | Columns | Load |
+|---|---|---|---|
+| `expiry_checks` | `location_id, product_id, check_date`; every Monday, perishable products with stock, stores and DCs | `location_type` (`STORE`/`DC`), `units_expiring_7d`, `units_expiring_30d` (includes the 7 day units), `earliest_expiry_date` | append |
+
+Scrap model: the ledger holds quantities, not batches, so the chance that stock expires comes
+from days of cover (stock / 28-day average sales) against the shelf life: it rises for slow
+sellers, short shelf life and high cover, and is lower at a DC. Stock never goes below zero
+(`StockLedger.remove` clamps), so scrap is always booked against stock that exists.
+
+**`merch`** (owner: merchandising): rafaksi = supplier compensation for price adjustments
+
+| Table | Key / grain | Columns | Load |
+|---|---|---|---|
+| `rafaksi_terms` | `supplier_id, claim_type, valid_from`; one MARKDOWN term per supplier and year | `claim_type` (`PROMO`/`MARKDOWN`), `support_pct`, `valid_to` | update |
+| `supplier_claims` | `claim_id`; one row per claim | `supplier_id`, `claim_type`, `promo_id` (PROMO), `product_id` + `price_valid_from` (MARKDOWN: the `valid_from` of the `price_history` MARKDOWN row), `period_start`, `period_end` (the month claimed), `claimed_amount`, `submitted_date`, `status` (`SUBMITTED`, `APPROVED`, `REJECTED`, `SETTLED`), `approved_amount`, `approved_date`, `settled_amount`, `settled_date`, `settlement_method` (`INVOICE_DEDUCTION`, `CREDIT_NOTE`), `reject_reason` (`NOT_IN_AGREEMENT`, `LATE_SUBMISSION`, `DUPLICATE_CLAIM`, `MISSING_PROOF`) | update |
+| `competitor_prices` | `price_week, product_id, competitor`; every Monday | `competitor` (`Competitor A/B/C`), `competitor_price` (around our list price: A cheaper, C dearer) | append |
+| `otb_plan` | `category, plan_month` | `otb_budget_cost numeric(14,2)`: open-to-buy at cost; actual purchases = `scm.po_lines.po_qty` x product cost | append |
+
+Entitlements: **PROMO** = discount really given on the promotion (returns subtracted) x
+`promotions.funding_pct`, per supplier and month (`promotions.funding_pct` stays the PROMO
+entitlement). **MARKDOWN** = (list price - price paid) x units sold in the clearance (returns
+subtracted) x `rafaksi_terms.support_pct`. Claims for last month are submitted on the 5th to 7th
+(one supplier a day); claimed = 85-100 % of the entitlement (the rest is leakage), about 8 %
+are rejected, approved = 90-100 % of claimed, settled 15-60 days after approval and now and then
+in part. The row is updated on those days, so `settled_amount <= approved_amount <= claimed_amount`
+always holds.
+
+**`pos`** (owner: sales)
+
+| Table | Key / grain | Columns | Load |
+|---|---|---|---|
+| `voids` | `void_id`; one row per till exception | `store_id`, `business_date`, `void_ts`, `void_type` (`LINE_VOID`, `RECEIPT_CANCEL`, `NO_SALE`, `REFUND_NO_RECEIPT`), `employee_id` (hr, no foreign key), `product_id` (line voids and refunds), `amount` (0 for `NO_SALE`) | append |
+| `web_sessions_day` | `business_date, device, source`; written when the day is over | `device` (`MOBILE`, `DESKTOP`, `TABLET`), `sessions`, `product_views`, `add_to_cart` (these three add up to `web_traffic`), `checkouts_started`, `orders` (placed = completed + cancelled), `cancelled_orders` | append |
+| `online_order_cancellations` | `order_id` (numbered like the online receipts, never a `transactions` row) | `store_id`, `business_date`, `ordered_at`, `cancelled_at`, `reason` (`CUSTOMER`, `OUT_OF_STOCK`, `PAYMENT_FAILED`), `customer_id`, `fulfillment_type`, `payment_method`, `units`, `order_value` (the basket the customer wanted) | append |
+
+Online orders live in `pos.transactions` (`channel = 'ONLINE'`). A cancelled order has **no
+receipt, no stock movement and no `scm.fulfillment_orders` row**, so it is never sold or
+fulfilled. About 3 % of orders are cancelled (2.5 % chosen at random, plus stock-outs); an order whose basket the stock cannot serve at
+all is cancelled as `OUT_OF_STOCK`. Completed online orders of a day = `orders - cancelled_orders`
+of `web_sessions_day` = the day's `ONLINE` `SALE` receipts. A few employees void far more than
+the rest (loss-prevention signal).
+
+**`crm`**, **`hr`**, **`scm`** (operations)
+
+| Table | Key / grain | Columns | Load |
+|---|---|---|---|
+| `crm.nps_responses` | `response_id` (`NPS-<txn_id>`); about 1.5 % of sales receipts, same day | `response_date`, `store_id` (S900 for online), `channel`, `txn_id`, `customer_id` (null = anonymous), `score` 0-10 | append |
+| `hr.store_audits` | `store_id, audit_month, audit_type`; monthly | `audit_type` (`STORE_STANDARDS`, `SAFETY_COMPLIANCE`, `CLEANLINESS`), `audit_date`, `checklist_items` (40), `failed_items`, `score` 0-100 | append |
+| `hr.safety_incidents` | `incident_id`; rare | `location_type` (`STORE`/`DC`), `location_id`, `incident_date`, `incident_type`, `severity` (`NEAR_MISS`, `MINOR`, `MODERATE`, `SEVERE`), `employee_id`, `lost_time_hours` | append |
+| `scm.dc_capacity` | `dc_id, capacity_month` | `capacity_units_day` (+15 % in Nov-Dec), `pallet_positions` | append |
+| `scm.truck_trips` | `trip_id`; one trip per DC, goods issue day and transporter (more if the load does not fit one vehicle) | `trip_date`, `transporter_id`, `vehicle_type` (`VAN`, `TRUCK_4T`, `TRUCK_8T`), `capacity_units`, `capacity_m3`, `loaded_units`, `loaded_m3`, `stops`, `distance_km` (round trip), `fill_rate` = loaded / capacity units | append |
+| `scm.truck_trip_stops` | `trip_id, stop_no` (route order); `do_id` is unique | `do_id`, `store_id`, `units_loaded` = the shipped quantity of the delivery order | append |
+
+`loaded_units` is the sum of its stops and each stop equals `sum(do_lines.shipped_qty)` of its
+delivery order, so the trip tables always agree with `scm`.
+
+**`finance`**
+
+| Table | Key / grain | Columns | Load |
+|---|---|---|---|
+| `opex_budget` | `store_id, budget_month, category`; a year at a time | `category` is one of `RENT`, `STAFF`, `UTILITIES`, `MARKETING` (the `store_expenses` categories; the online store has `MARKETING` only), `budget_amount` | append |
+| `store_capex` | `capex_id` | `store_id`, `capex_date`, `capex_type` (`OPENING_FITOUT`, `REFURBISHMENT`), `asset_type` (`LEASEHOLD_IMPROVEMENT`, `FIXTURES`, `EQUIPMENT`, `IT_POS`), `amount`, `useful_life_months`. Fit-outs of stores opened before the history are published on the first day with their real dates. | append |
+| `depreciation` | `capex_id, depreciation_month` | `store_id`, `amount` (straight line, from the month after the capex date; the last charge takes the rounding), `net_book_value` after the charge | append |
+
 ### Size check (Neon free storage ≈ 0.5 GB)
 
 | | Rows | Avg bytes per row incl. indexes | Size |
@@ -149,17 +233,17 @@ One `tick` = one business day, in this order (the `seed` command runs it for eve
 | # | Step | Writes |
 |---|---|---|
 | 1 | Calendar and master data changes (new store, price list) | `mdm.*`, `pos.stores/products` |
-| 2 | Prices, promotions, markdowns active today; assortment changes | `merch.price_history`, `promotions`, `promotion_items`, `assortment` |
+| 2 | Prices, promotions, markdowns active today; assortment changes | `merch.price_history`, `promotions`, `promotion_items`, `assortment`, `competitor_prices`, `otb_plan` |
 | 3 | Visitors and web sessions; which members shop today | `pos.store_traffic`, `pos.web_traffic` |
-| 4 | Sales: demand from traffic × conversion × promo uplift, **capped by stock on hand**; unmet demand recorded | `pos.transactions`, `transaction_lines`, `inventory.lost_sales` |
-| 5 | Loyalty, campaign responses, service tickets | `crm.loyalty_ledger`, `campaign_responses`, `service_tickets` |
-| 6 | Stock movements of the day, shrink and damage, weekly cycle counts | `inventory.stock_movements`, `stock_counts`, `stock_on_hand` |
+| 4 | Sales: demand from traffic × conversion × promo uplift, **capped by stock on hand**; unmet demand recorded | `pos.transactions`, `transaction_lines`, `voids`, `online_order_cancellations`, `web_sessions_day`, `inventory.lost_sales` |
+| 5 | Loyalty, campaign responses, service tickets | `crm.loyalty_ledger`, `campaign_responses`, `service_tickets`, `nps_responses` |
+| 6 | Stock movements of the day, shrink and damage, weekly cycle counts | `inventory.stock_movements` (incl. `SCRAP`), `stock_counts`, `stock_on_hand`, `expiry_checks` |
 | 7 | Replenishment: stores below the reorder point order up to target (2 weeks of cover), rounded up to `case_size` | `scm.store_orders` |
-| 8 | DC outbound: pick, pack, load, GI; transporter delay per city; store GR and POD days later | `scm.delivery_orders`, `do_lines`, `outbound_events`, `store_feedback`, `inventory.stock_movements` (`DC_ISSUE`, `RECEIPT`) |
+| 8 | DC outbound: pick, pack, load, GI; transporter delay per city; store GR and POD days later | `scm.delivery_orders`, `do_lines`, `outbound_events`, `store_feedback`, `truck_trips`, `truck_trip_stops`, `inventory.stock_movements` (`DC_ISSUE`, `RECEIPT`) |
 | 9 | Online orders fulfilled from DC or store | `scm.fulfillment_orders` |
 | 10 | DC inbound: weekly POs per supplier when DC stock is low; supplier delays; receiving steps | `scm.purchase_orders`, `po_lines`, `inbound_events`, `inventory.stock_movements` (`DC_RECEIPT`) |
-| 11 | DC labour and store shifts, attendance | `scm.manpower_shifts`, `hr.shifts` |
-| 12 | Month end (or month to date): rent, utilities, marketing; budget for next year | `finance.store_expenses`, `dc_expenses`, `sales_budget` |
+| 11 | DC labour and store shifts, attendance | `scm.manpower_shifts`, `dc_capacity`, `hr.shifts`, `store_audits`, `safety_incidents` |
+| 12 | Month end (or month to date): rent, utilities, marketing; budget for next year | `finance.store_expenses`, `dc_expenses`, `sales_budget`, `opex_budget`, `store_capex`, `depreciation`, `merch.supplier_claims` |
 
 Every step is deterministic per day (seeded random), so a re-run of the same day writes the
 same rows (`ON CONFLICT DO NOTHING`).
@@ -259,7 +343,7 @@ silver or gold SQL file reads one of those columns.
   so one delivery order or PO can carry many products with `source_ref = do_id / po_id`.
   `SALE` / `RETURN` use the date as `source_ref`.
 - Signs: `OPENING`, `RECEIPT`, `DC_RECEIPT`, `RETURN` are positive; `SALE`, `DC_ISSUE`,
-  `SHRINK`, `DAMAGE` negative; `COUNT_ADJ` either.
+  `SHRINK`, `DAMAGE`, `SCRAP` (phase 12) negative; `COUNT_ADJ` either.
 - `scm.store_orders.reason = 'ONLINE'` is not produced; online orders are served directly
   from DC or store stock and every one has a `scm.fulfillment_orders` row.
 - Merchandising (phase 5): `fct_merchandising_sales_day` (store, product, day: promotion and markdown sales, closing stock, `*_py`) is added next to the three planned facts, because promo share, markdown % and GMROI need every sales day and last year. `fct_merchandising_price_change` is price-list level (no store, so no `region`). The tables use the project name as prefix (`merchandising_`, `fct_merchandising_`). Sales are read from `gold.fct_sales_product_day` (STORE channel: units, gross, discounts, returns, net sales, cogs, `promo_*`), never from sales silver; net sales and cogs are net of returns, as in the sales project. List-price sales and markdowns are approximated as units sold × the list price in force (price history) against the average price charged; promo funding = promo discounts × the funding % of the calendar promotion (deepest discount when promotions overlap). The promotion fact has one row per store, product and day and the baseline is a 28-day average until the forecast arrives (`forecast_baseline_units`).

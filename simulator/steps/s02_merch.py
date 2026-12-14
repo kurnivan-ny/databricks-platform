@@ -6,6 +6,8 @@
   week, more in the peak season).
 * ``merch.assortment``: every store lists most products; now and then one product is
   delisted or listed again. A newly listed pair gets opening stock in the ledger.
+* Phase 12: every Monday three competitors' prices per product (``merch.competitor_prices``),
+  and the month's open-to-buy budget per category (``merch.otb_plan``, once per month).
 """
 
 from __future__ import annotations
@@ -14,8 +16,8 @@ import math
 from datetime import timedelta
 from decimal import Decimal
 
+from simulator import planning, schedule
 from simulator import reference as ref
-from simulator import schedule
 from simulator.demand import Promo, expected_daily_units, expected_dc_daily_units
 from simulator.model import DayContext
 from simulator.rng import make_rng
@@ -43,6 +45,31 @@ def run(ctx: DayContext) -> None:
     _prices(ctx)
     _promotions(ctx)
     _assortment(ctx)
+    _competitors(ctx)
+    _otb(ctx)
+
+
+def _competitors(ctx: DayContext) -> None:
+    if ctx.day.weekday() != 0:
+        return
+    for product in ref.PRODUCTS:
+        if not schedule.product_sellable(product, ctx.day):
+            continue
+        for competitor, price in planning.competitor_prices(product, ctx.day):
+            ctx.out.insert(
+                "merch.competitor_prices", (ctx.day, product.product_id, competitor, price)
+            )
+
+
+def _otb(ctx: DayContext) -> None:
+    """The plan of the current month, on the first of the month and once per run (the rows are
+    insert-only: what exists is kept)."""
+    if ctx.day.day != 1 and ctx.world.otb_synced:
+        return
+    ctx.world.otb_synced = True
+    month = schedule.month_start(ctx.day)
+    for category in planning.CATEGORIES:
+        ctx.out.insert("merch.otb_plan", (category, month, planning.otb_budget(category, month)))
 
 
 def _prices(ctx: DayContext) -> None:

@@ -4,14 +4,17 @@ Everything is derived from the schedules (``simulator.schedule``): a store appea
 before it opens, a product 7 days before its launch, list prices change on their plan, and
 discontinued products are soft-deleted (and relaunched). Only rows that differ from the
 database are written.
+
+Phase 12: brands carry ``is_own_brand``, products ``shelf_life_days`` (NULL = does not expire),
+and the yearly MARKDOWN support terms per supplier (``merch.rafaksi_terms``) are published.
 """
 
 from __future__ import annotations
 
 from datetime import UTC, datetime, time, timedelta
 
+from simulator import rafaksi, schedule
 from simulator import reference as ref
-from simulator import schedule
 from simulator.config import CALENDAR_AHEAD_DAYS
 from simulator.model import DayContext
 from simulator.schedule import money
@@ -30,7 +33,9 @@ def run(ctx: DayContext) -> None:
             ),
         )
     for b in ref.BRANDS:
-        out.upsert("mdm.brands", (b.brand_id, b.name, b.supplier_id))
+        out.upsert("mdm.brands", (b.brand_id, b.name, b.supplier_id, b.is_own_brand))
+    for term in rafaksi.term_rows(day):
+        out.upsert("merch.rafaksi_terms", term)
     for d in ref.DCS:
         out.upsert(
             "mdm.distribution_centers",
@@ -94,6 +99,7 @@ def run(ctx: DayContext) -> None:
                 product.case_size,
                 deleted,
                 deleted_at,
+                product.shelf_life_days,
             ),
         )
         out.upsert(

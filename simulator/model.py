@@ -63,6 +63,10 @@ class DayData:
     online_members: list[str] = field(default_factory=list)  # members ordering online
     txns: list[Txn] = field(default_factory=list)  # receipts visible at `now` (step 4)
     online_orders: list[Txn] = field(default_factory=list)  # online SALE receipts (step 4)
+    # cancelled online orders of the whole day (step 4), as pos.online_order_cancellations rows
+    cancelled: list[tuple] = field(default_factory=list)
+    # delivery orders whose goods issue happened today (step 8), for the truck trips
+    issued_orders: list = field(default_factory=list)
     lost_units: dict[tuple[str, str], int] = field(default_factory=dict)  # (store, product)
     # DC work of the day for scm.manpower_shifts, filled by steps 8 and 10 and the DC shifts
     dc_units: dict[tuple[str, str, str], int] = field(default_factory=dict)  # (dc, area, brand)

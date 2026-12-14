@@ -14,7 +14,8 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from simulator import scm
+from simulator import rafaksi, schedule, scm
+from simulator import reference as ref
 from simulator.demand import Promo
 from simulator.ledger import WINDOW_DAYS, StockLedger
 from simulator.schedule import month_start
@@ -57,6 +58,17 @@ class World:
     pos: dict[str, scm.PurchaseOrder] = field(default_factory=dict)
     fulfil: dict[str, scm.Fulfilment] = field(default_factory=dict)
     calendar_through: date | None = None
+    # rafaksi (phase 12): discount and markdown value of the months still to be claimed, and the
+    # claims in flight
+    promo_discount: dict[tuple[str, str, date], Decimal] = field(
+        default_factory=dict
+    )  # (promo, supplier, month)
+    markdown_value: dict[tuple[str, date, date], Decimal] = field(
+        default_factory=dict
+    )  # (product, markdown start, month)
+    claims: dict[str, rafaksi.Claim] = field(default_factory=dict)
+    otb_synced: bool = False  # open-to-buy plan of the month checked once for this run
+    finance_synced: bool = False  # opex budget, capex and depreciation checked once
 
     def promo_index(self, day: date) -> list[Promo]:
         return [p for p in self.promos.values() if p.active(day)]
@@ -82,6 +94,7 @@ class World:
         world._load_crm(db, as_of)
         world._load_money(db, as_of)
         world._load_scm(db, as_of)
+        world._load_rafaksi(db, as_of)
         world.calendar_through = db.query("SELECT max(date) FROM mdm.calendar")[0][0]
         return world
 
@@ -167,6 +180,43 @@ class World:
             (month_start(as_of), as_of),
         ):
             self.labour[(location, month)] = Decimal(cost)
+
+    def _load_rafaksi(self, db: Postgres, as_of: date) -> None:
+        """Totals of the months not claimed yet (last month and this one) and claims in flight."""
+        first = month_start(month_start(as_of) - timedelta(days=1))
+        for promo_id, product_id, month, discount in db.query(
+            "SELECT l.promo_id, l.product_id, date_trunc('month', t.business_date)::date,"
+            " sum(CASE WHEN t.txn_type = 'SALE' THEN 1 ELSE -1 END * l.discount_amount)"
+            " FROM pos.transaction_lines AS l JOIN pos.transactions AS t USING (txn_id)"
+            " WHERE l.promo_id IS NOT NULL AND t.store_id IS NOT NULL"
+            " AND t.business_date >= %s AND t.business_date < %s GROUP BY 1, 2, 3",
+            (first, as_of),
+        ):
+            key = (promo_id, rafaksi.PRODUCT_SUPPLIER[product_id], month)
+            self.promo_discount[key] = self.promo_discount.get(key, Decimal(0)) + discount
+        for day, product_id, price, units in db.query(
+            "SELECT t.business_date, l.product_id, l.unit_price,"
+            " sum(CASE WHEN t.txn_type = 'SALE' THEN 1 ELSE -1 END * l.quantity)"
+            " FROM pos.transaction_lines AS l JOIN pos.transactions AS t USING (txn_id)"
+            " WHERE t.store_id IS NOT NULL AND t.business_date >= %s AND t.business_date < %s"
+            " GROUP BY 1, 2, 3",
+            (first, as_of),
+        ):
+            product = ref.PRODUCT_BY_ID[product_id]
+            start = rafaksi.markdown_start(product, day)
+            gap = schedule.list_price(product, day)[0] - price
+            if start and gap > 0:
+                key = (product_id, start, month_start(day))
+                self.markdown_value[key] = self.markdown_value.get(key, Decimal(0)) + gap * units
+        for row in db.query(
+            "SELECT claim_id, supplier_id, claim_type, promo_id, product_id, price_valid_from,"
+            " period_start, period_end, claimed_amount, submitted_date FROM merch.supplier_claims"
+            " WHERE submitted_date < %s AND submitted_date >= %s",
+            (as_of, as_of - timedelta(days=120)),
+        ):
+            claim = rafaksi.Claim(*row)
+            if claim.plan.last_event >= as_of:
+                self.claims[claim.claim_id] = claim
 
     def _load_scm(self, db: Postgres, as_of: date) -> None:
         """Rebuild the orders in flight at the start of ``as_of``: their timelines are pure

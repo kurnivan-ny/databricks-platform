@@ -40,7 +40,7 @@ TABLES: tuple[Table, ...] = (
         True,
         True,
     ),
-    _t("mdm.brands", "brand_id brand_name supplier_id", "brand_id", True, True),
+    _t("mdm.brands", "brand_id brand_name supplier_id is_own_brand", "brand_id", True, True),
     _t(
         "mdm.distribution_centers",
         "dc_id dc_name city regions capacity_units_day",
@@ -59,7 +59,7 @@ TABLES: tuple[Table, ...] = (
     _t(
         "mdm.products",
         "product_id product_name category subcategory brand_id unit_price unit_cost case_size "
-        "is_deleted deleted_at",
+        "is_deleted deleted_at shelf_life_days",
         "product_id",
         True,
         True,
@@ -100,12 +100,33 @@ TABLES: tuple[Table, ...] = (
     ),
     _t("merch.promotion_items", "item_id promo_id product_id store_id", "item_id"),
     _t(
+        "merch.rafaksi_terms",
+        "supplier_id claim_type support_pct valid_from valid_to",
+        "supplier_id claim_type valid_from",
+        True,
+        True,
+    ),
+    _t(
         "merch.assortment",
         "store_id product_id is_listed listed_from delisted_at",
         "store_id product_id",
         True,
         True,
     ),
+    _t(
+        "merch.supplier_claims",
+        "claim_id supplier_id claim_type promo_id product_id price_valid_from period_start "
+        "period_end claimed_amount submitted_date status approved_amount approved_date "
+        "settled_amount settled_date settlement_method reject_reason",
+        "claim_id",
+        True,
+    ),
+    _t(
+        "merch.competitor_prices",
+        "price_week product_id competitor competitor_price",
+        "price_week product_id competitor",
+    ),
+    _t("merch.otb_plan", "category plan_month otb_budget_cost", "category plan_month"),
     # --- pos facts
     _t("pos.store_traffic", "store_id business_date visitors", "store_id business_date", True),
     _t(
@@ -117,13 +138,30 @@ TABLES: tuple[Table, ...] = (
     _t(
         "pos.transactions",
         "txn_id store_id business_date txn_ts txn_type original_txn_id channel customer_id "
-        "fulfillment_type",
+        "fulfillment_type payment_method",
         "txn_id",
     ),
     _t(
         "pos.transaction_lines",
         "txn_id line_no product_id quantity unit_price discount_amount unit_cost promo_id",
         "txn_id line_no",
+    ),
+    _t(
+        "pos.web_sessions_day",
+        "business_date device source sessions product_views add_to_cart checkouts_started "
+        "orders cancelled_orders",
+        "business_date device source",
+    ),
+    _t(
+        "pos.voids",
+        "void_id store_id business_date void_ts void_type employee_id product_id amount",
+        "void_id",
+    ),
+    _t(
+        "pos.online_order_cancellations",
+        "order_id store_id business_date ordered_at cancelled_at reason customer_id "
+        "fulfillment_type payment_method units order_value",
+        "order_id",
     ),
     # --- crm facts
     _t(
@@ -142,6 +180,11 @@ TABLES: tuple[Table, ...] = (
         "ticket_id customer_id store_id channel reason opened_at resolved_at csat",
         "ticket_id",
         True,
+    ),
+    _t(
+        "crm.nps_responses",
+        "response_id response_date store_id channel txn_id customer_id score",
+        "response_id",
     ),
     # --- inventory
     _t(
@@ -165,6 +208,12 @@ TABLES: tuple[Table, ...] = (
         "store_id product_id business_date lost_units",
         "store_id product_id business_date",
     ),
+    _t(
+        "inventory.expiry_checks",
+        "location_type location_id product_id check_date units_expiring_7d units_expiring_30d "
+        "earliest_expiry_date",
+        "location_id product_id check_date",
+    ),
     # --- scm (part B)
     _t("scm.sla", "process step target_hours valid_from", "process step", True),
     _t(
@@ -172,6 +221,11 @@ TABLES: tuple[Table, ...] = (
         "dc_id brand_id month target_qty output_per_hour budget capacity_units",
         "dc_id brand_id month",
         True,
+    ),
+    _t(
+        "scm.dc_capacity",
+        "dc_id capacity_month capacity_units_day pallet_positions",
+        "dc_id capacity_month",
     ),
     _t(
         "scm.purchase_orders",
@@ -199,6 +253,13 @@ TABLES: tuple[Table, ...] = (
         "do_id line_no",
         True,
     ),
+    _t(
+        "scm.truck_trips",
+        "trip_id dc_id trip_date transporter_id vehicle_type capacity_units capacity_m3 "
+        "loaded_units loaded_m3 stops distance_km fill_rate",
+        "trip_id",
+    ),
+    _t("scm.truck_trip_stops", "trip_id stop_no do_id store_id units_loaded", "trip_id stop_no"),
     _t("scm.outbound_events", "event_id do_id step event_ts", "event_id"),
     _t(
         "scm.fulfillment_orders",
@@ -228,6 +289,17 @@ TABLES: tuple[Table, ...] = (
         True,
     ),
     _t("hr.trainings", "training_id employee_id course completed_at", "training_id"),
+    _t(
+        "hr.store_audits",
+        "store_id audit_month audit_type audit_date checklist_items failed_items score",
+        "store_id audit_month audit_type",
+    ),
+    _t(
+        "hr.safety_incidents",
+        "incident_id location_type location_id incident_date incident_type severity employee_id "
+        "lost_time_hours",
+        "incident_id",
+    ),
     # --- finance
     _t(
         "finance.store_expenses",
@@ -249,6 +321,21 @@ TABLES: tuple[Table, ...] = (
         "store_id budget_month",
         True,
         True,
+    ),
+    _t(
+        "finance.opex_budget",
+        "store_id budget_month category budget_amount",
+        "store_id budget_month category",
+    ),
+    _t(
+        "finance.store_capex",
+        "capex_id store_id capex_date capex_type asset_type amount useful_life_months",
+        "capex_id",
+    ),
+    _t(
+        "finance.depreciation",
+        "capex_id depreciation_month store_id amount net_book_value",
+        "capex_id depreciation_month",
     ),
 )
 

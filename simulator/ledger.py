@@ -4,7 +4,7 @@ the stock steps.
 A location is a store id (``S001``) or a DC id (``DC01``). Quantities are signed like the
 movements they become: **+ into stock, - out of stock**
 
-    OPENING +, RECEIPT +, DC_RECEIPT +, RETURN +  |  SALE -, DC_ISSUE -, SHRINK -, DAMAGE -
+    OPENING +, RECEIPT +, DC_RECEIPT +, RETURN +  |  SALE -, DC_ISSUE -, SHRINK -, DAMAGE -, SCRAP -
     COUNT_ADJ +/-
 
 Step 4 (sales) reads and decrements it: ``sell`` is capped by stock on hand and returns the
@@ -28,7 +28,7 @@ WINDOW_DAYS = 28
 Key = tuple[str, str]  # (location_id, product_id)
 
 POSITIVE_TYPES = {"OPENING", "RECEIPT", "DC_RECEIPT", "RETURN"}
-NEGATIVE_TYPES = {"SALE", "DC_ISSUE", "SHRINK", "DAMAGE"}
+NEGATIVE_TYPES = {"SALE", "DC_ISSUE", "SHRINK", "DAMAGE", "SCRAP"}
 
 
 @dataclass(frozen=True)

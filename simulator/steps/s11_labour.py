@@ -8,6 +8,9 @@ overtime. A store's staff cost (worked hours x hourly rate, overtime x 1.5) is a
 into INBOUND (receivers, half of forklift and supervisors) and OUTBOUND, then shared over the
 brands in proportion to the units moved that day (steps 8 and 10, plus online orders shipped from
 the DC); a day without units spreads the hours evenly with zero output.
+
+Phase 12: monthly store audits and rare safety incidents (``simulator.ops``) are written when a
+day is over; the monthly DC capacity is published with the other monthly reference rows.
 """
 
 from __future__ import annotations
@@ -15,7 +18,7 @@ from __future__ import annotations
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 
-from simulator import people, schedule
+from simulator import ops, people, schedule
 from simulator import reference as ref
 from simulator.demand import expected_dc_daily_units
 from simulator.model import DayContext
@@ -70,7 +73,21 @@ def run(ctx: DayContext) -> None:
         _trainings(ctx, staff)
         _shifts(ctx, staff)
         run_dc_labour(ctx)
+        _audits_and_incidents(ctx)
     _reference(ctx)
+
+
+def _audits_and_incidents(ctx: DayContext) -> None:
+    day = ctx.day
+    for store in ref.STORES:
+        for row in ops.audit_due(store, day):
+            ctx.out.insert("hr.store_audits", row)
+    for location in [s.store_id for s in ref.STORES if schedule.store_open(s, day)] + [
+        d.dc_id for d in ref.DCS
+    ]:
+        row = ops.incident(ctx.rng(11, "incident", location), location, day)
+        if row:
+            ctx.out.insert("hr.safety_incidents", row)
 
 
 def _trainings(ctx: DayContext, staff) -> None:
@@ -213,6 +230,7 @@ def _reference(ctx: DayContext) -> None:
     month = schedule.month_start(day)
     days = (schedule.next_month(month) - month).days
     for dc in ref.DCS:
+        ctx.out.insert("scm.dc_capacity", ops.dc_capacity_row(dc, month))
         for brand in ref.BRANDS:
             target = round(
                 sum(

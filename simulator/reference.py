@@ -7,7 +7,7 @@ and the virtual online store S900 (never comparable).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 from simulator.config import ONLINE_STORE_ID, START_DATE
@@ -26,6 +26,7 @@ class BrandRef:
     brand_id: str
     name: str
     supplier_id: str
+    is_own_brand: bool = False  # private label
 
 
 @dataclass(frozen=True)
@@ -76,6 +77,7 @@ class ProductRef:
     case_size: int
     season: str | None = None  # "W" winter, "S" summer, None year-round
     launch_date: date = START_DATE
+    shelf_life_days: int | None = None  # None = does not expire
 
 
 SUPPLIERS = (
@@ -87,7 +89,8 @@ SUPPLIERS = (
 BRANDS = (
     BrandRef("B01", "Northwind", "SUP01"),
     BrandRef("B02", "Lumen", "SUP02"),
-    BrandRef("B03", "Harbor Home", "SUP03"),
+    BrandRef("B03", "Harbor Home", "SUP03", is_own_brand=True),
+    BrandRef("B04", "Meadow Fresh", "SUP02", is_own_brand=True),
 )
 
 DCS = (
@@ -129,8 +132,10 @@ DC_BY_ID = {d.dc_id: d for d in DCS}
 BRAND_BY_ID = {b.brand_id: b for b in BRANDS}
 
 
-def _p(pid, name, cat, sub, brand, price, cost, pop, case, season=None, launch=START_DATE):
-    return ProductRef(pid, name, cat, sub, brand, price, cost, pop, case, season, launch)
+def _p(
+    pid, name, cat, sub, brand, price, cost, pop, case, season=None, launch=START_DATE, shelf=None
+):
+    return ProductRef(pid, name, cat, sub, brand, price, cost, pop, case, season, launch, shelf)
 
 
 PRODUCTS: tuple[ProductRef, ...] = (
@@ -210,7 +215,28 @@ PRODUCTS: tuple[ProductRef, ...] = (
         None,
         date(2026, 2, 1),
     ),
+    # Phase 12: short-life lines (fresh 3-10 days, chilled 14-45 days) and more packaged ones.
+    _p("P041", "Fresh Flower Bouquet", "Home", "Decor", "B04", 14.90, 7.50, 3.0, 6, shelf=5),
+    _p("P042", "Potted Herb", "Home", "Decor", "B04", 6.90, 3.20, 3.0, 12, shelf=10),
+    _p("P043", "Fruit Gift Basket", "Home", "Kitchen", "B04", 24.90, 13.50, 2.0, 6, shelf=7),
+    _p("P044", "Cut Herb Pack", "Home", "Kitchen", "B04", 3.90, 1.60, 3.5, 24, shelf=3),
+    _p("P045", "Chilled Face Mask", "Beauty", "Skincare", "B04", 6.90, 2.10, 3.0, 24, shelf=21),
+    _p("P046", "Cold-Pressed Serum", "Beauty", "Skincare", "B02", 22.90, 7.00, 2.0, 12, shelf=30),
+    _p("P047", "Fresh Body Butter", "Beauty", "Skincare", "B04", 14.90, 4.80, 2.5, 12, shelf=45),
+    _p("P048", "Reed Diffuser", "Home", "Decor", "B03", 18.90, 8.10, 2.5, 12, shelf=540),
+    _p("P049", "Bath Salts", "Beauty", "Bath", "B04", 9.90, 3.00, 3.0, 24, shelf=360),
+    _p("P050", "Essential Oil Set", "Beauty", "Fragrance", "B02", 19.90, 6.50, 2.0, 12, shelf=540),
 )
+
+# Shelf life of the older lines that expire (packaged beauty and home products).
+_SHELF_LIFE = {
+    "P014": 540, "P015": 540, "P016": 540, "P017": 365, "P018": 540,
+    "P033": 450, "P034": 450, "P035": 300, "P036": 180,
+}  # fmt: skip
+PRODUCTS = tuple(
+    replace(p, shelf_life_days=_SHELF_LIFE.get(p.product_id, p.shelf_life_days)) for p in PRODUCTS
+)
+PERISHABLE_IDS = frozenset(p.product_id for p in PRODUCTS if p.shelf_life_days)
 PRODUCT_BY_ID = {p.product_id: p for p in PRODUCTS}
 TOTAL_POPULARITY = sum(p.popularity for p in PRODUCTS)
 

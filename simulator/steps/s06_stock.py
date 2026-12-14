@@ -10,12 +10,15 @@
   ``stock_on_hand`` rows, and the day's lost sales. It is safe to call more than once a day; the
   engine calls it again after step 12 so movements of steps 7-10 are never lost. Nothing is
   written for a day that is not over (``ctx.complete``): those rows are day aggregates.
+* Scrap (phase 12): perishable stock that expires is thrown away, a SCRAP movement per location,
+  product and day (``simulator.perishables``: probability by days of cover and shelf life).
+  Every Monday ``inventory.expiry_checks`` records the units about to expire.
 """
 
 from __future__ import annotations
 
+from simulator import perishables, schedule
 from simulator import reference as ref
-from simulator import schedule
 from simulator.config import START_DATE
 from simulator.model import DayContext
 
@@ -45,7 +48,10 @@ def persist(ctx: DayContext) -> None:
 def run(ctx: DayContext) -> None:
     if ctx.complete:
         _shrink(ctx)
+        _scrap(ctx)
         _cycle_counts(ctx)
+        if ctx.day.weekday() == 0:
+            _expiry_checks(ctx)
     persist(ctx)
 
 
@@ -58,6 +64,50 @@ def _shrink(ctx: DayContext) -> None:
         for movement_type, rate in (("SHRINK", SHRINK_RATE), ("DAMAGE", DAMAGE_RATE)):
             if rng.random() < units * rate:
                 ledger.remove(location, product, 1, movement_type, f"{day:%Y%m%d}")
+
+
+def _perishable_keys(ctx: DayContext) -> list[tuple[str, str]]:
+    return sorted(k for k in ctx.world.ledger.qty if perishables.is_perishable(k[1]))
+
+
+def _scrap(ctx: DayContext) -> None:
+    ledger, day = ctx.world.ledger, ctx.day
+    streams: dict[str, object] = {}
+    for location, product in _perishable_keys(ctx):
+        on_hand = ledger.on_hand(location, product)
+        if on_hand <= 0:
+            continue
+        rng = streams.setdefault(location, ctx.rng(6, "scrap", location))
+        expected = perishables.scrap_expected(
+            on_hand,
+            ledger.avg_daily_sales(location, product),
+            ref.PRODUCT_BY_ID[product].shelf_life_days,
+            is_dc=location in ref.DC_BY_ID,
+        )
+        units = perishables.scrap_units(rng, expected)
+        if units:
+            ledger.remove(location, product, units, "SCRAP", f"{day:%Y%m%d}")
+
+
+def _expiry_checks(ctx: DayContext) -> None:
+    ledger, day = ctx.world.ledger, ctx.day
+    for location, product in _perishable_keys(ctx):
+        on_hand = ledger.on_hand(location, product)
+        if on_hand <= 0:
+            continue
+        is_dc = location in ref.DC_BY_ID
+        if not is_dc and not schedule.store_open(ref.STORE_BY_ID[location], day):
+            continue
+        in_7, in_30, earliest = perishables.near_expiry(
+            on_hand,
+            ledger.avg_daily_sales(location, product),
+            ref.PRODUCT_BY_ID[product].shelf_life_days,
+            day,
+        )
+        ctx.out.insert(
+            "inventory.expiry_checks",
+            ("DC" if is_dc else "STORE", location, product, day, in_7, in_30, earliest),
+        )
 
 
 def _cycle_counts(ctx: DayContext) -> None:

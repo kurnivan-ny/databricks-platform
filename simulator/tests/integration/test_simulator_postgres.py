@@ -57,9 +57,10 @@ def counts(db):
 
 def test_migrations_create_every_schema_readable_by_lakehouse_ro(db):
     from simulator import engine
+    from simulator.migrations import discover
     from simulator.tables import TABLES
 
-    assert len(engine.migrate(db)) == 9
+    assert len(engine.migrate(db)) == len(discover())
     assert engine.migrate(db) == []
     for table in TABLES:
         assert scalar(db, "SELECT has_table_privilege('lakehouse_ro', %s, 'SELECT')", table.name)

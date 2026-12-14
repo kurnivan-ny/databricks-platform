@@ -1,6 +1,6 @@
 -- One row per stock movement from the source (insert-only there), at a store or a DC.
 -- Quantity is signed: + into stock (OPENING, RECEIPT, DC_RECEIPT, RETURN), - out of stock
--- (SALE, DC_ISSUE, SHRINK, DAMAGE); COUNT_ADJ has either sign. SALE and RETURN are one row
+-- (SALE, DC_ISSUE, SHRINK, DAMAGE, SCRAP = expired goods thrown away); COUNT_ADJ has either sign. SALE and RETURN are one row
 -- per location, product and day.
 -- location_type: STORE when the location is a store of core's gold.dim_store, otherwise DC.
 -- Store KPIs read STORE rows only; DC stock analytics come with the SCM domain.
