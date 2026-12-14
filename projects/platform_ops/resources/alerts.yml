@@ -11,14 +11,22 @@ resources:
         A source table's latest load failed, or its last successful load is older than
         26 hours. Open Platform Ops → Ingestion → Current status per table.
       query_text: |
-        WITH latest AS (
+        WITH current_targets AS (
+          SELECT lower(concat_ws('.', table_catalog, table_schema, table_name)) AS target_table
+          FROM ${var.catalog}.information_schema.tables
+        ),
+        current_runs AS (
+          SELECT * FROM ${var.catalog}.${var.ops_schema}.ingestion_runs
+          WHERE lower(replace(target_table, '`', '')) IN (SELECT target_table FROM current_targets)
+        ),
+        latest AS (
           SELECT source_system, source_table, status,
                  ROW_NUMBER() OVER (PARTITION BY source_system, source_table ORDER BY started_at DESC) AS rn
-          FROM ${var.catalog}.${var.ops_schema}.ingestion_runs
+          FROM current_runs
         ),
         last_ok AS (
           SELECT source_system, source_table, MAX(started_at) AS last_success
-          FROM ${var.catalog}.${var.ops_schema}.ingestion_runs
+          FROM current_runs
           WHERE status = 'SUCCESS'
           GROUP BY source_system, source_table
         )
@@ -90,11 +98,19 @@ resources:
         extra runs between simulator ticks load few or no rows. Open Platform Ops →
         Ingestion → Volume.
       query_text: |
-        WITH incr AS (
+        WITH current_targets AS (
+          SELECT lower(concat_ws('.', table_catalog, table_schema, table_name)) AS target_table
+          FROM ${var.catalog}.information_schema.tables
+        ),
+        current_runs AS (
+          SELECT * FROM ${var.catalog}.${var.ops_schema}.ingestion_runs
+          WHERE lower(replace(target_table, '`', '')) IN (SELECT target_table FROM current_targets)
+        ),
+        incr AS (
           SELECT source_system, source_table, started_at,
                  COALESCE(rows_inserted, 0) + COALESCE(rows_updated, 0) AS rows_loaded,
                  ROW_NUMBER() OVER (PARTITION BY source_system, source_table ORDER BY started_at DESC) AS rn
-          FROM ${var.catalog}.${var.ops_schema}.ingestion_runs
+          FROM current_runs
           WHERE status = 'SUCCESS' AND load_type = 'append' AND watermark_from IS NOT NULL
         ),
         baseline AS (
