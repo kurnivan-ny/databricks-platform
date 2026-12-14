@@ -314,8 +314,34 @@ Access is one row per user and region in `prod.governance.user_access`; a user w
 sees nothing. Run these in the SQL editor as the owner. Changes apply on the next query; no
 deploy is needed. Emails never go into Git.
 
-The user must first exist in the workspace (**Settings → Identity and access → Users →
-Add user**).
+### Add a dashboard viewer (consumer)
+
+A business user who only views dashboards and asks Genie needs:
+
+| What | Where | Done by |
+|---|---|---|
+| User in the workspace | **Settings → Identity and access → Users → Add user** | You, per user |
+| **Consumer access** entitlement only | Group `users` → **Entitlements** (see below) | You, once |
+| `Can use` on the SQL warehouse | Warehouse → **Permissions**: *All workspace users* | Already set |
+| `CAN_VIEW` on PROD dashboards | `permissions:` of the `prod` target in each bundle | Bundle deploy |
+| `SELECT` on `prod.semantic` | Grant to `account users` | Governance job |
+| A row in `prod.governance.user_access` | SQL below | You, per user |
+
+**Consumer only.** By default the `users` group has *Workspace access* and *Databricks SQL
+access*, and every member inherits them, so ticking *Consumer access* on one user is not
+enough. Once: open **Settings → Identity and access → Groups → `users` → Entitlements**, turn
+off *Workspace access* and *Databricks SQL access*, and turn on *Consumer access*. Admins keep
+full access. Put anyone who builds dashboards or queries in a separate group with *Workspace
+access*. A consumer sees Databricks One (dashboards, Genie) only: no SQL editor, notebooks or
+compute. Do not add *Databricks SQL access*: it makes the user an author.
+
+Dashboards keep `embed_credentials: false` so queries run as the viewer and ABAC applies.
+With `true`, every viewer would see all regions and costs as the owner.
+
+Check with the second account: the dashboard shows only the granted regions, and the SQL
+editor is not available.
+
+### Access rows
 
 ```sql
 -- See who has access
@@ -326,9 +352,13 @@ INSERT INTO prod.governance.user_access VALUES
   ('someone@example.com', 'North', false, 'Region manager', current_timestamp()),
   ('someone@example.com', 'East',  false, 'Region manager', current_timestamp());
 
--- Finance: every region, with costs
+-- Full access (no filter): every region, with costs
 INSERT INTO prod.governance.user_access
 VALUES ('finance@example.com', '*', true, 'Finance', current_timestamp());
+
+-- Every region, no costs
+INSERT INTO prod.governance.user_access
+VALUES ('someone@example.com', '*', false, 'Head office', current_timestamp());
 
 -- Allow costs for an existing user
 UPDATE prod.governance.user_access SET can_see_cost = true
@@ -348,6 +378,8 @@ DESCRIBE HISTORY prod.governance.user_access;
   the gross-margin measures.
 * Removing a user from the workspace also removes their access; delete their rows too so
   the table stays accurate.
+* The `dev` target gives `CAN_MANAGE` to group `users`, so consumers also see the `[dev]`
+  dashboards. Move it to the authors group if that is not wanted.
 
 ## Rotate tokens and passwords
 
