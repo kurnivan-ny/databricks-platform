@@ -165,6 +165,12 @@ Times are UTC everywhere.
 
 ### Platform Ops
 
+* **Retired sources stay in history but leave current status.** Current status (Overview,
+  freshness, table health, volume, timeliness and the freshness and volume alerts) counts a
+  source only while its target table exists in `information_schema.tables` (the
+  `current_targets` CTE). When a source is retired and its bronze table dropped, its runs
+  stay in the history widgets (table loads, runs, failed loads, schema changes, daily volume)
+  but it stops showing as stale. `ingestion_sources` rows of retired targets are ignored.
 * **Thresholds are fixed in the dashboard SQL**: 26 h freshness, 3× / ⅓ volume, 2× + 10 s
   duration. Change them in the dataset SQL of `dashboards/platform_ops.lvdash.json` and the
   About text together.

@@ -105,6 +105,7 @@ def test_retention_rules_are_valid_and_cover_only_history_tables():
 # the ABAC access table of the same catalog and system tables (audit, query history and, for
 # Usage & cost, billing, job and warehouse names).
 OTHER_SOURCES = {
+    "information_schema.tables",
     "governance.user_access",
     "system.access.audit",
     "system.query.history",
@@ -599,3 +600,54 @@ def test_both_dashboards_are_deployed_by_the_bundle_with_the_same_settings():
         assert dash["dataset_schema"] == "${var.ops_schema}"
         assert dash["embed_credentials"] is False
         assert "permissions" not in dash  # admins only: the bundle-level permissions apply
+
+
+# ------------------------------------------------------------------ retired sources
+
+CURRENT_STATE_DATASETS = {
+    "freshness",
+    "latest_status",
+    "ops_status",
+    "dq_dimensions",
+    "table_health",
+    "volume_check",
+    "ov_kpis",
+    "ov_attention",
+}
+HISTORY_DATASETS = {"runs", "daily_volume", "failures", "schema_changes", "watermark_progress"}
+RETIRED_RULE = "replace(target_table, '`', '')"
+
+
+def test_current_state_datasets_only_count_sources_whose_table_exists(dashboard):
+    """Retired sources (dropped bronze table) leave current status; history keeps them."""
+    for name in CURRENT_STATE_DATASETS:
+        sql = sql_of(dashboard, name)
+        assert "current_targets AS (" in sql, name
+        assert "information_schema.tables" in sql, name
+        assert RETIRED_RULE in sql, name
+        assert sql.count("ingestion_runs") == 1, name  # only inside the current_runs CTE
+    for name in HISTORY_DATASETS:
+        sql = sql_of(dashboard, name)
+        assert "current_targets" not in sql, name
+        assert "ingestion_runs" in sql, name
+
+
+def test_current_targets_cte_is_identical_everywhere(dashboard):
+    blocks = set()
+    for name in CURRENT_STATE_DATASETS:
+        sql = sql_of(dashboard, name)
+        start = sql.index("current_targets AS (")
+        end = sql.index("\n)", sql.index("current_runs AS ("))
+        blocks.add(sql[start:end])
+    assert len(blocks) == 1
+
+
+def test_ingestion_alerts_only_count_sources_whose_table_exists():
+    alerts = yaml.safe_load((PROJECT / "resources" / "alerts.yml").read_text(encoding="utf-8"))
+    alerts = alerts["resources"]["alerts"]
+    for name in ("tables_need_attention", "unusual_volume"):
+        sql = alerts[name]["query_text"]
+        assert "current_targets AS (" in sql, name
+        assert "${var.catalog}.information_schema.tables" in sql, name
+        assert RETIRED_RULE in sql, name
+    assert "current_targets" not in alerts["data_quality_failing"]["query_text"]
