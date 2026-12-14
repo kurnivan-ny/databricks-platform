@@ -1,4 +1,4 @@
-"""Static checks of the platform_ops bundle and its dashboard (no workspace needed)."""
+"""Static checks of the platform_ops bundle and its two dashboards (no workspace needed)."""
 
 import json
 import re
@@ -18,10 +18,27 @@ def bundle():
     return yaml.safe_load((PROJECT / "databricks.yml").read_text(encoding="utf-8"))
 
 
+def load_dashboard(name):
+    path = PROJECT / "dashboards" / f"{name}.lvdash.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 @pytest.fixture(scope="module")
 def dashboard():
-    path = PROJECT / "dashboards" / "platform_ops.lvdash.json"
-    return json.loads(path.read_text(encoding="utf-8"))
+    """Platform Ops: ingestion, data quality."""
+    return load_dashboard("platform_ops")
+
+
+@pytest.fixture(scope="module")
+def usage_dashboard():
+    """Platform Usage & Governance: usage and cost, access."""
+    return load_dashboard("platform_usage")
+
+
+@pytest.fixture(scope="module", params=["platform_ops", "platform_usage"])
+def both(request):
+    """(file name, dashboard) for each of the two admin dashboards."""
+    return request.param, load_dashboard(request.param)
 
 
 def widgets(dashboard, page_type=None):
@@ -85,12 +102,21 @@ def test_retention_rules_are_valid_and_cover_only_history_tables():
 
 
 # Besides the ops tables (bare names, schema from the bundle), the Access & usage page reads
-# the ABAC access table of the same catalog and two system tables.
-OTHER_SOURCES = {"governance.user_access", "system.access.audit", "system.query.history"}
+# the ABAC access table of the same catalog and system tables (audit, query history and, for
+# Usage & cost, billing, job and warehouse names).
+OTHER_SOURCES = {
+    "governance.user_access",
+    "system.access.audit",
+    "system.query.history",
+    "system.billing.usage",
+    "system.billing.list_prices",
+    "system.lakeflow.jobs",
+    "system.compute.warehouses",
+}
 
 
-def test_datasets_read_only_ops_governance_and_system_tables(dashboard):
-    for dataset in dashboard["datasets"]:
+def test_datasets_read_only_ops_governance_and_system_tables(both):
+    for dataset in both[1]["datasets"]:
         sql = "".join(dataset["queryLines"])
         assert "__CATALOG__" not in sql and not re.search(r"\b(dev|prod)\.", sql)
         tables = set(re.findall(r"\b(?:FROM|JOIN)\s+([a-z_][a-z_.]*)\b", sql))
@@ -98,29 +124,30 @@ def test_datasets_read_only_ops_governance_and_system_tables(dashboard):
         assert tables - ctes <= OPS_TABLES | OTHER_SOURCES, dataset["name"]
 
 
-def test_every_widget_query_uses_a_known_dataset_and_field(dashboard):
+def test_every_widget_query_uses_a_known_dataset_and_field(both):
+    dashboard = both[1]
     datasets = {d["name"]: "".join(d["queryLines"]) for d in dashboard["datasets"]}
     for _, item in widgets(dashboard):
         for query in item["widget"].get("queries", []):
             spec = query["query"]
             assert spec["datasetName"] in datasets
-            for field in spec["fields"]:
+            for field in spec.get("fields", []):  # parameter-bound filter queries have none
                 for column in re.findall(r"`(\w+)`", field["expression"]):
                     assert re.search(rf"\b{column}\b", datasets[spec["datasetName"]]), column
 
 
-def test_pages_match_the_sales_design(dashboard):
+def test_pages_match_the_sales_design(both):
+    name, dashboard = both
     sales = json.loads(
         (REPO / "projects/sales/dashboards/sales_overview.lvdash.json").read_text(encoding="utf-8")
     )
     assert dashboard["uiSettings"] == sales["uiSettings"]
     pages = [(p["name"], p["pageType"]) for p in dashboard["pages"]]
-    assert pages == [
-        ("ingestion", "PAGE_TYPE_CANVAS"),
-        ("quality", "PAGE_TYPE_CANVAS"),
-        ("access", "PAGE_TYPE_CANVAS"),
-        ("about", "PAGE_TYPE_CANVAS"),
-    ]
+    expected = {
+        "platform_ops": ["ingestion", "quality", "about"],
+        "platform_usage": ["usage_cost", "access", "about"],
+    }[name]
+    assert pages == [(page, "PAGE_TYPE_CANVAS") for page in expected]
     for page in dashboard["pages"]:
         if page["pageType"] != "PAGE_TYPE_CANVAS":
             continue
@@ -131,8 +158,8 @@ def test_pages_match_the_sales_design(dashboard):
         assert any(n.endswith("_freshness") for n in top), page["name"]
 
 
-def test_pages_use_12_column_grid_without_overlaps(dashboard):
-    for page in dashboard["pages"]:
+def test_pages_use_12_column_grid_without_overlaps(both):
+    for page in both[1]["pages"]:
         cells = set()
         for item in page["layout"]:
             pos = item["position"]
@@ -145,7 +172,8 @@ def test_pages_use_12_column_grid_without_overlaps(dashboard):
                     cells.add((x, y))
 
 
-def test_about_page_names_owner_and_repo(dashboard):
+def test_about_page_names_owner_and_repo(both):
+    dashboard = both[1]
     about = next(p for p in dashboard["pages"] if p["name"] == "about")
     text = "".join(
         "".join(i["widget"]["multilineTextboxSpec"]["lines"])
@@ -156,15 +184,21 @@ def test_about_page_names_owner_and_repo(dashboard):
     assert "github.com/kurnivan-ny/databricks-platform" in text
 
 
-def test_filters_are_per_page_and_bound_to_that_pages_datasets(dashboard):
+FILTER_VALUE_DATASETS = {"cost_filter_values"}
+
+
+def test_filters_are_per_page_and_bound_to_that_pages_datasets(both):
+    dashboard = both[1]
     """Page-level filters (no global filter page): each filter only touches its own page."""
     datasets = {d["name"]: "".join(d["queryLines"]) for d in dashboard["datasets"]}
     expected = {
         "ingestion": {"run_date", "project", "source_table"},
         "quality": {"run_date", "project", "layer", "dimension"},
         "access": {"view_date", "dashboard"},
+        "usage_cost": {"usage_date", "environment", "product"},
         "about": set(),
     }
+    assert not [p for p in dashboard["pages"] if p["name"] not in expected]
     for page in dashboard["pages"]:
         items = [i["widget"] for i in page["layout"]]
         filters = [w for w in items if w.get("spec", {}).get("widgetType", "").startswith("filter")]
@@ -177,16 +211,29 @@ def test_filters_are_per_page_and_bound_to_that_pages_datasets(dashboard):
         fields = set()
         for widget in filters:
             for query in widget["queries"]:
-                field = query["query"]["fields"][0]["name"]
+                spec = query["query"]
+                dataset = spec["datasetName"]
+                if "parameters" in spec:  # bound by dataset parameter (Usage & cost)
+                    keyword = spec["parameters"][0]["keyword"]
+                    declared = {
+                        p["keyword"]
+                        for d in dashboard["datasets"]
+                        if d["name"] == dataset
+                        for p in d.get("parameters", [])
+                    }
+                    assert keyword in declared, (page["name"], dataset)
+                    assert dataset in used, (page["name"], widget["name"])
+                    continue
+                field = spec["fields"][0]["name"]
                 fields.add(field)
-                assert query["query"]["datasetName"] in used, (page["name"], widget["name"])
-                assert re.search(rf"\b{field}\b", datasets[query["query"]["datasetName"]])
+                # the option list of a parameter-bound filter comes from a values dataset
+                assert dataset in used | FILTER_VALUE_DATASETS, (page["name"], widget["name"])
+                assert re.search(rf"\b{field}\b", datasets[dataset])
         assert fields == expected[page["name"]], page["name"]
         days = [w for w in filters if w["spec"]["widgetType"] == "filter-date-range-picker"]
+        default = "now-29d/d" if page["name"] == "usage_cost" else "now-13d/d"
         for day in days:
-            assert (
-                day["spec"]["selection"]["defaultSelection"]["range"]["min"]["value"] == "now-13d/d"
-            )
+            assert day["spec"]["selection"]["defaultSelection"]["range"]["min"]["value"] == default
 
 
 def test_status_columns_are_coloured(dashboard):
@@ -205,27 +252,30 @@ def test_status_columns_are_coloured(dashboard):
     assert colours == {"Fresh": "#00A972", "Stale": "#F2A600", "Failed": "#E5484D"}
 
 
-def test_only_naturally_empty_datasets_may_be_empty_and_none_fake_rows(dashboard):
+def test_only_naturally_empty_datasets_may_be_empty_and_none_fake_rows(both):
+    name, dashboard = both
     """No placeholder rows (they would show NULLs and pollute the filters); datasets that
     are normally empty are marked so verify_dashboards accepts zero rows."""
     from verify_dashboards import MAY_BE_EMPTY
 
     datasets = {d["name"]: "".join(d["queryLines"]) for d in dashboard["datasets"]}
     marked = {name for name, sql in datasets.items() if MAY_BE_EMPTY in sql}
-    assert marked == {
-        "failures",
-        "schema_changes",
-        "daily_volume",
-        "volume_check",
-        "dq_samples",
-        "dq_failing_rules",
-        "dq_rule_history",
-        "dq_errors",
-        "access_list",
-        "access_changes",
-        "usage_daily",
-        "usage_by_user",
-    }
+    assert (
+        marked
+        == {
+            "platform_ops": {
+                "failures",
+                "schema_changes",
+                "daily_volume",
+                "volume_check",
+                "dq_samples",
+                "dq_failing_rules",
+                "dq_rule_history",
+                "dq_errors",
+            },
+            "platform_usage": {"access_list", "access_changes", "usage_daily", "usage_by_user"},
+        }[name]
+    )
     assert not [name for name, sql in datasets.items() if "NOT EXISTS" in sql]
 
 
@@ -252,3 +302,147 @@ def test_dimension_scorecard_lists_every_dq_dimension(dashboard):
         i["widget"] for _, i in widgets(dashboard) if i["widget"]["name"] == "table_dq_latest"
     )
     assert "dimension" in [c["fieldName"] for c in latest["spec"]["encodings"]["columns"]]
+
+
+# ------------------------------------------------------------------ Usage & cost page
+
+COST_DATASETS = {
+    "cost_usage",
+    "cost_kpis",
+    "cost_monthly",
+    "cost_jobs",
+    "cost_warehouse",
+    "cost_filter_values",
+    "cost_freshness",
+}
+
+
+def test_cost_datasets_price_with_list_prices_and_avoid_the_cost_table(usage_dashboard):
+    dashboard = usage_dashboard
+    datasets = {d["name"]: d for d in dashboard["datasets"] if d["name"] in COST_DATASETS}
+    assert set(datasets) == COST_DATASETS
+    for name, dataset in datasets.items():
+        sql = "".join(dataset["queryLines"])
+        assert "system.billing.cost" not in sql, name
+        # every :keyword in the SQL is a declared parameter and the other way round
+        used = set(re.findall(r"(?<![\w:]):([a-z_]+)", sql))
+        declared = {p["keyword"] for p in dataset.get("parameters", [])}
+        assert used == declared, name
+    priced = [
+        "".join(d["queryLines"])
+        for n, d in datasets.items()
+        if n not in ("cost_filter_values", "cost_freshness")
+    ]
+    for sql in priced:
+        assert "system.billing.list_prices" in sql
+        assert "price_end_time IS NULL OR u.usage_start_time < p.price_end_time" in sql
+        assert "COALESCE(CAST(p.pricing.default AS DOUBLE), 0.0)" in sql  # unpriced = free
+
+
+def test_cost_page_has_filters_kpis_charts_and_detail_table(usage_dashboard):
+    dashboard = usage_dashboard
+    page = next(p for p in dashboard["pages"] if p["name"] == "usage_cost")
+    names = {i["widget"]["name"] for i in page["layout"]}
+    assert {
+        "cost_header",
+        "cost_freshness",
+        "cost_filter_day",
+        "cost_filter_environment",
+        "cost_filter_product",
+        "kpi_cost_mtd",
+        "kpi_cost_range",
+        "kpi_dbu_range",
+        "kpi_cost_per_day",
+        "kpi_projected_month",
+        "kpi_tagged_share",
+        "chart_cost_daily",
+        "chart_cost_project",
+        "chart_cost_month",
+        "chart_top_jobs",
+        "chart_cost_warehouse",
+        "table_cost_detail",
+    } <= names
+    kpis = [i for i in page["layout"] if i["widget"]["name"].startswith("kpi_")]
+    assert len(kpis) == 6
+    by_name = {i["widget"]["name"]: i["widget"] for i in page["layout"]}
+    # largest project first, dev / prod / shared colours
+    project = by_name["chart_cost_project"]["spec"]["encodings"]
+    assert project["y"]["scale"]["sort"]["by"] == "x-reversed"
+    assert {m["value"] for m in project["color"]["scale"]["mappings"]} == {"dev", "prod", "shared"}
+    columns = [c["fieldName"] for c in by_name["table_cost_detail"]["spec"]["encodings"]["columns"]]
+    assert columns == [
+        "usage_date",
+        "product",
+        "sku_name",
+        "project",
+        "environment",
+        "quantity",
+        "usage_unit",
+        "unit_price_label",
+        "cost_usd",
+    ]
+    detail_sql = "".join(
+        d["queryLines"][-1] for d in dashboard["datasets"] if d["name"] == "cost_usage"
+    )
+    assert "ORDER BY usage_date DESC, cost_usd DESC" in detail_sql
+    # money is shown as USD, and every chart says it is a list-price equivalent
+    for name, widget in by_name.items():
+        spec = widget.get("spec", {})
+        frame = spec.get("frame", {})
+        if name.startswith("chart_") or name in ("kpi_cost_mtd", "kpi_cost_range"):
+            assert (
+                "List-price equivalent in USD; Free Edition is not billed" in frame["description"]
+            )
+    assert by_name["kpi_cost_mtd"]["spec"]["encodings"]["value"]["format"]["currencyCode"] == "USD"
+    assert "shared" in "".join(by_name["cost_header"]["multilineTextboxSpec"]["lines"])
+
+
+def test_about_page_explains_usage_and_cost(usage_dashboard):
+    dashboard = usage_dashboard
+    about = next(p for p in dashboard["pages"] if p["name"] == "about")
+    section = next(i for i in about["layout"] if i["widget"]["name"] == "about_usage_cost")
+    text = "".join(section["widget"]["multilineTextboxSpec"]["lines"])
+    for phrase in ("system.billing.list_prices", "Shared", "daily compute quota", "pace DEV runs"):
+        assert phrase in text
+
+
+# ------------------------------------------------------------------ two admin dashboards
+
+
+def test_the_split_leaves_no_moved_content_in_platform_ops(dashboard, usage_dashboard):
+    ops_datasets = {d["name"] for d in dashboard["datasets"]}
+    usage_datasets = {d["name"] for d in usage_dashboard["datasets"]}
+    moved = COST_DATASETS | {
+        "access_list",
+        "access_kpis",
+        "access_changes",
+        "usage_daily",
+        "usage_by_user",
+        "usage_kpis",
+    }
+    assert not moved & ops_datasets
+    assert moved <= usage_datasets
+    ops_text = json.dumps(dashboard)
+    assert "system.billing" not in ops_text and "system.access.audit" not in ops_text
+    assert "about_usage_cost" not in ops_text
+    ops_about = next(p for p in dashboard["pages"] if p["name"] == "about")
+    assert "about_usage_cost" not in {i["widget"]["name"] for i in ops_about["layout"]}
+
+
+def test_both_dashboards_are_deployed_by_the_bundle_with_the_same_settings():
+    resource = yaml.safe_load((PROJECT / "resources" / "dashboard.yml").read_text(encoding="utf-8"))
+    dashboards = resource["resources"]["dashboards"]
+    assert set(dashboards) == {"platform_ops", "platform_usage"}
+    names = {k: v["display_name"] for k, v in dashboards.items()}
+    assert names == {
+        "platform_ops": "${var.name_prefix}Platform Ops",
+        "platform_usage": "${var.name_prefix}Platform Usage & Governance",
+    }
+    for key, dash in dashboards.items():
+        assert dash["file_path"] == f"../.build/dashboards/{key}.lvdash.json"
+        assert (PROJECT / "dashboards" / f"{key}.lvdash.json").exists()
+        assert dash["warehouse_id"] == "${var.warehouse_id}"
+        assert dash["dataset_catalog"] == "${var.catalog}"
+        assert dash["dataset_schema"] == "${var.ops_schema}"
+        assert dash["embed_credentials"] is False
+        assert "permissions" not in dash  # admins only: the bundle-level permissions apply

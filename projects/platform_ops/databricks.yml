@@ -1,6 +1,6 @@
-# Databricks Asset Bundle for "platform_ops": the Platform Ops dashboard over the shared
-# ops schema (ingestion, data quality, access and usage), its SQL alerts and the weekly
-# retention job.
+# Databricks Asset Bundle for "platform_ops": the Platform Ops dashboard (ingestion, data quality)
+# and the Platform Usage & Governance dashboard (usage and cost, access) over the shared
+# ops schema, its SQL alerts and the weekly retention job.
 # Deployed independently of other projects: scripts/bundle.sh platform_ops <dev|prod> <command>
 #
 # The ops tables are written by the projects' own tasks; this bundle only reads them,
