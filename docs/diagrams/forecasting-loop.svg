@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1276 520" width="1276" height="520" role="img" aria-label="Weekly forecasting loop. Every week the job reads gold sales per store, product and day and lost units from inventory, builds closed weekly demand series (units sold plus lost units) per store, channel and category, trains a gradient-boosted model when it is due (no champion, every four weeks, or forced), registers it in the Unity Catalog model registry with MLflow and gives the alias champion only if it beats the seasonal-naive benchmark on a holdout. It then scores the next four weeks with the champion, or with the benchmark when none is available, appends the forecast to fct_forecasting_week keeping every run, and compares past forecasts with actual demand in fct_forecasting_accuracy_week. Two metric views feed the Demand Forecast dashboard. Merchandising will later read the forecast as its promotion baseline." font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+  <title>Weekly forecasting loop</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+    <marker id="arrow-later" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/>
+    </marker>
+  </defs>
+  <rect width="1276" height="520" rx="16" fill="#ffffff"/>
+  <text x="24" y="40" font-size="18" font-weight="700" fill="#0f172a">Weekly forecasting loop</text>
+  <text x="24" y="60" font-size="12" fill="#64748b">job forecasting_weekly · store × channel × category × week · demand = units sold + lost units · 4 weeks ahead · every forecast kept as-of</text>
+
+  <!-- input -->
+  <rect x="24" y="96" width="220" height="86" rx="10" fill="#fbf0c9" stroke="#b8901a"/>
+  <text x="40" y="120" font-size="13" font-weight="700" fill="#0f172a">gold sales and loss</text>
+  <text x="40" y="140" font-size="12" fill="#475569">fct_sales_product_day</text>
+  <text x="40" y="156" font-size="12" fill="#475569">+ fct_inventory_loss_day</text>
+  <text x="40" y="172" font-size="12" fill="#64748b">(core, sales, inventory first)</text>
+
+  <!-- loop steps -->
+  <g stroke="#cbd5e1" fill="#ffffff">
+    <rect x="276" y="96" width="220" height="86" rx="10"/>
+    <rect x="528" y="96" width="220" height="86" rx="10"/>
+    <rect x="780" y="96" width="220" height="86" rx="10"/>
+    <rect x="1032" y="96" width="220" height="86" rx="10"/>
+  </g>
+  <g font-size="13" font-weight="700" fill="#0f172a">
+    <text x="292" y="120">1 build_features</text>
+    <text x="544" y="120">2 train (if due)</text>
+    <text x="796" y="120">3 score</text>
+    <text x="1048" y="120">4 evaluate</text>
+  </g>
+  <g font-size="12" fill="#475569">
+    <text x="292" y="140">closed weeks, zero-filled</text>
+    <text x="292" y="156">demand = sold + lost units</text>
+    <text x="292" y="172">silver.forecasting_series_week</text>
+    <text x="544" y="140">gradient boosting on ratios</text>
+    <text x="544" y="156">holdout: last 8 weeks</text>
+    <text x="544" y="172">due: no champion · 4 weeks · forced</text>
+    <text x="796" y="140">champion model, or</text>
+    <text x="796" y="156">seasonal naive if none</text>
+    <text x="796" y="172">+1 .. +4 weeks ahead</text>
+    <text x="1048" y="140">forecast vs actual demand</text>
+    <text x="1048" y="156">per horizon, as known then</text>
+    <text x="1048" y="172">model vs benchmark</text>
+  </g>
+  <g stroke="#475569" stroke-width="1.6" fill="none" marker-end="url(#arrow)">
+    <path d="M244,139 H274"/>
+    <path d="M496,139 H526"/>
+    <path d="M748,139 H778"/>
+    <path d="M1000,139 H1030"/>
+  </g>
+
+  <!-- registry -->
+  <rect x="528" y="236" width="220" height="86" rx="10" fill="#fff7f3" stroke="#e0a084"/>
+  <text x="544" y="260" font-size="13" font-weight="700" fill="#0f172a">Unity Catalog registry</text>
+  <text x="544" y="280" font-size="12" fill="#475569">MLflow run + model version</text>
+  <text x="544" y="296" font-size="12" fill="#475569">alias champion only if it</text>
+  <text x="544" y="312" font-size="12" fill="#475569">beats the benchmark</text>
+  <g stroke="#475569" stroke-width="1.6" fill="none" marker-end="url(#arrow)">
+    <path d="M638,182 V234"/>
+    <path d="M748,279 H860 V184"/>
+  </g>
+  <text x="648" y="214" font-size="11" fill="#64748b">register</text>
+  <text x="764" y="270" font-size="11" fill="#64748b">load @champion</text>
+
+  <!-- gold facts -->
+  <rect x="780" y="360" width="220" height="86" rx="10" fill="#fbf0c9" stroke="#b8901a"/>
+  <rect x="1032" y="360" width="220" height="86" rx="10" fill="#fbf0c9" stroke="#b8901a"/>
+  <g font-size="13" font-weight="700" fill="#0f172a">
+    <text x="796" y="384">fct_forecasting_week</text>
+    <text x="1048" y="384">fct_forecasting_accuracy_week</text>
+  </g>
+  <g font-size="12" fill="#475569">
+    <text x="796" y="404">one block per run (as_of_week)</text>
+    <text x="796" y="420">units, net sales, benchmark</text>
+    <text x="796" y="436">model version, method</text>
+    <text x="1048" y="404">actual, forecast, benchmark</text>
+    <text x="1048" y="420">abs error → MAPE, bias</text>
+    <text x="1048" y="436">rebuilt every run</text>
+  </g>
+  <g stroke="#475569" stroke-width="1.6" fill="none" marker-end="url(#arrow)">
+    <path d="M920,182 V358"/>
+    <path d="M1142,182 V358"/>
+    <path d="M1000,403 H1030" stroke-dasharray="4 3"/>
+  </g>
+
+  <!-- consumers -->
+  <rect x="276" y="360" width="472" height="86" rx="10" fill="#e6eefc" stroke="#3563c9"/>
+  <text x="292" y="384" font-size="13" font-weight="700" fill="#0f172a">Semantic schema → Demand Forecast dashboard</text>
+  <text x="292" y="404" font-size="12" fill="#475569">forecast_accuracy_metrics: MAPE, bias, accuracy, gain vs benchmark</text>
+  <text x="292" y="420" font-size="12" fill="#475569">forecast_outlook_metrics: the next weeks by store, channel, category</text>
+  <text x="292" y="436" font-size="12" fill="#64748b">weekly trend, by store, by horizon, model vs benchmark</text>
+  <g stroke="#475569" stroke-width="1.6" fill="none" marker-end="url(#arrow)">
+    <path d="M780,403 H750"/>
+  </g>
+
+  <!-- later consumer -->
+  <rect x="24" y="360" width="220" height="86" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-dasharray="5 4"/>
+  <text x="40" y="384" font-size="13" font-weight="700" fill="#0f172a">Later</text>
+  <text x="40" y="404" font-size="12" fill="#475569">merchandising: promotion</text>
+  <text x="40" y="420" font-size="12" fill="#475569">baseline = this forecast</text>
+  <path d="M276,403 H246" stroke="#7c3aed" stroke-width="1.6" fill="none" marker-end="url(#arrow-later)" stroke-dasharray="4 3"/>
+
+  <text x="24" y="488" font-size="12" fill="#64748b">Without a champion (registry unavailable, or no model beat the benchmark) the forecast is the seasonal-naive benchmark and says so in forecast_method.</text>
+  <text x="24" y="506" font-size="12" fill="#64748b">White = job tasks · cream = model registry · gold = gold tables · blue = semantic and dashboard · dashed purple = planned</text>
+</svg>

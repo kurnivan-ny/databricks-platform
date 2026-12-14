@@ -1,0 +1,84 @@
+# DQX rules of the forecasting project (platform_common.dq): the data_quality task runs the
+# gold layer after the forecast and accuracy tables are built. enforce: true fails the task
+# when the rule fails (email alert in prod). The job has no ingestion and no silver gate:
+# the weekly series is rebuilt from gold.fct_sales_product_day and fct_inventory_loss_day, which sales and inventory already check.
+# Reference tables are core's shared dimensions (gold.dim_*).
+
+settings:
+  catalog: catalog
+  schemas:
+    bronze: bronze_schema
+    silver: silver_schema
+    gold: gold_schema
+
+tables:
+  - table: fct_forecasting_week
+    layer: gold
+    checks:
+      - name: forecast_key_unique
+        description: One forecast per run week, store, channel, category and target week
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [as_of_week, store_id, channel, category, target_week]}}
+      - name: forecast_not_negative
+        description: Forecast units, benchmark and net sales are not negative
+        dimension: validity
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "forecast_units >= 0 AND benchmark_units >= 0 AND forecast_net_sales >= 0", msg: negative forecast}}
+      - name: target_follows_horizon
+        description: The target week is the run week plus the horizon, and the horizon is at least 1
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "horizon_weeks >= 1 AND target_week = date_add(as_of_week, 7 * horizon_weeks)", msg: target week does not match the horizon}}
+      - name: weeks_start_on_monday
+        description: Run and target weeks start on a Monday
+        dimension: validity
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: "weekday(as_of_week) = 0 AND weekday(target_week) = 0", msg: week does not start on a Monday}}
+      - name: method_known
+        description: The forecast is from the model or from the seasonal-naive benchmark
+        dimension: validity
+        criticality: error
+        check:
+          function: is_in_list
+          arguments:
+            column: forecast_method
+            allowed: ["'model'", "'seasonal_naive'"]
+      - name: store_exists
+        description: Every forecast is for a known store
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
+
+  - table: fct_forecasting_accuracy_week
+    layer: gold
+    checks:
+      - name: accuracy_key_unique
+        description: One row per store, channel, category, target week and horizon
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, channel, category, target_week, horizon_weeks]}}
+      - name: errors_not_negative
+        description: Absolute errors and actual units are not negative
+        dimension: validity
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "abs_error >= 0 AND abs_error_benchmark >= 0 AND actual_units >= 0", msg: negative error or actual}}
+      - name: error_is_forecast_minus_actual
+        description: The signed error is forecast minus actual and its absolute value is abs_error
+        dimension: accuracy
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: "abs(error - (forecast_units - actual_units)) < 0.001 AND abs(abs(error) - abs_error) < 0.001", msg: error does not add up}}
+      - name: forecast_before_target
+        description: The forecast was made before the week it describes
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "as_of_week < target_week", msg: forecast made after the target week}}

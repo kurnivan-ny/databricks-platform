@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1064 464" width="1064" height="464" role="img" aria-label="Domain projects: core (master data), sales, inventory, finance, scm (supply chain), merchandising and store_ops are data projects that each build bronze, silver and gold from the Neon back office and publish metric views; governance applies access control to the catalog; platform_ops shows the health of every pipeline." font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1064 564" width="1064" height="564" role="img" aria-label="Domain projects: core (master data), sales, inventory, finance, scm (supply chain), merchandising, store_ops, crm and forecasting are data projects that each build bronze, silver and gold from the Neon back office and publish metric views; governance applies access control to the catalog; platform_ops shows the health of every pipeline." font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
   <title>Domain projects</title>
-  <rect width="1064" height="464" rx="16" fill="#ffffff"/>
+  <rect width="1064" height="564" rx="16" fill="#ffffff"/>
   <text x="24" y="40" font-size="18" font-weight="700" fill="#0f172a">Domain projects</text>
   <text x="24" y="60" font-size="12" fill="#64748b">one bundle per domain · data projects first, then governance and platform operations</text>
 
@@ -14,6 +14,7 @@
     <rect x="282" y="188" width="238" height="84" rx="10"/>
     <rect x="540" y="188" width="238" height="84" rx="10"/>
     <rect x="798" y="188" width="238" height="84" rx="10"/>
+    <rect x="24" y="288" width="238" height="84" rx="10"/>
   </g>
   <g font-size="14" font-weight="700" fill="#0f172a">
     <text x="40" y="116">core</text>
@@ -24,6 +25,7 @@
     <text x="298" y="216">merchandising</text>
     <text x="556" y="216">store_ops</text>
     <text x="814" y="216">crm</text>
+    <text x="40" y="316">forecasting</text>
   </g>
   <g font-size="12" fill="#475569">
     <text x="40" y="140">master data</text>
@@ -42,26 +44,28 @@
     <text x="556" y="258">staff cost for the P&amp;L</text>
     <text x="814" y="240">members, loyalty, campaigns</text>
     <text x="814" y="258">customer service</text>
+    <text x="40" y="340">weekly demand forecast (ML)</text>
+    <text x="40" y="358">and its accuracy</text>
   </g>
 
   <!-- platform projects -->
   <g fill="#fff7f3" stroke="#e0a084">
-    <rect x="24" y="328" width="496" height="84" rx="10"/>
+    <rect x="24" y="428" width="496" height="84" rx="10"/>
   </g>
   <g fill="#e7f6ee" stroke="#2a8c55">
-    <rect x="544" y="328" width="496" height="84" rx="10"/>
+    <rect x="544" y="428" width="496" height="84" rx="10"/>
   </g>
   <g font-size="14" font-weight="700" fill="#0f172a">
-    <text x="40" y="356">governance</text>
-    <text x="560" y="356">platform_ops</text>
+    <text x="40" y="456">governance</text>
+    <text x="560" y="456">platform_ops</text>
   </g>
   <g font-size="12" fill="#475569">
-    <text x="40" y="380">access control: tags, row filter, column mask</text>
-    <text x="40" y="398">checks the tags the data projects set, then grants access</text>
-    <text x="560" y="380">health of every pipeline: runs, data quality, freshness</text>
-    <text x="560" y="398">reads the ops tables the data projects write</text>
+    <text x="40" y="480">access control: tags, row filter, column mask</text>
+    <text x="40" y="498">checks the tags the data projects set, then grants access</text>
+    <text x="560" y="480">health of every pipeline: runs, data quality, freshness</text>
+    <text x="560" y="498">reads the ops tables the data projects write</text>
   </g>
 
-  <text x="24" y="310" font-size="12" font-weight="700" fill="#0f172a">Platform projects</text>
-  <text x="24" y="440" font-size="12" fill="#64748b">Every data project reads other domains only through core and the gold dim_* and fct_* tables.</text>
+  <text x="24" y="410" font-size="12" font-weight="700" fill="#0f172a">Platform projects</text>
+  <text x="24" y="540" font-size="12" fill="#64748b">Every data project reads other domains only through core and the gold dim_* and fct_* tables.</text>
 </svg>

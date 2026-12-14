@@ -57,6 +57,12 @@ case "$command" in
     ;;
   run)
     job="${RUN_JOB:-${project}_daily}"
+    # A project with a weekly job and no daily one (forecasting) runs <project>_weekly.
+    if [[ -z "${RUN_JOB:-}" ]] && ! grep -qs "^    ${job}:" resources/*.yml &&
+       ! grep -qs "daily_job_resources(" resources/__init__.py &&
+       grep -qs "^    ${project}_weekly:" resources/*.yml; then
+      job="${project}_weekly"
+    fi
     # A job is declared in YAML (resources/*.yml) or by the shared Python factory
     # (resources/__init__.py -> platform_common.bundle.daily_job_resources: <project>_daily).
     if ! grep -qs "^    ${job}:" resources/*.yml &&

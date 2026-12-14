@@ -4,3 +4,9 @@ ruff==0.17.6
 PyYAML==6.0.4
 # Python-defined bundle resources (platform_common.bundle); read by `databricks bundle`.
 databricks-bundles==1.30.0
+# Forecasting project: the pure-pandas feature, model and evaluation code is unit tested
+# locally (the job gets these from the serverless environment, see
+# projects/forecasting/resources/job.yml).
+numpy==2.5.5
+pandas==3.1.2
+scikit-learn==1.10.0

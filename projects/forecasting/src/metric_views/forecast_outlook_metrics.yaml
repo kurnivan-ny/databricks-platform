@@ -1,0 +1,117 @@
+# Unity Catalog metric view: the weekly demand forecast (what is expected to sell) by store,
+# channel, category and target week. Published as <catalog>.<semantic_schema>.forecast_outlook_metrics.
+# Every forecasting run is kept (as_of_week); `run_status` separates the latest run (the next
+# weeks) from earlier runs. Star schema: fct_forecasting_week + dim_store.
+version: 1.1
+comment: >-
+  Forecast units and net sales for the next weeks per store, channel and category, with the
+  seasonal-naive benchmark and the model version that produced them.
+source: ${catalog}.${gold_schema}.fct_forecasting_week
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: week_start
+    expr: target_week
+    display_name: Week
+    comment: Monday of the forecast week.
+  - name: month
+    expr: CAST(DATE_TRUNC('MONTH', target_week) AS DATE)
+    display_name: Month
+  - name: as_of_week
+    expr: as_of_week
+    display_name: Forecast made after week
+    comment: Last closed week known when the forecast was made.
+  - name: run_status
+    expr: CASE WHEN is_latest_run THEN 'Latest run' ELSE 'Earlier run' END
+    display_name: Run
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_id
+    expr: source.store_id
+    display_name: Store ID
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: channel
+    expr: channel
+    display_name: Channel
+  - name: category
+    expr: category
+    display_name: Category
+    comment: Product category (Unknown when a product has no category).
+  - name: horizon_label
+    expr: concat('+', CAST(horizon_weeks AS STRING), ' wk')
+    display_name: Horizon
+  - name: horizon_weeks
+    expr: horizon_weeks
+    display_name: Horizon (weeks)
+  - name: forecast_method
+    expr: forecast_method
+    display_name: Method
+  - name: model_version
+    expr: model_version
+    display_name: Model version
+
+measures:
+  - name: forecast_units
+    expr: SUM(forecast_units)
+    display_name: Forecast units
+    comment: Units the model expects to sell.
+    synonyms: [expected units, demand forecast]
+  - name: benchmark_units
+    expr: SUM(benchmark_units)
+    display_name: Benchmark units
+    comment: 'Seasonal naive: units of the same week last year.'
+  - name: forecast_net_sales
+    expr: SUM(forecast_net_sales)
+    display_name: Forecast net sales
+    comment: "Forecast units at each series' average net price per unit over its last 13 weeks."
+  - name: forecast_vs_benchmark
+    expr: MEASURE(forecast_units) / NULLIF(MEASURE(benchmark_units), 0) - 1
+    display_name: Forecast vs benchmark
+    comment: Forecast units against the same week last year.
+  - name: benchmark_net_sales
+    expr: SUM(benchmark_units * forecast_net_sales / NULLIF(forecast_units, 0))
+    display_name: Benchmark net sales
+    comment: Benchmark units at the same average net price per unit as the forecast.
+  - name: forecast_units_h1
+    expr: SUM(forecast_units) FILTER (WHERE horizon_weeks = 1)
+    display_name: Forecast units, +1 wk
+    comment: Forecast units of the week 1 week(s) after the last closed week.
+  - name: benchmark_units_h1
+    expr: SUM(benchmark_units) FILTER (WHERE horizon_weeks = 1)
+    display_name: Benchmark units, +1 wk
+  - name: forecast_units_h2
+    expr: SUM(forecast_units) FILTER (WHERE horizon_weeks = 2)
+    display_name: Forecast units, +2 wk
+    comment: Forecast units of the week 2 week(s) after the last closed week.
+  - name: benchmark_units_h2
+    expr: SUM(benchmark_units) FILTER (WHERE horizon_weeks = 2)
+    display_name: Benchmark units, +2 wk
+  - name: forecast_units_h3
+    expr: SUM(forecast_units) FILTER (WHERE horizon_weeks = 3)
+    display_name: Forecast units, +3 wk
+    comment: Forecast units of the week 3 week(s) after the last closed week.
+  - name: benchmark_units_h3
+    expr: SUM(benchmark_units) FILTER (WHERE horizon_weeks = 3)
+    display_name: Benchmark units, +3 wk
+  - name: forecast_units_h4
+    expr: SUM(forecast_units) FILTER (WHERE horizon_weeks = 4)
+    display_name: Forecast units, +4 wk
+    comment: Forecast units of the week 4 week(s) after the last closed week.
+  - name: benchmark_units_h4
+    expr: SUM(benchmark_units) FILTER (WHERE horizon_weeks = 4)
+    display_name: Benchmark units, +4 wk
+  - name: forecast_net_sales_h1
+    expr: SUM(forecast_net_sales) FILTER (WHERE horizon_weeks = 1)
+    display_name: Forecast net sales, +1 wk
+  - name: benchmark_net_sales_h1
+    expr: SUM(benchmark_units * forecast_net_sales / NULLIF(forecast_units, 0)) FILTER (WHERE horizon_weeks = 1)
+    display_name: Benchmark net sales, +1 wk

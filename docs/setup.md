@@ -136,7 +136,7 @@ pull request, require the status check **Lint and unit tests**, block force push
    `seed` (history from `2025-01-01`). After that it runs `tick` every 2 hours
    by itself.
 2. **PROD.** **Actions → Deploy PROD → Run workflow** once per project, in this order:
-   `core`, `sales`, `inventory`, `finance`, `scm`, `merchandising`, `store_ops`, `crm`, `governance`, `platform_ops` (ref `main`). Approve each
+   `core`, `sales`, `inventory`, `finance`, `scm`, `merchandising`, `store_ops`, `crm`, `forecasting`, `governance`, `platform_ops` (ref `main`). Approve each
    run. Later, every merge deploys only the projects it changes.
 3. **DEV.** **Actions → Deploy DEV → Run workflow** with `all`. Later, every pull request
    deploys its projects to DEV when CI is green.

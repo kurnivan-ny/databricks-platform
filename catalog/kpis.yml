@@ -1359,17 +1359,79 @@ kpis:
 - {name: net_profit_after_sc, domain: finance, label: Contribution after supply chain, definition: 'Operating
     profit after supply chain, shrinkage and markdown costs', formula: operating_profit − supply_chain_cost
     − shrinkage − markdown_amount, unit: usd, better: up, compare: yoy, confidential: true, owner_role: CFO}
-- {name: forecast_units, domain: forecasting, label: Forecast units, definition: Units the model expected
-    to sell, formula: SUM(forecast_qty), unit: units, better: neutral, owner_role: Head of Demand Planning}
-- {name: forecast_mape, domain: forecasting, label: Forecast error (MAPE), definition: Average absolute
-    error of the weekly store-product forecast, formula: SUM(|actual − forecast|) ÷ SUM(actual) (weighted
-    MAPE), unit: pct, better: down, target: 0.25, owner_role: Head of Demand Planning}
-- {name: forecast_bias, domain: forecasting, label: Forecast bias, definition: Whether the forecast is
-    too high or too low, formula: SUM(forecast − actual) ÷ SUM(actual), unit: pct, better: neutral, target: 0,
-  owner_role: Head of Demand Planning}
-- {name: forecast_accuracy, domain: forecasting, label: Forecast accuracy, definition: One minus the weighted
-    MAPE, formula: 1 − forecast_mape, unit: pct, better: up, target: 0.75, owner_role: Head of Demand
-    Planning}
+- name: forecast_units
+  domain: forecasting
+  label: Forecast units
+  definition: Units the model expected to be demanded (sold + lost to stockouts) per store, channel and category
+  formula: SUM(forecast_units)
+  unit: units
+  better: neutral
+  owner_role: Head of Demand Planning
+  status: existing
+  views: [forecast_accuracy_metrics, forecast_outlook_metrics]
+- name: forecast_net_sales
+  domain: forecasting
+  label: Forecast net sales
+  definition: Net sales the forecast units are worth at each store's recent average price
+  formula: SUM(forecast_units × average net price per unit of the last 13 weeks)
+  unit: usd
+  better: neutral
+  owner_role: Head of Demand Planning
+  status: existing
+  views: [forecast_accuracy_metrics, forecast_outlook_metrics]
+- name: forecast_mape
+  domain: forecasting
+  label: Forecast error (MAPE)
+  definition: Average absolute error of the weekly store-category forecast (weighted MAPE)
+  formula: SUM(|actual − forecast|) ÷ SUM(actual)
+  unit: pct
+  better: down
+  target: 0.25
+  owner_role: Head of Demand Planning
+  status: existing
+  views: [forecast_accuracy_metrics]
+- name: forecast_bias
+  domain: forecasting
+  label: Forecast bias
+  definition: Whether the forecast is too high or too low
+  formula: SUM(forecast − actual) ÷ SUM(actual)
+  unit: pct
+  better: neutral
+  target: 0
+  owner_role: Head of Demand Planning
+  status: existing
+  views: [forecast_accuracy_metrics]
+- name: forecast_accuracy
+  domain: forecasting
+  label: Forecast accuracy
+  definition: One minus the weighted MAPE
+  formula: 1 − forecast_mape
+  unit: pct
+  better: up
+  target: 0.75
+  owner_role: Head of Demand Planning
+  status: existing
+  views: [forecast_accuracy_metrics]
+- name: benchmark_mape
+  domain: forecasting
+  label: Benchmark error (MAPE)
+  definition: Weighted MAPE of the seasonal-naive forecast (same week last year) on the same weeks
+  formula: SUM(|actual − benchmark|) ÷ SUM(actual)
+  unit: pct
+  better: down
+  owner_role: Head of Demand Planning
+  status: existing
+  views: [forecast_accuracy_metrics]
+- name: forecast_improvement_pct
+  domain: forecasting
+  label: Improvement vs benchmark
+  definition: Share of the seasonal-naive forecast's error the model removes
+  formula: 1 − forecast_mape ÷ benchmark_mape
+  unit: pct
+  better: up
+  owner_role: Head of Demand Planning
+  status: existing
+  views: [forecast_accuracy_metrics]
 - name: lost_sales_pct
   domain: retail_overview
   label: Lost sales % of demand
