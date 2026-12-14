@@ -1,0 +1,3265 @@
+{
+  "datasets": [
+    {
+      "name": "freshness",
+      "displayName": "Ingestion freshness",
+      "queryLines": [
+        "SELECT\n",
+        "  MAX(finished_at) AS last_run_at,\n",
+        "  concat(date_format(MAX(finished_at), 'd MMM yyyy, HH:mm'), ' UTC') AS last_run_label,\n",
+        "  ROUND((unix_timestamp(current_timestamp()) - unix_timestamp(MAX(finished_at))) / 3600, 1) AS hours_since_run\n",
+        "FROM ingestion_runs\n"
+      ]
+    },
+    {
+      "name": "access_list",
+      "displayName": "Access table",
+      "queryLines": [
+        "-- verify: may be empty (nobody granted yet)\n",
+        "SELECT\n",
+        "  lower(user_email) AS user_email,\n",
+        "  region,\n",
+        "  can_see_cost,\n",
+        "  CASE WHEN region = '*' THEN 'All regions' ELSE region END AS region_label,\n",
+        "  CASE WHEN can_see_cost THEN 'Yes' ELSE 'No' END AS sees_costs,\n",
+        "  note,\n",
+        "  granted_at\n",
+        "FROM governance.user_access\n",
+        "ORDER BY user_email, region\n"
+      ]
+    },
+    {
+      "name": "access_kpis",
+      "displayName": "Access counts",
+      "queryLines": [
+        "SELECT\n",
+        "  COUNT(DISTINCT lower(user_email)) AS users_with_access,\n",
+        "  COUNT(DISTINCT CASE WHEN can_see_cost THEN lower(user_email) END) AS users_with_costs,\n",
+        "  COUNT(DISTINCT CASE WHEN region = '*' THEN lower(user_email) END) AS users_all_regions\n",
+        "FROM governance.user_access\n"
+      ]
+    },
+    {
+      "name": "access_changes",
+      "displayName": "Access changes",
+      "queryLines": [
+        "-- verify: may be empty (no change in the query history window)\n",
+        "SELECT\n",
+        "  start_time AS changed_at,\n",
+        "  to_date(start_time) AS change_date,\n",
+        "  executed_by AS changed_by,\n",
+        "  statement_type AS change_type,\n",
+        "  left(regexp_replace(statement_text, '\\\\s+', ' '), 300) AS statement\n",
+        "FROM system.query.history\n",
+        "WHERE execution_status = 'FINISHED'\n",
+        "  AND statement_type IN ('INSERT', 'UPDATE', 'DELETE', 'MERGE')\n",
+        "  AND lower(statement_text) LIKE concat('%', lower(current_catalog()), '.governance.user_access%')\n",
+        "ORDER BY start_time DESC\n",
+        "LIMIT 200\n"
+      ]
+    },
+    {
+      "name": "usage_daily",
+      "displayName": "Dashboard views per day",
+      "queryLines": [
+        "-- verify: may be empty (no dashboard opened in 90 days)\n",
+        "WITH views AS (\n",
+        "  SELECT\n",
+        "    d.display_name AS dashboard,\n",
+        "    a.user_identity.email AS user_email,\n",
+        "    to_date(a.event_time) AS view_date,\n",
+        "    a.event_time\n",
+        "  FROM system.access.audit AS a\n",
+        "  JOIN dashboards AS d ON a.request_params.dashboard_id = d.dashboard_id\n",
+        "  WHERE a.service_name = 'dashboards'\n",
+        "    AND a.action_name = 'getPublishedDashboard'\n",
+        "    AND a.event_date >= current_date() - INTERVAL 90 DAYS\n",
+        ")\n",
+        "SELECT view_date, dashboard, COUNT(*) AS views, COUNT(DISTINCT user_email) AS viewers\n",
+        "FROM views\n",
+        "GROUP BY view_date, dashboard\n"
+      ]
+    },
+    {
+      "name": "usage_by_user",
+      "displayName": "Dashboard views per user",
+      "queryLines": [
+        "-- verify: may be empty (no dashboard opened in 90 days)\n",
+        "WITH views AS (\n",
+        "  SELECT\n",
+        "    d.display_name AS dashboard,\n",
+        "    a.user_identity.email AS user_email,\n",
+        "    to_date(a.event_time) AS view_date,\n",
+        "    a.event_time\n",
+        "  FROM system.access.audit AS a\n",
+        "  JOIN dashboards AS d ON a.request_params.dashboard_id = d.dashboard_id\n",
+        "  WHERE a.service_name = 'dashboards'\n",
+        "    AND a.action_name = 'getPublishedDashboard'\n",
+        "    AND a.event_date >= current_date() - INTERVAL 90 DAYS\n",
+        ")\n",
+        "SELECT\n",
+        "  dashboard,\n",
+        "  user_email,\n",
+        "  view_date,\n",
+        "  COUNT(*) AS views,\n",
+        "  MAX(event_time) AS last_viewed\n",
+        "FROM views\n",
+        "GROUP BY dashboard, user_email, view_date\n"
+      ]
+    },
+    {
+      "name": "usage_kpis",
+      "displayName": "Dashboard usage counts",
+      "queryLines": [
+        "WITH views AS (\n",
+        "  SELECT\n",
+        "    d.display_name AS dashboard,\n",
+        "    a.user_identity.email AS user_email,\n",
+        "    to_date(a.event_time) AS view_date,\n",
+        "    a.event_time\n",
+        "  FROM system.access.audit AS a\n",
+        "  JOIN dashboards AS d ON a.request_params.dashboard_id = d.dashboard_id\n",
+        "  WHERE a.service_name = 'dashboards'\n",
+        "    AND a.action_name = 'getPublishedDashboard'\n",
+        "    AND a.event_date >= current_date() - INTERVAL 90 DAYS\n",
+        ")\n",
+        "SELECT\n",
+        "  COUNT(CASE WHEN view_date >= current_date() - INTERVAL 29 DAYS THEN 1 END) AS views_30d,\n",
+        "  COUNT(DISTINCT CASE WHEN view_date >= current_date() - INTERVAL 29 DAYS THEN user_email END) AS viewers_30d,\n",
+        "  COUNT(DISTINCT CASE WHEN view_date >= current_date() - INTERVAL 29 DAYS THEN dashboard END) AS dashboards_30d\n",
+        "FROM views\n"
+      ]
+    },
+    {
+      "name": "cost_usage",
+      "displayName": "Cost per day, product, SKU and project",
+      "queryLines": [
+        "WITH priced AS (\n",
+        "  SELECT\n",
+        "    u.usage_date,\n",
+        "    u.billing_origin_product AS product,\n",
+        "    u.sku_name,\n",
+        "    u.usage_unit,\n",
+        "    u.usage_quantity,\n",
+        "    u.usage_metadata.job_id AS job_id,\n",
+        "    u.usage_metadata.warehouse_id AS warehouse_id,\n",
+        "    u.custom_tags['project'] AS project_tag,\n",
+        "    COALESCE(u.custom_tags['environment'], 'shared') AS environment,\n",
+        "    COALESCE(CAST(p.pricing.default AS DOUBLE), 0.0) AS unit_price\n",
+        "  FROM system.billing.usage AS u\n",
+        "  LEFT JOIN system.billing.list_prices AS p\n",
+        "    ON u.sku_name = p.sku_name AND u.cloud = p.cloud AND u.usage_unit = p.usage_unit\n",
+        "    AND u.usage_start_time >= p.price_start_time\n",
+        "    AND (p.price_end_time IS NULL OR u.usage_start_time < p.price_end_time)\n",
+        "),\n",
+        "usage AS (\n",
+        "  SELECT\n",
+        "    usage_date,\n",
+        "    product,\n",
+        "    sku_name,\n",
+        "    usage_unit,\n",
+        "    usage_quantity,\n",
+        "    job_id,\n",
+        "    warehouse_id,\n",
+        "    project_tag,\n",
+        "    environment,\n",
+        "    unit_price,\n",
+        "    COALESCE(project_tag, CASE product\n",
+        "      WHEN 'SQL' THEN 'SQL warehouse (dashboards, Genie, ad-hoc)'\n",
+        "      WHEN 'DEFAULT_STORAGE' THEN 'Storage'\n",
+        "      WHEN 'GENIE' THEN 'Genie'\n",
+        "      WHEN 'PREDICTIVE_OPTIMIZATION' THEN 'Predictive optimization'\n",
+        "      WHEN 'NETWORKING' THEN 'Networking'\n",
+        "      WHEN 'INTERACTIVE' THEN 'Interactive compute'\n",
+        "      WHEN 'JOBS' THEN 'Jobs without a project tag'\n",
+        "      ELSE initcap(replace(product, '_', ' ')) END) AS project,\n",
+        "    usage_quantity * unit_price AS cost_usd\n",
+        "  FROM priced\n",
+        "  WHERE (size(:environment) = 0 OR array_contains(:environment, environment))\n",
+        "    AND (size(:product) = 0 OR array_contains(:product, product))\n",
+        ")\n",
+        "SELECT\n",
+        "  usage_date,\n",
+        "  product,\n",
+        "  sku_name,\n",
+        "  project,\n",
+        "  environment,\n",
+        "  usage_unit,\n",
+        "  SUM(usage_quantity) AS quantity,\n",
+        "  IF(MAX(unit_price) = 0, 'free', concat('$', format_string('%.3f', MAX(unit_price)))) AS unit_price_label,\n",
+        "  SUM(cost_usd) AS cost_usd\n",
+        "FROM usage\n",
+        "WHERE usage_date BETWEEN CAST(:period.min AS DATE) AND CAST(:period.max AS DATE)\n",
+        "GROUP BY usage_date, product, sku_name, project, environment, usage_unit\n",
+        "ORDER BY usage_date DESC, cost_usd DESC\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-29d/d"
+              },
+              "max": {
+                "value": "now/d"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "environment",
+          "keyword": "environment",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "product",
+          "keyword": "product",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "cost_kpis",
+      "displayName": "Cost KPIs",
+      "queryLines": [
+        "WITH priced AS (\n",
+        "  SELECT\n",
+        "    u.usage_date,\n",
+        "    u.billing_origin_product AS product,\n",
+        "    u.sku_name,\n",
+        "    u.usage_unit,\n",
+        "    u.usage_quantity,\n",
+        "    u.usage_metadata.job_id AS job_id,\n",
+        "    u.usage_metadata.warehouse_id AS warehouse_id,\n",
+        "    u.custom_tags['project'] AS project_tag,\n",
+        "    COALESCE(u.custom_tags['environment'], 'shared') AS environment,\n",
+        "    COALESCE(CAST(p.pricing.default AS DOUBLE), 0.0) AS unit_price\n",
+        "  FROM system.billing.usage AS u\n",
+        "  LEFT JOIN system.billing.list_prices AS p\n",
+        "    ON u.sku_name = p.sku_name AND u.cloud = p.cloud AND u.usage_unit = p.usage_unit\n",
+        "    AND u.usage_start_time >= p.price_start_time\n",
+        "    AND (p.price_end_time IS NULL OR u.usage_start_time < p.price_end_time)\n",
+        "),\n",
+        "usage AS (\n",
+        "  SELECT\n",
+        "    usage_date,\n",
+        "    product,\n",
+        "    sku_name,\n",
+        "    usage_unit,\n",
+        "    usage_quantity,\n",
+        "    job_id,\n",
+        "    warehouse_id,\n",
+        "    project_tag,\n",
+        "    environment,\n",
+        "    unit_price,\n",
+        "    COALESCE(project_tag, CASE product\n",
+        "      WHEN 'SQL' THEN 'SQL warehouse (dashboards, Genie, ad-hoc)'\n",
+        "      WHEN 'DEFAULT_STORAGE' THEN 'Storage'\n",
+        "      WHEN 'GENIE' THEN 'Genie'\n",
+        "      WHEN 'PREDICTIVE_OPTIMIZATION' THEN 'Predictive optimization'\n",
+        "      WHEN 'NETWORKING' THEN 'Networking'\n",
+        "      WHEN 'INTERACTIVE' THEN 'Interactive compute'\n",
+        "      WHEN 'JOBS' THEN 'Jobs without a project tag'\n",
+        "      ELSE initcap(replace(product, '_', ' ')) END) AS project,\n",
+        "    usage_quantity * unit_price AS cost_usd\n",
+        "  FROM priced\n",
+        "  WHERE (size(:environment) = 0 OR array_contains(:environment, environment))\n",
+        "    AND (size(:product) = 0 OR array_contains(:product, product))\n",
+        ")\n",
+        "SELECT\n",
+        "  SUM(IF(usage_date >= trunc(current_date(), 'MM'), cost_usd, 0)) AS mtd_cost_usd,\n",
+        "  SUM(IF(in_range, cost_usd, 0)) AS range_cost_usd,\n",
+        "  SUM(IF(in_range AND usage_unit = 'DBU', usage_quantity, 0)) AS range_dbu,\n",
+        "  SUM(IF(in_range, cost_usd, 0)) / GREATEST(1, datediff(\n",
+        "    LEAST(CAST(:period.max AS DATE), current_date()),\n",
+        "    GREATEST(CAST(:period.min AS DATE), MIN(usage_date))) + 1) AS avg_cost_per_day_usd,\n",
+        "  SUM(IF(usage_date >= trunc(current_date(), 'MM'), cost_usd, 0))\n",
+        "    / dayofmonth(current_date()) * dayofmonth(last_day(current_date())) AS projected_month_usd,\n",
+        "  SUM(IF(in_range AND project_tag IS NOT NULL, cost_usd, 0))\n",
+        "    / NULLIF(SUM(IF(in_range, cost_usd, 0)), 0) AS tagged_share\n",
+        "FROM (\n",
+        "  SELECT *, usage_date BETWEEN CAST(:period.min AS DATE) AND CAST(:period.max AS DATE) AS in_range\n",
+        "  FROM usage\n",
+        ")\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-29d/d"
+              },
+              "max": {
+                "value": "now/d"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "environment",
+          "keyword": "environment",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "product",
+          "keyword": "product",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "cost_monthly",
+      "displayName": "Cost per month",
+      "queryLines": [
+        "WITH priced AS (\n",
+        "  SELECT\n",
+        "    u.usage_date,\n",
+        "    u.billing_origin_product AS product,\n",
+        "    u.sku_name,\n",
+        "    u.usage_unit,\n",
+        "    u.usage_quantity,\n",
+        "    u.usage_metadata.job_id AS job_id,\n",
+        "    u.usage_metadata.warehouse_id AS warehouse_id,\n",
+        "    u.custom_tags['project'] AS project_tag,\n",
+        "    COALESCE(u.custom_tags['environment'], 'shared') AS environment,\n",
+        "    COALESCE(CAST(p.pricing.default AS DOUBLE), 0.0) AS unit_price\n",
+        "  FROM system.billing.usage AS u\n",
+        "  LEFT JOIN system.billing.list_prices AS p\n",
+        "    ON u.sku_name = p.sku_name AND u.cloud = p.cloud AND u.usage_unit = p.usage_unit\n",
+        "    AND u.usage_start_time >= p.price_start_time\n",
+        "    AND (p.price_end_time IS NULL OR u.usage_start_time < p.price_end_time)\n",
+        "),\n",
+        "usage AS (\n",
+        "  SELECT\n",
+        "    usage_date,\n",
+        "    product,\n",
+        "    sku_name,\n",
+        "    usage_unit,\n",
+        "    usage_quantity,\n",
+        "    job_id,\n",
+        "    warehouse_id,\n",
+        "    project_tag,\n",
+        "    environment,\n",
+        "    unit_price,\n",
+        "    COALESCE(project_tag, CASE product\n",
+        "      WHEN 'SQL' THEN 'SQL warehouse (dashboards, Genie, ad-hoc)'\n",
+        "      WHEN 'DEFAULT_STORAGE' THEN 'Storage'\n",
+        "      WHEN 'GENIE' THEN 'Genie'\n",
+        "      WHEN 'PREDICTIVE_OPTIMIZATION' THEN 'Predictive optimization'\n",
+        "      WHEN 'NETWORKING' THEN 'Networking'\n",
+        "      WHEN 'INTERACTIVE' THEN 'Interactive compute'\n",
+        "      WHEN 'JOBS' THEN 'Jobs without a project tag'\n",
+        "      ELSE initcap(replace(product, '_', ' ')) END) AS project,\n",
+        "    usage_quantity * unit_price AS cost_usd\n",
+        "  FROM priced\n",
+        "  WHERE (size(:environment) = 0 OR array_contains(:environment, environment))\n",
+        "    AND (size(:product) = 0 OR array_contains(:product, product))\n",
+        ")\n",
+        "SELECT\n",
+        "  CAST(date_trunc('MONTH', usage_date) AS DATE) AS month,\n",
+        "  environment,\n",
+        "  SUM(cost_usd) AS cost_usd,\n",
+        "  SUM(IF(usage_unit = 'DBU', usage_quantity, 0)) AS dbu\n",
+        "FROM usage\n",
+        "GROUP BY 1, 2\n",
+        "ORDER BY 1, 2\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "environment",
+          "keyword": "environment",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "product",
+          "keyword": "product",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "cost_jobs",
+      "displayName": "Top 10 jobs by cost",
+      "queryLines": [
+        "WITH priced AS (\n",
+        "  SELECT\n",
+        "    u.usage_date,\n",
+        "    u.billing_origin_product AS product,\n",
+        "    u.sku_name,\n",
+        "    u.usage_unit,\n",
+        "    u.usage_quantity,\n",
+        "    u.usage_metadata.job_id AS job_id,\n",
+        "    u.usage_metadata.warehouse_id AS warehouse_id,\n",
+        "    u.custom_tags['project'] AS project_tag,\n",
+        "    COALESCE(u.custom_tags['environment'], 'shared') AS environment,\n",
+        "    COALESCE(CAST(p.pricing.default AS DOUBLE), 0.0) AS unit_price\n",
+        "  FROM system.billing.usage AS u\n",
+        "  LEFT JOIN system.billing.list_prices AS p\n",
+        "    ON u.sku_name = p.sku_name AND u.cloud = p.cloud AND u.usage_unit = p.usage_unit\n",
+        "    AND u.usage_start_time >= p.price_start_time\n",
+        "    AND (p.price_end_time IS NULL OR u.usage_start_time < p.price_end_time)\n",
+        "),\n",
+        "usage AS (\n",
+        "  SELECT\n",
+        "    usage_date,\n",
+        "    product,\n",
+        "    sku_name,\n",
+        "    usage_unit,\n",
+        "    usage_quantity,\n",
+        "    job_id,\n",
+        "    warehouse_id,\n",
+        "    project_tag,\n",
+        "    environment,\n",
+        "    unit_price,\n",
+        "    COALESCE(project_tag, CASE product\n",
+        "      WHEN 'SQL' THEN 'SQL warehouse (dashboards, Genie, ad-hoc)'\n",
+        "      WHEN 'DEFAULT_STORAGE' THEN 'Storage'\n",
+        "      WHEN 'GENIE' THEN 'Genie'\n",
+        "      WHEN 'PREDICTIVE_OPTIMIZATION' THEN 'Predictive optimization'\n",
+        "      WHEN 'NETWORKING' THEN 'Networking'\n",
+        "      WHEN 'INTERACTIVE' THEN 'Interactive compute'\n",
+        "      WHEN 'JOBS' THEN 'Jobs without a project tag'\n",
+        "      ELSE initcap(replace(product, '_', ' ')) END) AS project,\n",
+        "    usage_quantity * unit_price AS cost_usd\n",
+        "  FROM priced\n",
+        "  WHERE (size(:environment) = 0 OR array_contains(:environment, environment))\n",
+        "    AND (size(:product) = 0 OR array_contains(:product, product))\n",
+        "),\n",
+        "latest AS (\n",
+        "  SELECT job_id, name\n",
+        "  FROM system.lakeflow.jobs\n",
+        "  QUALIFY ROW_NUMBER() OVER (PARTITION BY job_id ORDER BY change_time DESC) = 1\n",
+        ")\n",
+        "SELECT\n",
+        "  concat(COALESCE(MAX(l.name), concat('job ', u.job_id)), ' (', MAX(u.project), ')') AS job,\n",
+        "  MAX(u.project) AS project,\n",
+        "  MAX(u.environment) AS environment,\n",
+        "  SUM(u.cost_usd) AS cost_usd,\n",
+        "  SUM(IF(u.usage_unit = 'DBU', u.usage_quantity, 0)) AS dbu\n",
+        "FROM usage AS u\n",
+        "LEFT JOIN latest AS l ON u.job_id = l.job_id\n",
+        "WHERE u.job_id IS NOT NULL\n",
+        "  AND u.usage_date BETWEEN CAST(:period.min AS DATE) AND CAST(:period.max AS DATE)\n",
+        "GROUP BY u.job_id\n",
+        "ORDER BY cost_usd DESC\n",
+        "LIMIT 10\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-29d/d"
+              },
+              "max": {
+                "value": "now/d"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "environment",
+          "keyword": "environment",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "product",
+          "keyword": "product",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "cost_warehouse",
+      "displayName": "SQL warehouse cost per day",
+      "queryLines": [
+        "WITH priced AS (\n",
+        "  SELECT\n",
+        "    u.usage_date,\n",
+        "    u.billing_origin_product AS product,\n",
+        "    u.sku_name,\n",
+        "    u.usage_unit,\n",
+        "    u.usage_quantity,\n",
+        "    u.usage_metadata.job_id AS job_id,\n",
+        "    u.usage_metadata.warehouse_id AS warehouse_id,\n",
+        "    u.custom_tags['project'] AS project_tag,\n",
+        "    COALESCE(u.custom_tags['environment'], 'shared') AS environment,\n",
+        "    COALESCE(CAST(p.pricing.default AS DOUBLE), 0.0) AS unit_price\n",
+        "  FROM system.billing.usage AS u\n",
+        "  LEFT JOIN system.billing.list_prices AS p\n",
+        "    ON u.sku_name = p.sku_name AND u.cloud = p.cloud AND u.usage_unit = p.usage_unit\n",
+        "    AND u.usage_start_time >= p.price_start_time\n",
+        "    AND (p.price_end_time IS NULL OR u.usage_start_time < p.price_end_time)\n",
+        "),\n",
+        "usage AS (\n",
+        "  SELECT\n",
+        "    usage_date,\n",
+        "    product,\n",
+        "    sku_name,\n",
+        "    usage_unit,\n",
+        "    usage_quantity,\n",
+        "    job_id,\n",
+        "    warehouse_id,\n",
+        "    project_tag,\n",
+        "    environment,\n",
+        "    unit_price,\n",
+        "    COALESCE(project_tag, CASE product\n",
+        "      WHEN 'SQL' THEN 'SQL warehouse (dashboards, Genie, ad-hoc)'\n",
+        "      WHEN 'DEFAULT_STORAGE' THEN 'Storage'\n",
+        "      WHEN 'GENIE' THEN 'Genie'\n",
+        "      WHEN 'PREDICTIVE_OPTIMIZATION' THEN 'Predictive optimization'\n",
+        "      WHEN 'NETWORKING' THEN 'Networking'\n",
+        "      WHEN 'INTERACTIVE' THEN 'Interactive compute'\n",
+        "      WHEN 'JOBS' THEN 'Jobs without a project tag'\n",
+        "      ELSE initcap(replace(product, '_', ' ')) END) AS project,\n",
+        "    usage_quantity * unit_price AS cost_usd\n",
+        "  FROM priced\n",
+        "  WHERE (size(:environment) = 0 OR array_contains(:environment, environment))\n",
+        "    AND (size(:product) = 0 OR array_contains(:product, product))\n",
+        "),\n",
+        "latest AS (\n",
+        "  SELECT warehouse_id, warehouse_name\n",
+        "  FROM system.compute.warehouses\n",
+        "  QUALIFY ROW_NUMBER() OVER (PARTITION BY warehouse_id ORDER BY change_time DESC) = 1\n",
+        ")\n",
+        "SELECT\n",
+        "  u.usage_date,\n",
+        "  COALESCE(l.warehouse_name, 'Other SQL usage') AS warehouse,\n",
+        "  SUM(u.cost_usd) AS cost_usd,\n",
+        "  SUM(IF(u.usage_unit = 'DBU', u.usage_quantity, 0)) AS dbu\n",
+        "FROM usage AS u\n",
+        "LEFT JOIN latest AS l ON u.warehouse_id = l.warehouse_id\n",
+        "WHERE u.product = 'SQL'\n",
+        "  AND u.usage_date BETWEEN CAST(:period.min AS DATE) AND CAST(:period.max AS DATE)\n",
+        "GROUP BY u.usage_date, COALESCE(l.warehouse_name, 'Other SQL usage')\n",
+        "ORDER BY u.usage_date, warehouse\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-29d/d"
+              },
+              "max": {
+                "value": "now/d"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "environment",
+          "keyword": "environment",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "product",
+          "keyword": "product",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "cost_filter_values",
+      "displayName": "Cost filter values",
+      "queryLines": [
+        "SELECT DISTINCT\n",
+        "  usage_date,\n",
+        "  COALESCE(custom_tags['environment'], 'shared') AS environment,\n",
+        "  billing_origin_product AS product\n",
+        "FROM system.billing.usage\n"
+      ]
+    },
+    {
+      "name": "cost_freshness",
+      "displayName": "Latest usage record",
+      "queryLines": [
+        "SELECT\n",
+        "  concat(date_format(MAX(usage_end_time), 'd MMM yyyy, HH:mm'), ' UTC') AS last_usage_label,\n",
+        "  ROUND((unix_timestamp(current_timestamp()) - unix_timestamp(MAX(usage_end_time))) / 3600, 1) AS hours_since_usage\n",
+        "FROM system.billing.usage\n"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "usage_cost",
+      "displayName": "Usage & cost",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "cost_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Usage & cost\n",
+                "\n",
+                "What the platform would cost on a paid plan: usage (DBU, DSU, GB) × list price. Free Edition is not billed. Usage without a project tag (SQL warehouse, storage, Genie, predictive optimization, networking) is *shared*. The filters below apply to this page.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "cost_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cost_freshness",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "hours_since_usage",
+                      "expression": "`hours_since_usage`"
+                    },
+                    {
+                      "name": "last_usage_label",
+                      "expression": "`last_usage_label`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_usage",
+                  "displayName": "Latest usage",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{last_usage_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Latest usage record",
+                "showDescription": true,
+                "description": "Arrives a few hours late"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "cost_filter_day",
+            "queries": [
+              {
+                "name": "cost_filter_day_values",
+                "query": {
+                  "datasetName": "cost_filter_values",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "usage_date",
+                      "expression": "`usage_date`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "cost_filter_day_cost_usage",
+                "query": {
+                  "datasetName": "cost_usage",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "cost_filter_day_cost_kpis",
+                "query": {
+                  "datasetName": "cost_kpis",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "cost_filter_day_cost_jobs",
+                "query": {
+                  "datasetName": "cost_jobs",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "cost_filter_day_cost_warehouse",
+                "query": {
+                  "datasetName": "cost_warehouse",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "usage_date",
+                    "displayName": "Day",
+                    "queryName": "cost_filter_day_values"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "cost_filter_day_cost_usage"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "cost_filter_day_cost_kpis"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "cost_filter_day_cost_jobs"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "cost_filter_day_cost_warehouse"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Day"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "range": {
+                    "dataType": "DATE",
+                    "min": {
+                      "value": "now-29d/d"
+                    },
+                    "max": {
+                      "value": "now/d"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "cost_filter_environment",
+            "queries": [
+              {
+                "name": "cost_filter_environment_values",
+                "query": {
+                  "datasetName": "cost_filter_values",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "cost_filter_environment_cost_usage",
+                "query": {
+                  "datasetName": "cost_usage",
+                  "parameters": [
+                    {
+                      "name": "environment",
+                      "keyword": "environment"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "cost_filter_environment_cost_kpis",
+                "query": {
+                  "datasetName": "cost_kpis",
+                  "parameters": [
+                    {
+                      "name": "environment",
+                      "keyword": "environment"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "cost_filter_environment_cost_monthly",
+                "query": {
+                  "datasetName": "cost_monthly",
+                  "parameters": [
+                    {
+                      "name": "environment",
+                      "keyword": "environment"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "cost_filter_environment_cost_jobs",
+                "query": {
+                  "datasetName": "cost_jobs",
+                  "parameters": [
+                    {
+                      "name": "environment",
+                      "keyword": "environment"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "cost_filter_environment_cost_warehouse",
+                "query": {
+                  "datasetName": "cost_warehouse",
+                  "parameters": [
+                    {
+                      "name": "environment",
+                      "keyword": "environment"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "environment",
+                    "displayName": "Environment",
+                    "queryName": "cost_filter_environment_values"
+                  },
+                  {
+                    "parameterName": "environment",
+                    "queryName": "cost_filter_environment_cost_usage"
+                  },
+                  {
+                    "parameterName": "environment",
+                    "queryName": "cost_filter_environment_cost_kpis"
+                  },
+                  {
+                    "parameterName": "environment",
+                    "queryName": "cost_filter_environment_cost_monthly"
+                  },
+                  {
+                    "parameterName": "environment",
+                    "queryName": "cost_filter_environment_cost_jobs"
+                  },
+                  {
+                    "parameterName": "environment",
+                    "queryName": "cost_filter_environment_cost_warehouse"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Environment"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "cost_filter_product",
+            "queries": [
+              {
+                "name": "cost_filter_product_values",
+                "query": {
+                  "datasetName": "cost_filter_values",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "product",
+                      "expression": "`product`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "cost_filter_product_cost_usage",
+                "query": {
+                  "datasetName": "cost_usage",
+                  "parameters": [
+                    {
+                      "name": "product",
+                      "keyword": "product"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "cost_filter_product_cost_kpis",
+                "query": {
+                  "datasetName": "cost_kpis",
+                  "parameters": [
+                    {
+                      "name": "product",
+                      "keyword": "product"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "cost_filter_product_cost_monthly",
+                "query": {
+                  "datasetName": "cost_monthly",
+                  "parameters": [
+                    {
+                      "name": "product",
+                      "keyword": "product"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "cost_filter_product_cost_jobs",
+                "query": {
+                  "datasetName": "cost_jobs",
+                  "parameters": [
+                    {
+                      "name": "product",
+                      "keyword": "product"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "cost_filter_product_cost_warehouse",
+                "query": {
+                  "datasetName": "cost_warehouse",
+                  "parameters": [
+                    {
+                      "name": "product",
+                      "keyword": "product"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "product",
+                    "displayName": "Product",
+                    "queryName": "cost_filter_product_values"
+                  },
+                  {
+                    "parameterName": "product",
+                    "queryName": "cost_filter_product_cost_usage"
+                  },
+                  {
+                    "parameterName": "product",
+                    "queryName": "cost_filter_product_cost_kpis"
+                  },
+                  {
+                    "parameterName": "product",
+                    "queryName": "cost_filter_product_cost_monthly"
+                  },
+                  {
+                    "parameterName": "product",
+                    "queryName": "cost_filter_product_cost_jobs"
+                  },
+                  {
+                    "parameterName": "product",
+                    "queryName": "cost_filter_product_cost_warehouse"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Product"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_cost_mtd",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cost_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`mtd_cost_usd`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Cost month to date",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Cost month to date",
+                "showDescription": true,
+                "description": "List-price equivalent in USD; Free Edition is not billed · ignores the day filter"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_cost_range",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cost_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`range_cost_usd`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Cost in range",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Cost in range",
+                "showDescription": true,
+                "description": "List-price equivalent in USD; Free Edition is not billed · selected days"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_dbu_range",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cost_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`range_dbu`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "DBU in range",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "DBU in range",
+                "showDescription": true,
+                "description": "Compute units used · storage (DSU) and network (GB) excluded"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_cost_per_day",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cost_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`avg_cost_per_day_usd`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Average cost per day",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Average cost per day",
+                "showDescription": true,
+                "description": "List-price equivalent in USD; Free Edition is not billed · selected days"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_projected_month",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cost_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`projected_month_usd`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Projected month-end cost",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Projected month-end cost",
+                "showDescription": true,
+                "description": "Month to date ÷ days elapsed × days in month"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_tagged_share",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cost_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`tagged_share`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Cost attributed to a project",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Cost attributed to a project",
+                "showDescription": true,
+                "description": "Jobs with a project tag · the rest is shared"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "sec_cost_where",
+            "multilineTextboxSpec": {
+              "lines": [
+                "#### Where the cost comes from\n",
+                "List-price equivalent in USD; Free Edition is not billed. Untagged usage (SQL warehouse, storage, Genie) is shared.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "chart_cost_daily",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cost_usage",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "usage_date",
+                      "expression": "`usage_date`"
+                    },
+                    {
+                      "name": "cost_usd",
+                      "expression": "SUM(`cost_usd`)"
+                    },
+                    {
+                      "name": "product",
+                      "expression": "`product`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "usage_date",
+                  "displayName": "Day",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "cost_usd",
+                  "displayName": "Cost (USD)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "product",
+                  "displayName": "Product",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Cost per day by product",
+                "showDescription": true,
+                "description": "List-price equivalent in USD; Free Edition is not billed · stacked"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "chart_cost_project",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cost_usage",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "project",
+                      "expression": "`project`"
+                    },
+                    {
+                      "name": "cost_usd",
+                      "expression": "SUM(`cost_usd`)"
+                    },
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "cost_usd",
+                  "displayName": "Cost (USD)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "project",
+                  "displayName": "Project",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "environment",
+                  "displayName": "Environment",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "prod",
+                        "color": "#2563EB"
+                      },
+                      {
+                        "value": "dev",
+                        "color": "#F47230"
+                      },
+                      {
+                        "value": "shared",
+                        "color": "#A3ADBB"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Cost per project, dev vs prod",
+                "showDescription": true,
+                "description": "List-price equivalent in USD; Free Edition is not billed · shared = untagged usage (SQL warehouse, storage, Genie) is shared"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 9,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "sec_cost_trend",
+            "multilineTextboxSpec": {
+              "lines": [
+                "#### Trend and jobs\n",
+                "Cost per month and the jobs that use the most.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "chart_cost_month",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cost_monthly",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "cost_usd",
+                      "expression": "SUM(`cost_usd`)"
+                    },
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "cost_usd",
+                  "displayName": "Cost (USD)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "environment",
+                  "displayName": "Environment",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "prod",
+                        "color": "#2563EB"
+                      },
+                      {
+                        "value": "dev",
+                        "color": "#F47230"
+                      },
+                      {
+                        "value": "shared",
+                        "color": "#A3ADBB"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Cost per month by environment",
+                "showDescription": true,
+                "description": "List-price equivalent in USD; Free Edition is not billed · all months, current month is month to date · day filter doesn't apply"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 16,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "chart_top_jobs",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cost_jobs",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "job",
+                      "expression": "`job`"
+                    },
+                    {
+                      "name": "cost_usd",
+                      "expression": "`cost_usd`"
+                    },
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "cost_usd",
+                  "displayName": "Cost (USD)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "job",
+                  "displayName": "Job (project)",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "environment",
+                  "displayName": "Environment",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "prod",
+                        "color": "#2563EB"
+                      },
+                      {
+                        "value": "dev",
+                        "color": "#F47230"
+                      },
+                      {
+                        "value": "shared",
+                        "color": "#A3ADBB"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Top 10 jobs by cost",
+                "showDescription": true,
+                "description": "List-price equivalent in USD; Free Edition is not billed · job name from system.lakeflow.jobs, project in brackets"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 16,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "sec_cost_warehouse",
+            "multilineTextboxSpec": {
+              "lines": [
+                "#### SQL warehouse\n",
+                "Dashboards, Genie and ad-hoc queries run on the SQL warehouse; it carries no project tag, so its cost is shared.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 22,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "chart_cost_warehouse",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cost_warehouse",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "usage_date",
+                      "expression": "`usage_date`"
+                    },
+                    {
+                      "name": "cost_usd",
+                      "expression": "SUM(`cost_usd`)"
+                    },
+                    {
+                      "name": "warehouse",
+                      "expression": "`warehouse`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "usage_date",
+                  "displayName": "Day",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "cost_usd",
+                  "displayName": "Cost (USD)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "warehouse",
+                  "displayName": "Warehouse",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "SQL warehouse cost per day, by warehouse",
+                "showDescription": true,
+                "description": "List-price equivalent in USD; Free Edition is not billed · shared"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 23,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "cost_guide",
+            "multilineTextboxSpec": {
+              "lines": [
+                "#### Reading this page\n",
+                "\n",
+                "- **Free Edition is not billed.** The USD figures are what the same usage would cost at Databricks list prices on a paid plan.\n",
+                "- **Shared** = no project tag: SQL warehouse, storage, Genie, predictive optimization, networking. **dev** / **prod** = jobs tagged by their bundle.\n",
+                "- **Daily limit:** when the daily compute quota is used up, jobs and the SQL warehouse stop until the next day. Check this page before a big DEV run.\n",
+                "- Usage arrives a few hours late, so today is incomplete.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 23,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "sec_cost_detail",
+            "multilineTextboxSpec": {
+              "lines": [
+                "#### Detail\n",
+                "List-price equivalent in USD; Free Edition is not billed. One row per day, SKU and project.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 29,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "table_cost_detail",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cost_usage",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "usage_date",
+                      "expression": "`usage_date`"
+                    },
+                    {
+                      "name": "product",
+                      "expression": "`product`"
+                    },
+                    {
+                      "name": "sku_name",
+                      "expression": "`sku_name`"
+                    },
+                    {
+                      "name": "project",
+                      "expression": "`project`"
+                    },
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    },
+                    {
+                      "name": "quantity",
+                      "expression": "`quantity`"
+                    },
+                    {
+                      "name": "usage_unit",
+                      "expression": "`usage_unit`"
+                    },
+                    {
+                      "name": "unit_price_label",
+                      "expression": "`unit_price_label`"
+                    },
+                    {
+                      "name": "cost_usd",
+                      "expression": "`cost_usd`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "usage_date",
+                    "displayName": "Day"
+                  },
+                  {
+                    "fieldName": "product",
+                    "displayName": "Product"
+                  },
+                  {
+                    "fieldName": "sku_name",
+                    "displayName": "SKU"
+                  },
+                  {
+                    "fieldName": "project",
+                    "displayName": "Project"
+                  },
+                  {
+                    "fieldName": "environment",
+                    "displayName": "Environment"
+                  },
+                  {
+                    "fieldName": "quantity",
+                    "displayName": "Quantity",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 2
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "usage_unit",
+                    "displayName": "Unit"
+                  },
+                  {
+                    "fieldName": "unit_price_label",
+                    "displayName": "Unit price (USD)",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "free"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#A3ADBB"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "cost_usd",
+                    "displayName": "Cost (USD)",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Usage and cost per day, SKU and project",
+                "showDescription": true,
+                "description": "List-price equivalent in USD; Free Edition is not billed · newest day first, then highest cost · unit price = list price per unit"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 30,
+            "width": 12,
+            "height": 7
+          }
+        }
+      ]
+    },
+    {
+      "name": "access",
+      "displayName": "Access & usage",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "access_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Access & usage\n",
+                "\n",
+                "Who may see PROD data (ABAC access table), who changed it, and who opens which dashboard. Admins only.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "access_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "freshness",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "hours_since_run",
+                      "expression": "`hours_since_run`"
+                    },
+                    {
+                      "name": "last_run_label",
+                      "expression": "`last_run_label`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_run",
+                  "displayName": "Last ingestion",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{last_run_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last ingestion",
+                "showDescription": true,
+                "description": "Daily 06:00 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "acc_filter_day",
+            "queries": [
+              {
+                "name": "acc_filter_day_usage_daily",
+                "query": {
+                  "datasetName": "usage_daily",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "view_date",
+                      "expression": "`view_date`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "acc_filter_day_usage_by_user",
+                "query": {
+                  "datasetName": "usage_by_user",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "view_date",
+                      "expression": "`view_date`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "view_date",
+                    "displayName": "Day",
+                    "queryName": "acc_filter_day_usage_daily"
+                  },
+                  {
+                    "fieldName": "view_date",
+                    "displayName": "Day",
+                    "queryName": "acc_filter_day_usage_by_user"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Day"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "range": {
+                    "dataType": "DATE",
+                    "min": {
+                      "value": "now-13d/d"
+                    },
+                    "max": {
+                      "value": "now/d"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "acc_filter_dashboard",
+            "queries": [
+              {
+                "name": "acc_filter_dashboard_usage_daily",
+                "query": {
+                  "datasetName": "usage_daily",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "dashboard",
+                      "expression": "`dashboard`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "acc_filter_dashboard_usage_by_user",
+                "query": {
+                  "datasetName": "usage_by_user",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "dashboard",
+                      "expression": "`dashboard`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "dashboard",
+                    "displayName": "Dashboard",
+                    "queryName": "acc_filter_dashboard_usage_daily"
+                  },
+                  {
+                    "fieldName": "dashboard",
+                    "displayName": "Dashboard",
+                    "queryName": "acc_filter_dashboard_usage_by_user"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Dashboard"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_users_access",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "access_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`users_with_access`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Users with access",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Users with access",
+                "showDescription": true,
+                "description": "Rows in governance.user_access · others see nothing"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_users_costs",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "access_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`users_with_costs`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "See costs",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "See costs",
+                "showDescription": true,
+                "description": "can_see_cost = true · COGS and margins visible"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_users_all",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "access_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`users_all_regions`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "All regions",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "All regions",
+                "showDescription": true,
+                "description": "region = * · every store"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_views_30d",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`views_30d`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Dashboard views",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Dashboard views",
+                "showDescription": true,
+                "description": "Last 30 days · published dashboards opened"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_viewers_30d",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`viewers_30d`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Active viewers",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Active viewers",
+                "showDescription": true,
+                "description": "Last 30 days · distinct users"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_dashboards_30d",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage_kpis",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(`dashboards_30d`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "displayName": "Dashboards used",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Dashboards used",
+                "showDescription": true,
+                "description": "Last 30 days · of this environment"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 4,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "sec_access",
+            "multilineTextboxSpec": {
+              "lines": [
+                "#### Access\n",
+                "Rows in the access table and every change to it. Edit it with SQL: docs/runbook.md → Grant or revoke data access.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "table_access",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "access_list",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "user_email",
+                      "expression": "`user_email`"
+                    },
+                    {
+                      "name": "region_label",
+                      "expression": "`region_label`"
+                    },
+                    {
+                      "name": "sees_costs",
+                      "expression": "`sees_costs`"
+                    },
+                    {
+                      "name": "note",
+                      "expression": "`note`"
+                    },
+                    {
+                      "name": "granted_at",
+                      "expression": "`granted_at`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "user_email",
+                    "displayName": "User"
+                  },
+                  {
+                    "fieldName": "region_label",
+                    "displayName": "Region"
+                  },
+                  {
+                    "fieldName": "sees_costs",
+                    "displayName": "Sees costs",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "Yes"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#F2A600"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "No"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#A3ADBB"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "note",
+                    "displayName": "Note"
+                  },
+                  {
+                    "fieldName": "granted_at",
+                    "displayName": "Granted (UTC)"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Access table",
+                "showDescription": true,
+                "description": "Current state · latest view, not filtered · one row per user and region"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 5,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "table_access_changes",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "access_changes",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "changed_at",
+                      "expression": "`changed_at`"
+                    },
+                    {
+                      "name": "changed_by",
+                      "expression": "`changed_by`"
+                    },
+                    {
+                      "name": "change_type",
+                      "expression": "`change_type`"
+                    },
+                    {
+                      "name": "statement",
+                      "expression": "`statement`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "changed_at",
+                    "displayName": "When (UTC)"
+                  },
+                  {
+                    "fieldName": "changed_by",
+                    "displayName": "By"
+                  },
+                  {
+                    "fieldName": "change_type",
+                    "displayName": "Change",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "INSERT"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "UPDATE"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#F2A600"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "DELETE"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "MERGE"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#2563EB"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "statement",
+                    "displayName": "Statement"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Access changes",
+                "showDescription": true,
+                "description": "INSERT / UPDATE / DELETE on the access table, from system.query.history · newest first"
+              }
+            }
+          },
+          "position": {
+            "x": 5,
+            "y": 9,
+            "width": 7,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "sec_usage",
+            "multilineTextboxSpec": {
+              "lines": [
+                "#### Dashboard usage\n",
+                "Who opens which published dashboard, from system.access.audit (last 90 days).\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "chart_usage_daily",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage_daily",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "view_date",
+                      "expression": "`view_date`"
+                    },
+                    {
+                      "name": "views",
+                      "expression": "`views`"
+                    },
+                    {
+                      "name": "dashboard",
+                      "expression": "`dashboard`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "view_date",
+                  "displayName": "Day",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "views",
+                  "displayName": "Views",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "dashboard",
+                  "displayName": "Dashboard",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Views per day",
+                "showDescription": true,
+                "description": "Published dashboard opened · per dashboard"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 16,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "table_usage_by_user",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage_by_user",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "dashboard",
+                      "expression": "`dashboard`"
+                    },
+                    {
+                      "name": "user_email",
+                      "expression": "`user_email`"
+                    },
+                    {
+                      "name": "view_date",
+                      "expression": "`view_date`"
+                    },
+                    {
+                      "name": "views",
+                      "expression": "`views`"
+                    },
+                    {
+                      "name": "last_viewed",
+                      "expression": "`last_viewed`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "dashboard",
+                    "displayName": "Dashboard"
+                  },
+                  {
+                    "fieldName": "user_email",
+                    "displayName": "User"
+                  },
+                  {
+                    "fieldName": "view_date",
+                    "displayName": "Day"
+                  },
+                  {
+                    "fieldName": "views",
+                    "displayName": "Views",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "last_viewed",
+                    "displayName": "Last opened (UTC)"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Views per user and day",
+                "showDescription": true,
+                "description": "Who opened which dashboard"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 16,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "access_guide",
+            "multilineTextboxSpec": {
+              "lines": [
+                "#### Using the dashboards\n",
+                "\n",
+                "- **Sales & Store Performance** is for business users: pick a month, region or store at the top of a page; KPI cards show this year, last year and the change. What you see depends on your access: only your regions, and costs and margins only if you may see them.\n",
+                "- **Platform Ops** is for the data team: *Ingestion* (are the loads on time?), *Data quality* (are the rules passing?), *About* (definitions).\n",
+                "- **Platform Usage & Governance** (this dashboard) is for admins: *Usage & cost* (what the platform would cost, who uses most) and *Access & usage* (who may see what, who uses what).\n",
+                "- **No data?** You are not in the access table yet: ask the data owner. Filters apply to their own page only.\n",
+                "- **Alerts** email the data team when a table is stale or failed, a quality rule fails in silver or gold, or a load is unusually big or empty.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 22,
+            "width": 12,
+            "height": 5
+          }
+        }
+      ]
+    },
+    {
+      "name": "about",
+      "displayName": "About",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "about_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## About this dashboard\n",
+                "\n",
+                "Who uses the platform, what it would cost and who may see what. For admins only.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "about_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cost_freshness",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "hours_since_usage",
+                      "expression": "`hours_since_usage`"
+                    },
+                    {
+                      "name": "last_usage_label",
+                      "expression": "`last_usage_label`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_usage",
+                  "displayName": "Latest usage",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{last_usage_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Latest usage record",
+                "showDescription": true,
+                "description": "Arrives a few hours late"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "about_purpose",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Purpose and sources\n",
+                "\n",
+                "Platform Usage & Governance answers three questions: what the platform would cost (list-price equivalent), who may see what, and who uses which dashboard. Business users do not see it: the `ops` schema is not granted to viewers.\n",
+                "\n",
+                "- `system.billing.usage` and `system.billing.list_prices`: usage and prices (Usage & cost).\n",
+                "- `system.lakeflow.jobs` and `system.compute.warehouses`: job and warehouse names.\n",
+                "- `governance.user_access`: the access table that drives row and column rules.\n",
+                "- `system.access.audit` and `system.query.history`: dashboard views and access-table changes.\n",
+                "- `ops.dashboards`: which dashboard id is which dashboard (refreshed by every deploy).\n",
+                "- Filters sit at the top of each page and apply to that page only. Times are UTC.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "about_usage_cost",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Usage & cost\n",
+                "\n",
+                "- **Sources:** `system.billing.usage` (what was used), `system.billing.list_prices` (price per unit), `system.lakeflow.jobs` (job names) and `system.compute.warehouses` (warehouse names). `system.billing.cost` is not available here.\n",
+                "- **Price join:** cost (USD) = usage quantity × list price, matched on SKU, cloud and unit, and on the price valid when the usage started. SKUs without a list price (`GENIE_FREE_USAGE`) count as 0 USD and show as *free*. Compute is in DBU, storage in DSU, network in GB.\n",
+                "- **Free Edition is not billed.** The page shows the list-price equivalent, so you can see what the platform would cost on a paid plan and which project and environment uses the most. Real prices differ by contract.\n",
+                "- **Shared** = no project tag: SQL warehouse (dashboards, Genie, ad-hoc), storage, Genie, predictive optimization and networking. Jobs carry `project` and `environment` tags from their bundle, so they are dev or prod.\n",
+                "- **Projected month-end cost** = month to date ÷ days elapsed × days in the month.\n",
+                "- **Daily limit:** Free Edition gives a daily compute quota. When it is used up, jobs and warehouses stop until the next day. Use this page to pace DEV runs.\n",
+                "- Usage arrives a few hours late and history starts on 22 Nov 2026.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 6,
+            "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "about_access_usage",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Access & usage\n",
+                "\n",
+                "- **Access:** `governance.user_access` lists who sees which regions, and whether they may see costs. Every INSERT / UPDATE / DELETE / MERGE on it is listed from `system.query.history`, which keeps a limited window (the Delta history of the table keeps the rest).\n",
+                "- **Dashboard views** count `getPublishedDashboard` events in `system.access.audit` for this environment's published dashboards, last 90 days. Opening a dashboard in edit mode or through the API is not counted.\n",
+                "- **Users with access / who see costs / with all regions** are counted from the access table.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 7,
+            "width": 6,
+            "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "about_owner",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Owner & support\n",
+                "\n",
+                "- **Owner:** kurnivan-ny\n",
+                "- **Code, change history and issues:** [github.com/kurnivan-ny/databricks-platform](https://github.com/kurnivan-ny/databricks-platform)\n",
+                "- **Something failed or looks wrong?** [Open a GitHub issue](https://github.com/kurnivan-ny/databricks-platform/issues/new) with the table, the run time and a screenshot.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 16,
+            "width": 12,
+            "height": 2
+          }
+        }
+      ]
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#EEF2F7",
+        "dark": "#0B1220"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#111A2E"
+      },
+      "widgetBorderColor": {
+        "light": "#FFFFFF",
+        "dark": "#111A2E"
+      },
+      "fontColor": {
+        "light": "#0F172A",
+        "dark": "#E2E8F0"
+      },
+      "selectionColor": {
+        "light": "#2563EB",
+        "dark": "#60A5FA"
+      },
+      "visualizationColors": [
+        "#2563EB",
+        "#F47230",
+        "#00B894",
+        "#F2A600",
+        "#EE7FAC",
+        "#008A17",
+        "#6A4CE2",
+        "#EC4647"
+      ],
+      "widgetHeaderAlignment": "LEFT",
+      "fontFamily": "Inter",
+      "widgetCornerRadius": 12
+    }
+  }
+}

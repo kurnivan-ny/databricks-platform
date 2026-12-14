@@ -1,10 +1,18 @@
-# Platform Ops dashboard. Its SQL datasets use bare table names (ingestion_runs, ...),
-# resolved against dataset_catalog / dataset_schema, so the template needs no tokens.
+# Platform Ops (ingestion, data quality) and Platform Usage & Governance (usage and cost,
+# access) dashboards. Their SQL datasets use bare table names (ingestion_runs, ...),
+# resolved against dataset_catalog / dataset_schema, so the templates need no tokens.
 resources:
   dashboards:
     platform_ops:
       display_name: "${var.name_prefix}Platform Ops"
       file_path: ../.build/dashboards/platform_ops.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      dataset_schema: ${var.ops_schema}
+      embed_credentials: false
+    platform_usage:
+      display_name: "${var.name_prefix}Platform Usage & Governance"
+      file_path: ../.build/dashboards/platform_usage.lvdash.json
       warehouse_id: ${var.warehouse_id}
       dataset_catalog: ${var.catalog}
       dataset_schema: ${var.ops_schema}

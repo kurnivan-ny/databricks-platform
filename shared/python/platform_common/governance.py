@@ -17,7 +17,7 @@ table, functions, policies, and only then the read grants, so data is never read
 without its policies.
 
 With ``enforce=False`` (DEV) the policies are dropped and nothing is granted; the access
-table is still created (empty) so the Platform Ops access page has something to read.
+table is still created (empty) so the Platform Usage & Governance access page has something to read.
 """
 
 from __future__ import annotations
@@ -220,7 +220,7 @@ def apply(
             run.append(statement)
 
     if not enforce:
-        # The (empty) access table still exists, so the Platform Ops access page works.
+        # The (empty) access table still exists, so the access page has something to read.
         execute([access_table_sql(settings)])
         shown = spark.sql(f"SHOW POLICIES ON CATALOG {qualified_name(settings.catalog)}")
         execute(drop_policy_sql(settings, (str(row[0]) for row in shown.collect())))

@@ -15,8 +15,13 @@ How to read the business dashboards, and how to change them. Five minutes.
 | **Customer & Loyalty** (`crm`) | Who are our members, what share of sales do they make, how do campaigns and customer service perform? | Overview · Members & loyalty · Campaigns · Customer service · About |
 | **Demand Forecast** (`forecasting`) | How many units will stores sell in the next weeks, and how good was the forecast? | Overview · Next weeks · About |
 
-In DEV the names start with `[dev] `. The *Platform Ops* dashboard (ingestion, data quality,
-access) is for the platform team; see [Platform Ops](../projects/platform_ops/README.md).
+In DEV the names start with `[dev] `. Two admin dashboards are for the platform team only (the
+`ops` schema is not granted to viewers); see [Platform Ops](../projects/platform_ops/README.md):
+
+| Dashboard | Question | Pages |
+|---|---|---|
+| **Platform Ops** | Are the loads on time and the data rules passing? | Ingestion · Data quality · About |
+| **Platform Usage & Governance** | What would the platform cost, who may see what, who uses what? | Usage & cost · Access & usage · About |
 
 ## Read a page
 

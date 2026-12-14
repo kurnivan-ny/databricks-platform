@@ -1,12 +1,21 @@
 # platform_ops project
 
-The **Platform Ops** dashboard (`[dev] Platform Ops` in dev) over the shared `ops` schema of
-each catalog, its **SQL alerts** and a weekly **retention** job. The ops tables are written
-by every project's ingestion task (`platform_common.ingestion`) and data-quality task
-(`platform_common.dq`); `ops.dashboards` is refreshed by every deploy
-(`scripts/register_dashboards.py`). Admins only: the `ops` schema is not granted to viewers.
+Two admin dashboards over the shared `ops` schema of each catalog, **SQL alerts** and a
+weekly **retention** job:
+
+* **Platform Ops** (`[dev] Platform Ops` in dev): daily operations, ingestion and data quality.
+* **Platform Usage & Governance** (`[dev] Platform Usage & Governance` in dev): what the
+  platform would cost, who may see what and who uses which dashboard. More pages are planned.
+
+The ops tables are written by every project's ingestion task (`platform_common.ingestion`) and
+data-quality task (`platform_common.dq`); `ops.dashboards` is refreshed by every deploy
+(`scripts/register_dashboards.py`, one row per dashboard resource). Both dashboards are admins
+only: the `ops` schema is not granted to viewers, and the bundle sets no extra dashboard
+permissions. Both use the same theme as the business dashboards.
 
 ## Pages
+
+### Platform Ops
 
 Each page has its own filter row (page-level filters, no global filter page). Widgets that
 show the latest state or full history ignore the day filter and say so in their subtitle.
@@ -35,6 +44,21 @@ show the latest state or full history ignore the day filter and say so in their 
     with the most issues.
   * *Investigation:* rule failure history (most frequent first), checks that could not run
     (ERROR, kept apart from data failures), sample failing rows.
+* **About**: data status, how to read it, load types, ops tables, DQX, lineage, owner,
+  metric definitions and the dimension mapping.
+
+### Platform Usage & Governance
+
+Same filter rules: one filter row per page. Admins only.
+
+* **Usage & cost**: filters day (default last 30 days), environment (dev / prod / shared),
+  product. Shows what the platform would cost on a paid plan: Free Edition is not billed.
+  * KPI cards: cost month to date, cost in the range, DBU in the range, average cost per day,
+    projected month-end cost, share of cost attributed to a project.
+  * *Where the cost comes from:* cost per day by product; cost per project split dev / prod.
+  * *Trend and jobs:* cost per month by environment; top 10 jobs by cost.
+  * *SQL warehouse:* cost per day by warehouse, and how to read the page.
+  * *Detail:* day, product, SKU, project, environment, quantity, unit, unit price and cost.
 * **Access & usage**: filters day, dashboard.
   * KPI cards: users with access, users who see costs, users with all regions, dashboard
     views, active viewers and dashboards used (last 30 days).
@@ -43,8 +67,9 @@ show the latest state or full history ignore the day filter and say so in their 
   * *Dashboard usage*: published dashboards opened per day and per user, from
     `system.access.audit` joined to `ops.dashboards` (last 90 days).
   * *Using the dashboards*: a short guide for business users and the data team.
-* **About**: data status, how to read it, load types, ops tables, DQX, lineage, owner,
-  metric definitions and the dimension mapping.
+* **About**: purpose, sources (`system.billing.*`, `system.lakeflow.jobs`,
+  `system.compute.warehouses`, `system.access.audit`, `system.query.history`,
+  `governance.user_access`, `ops.dashboards`), how usage and cost and access are computed, owner.
 
 ## Alerts
 
@@ -71,7 +96,9 @@ the files, so the job runs no OPTIMIZE or VACUUM. Run it by hand with
 
 ## Metric definitions
 
-Measured = written by the jobs. Derived = computed by the dashboard SQL.
+Measured = written by the jobs or read from system tables. Derived = computed by the dashboard SQL.
+
+### Platform Ops
 
 | Metric | Type | Definition |
 |---|---|---|
@@ -90,12 +117,23 @@ Measured = written by the jobs. Derived = computed by the dashboard SQL.
 | Rule status | measured | PASS no failing rows, WARN warn rule failing, FAIL error rule failing, ERROR check could not run |
 | Rules passing | derived | rules with status PASS / rules (latest result per rule) |
 | Times failed | derived | checks of a rule with status FAIL or WARN (ERROR counted separately) |
+
+### Platform Usage & Governance
+
+| Metric | Type | Definition |
+|---|---|---|
 | Dashboard views | measured | `getPublishedDashboard` events in `system.access.audit` for this environment's dashboards |
+| List-price cost (USD) | derived | usage quantity × `system.billing.list_prices` default price, matched on SKU, cloud, unit and the price valid at `usage_start_time`; SKUs without a price (`GENIE_FREE_USAGE`) = 0 USD, shown as "free" |
+| Shared | derived | usage without a `project` tag: SQL warehouse, storage, Genie, predictive optimization, networking, untagged jobs. Tagged jobs are dev or prod (`environment` tag) |
+| Projected month-end cost | derived | month-to-date cost ÷ days elapsed × days in the month |
+| Cost attributed to a project | derived | cost of rows with a `project` tag ÷ total cost in the range |
 | Access changes | measured | finished INSERT / UPDATE / DELETE / MERGE statements on `<catalog>.governance.user_access` in `system.query.history` |
 
 Times are UTC everywhere.
 
 ## Limitations
+
+### Platform Ops
 
 * **Thresholds are fixed in the dashboard SQL**: 26 h freshness, 3× / ⅓ volume, 2× + 10 s
   duration. Change them in the dataset SQL of `dashboards/platform_ops.lvdash.json` and the
@@ -109,12 +147,23 @@ Times are UTC everywhere.
 * **Old `dq_results` rows** (before dimensions) have no dimension; the dashboard shows the
   rule's current dimension instead.
 
+### Platform Usage & Governance
+
 * **Usage counts published views only.** Opening a dashboard in edit mode or through the
   API is not counted. `system.query.history` keeps a limited window, so old access changes
   disappear from the page (Delta history of the table keeps them).
+* **List price is not what you would pay.** Contracts, discounts and committed use change the
+  real price; the USD figures are a list-price equivalent. Free Edition is not billed at all.
+* **`system.billing.cost` is not provisioned** on this workspace (Delta Sharing), so the page
+  prices `system.billing.usage` itself with `system.billing.list_prices`.
+* **Usage arrives a few hours late**: today is incomplete, and the projection uses days elapsed
+  including today. History starts on 22 Nov 2026.
+* **Free Edition daily limit.** When the daily compute quota is used up, jobs and warehouses
+  stop until the next day. The page helps pace DEV runs; it does not show the quota itself.
 
 CI deploys this project after the others (`scripts/changed_projects.py`), so the dashboard is
 verified after the project jobs have written the ops tables.
 
-Edit the dashboard in dev, then capture it with
-`bash scripts/bundle.sh platform_ops dev capture-dashboard platform_ops`.
+Edit a dashboard in dev, then capture it with
+`bash scripts/bundle.sh platform_ops dev capture-dashboard platform_ops` (or
+`platform_usage`). The resource key is the file name without `.lvdash.json`.

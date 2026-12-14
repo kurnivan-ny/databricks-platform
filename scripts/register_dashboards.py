@@ -1,7 +1,8 @@
 """Record the deployed dashboards of a bundle target in ``<catalog>.<ops>.dashboards``.
 
-``system.access.audit`` logs dashboard views by id only; the Platform Ops *Access & usage*
-page joins this table to show names. Run by ``scripts/bundle.sh <project> <t> deploy``.
+``system.access.audit`` logs dashboard views by id only; the Platform Usage & Governance
+*Access & usage* page joins this table to show names. Run by
+``scripts/bundle.sh <project> <t> deploy``.
 
 Usage: python scripts/register_dashboards.py --project-dir projects/sales --target dev
 """
