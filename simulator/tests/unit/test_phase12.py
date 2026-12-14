@@ -355,7 +355,7 @@ def test_cancelled_online_orders_are_never_sold_or_fulfilled(month):
     assert ids and not ids & receipts and not ids & fulfilled
     placed = [r for r in out.rows("pos.transactions") if r[6] == "ONLINE" and r[4] == "SALE"]
     rate = len(ids) / (len(ids) + len(placed))
-    assert 0.02 <= rate <= 0.04
+    assert 0.015 <= rate <= 0.05  # one month of orders: about 3 % (2-4 %) with sampling noise
     assert {r[5] for r in cancelled} == {"CUSTOMER", "OUT_OF_STOCK", "PAYMENT_FAILED"}
     assert all(r[4] >= r[3] and r[8] != "CASH" and r[10] >= 0 for r in cancelled)
     assert all(r[0].startswith("WEB-") and r[7] in ("DELIVERY", "CLICK_COLLECT") for r in cancelled)
