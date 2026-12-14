@@ -15,7 +15,7 @@ import math
 from datetime import datetime, time, timedelta
 
 from simulator import reference as ref
-from simulator import schedule
+from simulator import schedule, terms
 from simulator.demand import expected_dc_daily_units
 from simulator.model import DayContext
 from simulator.scm import PO_STEPS, PoLine, PurchaseOrder, plan_purchase
@@ -97,6 +97,9 @@ def _advance(ctx: DayContext, po: PurchaseOrder) -> None:
             for line in po.lines:
                 if line.received:
                     ledger.receive(po.dc_id, line.product_id, line.received, "DC_RECEIPT", po.po_id)
+                    ctx.world.add_purchase(
+                        po.supplier_id, line.product_id, ts.date(), line.received
+                    )  # purchases at cost feed the volume rebate
                     brand = ref.PRODUCT_BY_ID[line.product_id].brand_id
                     key = (po.dc_id, "INBOUND", brand)
                     ctx.data.dc_units[key] = ctx.data.dc_units.get(key, 0) + line.received
@@ -118,5 +121,6 @@ def _write(ctx: DayContext, po: PurchaseOrder) -> None:
             "scm.po_lines",
             (po.po_id, line.line_no, line.product_id, line.ordered,
              line.checked if 7 in done else None, line.received if 8 in done else None,
-             plan[8].replace(microsecond=0) if 8 in done else None),
+             plan[8].replace(microsecond=0) if 8 in done else None,
+             terms.purchase_type(line.product_id)),
         )  # fmt: skip

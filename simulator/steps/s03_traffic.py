@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from simulator import campaigns, people, schedule
+from simulator import campaigns, holidays, people, schedule
 from simulator import reference as ref
 from simulator.config import WEB_SESSIONS_PER_DAY
 from simulator.demand import ONLINE_GROWTH
@@ -33,6 +33,8 @@ def _store_traffic(ctx: DayContext) -> None:
     for store in ref.STORES:
         mean = schedule.traffic_mean(store, ctx.day)
         if not mean:
+            if schedule.store_open(store, ctx.day):  # closed for a holiday: a row with 0 visitors
+                ctx.out.upsert("pos.store_traffic", (store.store_id, ctx.day, 0))
             continue
         rng = ctx.rng(3, "traffic", store.store_id)
         visitors = max(0, round(rng.gauss(mean, mean * TRAFFIC_NOISE)))
@@ -45,7 +47,9 @@ def _store_traffic(ctx: DayContext) -> None:
 def _web_traffic(ctx: DayContext) -> None:
     rng = ctx.rng(3, "web")
     years = (ctx.day - schedule.START_DATE).days / 365.25
-    total = WEB_SESSIONS_PER_DAY * (1 + ONLINE_GROWTH) ** years * schedule.seasonality(ctx.day)
+    total = (
+        WEB_SESSIONS_PER_DAY * (1 + ONLINE_GROWTH) ** years * schedule.online_seasonality(ctx.day)
+    )
     total *= rng.gauss(1.0, 0.06)
     promo_effect = 1 + 0.05 * min(3, len(ctx.world.promo_index(ctx.day)))
     orders = 0.0
@@ -54,7 +58,10 @@ def _web_traffic(ctx: DayContext) -> None:
         views = round(sessions * rng.uniform(4.5, 7.0))
         carts = round(sessions * rng.uniform(0.06, 0.09))
         ctx.data.web[source] = (sessions, views, carts)
-        orders += sessions * conversion * promo_effect * rng.gauss(1.0, 0.05)
+        orders += (
+            sessions * conversion * promo_effect * holidays.online_conversion(ctx.day)
+            * rng.gauss(1.0, 0.05)
+        )  # fmt: skip
         f = ctx.fraction
         ctx.out.upsert(
             "pos.web_traffic",
@@ -70,10 +77,12 @@ def _members(ctx: DayContext) -> None:
         campaign = campaigns.campaign_on(day - timedelta(days=back))
         if campaign:
             boosted.update(campaigns.recipients(campaign))
-    open_stores = [s for s in ref.STORES if schedule.store_open(s, day)]
+    open_stores = [s for s in ref.STORES if schedule.store_trading(s, day)]
     weights = [s.base_traffic for s in open_stores]
     rng = ctx.rng(3, "members")
-    daily = schedule.seasonality(day) / SEASONALITY_NORM / 365.0
+    # members shop in store and online: the day's effect is a blend of the two
+    effect = 0.7 * holidays.store_factor(day) + 0.3 * holidays.online_factor(day)
+    daily = schedule.seasonality(day) * effect / SEASONALITY_NORM / 365.0
     for m in people.members():
         u = rng.random()
         if not m.active(day):
@@ -85,7 +94,9 @@ def _members(ctx: DayContext) -> None:
             ctx.data.online_members.append(m.customer_id)
             continue
         home = ref.STORE_BY_ID[m.home_store_id]
-        if schedule.store_open(home, day) and rng.random() < HOME_STORE_SHARE:
+        if not open_stores:  # every store is closed: the visit does not happen
+            continue
+        if schedule.store_trading(home, day) and rng.random() < HOME_STORE_SHARE:
             store = home
         else:
             store = rng.choices(open_stores, weights=weights)[0]

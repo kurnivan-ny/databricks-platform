@@ -7,11 +7,16 @@ arrival delay (stage 10), the store goods receipt ``RECEIPT`` (stage 11, ``sourc
 with occasional shortage, damage, over-delivery or mismatch recorded in ``scm.store_feedback``,
 and the proof of delivery a day or two later (stage 12). ``scm.delivery_orders`` and ``do_lines``
 are updated as the quantities become known.
+
+Phase 12: when a day is over, the orders issued that day are put on trucks (``simulator.trucks``:
+``scm.truck_trips`` and ``scm.truck_trip_stops``, one trip per DC, day and transporter or more
+if the load does not fit one vehicle).
 """
 
 from __future__ import annotations
 
 from simulator import reference as ref
+from simulator import trucks
 from simulator.model import DayContext
 from simulator.rng import make_rng
 from simulator.scm import POD_STEP, DeliveryOrder, transport_cost
@@ -27,6 +32,12 @@ def run(ctx: DayContext) -> None:
         _write(ctx, order)
         if POD_STEP in order.applied:
             del world.dos[do_id]
+    if ctx.complete:
+        trips, stops = trucks.build_trips(ctx.day, ctx.data.issued_orders)
+        for row in trips:
+            ctx.out.insert("scm.truck_trips", row)
+        for row in stops:
+            ctx.out.insert("scm.truck_trip_stops", row)
 
 
 def _advance(ctx: DayContext, order: DeliveryOrder) -> None:
@@ -49,6 +60,7 @@ def _advance(ctx: DayContext, order: DeliveryOrder) -> None:
                     line.ordered, max(0, ledger.on_hand(order.dc_id, line.product_id))
                 )
         elif step == 8:  # goods issue
+            ctx.data.issued_orders.append(order)
             for line in order.lines:
                 line.shipped = (
                     ledger.remove(

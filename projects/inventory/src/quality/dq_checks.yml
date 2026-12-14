@@ -28,12 +28,12 @@ tables:
           function: is_in_list
           arguments:
             column: movement_type
-            allowed: ["'OPENING'", "'RECEIPT'", "'SALE'", "'RETURN'", "'DC_RECEIPT'", "'DC_ISSUE'", "'SHRINK'", "'DAMAGE'", "'COUNT_ADJ'"]
+            allowed: ["'OPENING'", "'RECEIPT'", "'SALE'", "'RETURN'", "'DC_RECEIPT'", "'DC_ISSUE'", "'SHRINK'", "'DAMAGE'", "'SCRAP'", "'COUNT_ADJ'"]
       - name: quantity_sign_matches_type
-        description: Sales, issues, shrink and damage take stock out, receipts and returns put stock in (count adjustments either way)
+        description: Sales, issues, shrink, damage and scrap (expired goods thrown away) take stock out, receipts and returns put stock in (count adjustments either way)
         dimension: consistency
         criticality: error
-        check: {function: sql_expression, arguments: {expression: "movement_type = 'COUNT_ADJ' OR ((movement_type IN ('SALE', 'DC_ISSUE', 'SHRINK', 'DAMAGE')) = (quantity < 0))", msg: quantity sign does not match the movement type}}
+        check: {function: sql_expression, arguments: {expression: "movement_type = 'COUNT_ADJ' OR ((movement_type IN ('SALE', 'DC_ISSUE', 'SHRINK', 'DAMAGE', 'SCRAP')) = (quantity < 0))", msg: quantity sign does not match the movement type}}
       - name: business_date_not_in_future
         description: Movement date is not in the future
         dimension: accuracy

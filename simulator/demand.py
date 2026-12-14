@@ -12,8 +12,8 @@ from datetime import date
 from decimal import Decimal
 from functools import cache
 
+from simulator import holidays, schedule
 from simulator import reference as ref
-from simulator import schedule
 from simulator.config import START_DATE, WEB_CONVERSION, WEB_SESSIONS_PER_DAY
 from simulator.rng import make_rng
 
@@ -62,6 +62,7 @@ def base_weight(product: ref.ProductRef, store_id: str, day: date) -> float:
     return (
         product.popularity
         * schedule.season_factor(product, day)
+        * holidays.category_factor(product.category, day)
         * taste(store_id, product.product_id)
     )
 
@@ -83,7 +84,9 @@ def expected_daily_units(store_id: str, product_id: str, day: date) -> float:
 
 def expected_online_orders(day: date) -> float:
     years = (day - START_DATE).days / 365.25
-    sessions = WEB_SESSIONS_PER_DAY * (1 + ONLINE_GROWTH) ** years * schedule.seasonality(day)
+    sessions = (
+        WEB_SESSIONS_PER_DAY * (1 + ONLINE_GROWTH) ** years * schedule.online_seasonality(day)
+    )
     return sessions * WEB_CONVERSION
 
 

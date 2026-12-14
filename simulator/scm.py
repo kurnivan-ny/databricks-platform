@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
+from simulator import holidays, o2o
 from simulator import reference as ref
 from simulator.rng import make_rng
 from simulator.schedule import money
@@ -212,17 +213,22 @@ class Fulfilment:
         rng = make_rng("fulfil", self.order_id)
         self.promised_at = self.placed_at + timedelta(hours=PROMISE_HOURS)
         from_dc = self.source in ref.DC_BY_ID
+        ready = self.placed_at  # an order placed on a closed holiday is picked when work resumes
+        while holidays.closed(ready.date()):
+            ready = datetime.combine(ready.date() + timedelta(days=1), time(9))
         if self.kind == "CLICK_COLLECT":
             slow = rng.random() < 0.06
-            self.picked_at = self.placed_at + timedelta(
+            self.picked_at = ready + timedelta(
                 hours=rng.uniform(4, 20) if slow else rng.uniform(0.3, 3)
             )
             self.shipped_at = None
             self.delivered_at = self.picked_at + timedelta(hours=rng.uniform(1, 20))  # collected
+            if o2o.not_collected(self.order_id):  # the deadline passes: the order is cancelled
+                self.delivered_at = self.picked_at + timedelta(days=o2o.PICKUP_DAYS)
             return
         slow = rng.random() < (0.10 if from_dc else 0.06)
         pick = rng.uniform(14, 30) if slow else rng.uniform(1, 6 if from_dc else 4)
-        self.picked_at = self.placed_at + timedelta(hours=pick)
+        self.picked_at = ready + timedelta(hours=pick)
         self.shipped_at = self.picked_at + timedelta(
             hours=rng.uniform(1.5, 3.5 if from_dc else 2.5)
         )
@@ -234,6 +240,8 @@ class Fulfilment:
     def status(self, cutoff: datetime) -> str:
         collect = self.kind == "CLICK_COLLECT"
         if cutoff >= self.delivered_at:
+            if collect and o2o.not_collected(self.order_id):
+                return "NOT_COLLECTED"
             return "COLLECTED" if collect else "DELIVERED"
         if self.shipped_at is not None and cutoff >= self.shipped_at:
             return "SHIPPED"

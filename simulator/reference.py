@@ -7,7 +7,7 @@ and the virtual online store S900 (never comparable).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 from simulator.config import ONLINE_STORE_ID, START_DATE
@@ -26,6 +26,7 @@ class BrandRef:
     brand_id: str
     name: str
     supplier_id: str
+    is_own_brand: bool = False  # private label
 
 
 @dataclass(frozen=True)
@@ -76,18 +77,22 @@ class ProductRef:
     case_size: int
     season: str | None = None  # "W" winter, "S" summer, None year-round
     launch_date: date = START_DATE
+    shelf_life_days: int | None = None  # None = does not expire
 
 
 SUPPLIERS = (
     SupplierRef("SUP01", "Northwind Textiles", 7, 0.95),
     SupplierRef("SUP02", "Lumen Trading", 10, 0.90),
     SupplierRef("SUP03", "Harbor Goods", 14, 0.85),
+    SupplierRef("SUP04", "Orchard Provisions", 3, 0.93),  # fresh and grocery: short lead time
 )
 
 BRANDS = (
     BrandRef("B01", "Northwind", "SUP01"),
     BrandRef("B02", "Lumen", "SUP02"),
-    BrandRef("B03", "Harbor Home", "SUP03"),
+    BrandRef("B03", "Harbor Home", "SUP03", is_own_brand=True),
+    BrandRef("B04", "Meadow Fresh", "SUP04", is_own_brand=True),  # grocery own brand
+    BrandRef("B05", "Sunrise Pantry", "SUP04"),
 )
 
 DCS = (
@@ -129,8 +134,13 @@ DC_BY_ID = {d.dc_id: d for d in DCS}
 BRAND_BY_ID = {b.brand_id: b for b in BRANDS}
 
 
-def _p(pid, name, cat, sub, brand, price, cost, pop, case, season=None, launch=START_DATE):
-    return ProductRef(pid, name, cat, sub, brand, price, cost, pop, case, season, launch)
+GROCERY = "Food & Grocery"
+
+
+def _p(
+    pid, name, cat, sub, brand, price, cost, pop, case, season=None, launch=START_DATE, shelf=None
+):
+    return ProductRef(pid, name, cat, sub, brand, price, cost, pop, case, season, launch, shelf)
 
 
 PRODUCTS: tuple[ProductRef, ...] = (
@@ -210,7 +220,29 @@ PRODUCTS: tuple[ProductRef, ...] = (
         None,
         date(2026, 2, 1),
     ),
+    # Phase 12: Food & Grocery with its own shelf lives (fresh 3-10 days, chilled 14-45 days,
+    # packaged 180-540 days): low price and margin, high purchase frequency.
+    _p("P041", "Fresh Bread Loaf", GROCERY, "Bakery", "B04", 2.90, 2.00, 8.0, 12, shelf=4),
+    _p("P042", "Garden Salad Pack", GROCERY, "Produce", "B04", 3.50, 2.40, 6.0, 12, shelf=5),
+    _p("P043", "Cut Fruit Cup", GROCERY, "Produce", "B05", 2.90, 1.90, 6.0, 12, shelf=3),
+    _p("P044", "Chicken Fillet", GROCERY, "Meat", "B05", 6.50, 5.00, 5.0, 6, shelf=7),
+    _p("P045", "Fresh Milk 1L", GROCERY, "Dairy", "B04", 1.90, 1.45, 9.0, 12, shelf=14),
+    _p("P046", "Plain Yoghurt", GROCERY, "Dairy", "B05", 1.50, 1.05, 6.0, 24, shelf=28),
+    _p("P047", "Cheddar Cheese Block", GROCERY, "Dairy", "B05", 4.90, 3.60, 3.0, 12, shelf=45),
+    _p("P048", "Instant Noodles", GROCERY, "Pantry", "B05", 0.90, 0.62, 8.0, 40, shelf=300),
+    _p("P049", "Butter Biscuits", GROCERY, "Pantry", "B04", 2.20, 1.50, 5.0, 24, shelf=365),
+    _p("P050", "Ground Coffee 250g", GROCERY, "Pantry", "B05", 6.90, 4.90, 3.0, 12, shelf=540),
 )
+
+# Shelf life of the older lines that expire (packaged beauty and home products).
+_SHELF_LIFE = {
+    "P014": 540, "P015": 540, "P016": 540, "P017": 365, "P018": 540,
+    "P033": 450, "P034": 450, "P035": 300, "P036": 180,
+}  # fmt: skip
+PRODUCTS = tuple(
+    replace(p, shelf_life_days=_SHELF_LIFE.get(p.product_id, p.shelf_life_days)) for p in PRODUCTS
+)
+PERISHABLE_IDS = frozenset(p.product_id for p in PRODUCTS if p.shelf_life_days)
 PRODUCT_BY_ID = {p.product_id: p for p in PRODUCTS}
 TOTAL_POPULARITY = sum(p.popularity for p in PRODUCTS)
 
@@ -220,13 +252,3 @@ DISCONTINUED: dict[str, tuple[date, date | None]] = {
     "P009": (date(2025, 11, 3), date(2026, 4, 15)),
     "P021": (date(2026, 6, 15), None),
 }
-
-# Fixed-date holidays (month, day, name, traffic factor). Peak season: 15 Nov .. 31 Dec.
-HOLIDAYS: tuple[tuple[int, int, str, float], ...] = (
-    (1, 1, "New Year's Day", 0.60),
-    (5, 1, "Labour Day", 1.10),
-    (8, 15, "Summer Holiday", 1.10),
-    (12, 24, "Christmas Eve", 1.25),
-    (12, 25, "Christmas Day", 0.50),
-    (12, 31, "New Year's Eve", 1.10),
-)

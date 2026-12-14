@@ -52,7 +52,7 @@ tables:
           function: is_in_list
           arguments:
             column: category
-            allowed: ["'Accessories'", "'Apparel'", "'Beauty'", "'Footwear'", "'Home'"]
+            allowed: ["'Accessories'", "'Apparel'", "'Beauty'", "'Food & Grocery'", "'Footwear'", "'Home'"]
       - name: price_positive
         description: List price is above zero
         dimension: validity

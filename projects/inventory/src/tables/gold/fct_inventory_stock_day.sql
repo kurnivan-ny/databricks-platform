@@ -14,7 +14,7 @@ WITH moves AS (
     SUM(CASE WHEN movement_type IN ('OPENING', 'RECEIPT') THEN quantity ELSE 0 END) AS units_received,
     SUM(CASE WHEN movement_type = 'SALE' THEN -quantity ELSE 0 END) AS units_sold,
     SUM(CASE WHEN movement_type = 'RETURN' THEN quantity ELSE 0 END) AS units_returned,
-    SUM(quantity) AS net_change  -- includes SHRINK, DAMAGE and COUNT_ADJ: they change closing stock
+    SUM(quantity) AS net_change  -- includes SHRINK, DAMAGE, SCRAP and COUNT_ADJ: they change closing stock
   FROM ${catalog}.${silver_schema}.inventory_stock_movements
   WHERE location_type = 'STORE'
   GROUP BY location_id, product_id, business_date

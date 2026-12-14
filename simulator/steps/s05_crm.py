@@ -10,6 +10,8 @@
   responses are written when the 7-day window has closed.
 * ``crm.service_tickets``: opened from returns, delivery problems, complaints and phone calls;
   resolved some hours or days later (a ticket is written open and updated when resolved).
+* ``crm.nps_responses`` (phase 12): about 1.5 % of sales receipts answer the 0-10 survey on
+  the day of the purchase; the receipt's member id is kept when there is one.
 """
 
 from __future__ import annotations
@@ -17,7 +19,7 @@ from __future__ import annotations
 import math
 from datetime import UTC, datetime, time, timedelta
 
-from simulator import campaigns, people, schedule
+from simulator import campaigns, people, sales_ext, schedule
 from simulator.config import CLOSE_HOUR
 from simulator.model import DayContext, Txn
 
@@ -35,6 +37,7 @@ def run(ctx: DayContext) -> None:
     _loyalty(ctx)
     _campaigns(ctx)
     _tickets(ctx)
+    _nps(ctx)
     if ctx.day.weekday() == 0:  # keep the conversion look-back small
         cutoff = ctx.day - timedelta(days=campaigns.RESPONSE_DAYS + 2)
         for cid in list(ctx.world.member_txns):
@@ -43,6 +46,29 @@ def run(ctx: DayContext) -> None:
                 ctx.world.member_txns[cid] = kept
             else:
                 del ctx.world.member_txns[cid]
+
+
+# ------------------------------------------------------------------ NPS
+
+
+def _nps(ctx: DayContext) -> None:
+    for txn in ctx.data.txns:
+        if txn.txn_type != "SALE" or txn.invalid or not sales_ext.responds(txn.txn_id):
+            continue
+        online = txn.channel == "ONLINE"
+        score = sales_ext.nps_score(txn.txn_id, txn.store_id, online, bool(txn.customer_id))
+        ctx.out.insert(
+            "crm.nps_responses",
+            (
+                f"NPS-{txn.txn_id}",
+                ctx.day,
+                txn.store_id,
+                txn.channel,
+                txn.txn_id,
+                txn.customer_id,
+                score,
+            ),
+        )
 
 
 # ------------------------------------------------------------------ customers

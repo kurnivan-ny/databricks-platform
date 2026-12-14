@@ -44,6 +44,11 @@ class Txn:
     stock_location: str | None = None  # where the stock came from / went back to
     invalid: bool = False  # deliberately dirty duplicate (no store): not a real sale
     lines: list[Line] = field(default_factory=list)
+    # online-to-offline (phase 12)
+    order_origin: str | None = None  # online SALE: WEB | APP | ENDLESS_AISLE
+    ordering_store_id: str | None = None  # ENDLESS_AISLE: the store that placed the order
+    ordering_employee_id: str | None = None
+    return_channel: str | None = None  # RETURN: IN_STORE | BORIS | COURIER | NOT_COLLECTED
 
     @property
     def net(self) -> Decimal:
@@ -63,7 +68,16 @@ class DayData:
     online_members: list[str] = field(default_factory=list)  # members ordering online
     txns: list[Txn] = field(default_factory=list)  # receipts visible at `now` (step 4)
     online_orders: list[Txn] = field(default_factory=list)  # online SALE receipts (step 4)
+    # cancelled online orders of the whole day (step 4), as pos.online_order_cancellations rows
+    cancelled: list[tuple] = field(default_factory=list)
+    # delivery orders whose goods issue happened today (step 8), for the truck trips
+    issued_orders: list = field(default_factory=list)
     lost_units: dict[tuple[str, str], int] = field(default_factory=dict)  # (store, product)
+    # demand saved by endless aisle orders: lost_units + saved_units = the unmet demand
+    saved_units: dict[tuple[str, str], int] = field(default_factory=dict)
+    # every receipt of the day, visible at ``now`` or not (gift cards and cash counts must not
+    # depend on the time of the run)
+    day_txns: list[Txn] = field(default_factory=list)
     # DC work of the day for scm.manpower_shifts, filled by steps 8 and 10 and the DC shifts
     dc_units: dict[tuple[str, str, str], int] = field(default_factory=dict)  # (dc, area, brand)
     dc_hours: dict[tuple[str, str], float] = field(default_factory=dict)  # (dc, area)

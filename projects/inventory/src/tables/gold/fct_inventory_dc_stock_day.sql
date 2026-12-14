@@ -3,7 +3,7 @@
 -- (days without movements keep the previous closing stock). Read by the SCM metric view
 -- scm_dc_stock_metrics; the store fact fct_inventory_stock_day stays stores only.
 -- DC movements: OPENING and DC_RECEIPT (supplier goods receipt) in, DC_ISSUE (goods issue to
--- stores) out, SALE / RETURN of online orders served from the DC, and SHRINK / DAMAGE /
+-- stores) out, SALE / RETURN of online orders served from the DC, and SHRINK / DAMAGE / SCRAP /
 -- COUNT_ADJ. Only locations that are a distribution centre in core's dim_dc are kept.
 -- No region: a DC serves several regions, so DC stock is network-level data (no ABAC row scope).
 -- stock_value uses the current unit cost (confidential: ABAC mask).
