@@ -187,8 +187,39 @@ same store, channel and calendar days one year earlier.
 | Click & collect share (`click_collect_share`) | online orders with `fulfillment_type = CLICK_COLLECT` ÷ online orders |
 | Online return rate (`online_return_rate`) | online returns ÷ online gross sales |
 
-Not built yet: web sessions, online conversion and online cancel rate (no cancellations in the
-source).
+Web sessions, online conversion and online cancel rate arrive in phase 13.2 (below).
+
+## Hours, baskets, payments, voids, omnichannel and calendar KPIs (sales project, phase 13.2)
+
+One metric view per fact (`sales_hourly_metrics`, `sales_basket_*`, `sales_payment_metrics`,
+`sales_void_*`, `sales_web_metrics`, `sales_online_order_metrics`, `sales_o2o_metrics`,
+`sales_giftcard_metrics`, `sales_calendar_metrics`). Hours, voids and the calendar read physical
+stores; baskets and payments include online. Last year is the same store and calendar day one year
+earlier (same weekday for hours). A gift card sold is a liability, never net sales.
+
+| KPI (measure) | Formula |
+|---|---|
+| Sales per hour (`sales_per_hour`) | net sales ÷ store-hours with a sale receipt |
+| Peak-hour share (`peak_hour_share`) | net sales in each store-day's busiest hour ÷ net sales |
+| Items per basket / basket value | units ÷ receipts; (gross − discounts) ÷ receipts |
+| Categories per basket, multi-category share | distinct categories per receipt; receipts with 2+ categories ÷ receipts |
+| Category penetration (`category_penetration`) | receipts with the category ÷ receipts |
+| Attach rate (`attach_rate`), pair lift | receipts with A and B ÷ receipts with A; lift = both × all ÷ (A × B) |
+| Payment share (`cash_share`, `card_share`, `qris_share`, `ewallet_share`, `gift_card_share`) | sale value paid by the method ÷ sale value; sales − refunds = net sales |
+| Void rate (`void_rate`), void value rate | voids ÷ sale receipts; void value ÷ gross sales |
+| Web conversion (`online_conversion_rate`) | completed web/app orders ÷ web sessions |
+| Online cancel rate (`online_cancel_rate`) | cancelled ÷ (completed + cancelled) orders; reasons customer, out of stock, payment failed |
+| BORIS share (`boris_share`) | online returns made in store ÷ (store + courier returns) |
+| Uncollected rate (`uncollected_rate`) | click & collect orders never picked up ÷ click & collect orders |
+| Endless-aisle sales (`endless_aisle_sales`) | sales of online orders placed by store staff, booked to the ordering store |
+| Store-fulfilled share (`store_fulfilled_share`) | online orders fulfilled by a store ÷ online orders |
+| Gift card sales / redemptions / breakage / outstanding | ledger ISSUE of cards / −REDEEM / −EXPIRE / issued − redeemed − expired (latest day; month-end by month) |
+| Aligned net sales (`aligned_net_sales`) | net sales vs the day with the same Idul Fitri offset last year inside the Ramadan and Lebaran window, else the same weekday; only days with a last-year value count |
+| Same-weekday net sales, comparable (aligned), new-store share | same against `comparable_date_ly`; comparable stores only; net sales of stores not yet comparable ÷ net sales |
+
+Existing `_py` and YoY measures stay unchanged; the aligned ones are extra. Void rate per employee
+is not a KPI: receipts are not attributed to cashiers, so employees are ranked by their voids
+against the store average (dashboard scorecard).
 
 ## Loss prevention and availability KPIs (inventory project, phase 8)
 

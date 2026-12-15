@@ -1,0 +1,95 @@
+# Unity Catalog metric view: basket structure by store and month (phase 13.2): items and categories per
+# basket, multi-category and single-item receipts.
+# Published by publish_metric_views as <catalog>.<semantic_schema>.sales_basket_metrics.
+# Fact: gold.fct_sales_basket_month (store x month x channel, sale receipts). Basket value here is
+# before returns (the sales_store_metrics ATV is net of returns).
+# Last year: `compare:` generates *_py (same store, channel and calendar days one year earlier),
+# *_yoy and *_yoy_pts (platform_common.metric_views).
+version: 1.1
+comment: >-
+  Basket size per store and month: items per basket, basket value, categories per basket and the
+  share of multi-category and single-item baskets, with prior-year values and changes.
+source: ${catalog}.${gold_schema}.fct_sales_basket_month
+
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+    comment: First day of the calendar month.
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: channel
+    expr: channel
+    display_name: Channel
+    comment: STORE (till) or ONLINE.
+  - name: region
+    expr: store.region
+    display_name: Region
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: store_id
+    expr: source.store_id
+    display_name: Store ID
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+
+measures:
+  - name: basket_receipts
+    expr: SUM(receipts)
+    compare: yoy
+    display_name: Baskets
+    comment: Sale receipts.
+  - name: basket_units
+    expr: SUM(units)
+    compare: yoy
+    display_name: Units in baskets
+  - name: basket_sales
+    expr: SUM(sales_amount)
+    compare: yoy
+    display_name: Basket sales
+    comment: Gross sales minus discounts of the sale receipts, before returns, excluding VAT.
+  - name: multi_category_receipts
+    expr: SUM(multi_category_receipts)
+    compare: yoy
+    display_name: Multi-category baskets
+  - name: single_item_receipts
+    expr: SUM(single_item_receipts)
+    compare: yoy
+    display_name: Single-item baskets
+  - name: category_lines
+    expr: SUM(categories_in_baskets)
+    compare: yoy
+    display_name: Categories in baskets
+    comment: Sum over baskets of their distinct product categories.
+
+  - name: items_per_basket
+    expr: MEASURE(basket_units) / NULLIF(MEASURE(basket_receipts), 0)
+    compare: yoy
+    display_name: Items per basket
+    synonyms: [basket size]
+  - name: basket_value
+    expr: MEASURE(basket_sales) / NULLIF(MEASURE(basket_receipts), 0)
+    compare: yoy
+    display_name: Basket value
+    comment: Average value of a sale receipt, before returns.
+  - name: categories_per_basket
+    expr: MEASURE(category_lines) / NULLIF(MEASURE(basket_receipts), 0)
+    compare: yoy
+    display_name: Categories per basket
+  - name: multi_category_share
+    expr: MEASURE(multi_category_receipts) / NULLIF(MEASURE(basket_receipts), 0)
+    compare: yoy_pts
+    display_name: Multi-category basket share
+    comment: Share of baskets with lines of two or more product categories.
+  - name: single_item_share
+    expr: MEASURE(single_item_receipts) / NULLIF(MEASURE(basket_receipts), 0)
+    compare: yoy_pts
+    display_name: Single-item basket share

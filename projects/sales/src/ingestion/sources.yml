@@ -49,3 +49,40 @@ tables:
     keys: [txn_id, line_no]
     watermark: created_at
     comment: POS receipt lines from Neon (insert-only, appended by created_at).
+
+  # Phase 13.2: till exceptions, web funnel, cancelled online orders and gift cards.
+  # pos.cash_counts belongs to store_ops (phase 13.7) and is not ingested here.
+  - source: voids
+    target: sales_pos_voids
+    load: append
+    keys: [void_id]
+    watermark: created_at
+    comment: Till exceptions (line voids, receipt cancels, no-sales, refunds without receipt) from Neon (insert-only, appended by created_at).
+
+  - source: web_sessions_day
+    target: sales_pos_web_sessions_day
+    load: append
+    keys: [business_date, device, source]
+    watermark: created_at
+    comment: Web funnel per day, device and traffic source from Neon (written once when the day is over, appended by created_at).
+
+  - source: online_order_cancellations
+    target: sales_pos_online_order_cancellations
+    load: append
+    keys: [order_id]
+    watermark: created_at
+    comment: Cancelled online orders from Neon (insert-only; a cancelled order is never a receipt, appended by created_at).
+
+  - source: gift_cards
+    target: sales_pos_gift_cards
+    load: update
+    keys: [card_id]
+    watermark: updated_at
+    comment: Gift cards and store credit from Neon (mutable, the status moves ACTIVE to REDEEMED or EXPIRED; changed rows merged by card_id).
+
+  - source: gift_card_ledger
+    target: sales_pos_gift_card_ledger
+    load: append
+    keys: [entry_id]
+    watermark: created_at
+    comment: Gift card ledger from Neon (insert-only; ISSUE, REDEEM, EXPIRE and ADJUST entries, appended by created_at).

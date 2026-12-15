@@ -19,7 +19,7 @@ PostgreSQL), ingested over JDBC.
   6. `publish_metric_views`
   7. `quality_checks`
 * **Dashboard `Sales & Store Performance`** (`[dev] …` in dev): pages *Sales*, *Store
-  performance*, *Online* and *About*, built on the metric views. Each KPI card shows CY, LY and change %
+  performance*, *Online*, *Hours & baskets*, *Calendar & seasons*, *Payments & voids*, *Omnichannel* and *About*, built on the metric views. Each KPI card shows CY, LY and change %
   (green/red by direction, inverted for return and discount rate). One global filter panel
   (month, region, store, store type; store type applies to the store pages) applies to every page; the month filter defaults to the
   last 3 complete months. See [how the dashboard is built](../../docs/how-it-works.md#how-the-dashboard-is-built).
@@ -47,6 +47,8 @@ source table with its load type. Every bronze row carries `_ingested_at`, `_run_
 |---|---|---|
 | bronze | `sales_pos_transactions`, `sales_pos_transaction_lines` | **append**: new rows by `created_at`, insert-only on keys |
 | bronze | `sales_pos_store_traffic` | **update**: changed rows by `updated_at`, merged on keys |
+| bronze | `sales_pos_voids`, `sales_pos_web_sessions_day`, `sales_pos_online_order_cancellations`, `sales_pos_gift_card_ledger` | **append** (phase 13.2) |
+| bronze | `sales_pos_gift_cards` | **update** (balance and status change) |
 | silver | `sales_transaction_lines`, `sales_store_traffic` | merge on keys (+ `*_quarantine`) |
 | gold | `fct_sales_store_day`, `fct_sales_store_month`, `fct_sales_category_month` | replace |
 | gold | `fct_sales_product_day` (store, product, day, channel), `fct_sales_channel_month` (store, month, channel) | replace (phase 8) |
@@ -75,6 +77,26 @@ DC book to `S900 Online`, which has no region, so a region-restricted user does 
 `fct_sales_product_day` (store, product, day, channel; rows only where something sold) is the
 product-level source for inventory (lost sales % of demand) and merchandising. Flow:
 [loss prevention and online flow](../../docs/diagrams/loss-and-online-flow.svg).
+
+**Phase 13.2 (hours, baskets, payments, voids, omnichannel, gift cards, calendar).** Five new
+sources (`voids`, `web_sessions_day`, `online_order_cancellations`, `gift_cards`,
+`gift_card_ledger`; `cash_counts` is store_ops) and twelve facts (list in
+[data contracts](../../docs/data-contracts.md)). Design choices:
+
+* Hourly facts are per store, day and hour (physical stores, from the receipt time), not per
+  product, to stay small; there is no hourly traffic. store_ops reuses the fact for staffing gaps.
+* Basket facts are monthly at category level; all 15 category pairs are kept per region and month.
+* Voids are not tied to receipts of a cashier, so there are two facts: store-day (void rate) and
+  employee-day (outlier ranking).
+* Gift card or store credit sales are never net sales; `GIFT_CARD` is a payment method (a
+  redemption). The balance is kept per issuing store, with `is_latest` and `is_month_end` snapshots.
+* BORIS = online order returned in a store; uncollected click & collect orders are reversed as
+  returns at the deadline; endless-aisle orders book to the ordering store.
+* Lebaran-aligned YoY (`fct_sales_calendar_day`) uses `dim_date.lebaran_aligned_date_ly` inside the
+  Ramadan and Lebaran window, else `comparable_date_ly`; the existing `_py` measures are unchanged.
+* Reconciliations in `src/sales/checks.py`: hourly = store-day totals, payment mix = net sales,
+  gift card ledger = balance, cancelled orders never in sales, O2O counts = silver.
+* Dashboard pages *Hours & baskets*, *Calendar & seasons*, *Payments & voids*, *Omnichannel*.
 
 **Data quality** (`src/quality/dq_checks.yml`, run by `platform_common.dq` with
 [DQX](https://databrickslabs.github.io/dqx/) 0.17.0): rules per table with level `error` or

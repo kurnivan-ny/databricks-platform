@@ -422,6 +422,18 @@ Fiscal year = calendar year, weeks Monday-Sunday (`fiscal_week_year` at New Year
 NULL for 2025) give holiday-aligned YoY next to the same-weekday `comparable_date_ly`. `season` is
 LEBARAN (offset 0-7), POST_LEBARAN (8-21), RAMADAN, HARBOLNAS, DECEMBER or NORMAL. Details: `projects/core/README.md`.
 
+**Phase 13.2 sales sources.** Ingested into bronze `sales_pos_*`, silver `sales_*` (merge on keys):
+`voids` (append, `void_id`), `web_sessions_day` (append, `business_date, device, source`; written once
+when the day is complete), `online_order_cancellations` (append, `order_id`; reasons CUSTOMER,
+OUT_OF_STOCK, PAYMENT_FAILED), `gift_cards` (update, `card_id`; balance and status change) and
+`gift_card_ledger` (append, `entry_id`; insert-only ISSUE, REDEEM, EXPIRE, ADJUST). Transactions
+also carry `payment_method`, `order_origin`, `ordering_store_id`, `ordering_employee_id` and
+`return_channel`, which flow through silver. `pos.cash_counts` belongs to store_ops (13.7).
+Gold facts (all with `region`, region row scope): `fct_sales_store_hour`, `fct_sales_basket_month`,
+`fct_sales_basket_category_month`, `fct_sales_basket_pair_month`, `fct_sales_payment_day`,
+`fct_sales_void_day`, `fct_sales_void_cashier_day`, `fct_sales_web_day` (no store, no region),
+`fct_sales_online_day`, `fct_sales_o2o_day`, `fct_sales_giftcard_day`, `fct_sales_calendar_day`.
+
 **Orchestrator `retail_daily`** (bundle `orchestrator`, `run_job` tasks; each domain job also
 runs alone). At most 3 tasks run at once (Free Edition allows 5):
 

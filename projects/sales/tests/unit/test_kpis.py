@@ -102,3 +102,39 @@ def test_sssg_uses_comparable_stores_with_prior_year_only():
     ]
     assert same_store_sales_growth(rows) == pytest.approx(320 / 300 - 1)
     assert same_store_sales_growth([StoreMonth(False, 1.0, 1.0)]) is None
+
+
+# ------------------------------------------------------------------ phase 13.2
+def test_phase_13_2_ratios_are_none_without_a_base():
+    from sales.kpis import EXT_KPIS
+
+    m = {"net_sales": 100.0, "active_hours": 0.0, "peak_hour_net_sales": 20.0}
+    assert EXT_KPIS["sales_per_hour"](m) is None
+    assert EXT_KPIS["peak_hour_share"](m) == pytest.approx(0.2)
+
+
+def test_boris_share_ignores_uncollected_orders():
+    from sales.kpis import boris_share
+
+    assert boris_share({"boris_returns": 35.0, "courier_returns": 65.0}) == pytest.approx(0.35)
+    assert boris_share({"boris_returns": 0.0, "courier_returns": 0.0}) is None
+
+
+def test_pair_lift_is_one_when_categories_are_independent():
+    from sales.kpis import attach_lift
+
+    m = {
+        "pair_receipts": 25.0,
+        "pair_base_receipts": 100.0,
+        "receipts_with_a": 50.0,
+        "receipts_with_b": 50.0,
+    }
+    assert attach_lift(m) == pytest.approx(1.0)
+
+
+def test_growth_is_none_without_last_year():
+    from sales.kpis import growth
+
+    g = growth("cy", "ly")
+    assert g({"cy": 110.0, "ly": 100.0}) == pytest.approx(0.1)
+    assert g({"cy": 110.0, "ly": 0.0}) is None

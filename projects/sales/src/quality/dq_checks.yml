@@ -96,6 +96,39 @@ tables:
         dimension: accuracy
         criticality: warn
         check: {function: is_not_in_future, arguments: {column: business_date, offset: 86400}}
+      # Phase 13.2 columns. The value lists equal the silver expectations in tables.yml (a test checks it).
+      - name: valid_payment_method
+        description: Payment method is CASH, DEBIT, CREDIT, QRIS, EWALLET or GIFT_CARD (empty on receipts written before the column existed)
+        dimension: validity
+        criticality: error
+        check: {function: is_in_list, arguments: {column: payment_method, allowed: ["'CASH'", "'DEBIT'", "'CREDIT'", "'QRIS'", "'EWALLET'", "'GIFT_CARD'"]}}
+      - name: online_not_paid_in_cash
+        description: An online order is never paid in cash
+        dimension: consistency
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: channel <> 'ONLINE' OR payment_method IS NULL OR payment_method <> 'CASH', msg: online receipt paid in cash}}
+      - name: valid_order_origin
+        description: Order origin is WEB, APP or ENDLESS_AISLE
+        dimension: validity
+        criticality: error
+        check: {function: is_in_list, arguments: {column: order_origin, allowed: ["'WEB'", "'APP'", "'ENDLESS_AISLE'"]}}
+      - name: valid_return_channel
+        description: Return channel is IN_STORE, BORIS, COURIER or NOT_COLLECTED
+        dimension: validity
+        criticality: error
+        check: {function: is_in_list, arguments: {column: return_channel, allowed: ["'IN_STORE'", "'BORIS'", "'COURIER'", "'NOT_COLLECTED'"]}}
+      - name: endless_aisle_has_ordering_store
+        description: An endless-aisle order names the store that placed it; no other receipt does
+        dimension: consistency
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: (order_origin = 'ENDLESS_AISLE') = (ordering_store_id IS NOT NULL), msg: ordering store does not match the order origin}}
+      - name: ordering_store_exists
+        description: The ordering store exists in the store master
+        dimension: integrity
+        criticality: error
+        check:
+          function: foreign_key
+          arguments: {columns: [ordering_store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
 
   - table: sales_pos_transaction_lines
     layer: bronze
@@ -134,6 +167,143 @@ tables:
         dimension: accuracy
         criticality: warn
         check: {function: sql_expression, arguments: {expression: quantity * unit_price - discount_amount >= quantity * unit_cost, msg: line sold below cost}}
+
+  # ------------------------------------------------------------------ bronze: phase 13.2 sources
+  - table: sales_pos_voids
+    layer: bronze
+    checks:
+      - name: void_id_unique
+        description: Each void appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [void_id]}}
+      - name: valid_void_type
+        description: Void type is LINE_VOID, RECEIPT_CANCEL, NO_SALE or REFUND_NO_RECEIPT
+        dimension: validity
+        criticality: error
+        check: {function: is_in_list, arguments: {column: void_type, allowed: ["'LINE_VOID'", "'RECEIPT_CANCEL'", "'NO_SALE'", "'REFUND_NO_RECEIPT'"]}}
+      - name: amount_non_negative
+        description: Void amount is not negative (0 for a no-sale)
+        dimension: validity
+        criticality: error
+        check: {function: is_not_less_than, arguments: {column: amount, limit: 0}}
+      - name: store_exists
+        description: Voids belong to a known store
+        dimension: integrity
+        criticality: error
+        check:
+          function: foreign_key
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
+
+  - table: sales_pos_web_sessions_day
+    layer: bronze
+    checks:
+      - name: day_device_source_unique
+        description: One row per day, device and traffic source
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [business_date, device, source]}}
+      - name: valid_device
+        description: Device is MOBILE, DESKTOP or TABLET
+        dimension: validity
+        criticality: error
+        check: {function: is_in_list, arguments: {column: device, allowed: ["'MOBILE'", "'DESKTOP'", "'TABLET'"]}}
+      - name: funnel_narrows
+        description: Each funnel step is at most the step before (add to cart, checkouts, orders, cancelled orders)
+        dimension: consistency
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: add_to_cart >= checkouts_started AND checkouts_started >= orders AND orders >= cancelled_orders, msg: funnel step larger than the step before}}
+      - name: counts_non_negative
+        description: No negative count
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: sessions >= 0 AND product_views >= 0 AND add_to_cart >= 0 AND checkouts_started >= 0 AND orders >= 0 AND cancelled_orders >= 0, msg: negative count}}
+
+  - table: sales_pos_online_order_cancellations
+    layer: bronze
+    checks:
+      - name: order_id_unique
+        description: Each cancelled order appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [order_id]}}
+      - name: valid_reason
+        description: Reason is CUSTOMER, OUT_OF_STOCK or PAYMENT_FAILED
+        dimension: validity
+        criticality: error
+        check: {function: is_in_list, arguments: {column: reason, allowed: ["'CUSTOMER'", "'OUT_OF_STOCK'", "'PAYMENT_FAILED'"]}}
+      - name: valid_fulfillment_type
+        description: Fulfillment type is DELIVERY or CLICK_COLLECT
+        dimension: validity
+        criticality: error
+        check: {function: is_in_list, arguments: {column: fulfillment_type, allowed: ["'DELIVERY'", "'CLICK_COLLECT'"]}}
+      - name: cancelled_after_ordered
+        description: An order is cancelled after it was placed
+        dimension: consistency
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: cancelled_at >= ordered_at, msg: cancelled before ordered}}
+      - name: store_exists
+        description: Cancelled orders belong to a known store
+        dimension: integrity
+        criticality: error
+        check:
+          function: foreign_key
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
+
+  - table: sales_pos_gift_cards
+    layer: bronze
+    checks:
+      - name: card_id_unique
+        description: Each card appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [card_id]}}
+      - name: valid_card_type
+        description: Card type is GIFT_CARD or STORE_CREDIT
+        dimension: validity
+        criticality: error
+        check: {function: is_in_list, arguments: {column: card_type, allowed: ["'GIFT_CARD'", "'STORE_CREDIT'"]}}
+      - name: valid_status
+        description: Status is ACTIVE, REDEEMED or EXPIRED
+        dimension: validity
+        criticality: error
+        check: {function: is_in_list, arguments: {column: status, allowed: ["'ACTIVE'", "'REDEEMED'", "'EXPIRED'"]}}
+      - name: valid_issuing_channel
+        description: Issuing channel is STORE or ONLINE
+        dimension: validity
+        criticality: error
+        check: {function: is_in_list, arguments: {column: issuing_channel, allowed: ["'STORE'", "'ONLINE'"]}}
+      - name: positive_value
+        description: A card is issued for more than 0
+        dimension: validity
+        criticality: error
+        check: {function: is_not_less_than, arguments: {column: initial_value, limit: 0.01}}
+
+  - table: sales_pos_gift_card_ledger
+    layer: bronze
+    checks:
+      - name: entry_id_unique
+        description: Each ledger entry appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [entry_id]}}
+      - name: valid_entry_type
+        description: Entry type is ISSUE, REDEEM, EXPIRE or ADJUST
+        dimension: validity
+        criticality: error
+        check: {function: is_in_list, arguments: {column: entry_type, allowed: ["'ISSUE'", "'REDEEM'", "'EXPIRE'", "'ADJUST'"]}}
+      - name: sign_matches_type
+        description: ISSUE is positive, REDEEM and EXPIRE are negative
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: "(entry_type = 'ISSUE' AND amount > 0) OR (entry_type IN ('REDEEM', 'EXPIRE') AND amount < 0) OR entry_type = 'ADJUST'", msg: entry amount has the wrong sign}}
+      - name: card_exists
+        description: Every entry belongs to a known card
+        dimension: integrity
+        criticality: error
+        check:
+          function: foreign_key
+          arguments: {columns: [card_id], ref_columns: [card_id], ref_table: "${catalog}.${bronze_schema}.sales_pos_gift_cards"}
 
   # ------------------------------------------------------------------ silver: after cleaning
   # Should pass: silver expectations already drop or stop on these.
@@ -174,6 +344,63 @@ tables:
         criticality: error
         enforce: true
         check: {function: sql_expression, arguments: {expression: net_amount = gross_amount - discount_amount, msg: net_amount is not gross_amount minus discount}}
+
+  - table: sales_voids
+    layer: silver
+    checks:
+      - name: void_unique
+        description: One row per void after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [void_id]}}
+
+  - table: sales_web_sessions_day
+    layer: silver
+    checks:
+      - name: day_device_source_unique
+        description: One row per day, device and traffic source after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [business_date, device, source]}}
+
+  - table: sales_online_cancellations
+    layer: silver
+    checks:
+      - name: order_unique
+        description: One row per cancelled order after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [order_id]}}
+
+  - table: sales_gift_cards
+    layer: silver
+    checks:
+      - name: card_unique
+        description: One row per card after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [card_id]}}
+
+  - table: sales_gift_card_ledger
+    layer: silver
+    checks:
+      - name: entry_unique
+        description: One row per ledger entry after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [entry_id]}}
+      - name: card_exists
+        description: Every cleaned entry belongs to a cleaned card
+        dimension: integrity
+        criticality: error
+        check:
+          function: foreign_key
+          arguments: {columns: [card_id], ref_columns: [card_id], ref_table: "${catalog}.${silver_schema}.sales_gift_cards"}
 
   # ------------------------------------------------------------------ gold: business sanity
   - table: fct_sales_store_day
@@ -277,3 +504,139 @@ tables:
         dimension: consistency
         criticality: error
         check: {function: sql_expression, arguments: {expression: abs(net_sales - (gross_sales - discounts - returns)) < 0.005, msg: net_sales does not reconcile}}
+
+  # Phase 13.2 facts: the grain is unique (a join fan-out would double count).
+  - table: fct_sales_calendar_day
+    layer: gold
+    checks:
+      - name: store_day_unique
+        description: One row per physical store and day
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, business_date]}}
+
+  - table: fct_sales_store_hour
+    layer: gold
+    checks:
+      - name: store_day_hour_unique
+        description: One row per store, day and hour
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, business_date, hour]}}
+      - name: one_peak_hour_per_day_at_most
+        description: A peak-hour flag only on an hour with sales
+        dimension: consistency
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: NOT is_peak_hour OR net_sales > 0, msg: peak hour without sales}}
+
+  - table: fct_sales_basket_month
+    layer: gold
+    checks:
+      - name: store_month_channel_unique
+        description: One row per store, month and channel
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, month, channel]}}
+      - name: single_and_multi_fit_receipts
+        description: Single-item and multi-category receipts never exceed the receipts
+        dimension: consistency
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: single_item_receipts <= receipts AND multi_category_receipts <= receipts, msg: more special baskets than receipts}}
+
+  - table: fct_sales_basket_category_month
+    layer: gold
+    checks:
+      - name: store_month_channel_category_unique
+        description: One row per store, month, channel and category
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, month, channel, category]}}
+
+  - table: fct_sales_basket_pair_month
+    layer: gold
+    checks:
+      - name: region_month_pair_unique
+        description: One row per region, month and category pair (the NULL region, shipped from a DC, counts as one value)
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [region, month, category_a, category_b], nulls_distinct: false}}
+
+  - table: fct_sales_payment_day
+    layer: gold
+    checks:
+      - name: store_day_channel_method_unique
+        description: One row per store, day, channel and payment method
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, business_date, channel, payment_method]}}
+      - name: valid_payment_method
+        description: Payment method is one of the six tenders (UNKNOWN flags a receipt without one)
+        dimension: validity
+        criticality: warn
+        check: {function: is_in_list, arguments: {column: payment_method, allowed: ["'CASH'", "'DEBIT'", "'CREDIT'", "'QRIS'", "'EWALLET'", "'GIFT_CARD'"]}}
+
+  - table: fct_sales_void_day
+    layer: gold
+    checks:
+      - name: store_day_unique
+        description: One row per store and day
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, business_date]}}
+
+  - table: fct_sales_void_cashier_day
+    layer: gold
+    checks:
+      - name: store_day_employee_type_unique
+        description: One row per store, day, employee and void type
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, business_date, employee_id, void_type]}}
+
+  - table: fct_sales_web_day
+    layer: gold
+    checks:
+      - name: day_device_source_unique
+        description: One row per day, device and traffic source
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [business_date, device, source]}}
+
+  - table: fct_sales_online_day
+    layer: gold
+    checks:
+      - name: store_day_fulfillment_unique
+        description: One row per store, day and fulfillment type
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, business_date, fulfillment_type]}}
+
+  - table: fct_sales_o2o_day
+    layer: gold
+    checks:
+      - name: store_day_unique
+        description: One row per store and day
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, business_date]}}
+
+  - table: fct_sales_giftcard_day
+    layer: gold
+    checks:
+      - name: store_day_unique
+        description: One row per issuing store and day
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, business_date]}}

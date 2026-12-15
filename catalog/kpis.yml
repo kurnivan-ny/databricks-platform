@@ -243,11 +243,28 @@ kpis:
   owner_role: Head of Sales
   status: existing
   views: [sales_channel_metrics]
-- {name: web_sessions, domain: sales, label: Web sessions, definition: Visits to the web shop, formula: COUNT(sessions),
-  unit: count, better: up, compare: yoy, owner_role: Head of Sales}
-- {name: online_conversion_rate, domain: sales, label: Online conversion, definition: Share of web sessions
-    that order, formula: online orders ÷ web_sessions, unit: pct, better: up, compare: yoy_pts, owner_role: Head
-    of Sales}
+- name: web_sessions
+  domain: sales
+  label: Web sessions
+  definition: Visits to the web shop
+  formula: SUM(sessions) of the web funnel
+  unit: count
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_web_metrics]
+- name: online_conversion_rate
+  domain: sales
+  label: Online conversion
+  definition: Share of web sessions that end in a completed order (cancelled orders do not count)
+  formula: completed web orders ÷ web_sessions
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_web_metrics]
 - name: online_aov
   domain: sales
   label: Online AOV
@@ -292,9 +309,342 @@ kpis:
   owner_role: Head of Sales
   status: existing
   views: [sales_channel_metrics]
-- {name: online_cancel_rate, domain: sales, label: Online cancel rate, definition: Share of online orders
-    cancelled, formula: cancelled orders ÷ online orders, unit: pct, better: down, compare: yoy_pts, owner_role: Head
-    of Sales}
+- name: online_cancel_rate
+  domain: sales
+  label: "Online cancel rate"
+  definition: "Share of online orders placed that were cancelled (a cancelled order is never a sale)"
+  formula: "cancelled orders ÷ orders placed (completed + cancelled)"
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_online_order_metrics]
+- name: sales_per_hour
+  domain: sales
+  label: "Sales per hour"
+  definition: "Net sales per trading hour (store-hours with at least one sale receipt)"
+  formula: "net sales ÷ trading hours"
+  unit: usd
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_hourly_metrics]
+- name: peak_hour_share
+  domain: sales
+  label: "Peak-hour share"
+  definition: "Share of the day's net sales earned in its busiest hour"
+  formula: "net sales of each store-day's peak hour ÷ net sales"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_hourly_metrics]
+- name: items_per_basket
+  domain: sales
+  label: "Items per basket"
+  definition: "Units per sale receipt"
+  formula: "units ÷ sale receipts"
+  unit: ratio
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_basket_metrics]
+- name: basket_value
+  domain: sales
+  label: "Basket value"
+  definition: "Average value of a sale receipt, before returns"
+  formula: "sale value (gross − discounts) ÷ sale receipts"
+  unit: usd
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_basket_metrics]
+- name: categories_per_basket
+  domain: sales
+  label: "Categories per basket"
+  definition: "Distinct product categories per sale receipt"
+  formula: "Σ distinct categories per receipt ÷ sale receipts"
+  unit: ratio
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_basket_metrics]
+- name: multi_category_share
+  domain: sales
+  label: "Multi-category baskets"
+  definition: "Share of sale receipts with lines of two or more product categories"
+  formula: "multi-category receipts ÷ sale receipts"
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_basket_metrics]
+- name: single_item_share
+  domain: sales
+  label: "Single-item baskets"
+  definition: "Share of sale receipts with exactly one unit"
+  formula: "single-item receipts ÷ sale receipts"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_basket_metrics]
+- name: category_penetration
+  domain: sales
+  label: "Category penetration"
+  definition: "Share of sale receipts that contain a product category (group by category)"
+  formula: "receipts with the category ÷ sale receipts"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_basket_category_metrics]
+- name: attach_rate
+  domain: sales
+  label: "Attach rate"
+  definition: "Of the receipts with category A, the share that also contains category B"
+  formula: "receipts with both ÷ receipts with A"
+  unit: pct
+  better: up
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_basket_pair_metrics]
+- name: pair_lift
+  domain: sales
+  label: "Pair lift"
+  definition: "How much more often two categories are bought together than if independent (1 = no link)"
+  formula: "receipts with both × all receipts ÷ (receipts with A × receipts with B)"
+  unit: ratio
+  better: neutral
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_basket_pair_metrics]
+- name: cash_share
+  domain: sales
+  label: "Cash share"
+  definition: "Share of sale value paid in cash"
+  formula: "sale value paid in cash ÷ sale value"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_payment_metrics]
+- name: card_share
+  domain: sales
+  label: "Card share"
+  definition: "Share of sale value paid by debit or credit card"
+  formula: "sale value paid by card ÷ sale value"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_payment_metrics]
+- name: qris_share
+  domain: sales
+  label: "QRIS share"
+  definition: "Share of sale value paid by QRIS"
+  formula: "sale value paid by QRIS ÷ sale value"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_payment_metrics]
+- name: ewallet_share
+  domain: sales
+  label: "E-wallet share"
+  definition: "Share of sale value paid by e-wallet"
+  formula: "sale value paid by e-wallet ÷ sale value"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_payment_metrics]
+- name: gift_card_share
+  domain: sales
+  label: "Gift card share"
+  definition: "Share of sale value paid with a gift card or store credit (a redemption)"
+  formula: "sale value paid with a gift card ÷ sale value"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_payment_metrics]
+- name: void_rate
+  domain: sales
+  label: "Void rate"
+  definition: "Till exceptions per sale receipt (line voids, receipt cancels, no-sales, refunds without receipt)"
+  formula: "voids ÷ sale receipts"
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_void_metrics]
+- name: void_value_rate
+  domain: sales
+  label: "Void value rate"
+  definition: "Value of the voids as a share of gross sales"
+  formula: "void value ÷ gross sales"
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_void_metrics]
+- name: boris_share
+  domain: sales
+  label: "BORIS share"
+  definition: "Share of customer online returns made in a store (buy online, return in store)"
+  formula: "BORIS returns ÷ (BORIS + courier returns)"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_o2o_metrics]
+- name: uncollected_rate
+  domain: sales
+  label: "Uncollected rate"
+  definition: "Share of click and collect orders never picked up (reversed at the pickup deadline)"
+  formula: "uncollected orders ÷ click and collect orders"
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_o2o_metrics]
+- name: endless_aisle_sales
+  domain: sales
+  label: "Endless-aisle saved sales"
+  definition: "Sales of online orders placed by store staff when the shelf was empty, attributed to the ordering store"
+  formula: "SUM(gross − discounts) of endless-aisle orders"
+  unit: usd
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_o2o_metrics]
+- name: store_fulfilled_share
+  domain: sales
+  label: "Store-fulfilled online share"
+  definition: "Share of online orders fulfilled by a store rather than shipped from a DC"
+  formula: "store-fulfilled orders ÷ online orders"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_o2o_metrics]
+- name: gift_card_sales
+  domain: sales
+  label: "Gift card sales"
+  definition: "Value of gift cards sold: a liability until redeemed, never net sales"
+  formula: "SUM(ISSUE of GIFT_CARD cards) of the gift card ledger"
+  unit: usd
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_giftcard_metrics]
+- name: gift_card_redeemed
+  domain: sales
+  label: "Gift card redemptions"
+  definition: "Value of gift cards and store credit used to pay receipts"
+  formula: "SUM(−REDEEM) of the gift card ledger"
+  unit: usd
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_giftcard_metrics]
+- name: gift_card_breakage
+  domain: sales
+  label: "Gift card breakage"
+  definition: "Value of cards that expired unredeemed, written off the liability"
+  formula: "SUM(−EXPIRE) of the gift card ledger"
+  unit: usd
+  better: neutral
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_giftcard_metrics]
+- name: gift_card_outstanding
+  domain: sales
+  label: "Gift card outstanding balance"
+  definition: "Liability of cards not yet redeemed or expired on the latest day (a snapshot; month-end balances by month)"
+  formula: "issued − redeemed − expired + adjustments"
+  unit: usd
+  better: neutral
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_giftcard_metrics]
+- name: aligned_net_sales
+  domain: sales
+  label: "Net sales vs Lebaran-aligned LY"
+  definition: "Net sales of the days with a last-year value; last year is the day with the same offset from Idul Fitri inside the Ramadan and Lebaran window, else the same weekday"
+  formula: "net sales ÷ net sales on the aligned last-year day − 1"
+  unit: usd
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_calendar_metrics]
+- name: weekday_net_sales
+  domain: sales
+  label: "Net sales vs same-weekday LY"
+  definition: "Net sales of the days with a last-year value against the same fiscal week and weekday last year"
+  formula: "net sales ÷ net sales on the same weekday last year − 1"
+  unit: usd
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_calendar_metrics]
+- name: comp_store_net_sales
+  domain: sales
+  label: "Comparable-store net sales (aligned)"
+  definition: "Net sales of comparable stores against their Lebaran-aligned last year; the change is aligned same-store growth"
+  formula: "comparable net sales ÷ their aligned last year − 1"
+  unit: usd
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_calendar_metrics]
+- name: new_store_net_sales
+  domain: sales
+  label: "New-store net sales"
+  definition: "Net sales of stores that are not yet comparable (open under 12 full months)"
+  formula: "SUM(net sales) of non-comparable stores"
+  unit: usd
+  better: neutral
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_calendar_metrics]
+- name: new_store_share
+  domain: sales
+  label: "New-store share"
+  definition: "Share of net sales from stores that are not yet comparable"
+  formula: "new-store net sales ÷ net sales"
+  unit: pct
+  better: neutral
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_calendar_metrics]
 - {name: sell_through_pct, domain: merchandising, label: Sell-through %, definition: Share of units available
     in the period that were sold, formula: units_sold ÷ (opening stock + units_received), unit: pct, better: up,
   compare: yoy_pts, owner_role: Head of Merchandising}

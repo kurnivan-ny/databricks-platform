@@ -1,0 +1,101 @@
+# Unity Catalog metric view: sales by hour of the day (phase 13.2), for peak-hour analysis.
+# Published by publish_metric_views as <catalog>.<semantic_schema>.sales_hourly_metrics.
+# Fact: gold.fct_sales_store_hour (physical store x day x hour, STORE channel). There is no hourly
+# traffic (the door counter is daily), so hourly KPIs are sales, receipts, units and peak share.
+# Ratios are ratios of sums. Last year: `compare:` generates *_py (same store, hour and weekday last
+# year), *_yoy and *_yoy_pts (platform_common.metric_views).
+version: 1.1
+comment: >-
+  Net sales, receipts and units per store, day and hour: sales per trading hour, the share of the day's
+  net sales in its peak hour, with prior-year values (same weekday) and year-on-year changes. An hour
+  counts as trading when it has at least one sale receipt.
+source: ${catalog}.${gold_schema}.fct_sales_store_hour
+
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: business_date
+    expr: business_date
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+    comment: First day of the calendar month.
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: hour
+    expr: hour
+    display_name: Hour of day
+  - name: day_part
+    expr: CASE WHEN hour < 12 THEN '1 Morning (before 12:00)' WHEN hour < 17 THEN '2 Afternoon (12:00-16:59)' ELSE '3 Evening (17:00 on)' END
+    display_name: Day part
+  - name: weekday
+    expr: weekday
+    display_name: Weekday
+  - name: day_type
+    expr: CASE WHEN is_weekend THEN 'Weekend' ELSE 'Weekday' END
+    display_name: Day type
+  - name: season
+    expr: season
+    display_name: Season
+    comment: NORMAL, RAMADAN, LEBARAN, POST_LEBARAN, HARBOLNAS or DECEMBER (gold.dim_date).
+  - name: region
+    expr: store.region
+    display_name: Region
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: store_id
+    expr: source.store_id
+    display_name: Store ID
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+
+measures:
+  - name: net_sales
+    expr: SUM(net_sales)
+    compare: yoy
+    display_name: Net sales
+    comment: Gross sales minus discounts minus returns, excluding VAT, by the hour of the receipt.
+  - name: transactions
+    expr: SUM(transactions)
+    compare: yoy
+    display_name: Transactions
+    comment: Sale receipts (returns excluded).
+  - name: units_sold
+    expr: SUM(units_sold)
+    compare: yoy
+    display_name: Units sold
+  - name: active_hours
+    expr: SUM(active_hours)
+    compare: py
+    display_name: Trading hours
+    comment: Store-hours with at least one sale receipt.
+  - name: peak_hour_net_sales
+    expr: SUM(peak_net_sales)
+    compare: py
+    py_expr: SUM(peak_net_sales_py)
+    display_name: Peak-hour net sales
+    comment: Net sales of each store-day's busiest hour.
+
+  - name: sales_per_hour
+    expr: MEASURE(net_sales) / NULLIF(MEASURE(active_hours), 0)
+    compare: yoy
+    display_name: Sales per trading hour
+    comment: Net sales divided by the store-hours with at least one sale receipt.
+    synonyms: [sales per hour, hourly sales]
+  - name: transactions_per_hour
+    expr: MEASURE(transactions) / NULLIF(MEASURE(active_hours), 0)
+    compare: yoy
+    display_name: Receipts per trading hour
+  - name: peak_hour_share
+    expr: MEASURE(peak_hour_net_sales) / NULLIF(MEASURE(net_sales), 0)
+    compare: yoy_pts
+    display_name: Peak-hour share
+    comment: Share of net sales earned in the busiest hour of each store-day (needs the whole day; do not filter to one hour).
+    synonyms: [peak hour share of sales]

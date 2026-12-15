@@ -70,8 +70,27 @@ checks that every `existing` KPI is in the views it lists and that its `_py` / `
 | **Online orders** `online_sales_orders` | Online sales receipts with lines (returns excluded) | ↑ higher |  |
 | **Click & collect share** `click_collect_share` | Share of online orders collected in store | – neutral |  |
 | **Online return rate** `online_return_rate` | Share of online gross sales refunded | ↓ lower |  |
-| **Web sessions** `web_sessions` *(planned)* | Visits to the web shop | ↑ higher |  |
-| **Online conversion** `online_conversion_rate` *(planned)* | Share of web sessions that order | ↑ higher |  |
+| **Web sessions** `web_sessions` | Visits to the web shop | ↑ higher |  |
+| **Online conversion** `online_conversion_rate` | Share of web sessions that order | ↑ higher |  |
+| **Online cancel rate** `online_cancel_rate` | Cancelled share of online orders placed | ↓ lower |  |
+| **Sales per hour** `sales_per_hour` | Net sales per trading hour | ↑ higher |  |
+| **Peak-hour share** `peak_hour_share` | Share of the day's sales in its busiest hour | – neutral |  |
+| **Items per basket** `items_per_basket` | Units per sale receipt | ↑ higher |  |
+| **Basket value** `basket_value` | Sale value per receipt before returns | ↑ higher |  |
+| **Categories per basket** `categories_per_basket` | Distinct categories per receipt | ↑ higher |  |
+| **Multi-category baskets** `multi_category_share` | Receipts with 2+ categories | ↑ higher |  |
+| **Category penetration** `category_penetration` | Receipts containing the category | – neutral |  |
+| **Attach rate** `attach_rate` | Receipts with A that also have B | ↑ higher |  |
+| **QRIS / cash / card / e-wallet / gift card share** `qris_share` ... | Share of sale value by payment method | – neutral |  |
+| **Void rate** `void_rate` | Voids per sale receipt | ↓ lower |  |
+| **BORIS share** `boris_share` | Online returns made in a store | – neutral |  |
+| **Uncollected rate** `uncollected_rate` | Click & collect never picked up | ↓ lower |  |
+| **Endless-aisle sales** `endless_aisle_sales` | Online orders placed by store staff | ↑ higher |  |
+| **Store-fulfilled share** `store_fulfilled_share` | Online orders served by a store | – neutral |  |
+| **Gift card sales / redemptions / breakage / outstanding** `gift_card_sales` ... | Gift card ledger (a liability, not net sales) | – |  |
+| **Net sales vs aligned LY** `aligned_net_sales` | Lebaran-aligned year-on-year net sales | ↑ higher |  |
+| **Comparable-store net sales (aligned)** `comp_store_net_sales` | Aligned same-store growth | ↑ higher |  |
+| **New-store share** `new_store_share` | Net sales of stores not yet comparable | – neutral |  |
 | **Online AOV** `online_aov` | Average online order value | ↑ higher |  |
 | **Online cancel rate** `online_cancel_rate` *(planned)* | Share of online orders cancelled | ↓ lower |  |
 

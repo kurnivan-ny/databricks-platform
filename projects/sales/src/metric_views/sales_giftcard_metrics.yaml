@@ -1,0 +1,104 @@
+# Unity Catalog metric view: gift cards and store credit by issuing store and day (phase 13.2).
+# Published by publish_metric_views as <catalog>.<semantic_schema>.sales_giftcard_metrics.
+# Fact: gold.fct_sales_giftcard_day (issuing store x day, with a running balance). A gift card sale is a liability
+# until redeemed, never net sales; the redemption is the payment method GIFT_CARD (sales_payment_metrics).
+# Breakage = value of cards that expired unredeemed. Balances are snapshots: read the outstanding balance
+# on the latest day or month-end rows (measures below), never summed over days.
+# Last year: `compare:` generates *_py (same store and calendar day one year earlier), *_yoy and *_yoy_pts.
+version: 1.1
+comment: >-
+  Gift card sales, store credit issued, redemptions, expired value (breakage) and the outstanding
+  balance per issuing store, with prior-year values and changes.
+source: ${catalog}.${gold_schema}.fct_sales_giftcard_day
+
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: business_date
+    expr: business_date
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+    comment: First day of the calendar month.
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: ledger_status
+    expr: CASE WHEN is_latest THEN 'Latest day' WHEN is_month_end THEN 'Month end' ELSE 'Other day' END
+    display_name: Snapshot day
+  - name: region
+    expr: store.region
+    display_name: Region
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: store_id
+    expr: source.store_id
+    display_name: Store ID
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+
+measures:
+  - name: gift_card_sales
+    expr: SUM(gift_card_sales)
+    compare: yoy
+    display_name: Gift card sales
+    comment: Value of gift cards sold (a liability until redeemed, not net sales).
+  - name: gift_cards_sold
+    expr: SUM(gift_cards_sold)
+    display_name: Gift cards sold
+  - name: store_credit_issued
+    expr: SUM(store_credit_issued)
+    compare: yoy
+    display_name: Store credit issued
+    comment: Refunds kept as store credit (a liability, not a payment back).
+  - name: gift_card_issued
+    expr: SUM(issued_value)
+    compare: yoy
+    display_name: Issued value
+    comment: Gift card sales plus store credit issued.
+  - name: gift_card_redeemed
+    expr: SUM(redeemed_value)
+    compare: yoy
+    display_name: Gift card redemptions
+    comment: Value of cards used to pay receipts.
+  - name: gift_card_redemptions
+    expr: SUM(redemptions)
+    display_name: Redemptions
+  - name: gift_card_breakage
+    expr: SUM(expired_value)
+    compare: yoy
+    py_expr: SUM(expired_value_py)
+    display_name: Breakage
+    comment: Value of cards that expired unredeemed, written off the liability.
+  - name: gift_card_adjustments
+    expr: SUM(adjustments)
+    display_name: Adjustments
+  - name: gift_card_outstanding
+    expr: SUM(closing_balance) FILTER (WHERE is_latest)
+    compare: py
+    py_expr: SUM(closing_balance_py) FILTER (WHERE is_latest)
+    display_name: Outstanding balance (latest day)
+    comment: Liability on the latest data day (all stores selected); a snapshot.
+  - name: gift_card_month_end_balance
+    expr: SUM(closing_balance) FILTER (WHERE is_month_end)
+    compare: py
+    py_expr: SUM(closing_balance_py) FILTER (WHERE is_month_end)
+    display_name: Month-end balance
+    comment: Liability at each month end; group by month (selecting several months adds their balances).
+
+  - name: gift_card_redemption_rate
+    expr: MEASURE(gift_card_redeemed) / NULLIF(MEASURE(gift_card_issued), 0)
+    compare: yoy_pts
+    display_name: Redemption rate
+    comment: Value redeemed divided by value issued in the same period.
+  - name: gift_card_breakage_rate
+    expr: MEASURE(gift_card_breakage) / NULLIF(MEASURE(gift_card_issued), 0)
+    compare: yoy_pts
+    display_name: Breakage rate
+    comment: Expired value divided by value issued in the same period.
