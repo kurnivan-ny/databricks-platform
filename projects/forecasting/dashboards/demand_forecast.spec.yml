@@ -43,6 +43,30 @@ datasets:
       @yoy(forecast_improvement_pct)
     FROM per_store
     ORDER BY actual_units DESC
+- name: scorecard_series
+  display: Forecast quality by series
+  parameters: [period, region, store, channel, horizon]
+  sql: |-
+    SELECT
+      store_name,
+      channel,
+      category,
+      MEASURE(actual_units) AS actual_units,
+      MEASURE(forecast_mape) AS forecast_mape,
+      MEASURE(benchmark_mape) AS benchmark_mape,
+      MEASURE(forecast_value_added) AS forecast_value_added,
+      MEASURE(forecast_bias) AS forecast_bias,
+      MEASURE(tracking_signal) AS tracking_signal,
+      MEASURE(service_level) AS service_level
+    FROM forecast_accuracy_metrics
+    WHERE month BETWEEN :period.min AND :period.max
+      AND (size(:region) = 0 OR array_contains(:region, region))
+      AND (size(:store) = 0 OR array_contains(:store, store_name))
+      AND (size(:channel) = 0 OR array_contains(:channel, channel))
+      AND (size(:horizon) = 0 OR array_contains(:horizon, horizon_label))
+    GROUP BY store_name, channel, category
+    ORDER BY ABS(MEASURE(tracking_signal)) DESC NULLS LAST, actual_units DESC
+    LIMIT 200
 - name: next_weeks
   display: Next weeks forecast by store and channel
   parameters: [region, store, channel]
@@ -255,6 +279,163 @@ pages:
     - [forecast_improvement_pct, Gain vs benchmark, null, yoy]
     title: Accuracy scorecard by store
     description: Filtered weeks and horizon · gain = share of the benchmark's error removed
+- name: forecast_quality
+  title: Forecast quality
+  widgets:
+  - type: text
+    name: quality_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Forecast quality
+
+      Does the model beat last year's number, is it biased, and does it cover demand? Forecast value added (FVA) is the benchmark's error minus the model's error; the tracking signal flags series that miss on the same side for weeks; service level is the share of weeks the forecast covered demand. Same filters as Overview (Horizon starts at +1 wk).
+  - type: freshness
+    name: quality_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_error
+    at: [0, 2, 2, 4]
+    dataset: acc
+    measure: forecast_mape
+    target: benchmark_mape
+    target_label: Benchmark
+    title: Forecast error (MAPE)
+    description: Weighted MAPE · lower is better
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_fva
+    at: [2, 2, 2, 4]
+    dataset: acc
+    measure: forecast_value_added
+    target: benchmark_mape
+    target_label: Benchmark error
+    title: Forecast value added
+    description: Benchmark error minus model error · above zero the model wins
+    format: pct
+    better: up
+  - type: kpi
+    name: kpi_biased
+    at: [4, 2, 2, 4]
+    dataset: acc
+    measure: biased_series_weeks
+    target: tracked_series_weeks
+    target_label: Tracked
+    title: Biased series-weeks
+    description: Series-weeks with a tracking signal beyond ±4
+    format: num
+    better: down
+  - type: kpi
+    name: kpi_bias_q
+    at: [6, 2, 2, 4]
+    dataset: acc
+    measure: forecast_bias
+    target: benchmark_bias
+    target_label: Benchmark
+    title: Forecast bias
+    description: Positive = forecast too high
+    format: pct
+    better: neutral
+  - type: kpi
+    name: kpi_service_level
+    at: [8, 2, 2, 4]
+    dataset: acc
+    measure: service_level
+    target: benchmark_service_level
+    target_label: Benchmark
+    title: Service level
+    description: Weeks the forecast covered demand · stock not compared
+    format: pct
+    better: up
+  - type: kpi
+    name: kpi_covered_demand
+    at: [10, 2, 2, 4]
+    dataset: acc
+    measure: covered_demand_pct
+    target: benchmark_covered_demand_pct
+    target_label: Benchmark
+    title: Demand covered
+    description: Share of actual units covered by the forecast
+    format: pct
+    better: up
+  - type: trend
+    name: fva_trend
+    at: [0, 6, 6, 6]
+    dataset: acc_all
+    x: [week_start, Week]
+    series:
+    - [forecast_value_added, FVA]
+    title: Forecast value added by week
+    description: All weeks · above zero the model beats the benchmark
+    format: pct
+    colours: [green]
+  - type: trend
+    name: biased_share_trend
+    at: [6, 6, 6, 6]
+    dataset: acc_all
+    x: [week_start, Week]
+    series:
+    - [biased_share, Biased series]
+    title: Share of series biased
+    description: All weeks · series whose tracking signal is beyond ±4
+    format: pct
+    colours: [amber]
+  - type: bars
+    name: fva_by_category
+    at: [0, 12, 6, 7]
+    dataset: acc
+    category: [category, Category]
+    measure: [forecast_value_added, FVA]
+    title: Forecast value added by category
+    description: WAPE points · lowest first, negative = worse than the benchmark
+    format: pct
+    colour: green
+  - type: bars
+    name: biased_by_store
+    at: [6, 12, 6, 7]
+    dataset: acc
+    category: [store_name, Store]
+    measure: [biased_share, Biased series]
+    title: Share of series biased by store
+    description: Series-weeks with a tracking signal beyond ±4 · highest first
+    format: pct
+    colour: amber
+  - type: bars
+    name: service_by_category
+    at: [0, 19, 6, 7]
+    dataset: acc
+    category: [category, Category]
+    measure: [service_level, Service level]
+    title: Service level by category
+    description: Share of series-weeks where the forecast covered demand
+    format: pct
+  - type: bars
+    name: ts_by_region
+    at: [6, 19, 6, 7]
+    dataset: acc
+    category: [region, Region]
+    measure: [tracking_signal, Tracking signal]
+    title: Tracking signal by region
+    description: Pooled signal · beyond +4 forecast too high, beyond -4 too low
+    format: num
+    colour: blue
+  - type: scorecard
+    name: series_scorecard
+    at: [0, 26, 12, 8]
+    dataset: scorecard_series
+    columns:
+    - [store_name, Store]
+    - [channel, Channel]
+    - [category, Category]
+    - [actual_units, Actual units, int]
+    - [forecast_mape, Forecast error, pct]
+    - [benchmark_mape, Benchmark error, pct]
+    - [forecast_value_added, FVA, pct]
+    - [forecast_bias, Bias, pct]
+    - [tracking_signal, Tracking signal, num2]
+    - [service_level, Service level, pct]
+    title: Forecast quality by series
+    description: Filtered weeks and horizon · biggest tracking signals first · beyond ±4 = biased
 - name: next_weeks
   title: Next weeks
   widgets:
@@ -411,7 +592,7 @@ pages:
       - **Access:** you see only your regions.
   - type: text
     name: about_kpis
-    at: [0, 8, 12, 4]
+    at: [0, 8, 12, 6]
     markdown: |
       ### KPI definitions
 
@@ -419,17 +600,20 @@ pages:
       - **Forecast accuracy:** 1 − forecast error. Target 75 % (placeholder).
       - **Forecast bias:** (forecast − actual) ÷ actual units. Positive = the forecast is too high, so stock builds up; negative = too low, so stock-outs.
       - **Gain vs benchmark:** 1 − model error ÷ benchmark error. Positive = the model is better than last year's number.
+      - **Forecast value added (FVA):** benchmark error − model error, in WAPE points (Forecast quality page).
+      - **Tracking signal:** cumulative error ÷ mean absolute error per series; beyond ±4 = biased (shown from week 4).
+      - **Service level:** share of series-weeks where actual units ≤ forecast units. Stock is not compared.
       - **Forecast net sales:** forecast units at each store's average net price per unit over the last 13 weeks.
   - type: text
     name: about_lineage
-    at: [0, 12, 12, 2]
+    at: [0, 14, 12, 2]
     markdown: |
       ### Where the data comes from
 
       **gold** sales per store, day and channel (`fct_sales_store_day`) → closed weeks → features (recent level, same week last year, calendar) → gradient-boosted model (MLflow, Unity Catalog, alias *champion*) → **forecast** and **accuracy** facts → **metric views** (`forecast_*_metrics`) → this dashboard.
   - type: owner
     name: about_owner
-    at: [0, 14, 12, 2]
+    at: [0, 16, 12, 2]
 - name: filters
   title: Filters
   type: filters
@@ -441,7 +625,7 @@ pages:
     widget: date_range
     field: month
     fields_on: [acc, acc_h]
-    params_on: [scorecard_store]
+    params_on: [scorecard_store, scorecard_series]
     param: period
     default: last_3_complete_months
   - type: filter
@@ -451,7 +635,7 @@ pages:
     widget: multi_select
     field: region
     fields_on: [acc, acc_all, acc_h, outlook]
-    params_on: [scorecard_store, next_weeks]
+    params_on: [scorecard_store, scorecard_series, next_weeks]
     param: region
   - type: filter
     name: filter_store
@@ -460,7 +644,7 @@ pages:
     widget: multi_select
     field: store_name
     fields_on: [acc, acc_all, acc_h, outlook]
-    params_on: [scorecard_store, next_weeks]
+    params_on: [scorecard_store, scorecard_series, next_weeks]
     param: store
   - type: filter
     name: filter_channel
@@ -469,7 +653,7 @@ pages:
     widget: multi_select
     field: channel
     fields_on: [acc, acc_all, acc_h, outlook]
-    params_on: [scorecard_store, next_weeks]
+    params_on: [scorecard_store, scorecard_series, next_weeks]
     param: channel
   - type: filter
     name: filter_horizon
@@ -478,7 +662,7 @@ pages:
     widget: multi_select
     field: horizon_label
     fields_on: [acc, acc_all]
-    params_on: [scorecard_store]
+    params_on: [scorecard_store, scorecard_series]
     param: horizon
     default: one_week_ahead
   - type: filter

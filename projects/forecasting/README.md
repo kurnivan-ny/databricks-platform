@@ -68,6 +68,9 @@ Settings (horizon, retrain cadence, holdout, backtest, promotion margin) are in 
 | Forecast accuracy | 1 − forecast error (target 75 %) |
 | Forecast bias | (Σ forecast − Σ actual) ÷ Σ actual. Positive = too high (stock builds up), negative = too low (stock-outs) |
 | Benchmark error, gain vs benchmark | the same error for last year's number; gain > 0 means the model is worth having |
+| Forecast value added (`forecast_value_added`, `fva_pct`) | benchmark error − model error in WAPE points (FVA % = that ÷ benchmark error). Negative = the model is worse than last year's number |
+| Tracking signal (`tracking_signal`) | per series and horizon: cumulative (forecast − actual) ÷ mean absolute error, from the 4th week. Beyond ±4 the series is biased (`is_biased`); `biased_share` is the share of series-weeks flagged |
+| Service level (`service_level`) | share of series-weeks where actual units ≤ forecast. A forecast-based proxy: stock on hand is not compared, so read it with the bias. `covered_demand_pct` = Σ min(actual, forecast) ÷ Σ actual |
 
 * A week is forecast once per horizon, so **pick one horizon** when adding up units (the dashboard
   starts at `+1 wk`); the ratio KPIs are right at any mix.

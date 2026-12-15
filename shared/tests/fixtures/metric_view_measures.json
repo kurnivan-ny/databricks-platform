@@ -252,8 +252,14 @@
     "actual_units": "SUM(actual_units)",
     "benchmark_accuracy": "1 - MEASURE(benchmark_mape)",
     "benchmark_bias": "(MEASURE(benchmark_units) - MEASURE(actual_units)) / NULLIF(MEASURE(actual_units), 0)",
+    "benchmark_covered_demand_pct": "SUM(LEAST(actual_units, benchmark_units)) / NULLIF(MEASURE(actual_units), 0)",
     "benchmark_mape": "MEASURE(abs_error_benchmark) / NULLIF(MEASURE(actual_units), 0)",
+    "benchmark_service_level": "COALESCE(AVG(CASE WHEN actual_units <= benchmark_units THEN 1.0 ELSE 0.0 END), 0)",
     "benchmark_units": "SUM(benchmark_units)",
+    "biased_series": "COUNT(DISTINCT CASE WHEN is_biased THEN concat(source.store_id, '|', channel, '|', category) END)",
+    "biased_series_weeks": "COUNT(CASE WHEN is_biased THEN 1 END)",
+    "biased_share": "MEASURE(biased_series_weeks) / NULLIF(MEASURE(tracked_series_weeks), 0)",
+    "covered_demand_pct": "SUM(LEAST(actual_units, forecast_units)) / NULLIF(MEASURE(actual_units), 0)",
     "forecast_accuracy": "1 - MEASURE(forecast_mape)",
     "forecast_bias": "(MEASURE(forecast_units) - MEASURE(actual_units)) / NULLIF(MEASURE(actual_units), 0)",
     "forecast_improvement_pct": "1 - MEASURE(forecast_mape) / NULLIF(MEASURE(benchmark_mape), 0)",
@@ -261,7 +267,12 @@
     "forecast_net_sales": "SUM(forecast_net_sales)",
     "forecast_points": "COUNT(1)",
     "forecast_units": "SUM(forecast_units)",
-    "mean_ape": "AVG(abs_pct_error)"
+    "forecast_value_added": "MEASURE(benchmark_mape) - MEASURE(forecast_mape)",
+    "fva_pct": "MEASURE(forecast_value_added) / NULLIF(MEASURE(benchmark_mape), 0)",
+    "mean_ape": "AVG(abs_pct_error)",
+    "service_level": "COALESCE(AVG(CASE WHEN actual_units <= forecast_units THEN 1.0 ELSE 0.0 END), 0)",
+    "tracked_series_weeks": "COUNT(tracking_signal)",
+    "tracking_signal": "SUM(error) / NULLIF(AVG(abs_error), 0)"
   },
   "forecast_outlook_metrics": {
     "benchmark_net_sales": "SUM(benchmark_units * forecast_net_sales / NULLIF(forecast_units, 0))",

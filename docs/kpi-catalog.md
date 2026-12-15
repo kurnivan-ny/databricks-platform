@@ -281,6 +281,13 @@ checks that every `existing` KPI is in the views it lists and that its `_py` / `
 | **Forecast net sales** `forecast_net_sales` | Net sales the forecast units are worth at the store's recent price | – neutral |  |
 | **Benchmark error (MAPE)** `benchmark_mape` | Weighted MAPE of last year's number (seasonal naive) on the same weeks | ↓ lower |  |
 | **Improvement vs benchmark** `forecast_improvement_pct` | Share of the benchmark's error the model removes | ↑ higher |  |
+| **Forecast value added** `forecast_value_added` | WAPE points the model removes against the seasonal-naive forecast | ↑ higher |  |
+| **FVA %** `fva_pct` | Forecast value added as a share of the benchmark's error | ↑ higher |  |
+| **Tracking signal** `tracking_signal` | Cumulative forecast error in MADs; beyond ±4 = biased | – neutral | 0 |
+| **Share of series biased** `biased_share` | Share of series-weeks with a tracking signal beyond ±4 | ↓ lower |  |
+| **Biased series** `biased_series` | Series flagged as biased in the selected weeks | ↓ lower |  |
+| **Service level (forecast)** `service_level` | Share of series-weeks where the forecast covered demand | ↑ higher |  |
+| **Demand covered by forecast** `covered_demand_pct` | Share of actual units the forecast covered | ↑ higher |  |
 
 ### Retail overview (cross-domain)
 

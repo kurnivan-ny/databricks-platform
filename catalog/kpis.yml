@@ -1896,6 +1896,77 @@ kpis:
   owner_role: Head of Demand Planning
   status: existing
   views: [forecast_accuracy_metrics]
+- name: forecast_value_added
+  domain: forecasting
+  label: Forecast value added (FVA)
+  definition: Percentage points of weighted MAPE the model removes compared with the seasonal-naive forecast
+  formula: benchmark_mape − forecast_mape
+  unit: pct
+  better: up
+  owner_role: Head of Demand Planning
+  status: existing
+  views: [forecast_accuracy_metrics]
+- name: fva_pct
+  domain: forecasting
+  label: FVA %
+  definition: Forecast value added as a share of the benchmark's error
+  formula: (benchmark_mape − forecast_mape) ÷ benchmark_mape
+  unit: pct
+  better: up
+  owner_role: Head of Demand Planning
+  status: existing
+  views: [forecast_accuracy_metrics]
+- name: tracking_signal
+  domain: forecasting
+  label: Tracking signal
+  definition: Cumulative forecast error in units of mean absolute deviation; beyond ±4 the forecast is biased
+  formula: SUM(forecast − actual) ÷ AVG(|forecast − actual|)
+  unit: ratio
+  better: neutral
+  target: 0
+  owner_role: Head of Demand Planning
+  status: existing
+  views: [forecast_accuracy_metrics]
+- name: biased_share
+  domain: forecasting
+  label: Share of series biased
+  definition: Share of series-weeks whose tracking signal is beyond ±4
+  formula: COUNT(|tracking signal| > 4) ÷ COUNT(tracking signal)
+  unit: pct
+  better: down
+  owner_role: Head of Demand Planning
+  status: existing
+  views: [forecast_accuracy_metrics]
+- name: biased_series
+  domain: forecasting
+  label: Biased series
+  definition: Store-channel-category series flagged as biased in at least one selected week
+  formula: COUNT(DISTINCT series where |tracking signal| > 4)
+  unit: count
+  better: down
+  owner_role: Head of Demand Planning
+  status: existing
+  views: [forecast_accuracy_metrics]
+- name: service_level
+  domain: forecasting
+  label: Service level (forecast)
+  definition: Share of series-weeks where the forecast covered demand (actual units at or below forecast); a forecast proxy, stock is not compared
+  formula: COUNT(actual ≤ forecast) ÷ COUNT(series-weeks)
+  unit: pct
+  better: up
+  owner_role: Head of Demand Planning
+  status: existing
+  views: [forecast_accuracy_metrics]
+- name: covered_demand_pct
+  domain: forecasting
+  label: Demand covered by forecast
+  definition: Share of actual units that the forecast covered
+  formula: SUM(MIN(actual, forecast)) ÷ SUM(actual)
+  unit: pct
+  better: up
+  owner_role: Head of Demand Planning
+  status: existing
+  views: [forecast_accuracy_metrics]
 - name: lost_sales_pct
   domain: retail_overview
   label: Lost sales % of demand

@@ -557,7 +557,7 @@ def test_full_replace_empties_the_table_first(series):
         log=lambda m: None,
         full_replace=True,
     )
-    assert spark.statements[1] == "DELETE FROM `dev`.`silver`.`forecasting_series_week`"
+    assert "DELETE FROM `dev`.`silver`.`forecasting_series_week`" in spark.statements
 
 
 def test_the_backtest_forecasts_past_weeks_with_the_benchmark_only(series, frame):
@@ -577,3 +577,69 @@ def test_no_backtest_when_the_history_is_too_short(series, frame):
     origin = frame["origin_week"].min()
     out = scoring.backtest_forecast(frame, series, origin, 4, date(2026, 12, 14), "r")
     assert out.empty and list(out.columns) == scoring.FORECAST_COLUMNS
+
+
+def _accuracy_input(errors):
+    """Weekly forecasts of one series, 100 units a week, forecast = 100 + error."""
+    weeks = pd.date_range("2025-01-06", periods=len(errors), freq="7D")
+    forecasts = pd.DataFrame(
+        [
+            forecast_rows(str((w - pd.Timedelta(days=7)).date()), str(w.date()), 1, 100 + e, 90)
+            for w, e in zip(weeks, errors, strict=True)
+        ]
+    )
+    actuals = pd.DataFrame(
+        {
+            "store_id": "S001",
+            "channel": "STORE",
+            "category": "ALL",
+            "week_start": weeks,
+            "units": 100.0,
+            "net_sales": 1000.0,
+        }
+    )
+    return forecasts, actuals
+
+
+def test_tracking_signal_flags_a_one_sided_forecast():
+    forecasts, actuals = _accuracy_input([10, 10, 10, 10, 10, 10])
+    out = evaluation.accuracy_rows(forecasts, actuals)
+    assert out["tracking_signal"].iloc[:3].isna().all()  # fewer than 4 weeks of history
+    assert out["tracking_signal"].iloc[3] == pytest.approx(4.0)  # 40 / MAD 10
+    assert out["tracking_signal"].iloc[5] == pytest.approx(6.0)
+    assert list(out["is_biased"]) == [False, False, False, False, True, True]
+
+
+def test_tracking_signal_stays_small_when_errors_cancel():
+    forecasts, actuals = _accuracy_input([10, -10, 10, -10, 10, -10])
+    out = evaluation.accuracy_rows(forecasts, actuals)
+    assert out["tracking_signal"].abs().max() <= 1.0
+    assert not out["is_biased"].any()
+
+
+def test_tracking_signal_is_empty_for_a_perfect_forecast():
+    forecasts, actuals = _accuracy_input([0, 0, 0, 0, 0])
+    out = evaluation.accuracy_rows(forecasts, actuals)
+    assert out["tracking_signal"].isna().all() and not out["is_biased"].any()
+
+
+def test_new_table_columns_are_added_to_an_older_table():
+    class Existing:
+        columns = tuple(n for n, _ in tables.ACCURACY.columns[:-2])
+
+    class Spark(RecordingSpark):
+        def sql(self, statement):
+            super().sql(statement)
+            return Existing() if statement.startswith("SELECT * FROM") else None
+
+    spark = Spark()
+    tables.write_table(
+        spark,
+        tables.ACCURACY,
+        pd.DataFrame(columns=tables.ACCURACY.column_names),
+        "dev",
+        {"silver": "silver", "gold": "gold"},
+        log=lambda m: None,
+    )
+    alter = next(s for s in spark.statements if s.startswith("ALTER TABLE"))
+    assert "`tracking_signal` DOUBLE, `is_biased` BOOLEAN" in alter

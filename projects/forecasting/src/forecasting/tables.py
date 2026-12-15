@@ -123,11 +123,15 @@ ACCURACY = TableDef(
         ("model_version", "STRING"),
         ("forecast_method", "STRING"),
         ("run_date", "DATE"),
+        # added last: older tables get them with ALTER TABLE ADD COLUMNS (positional append)
+        ("tracking_signal", "DOUBLE"),
+        ("is_biased", "BOOLEAN"),
     ),
     comment=(
         "Forecast against actual per store, channel, category, target week and horizon, "
         "using the forecast issued horizon weeks before (as-of), with absolute "
-        "error and the seasonal-naive benchmark error."
+        "error, the seasonal-naive benchmark error and the tracking signal (cumulative "
+        "error over MAD per series and horizon; biased when above 4 in absolute value)."
     ),
     tags=_REGION_TAG,
 )
@@ -213,6 +217,7 @@ def write_table(
     """
     target = target_name(table, catalog, schemas)
     spark.sql(table.ddl(target))
+    _add_missing_columns(spark, table, target)
     if full_replace:
         spark.sql(f"DELETE FROM {target}")
     elif table.replace_by and not frame.empty:
@@ -235,6 +240,18 @@ def write_table(
         spark.sql(column_tag_sql(target, column, tags))
     log(f"{target}: {len(frame)} row(s) written")
     return len(frame)
+
+
+def _add_missing_columns(spark: Any, table: TableDef, target: str) -> None:
+    """Add columns the table definition has gained since the table was created."""
+    existing = getattr(spark.sql(f"SELECT * FROM {target} LIMIT 0"), "columns", None)
+    if existing is None:
+        return
+    have = {c.lower() for c in existing}
+    missing = [(n, t) for n, t in table.columns if n.lower() not in have]
+    if missing:
+        cols = ", ".join(f"`{n}` {t}" for n, t in missing)
+        spark.sql(f"ALTER TABLE {target} ADD COLUMNS ({cols})")
 
 
 def _literal(value: Any) -> str:

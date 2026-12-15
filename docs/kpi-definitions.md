@@ -283,5 +283,10 @@ with the forecast made before it (as-of), once per horizon, so pick one horizon 
 | Forecast bias (`forecast_bias`) | (Σ forecast − Σ actual) ÷ Σ actual; positive = too high |
 | Benchmark error (`benchmark_mape`) | the same error for the seasonal-naive forecast (units of the same week last year; the recent 4-week average for series younger than a year) |
 | Improvement vs benchmark (`forecast_improvement_pct`) | 1 − `forecast_mape` ÷ `benchmark_mape` |
+| Forecast value added (`forecast_value_added`, `fva_pct`) | `benchmark_mape` − `forecast_mape` in WAPE points; FVA % = that ÷ `benchmark_mape` (the same number as the improvement vs benchmark). Negative = the model is worse than last year's number |
+| Tracking signal (`tracking_signal`) | per series (store, channel, category) and horizon: cumulative (forecast − actual) ÷ MAD, over the weeks seen so far, from week 4. \|TS\| > 4 = biased. In the metric view it is Σ error ÷ mean \|error\| of the selected rows, exact for one series over all weeks |
+| Biased series (`biased_series`, `biased_share`) | series flagged in at least one selected week; share = biased series-weeks ÷ series-weeks with a signal |
+| Service level (`service_level`, `benchmark_service_level`) | share of series-weeks where actual units ≤ forecast units. A forecast-based proxy: stock on hand is not compared, so a forecast that is always too high scores 100 % (read it with the bias) |
+| Demand covered (`covered_demand_pct`) | Σ min(actual, forecast) ÷ Σ actual |
 | Forecast units, net sales (`forecast_units`, `forecast_net_sales`) | Σ forecast units; forecast units × the series' average net price per unit over its last 13 weeks |
 | Mean APE (`mean_ape`) | plain average of \|error\| ÷ actual per store, channel and week (weeks with no sales skipped) |

@@ -63,6 +63,7 @@ class Names:
     catalog: str
     silver: str
     gold: str
+    semantic: str = "semantic"
 
     @property
     def schemas(self) -> dict[str, str]:
@@ -306,6 +307,7 @@ def build_checks(names: Names) -> list[Check]:
     series, fc, acc = (names.table(t) for t in (tables.SERIES, tables.FORECAST, tables.ACCURACY))
     latest = f"(SELECT MAX(as_of_week) FROM {fc})"
     last_week = f"(SELECT MAX(week_start) FROM {series})"
+    view = qualified_name(names.catalog, names.semantic, "forecast_accuracy_metrics")
     return [
         Check(
             "series_not_empty",
@@ -368,5 +370,41 @@ def build_checks(names: Names) -> list[Check]:
             f"AND a.category = s.category AND a.target_week = s.week_start), 0))",
             expect_zero(),
             "actual units in the accuracy table = the weekly series",
+        ),
+        Check(
+            "tracking_signal_recomputed",
+            f"SELECT COUNT(*) FROM (SELECT tracking_signal AS stored, "
+            f"SUM(error) OVER w / NULLIF(AVG(abs_error) OVER w, 0) AS recomputed, "
+            f"COUNT(*) OVER w AS weeks FROM {acc} "
+            f"WINDOW w AS (PARTITION BY store_id, channel, category, horizon_weeks "
+            f"ORDER BY target_week)) "
+            f"WHERE CASE WHEN weeks < {evaluation.TS_MIN_WEEKS} OR recomputed IS NULL "
+            f"THEN stored IS NOT NULL "
+            f"ELSE stored IS NULL OR ABS(stored - recomputed) > 0.000001 END",
+            expect_zero(),
+            "the stored tracking signal = cumulative error / MAD, recomputed with a window",
+        ),
+        Check(
+            "biased_flag_follows_the_limit",
+            f"SELECT COUNT(*) FROM {acc} "
+            f"WHERE is_biased <> COALESCE(ABS(tracking_signal) > {evaluation.TS_LIMIT}, FALSE)",
+            expect_zero(),
+            f"is_biased is exactly |tracking signal| > {evaluation.TS_LIMIT:g}",
+        ),
+        Check(
+            "fva_matches_metric_view",
+            f"SELECT ROUND(ABS(COALESCE((SELECT MEASURE(forecast_value_added) FROM {view}), 0) "
+            f"- COALESCE((SELECT (SUM(abs_error_benchmark) - SUM(abs_error)) / SUM(actual_units) "
+            f"FROM {acc}), 0)), 9)",
+            expect_zero(),
+            "forecast value added in the metric view = (benchmark error - model error) / actual",
+        ),
+        Check(
+            "service_level_matches_metric_view",
+            f"SELECT ROUND(ABS(COALESCE((SELECT MEASURE(service_level) FROM {view}), 0) "
+            f"- COALESCE((SELECT SUM(CASE WHEN actual_units <= forecast_units THEN 1 ELSE 0 END) "
+            f"/ COUNT(*) FROM {acc}), 0)), 9)",
+            expect_zero(),
+            "service level in the metric view = share of series-weeks with actual <= forecast",
         ),
     ]
