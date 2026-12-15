@@ -196,6 +196,16 @@ tables:
         dimension: validity
         criticality: error
         check: {function: sql_expression, arguments: {expression: shrink_units >= 0 AND damage_units >= 0 AND lost_units >= 0, msg: "negative shrink, damage or lost units"}}
+      - name: scrap_units_not_negative
+        description: Scrap units (expired goods thrown away) are not below zero
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: scrap_units >= 0 AND scrap_cost >= 0, msg: negative scrap units or cost}}
+      - name: scrap_only_on_perishables
+        description: Scrap happens only on products that expire (a shelf life is set)
+        dimension: consistency
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: scrap_units = 0 OR is_perishable, msg: scrap on a product that does not expire}}
       - name: matched_within_counted
         description: Matched count lines never exceed counted lines
         dimension: consistency

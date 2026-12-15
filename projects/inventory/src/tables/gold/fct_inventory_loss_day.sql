@@ -1,9 +1,12 @@
--- Loss prevention and availability per store, product and day (phase 8): shrink, damage and
--- count adjustments, cycle counts, lost sales from stockouts and on-shelf availability.
+-- Loss prevention and availability per store, product and day (phase 8): shrink, damage, scrap
+-- (phase 12) and count adjustments, cycle counts, lost sales from stockouts and on-shelf availability.
 -- One row for EVERY store-product-day of fct_inventory_stock_day (same calendar, zero-filled),
 -- so each day has a last-year row. Keys, measures and region only; attributes in
 -- gold.dim_store / dim_product.
--- Shrink and damage: SHRINK / DAMAGE stock movements of stores, as positive units. COUNT_ADJ
+-- Shrink, damage and scrap: SHRINK / DAMAGE / SCRAP stock movements of stores, as positive units.
+-- Scrap = expired goods thrown away (perishable products only); DC scrap is in
+-- fct_inventory_dc_stock_day. received_units = RECEIPT movements (supplier deliveries via the DC;
+-- opening stock excluded), the base of the scrap rate of perishables. COUNT_ADJ
 -- is signed (negative = units missing at a count). Cost = units x current unit cost
 -- (confidential: ABAC mask); retail = units x current list price (unit_price).
 -- Counts: one row per counted line (count_lines 0 or 1); matched = counted equals system.
@@ -13,6 +16,8 @@
 -- sold_units = units sold booked to the store in ALL channels (so demand = sold + lost uses the
 -- same basis as lost_sales); net_sales = STORE channel only (the denominator of shrink % of
 -- sales, as in the store KPIs of the sales project).
+-- is_perishable: the product has a shelf life (dim_product, current version); the scrap rate and the
+-- scrap check use it.
 -- is_in_stock: closing stock > 0 (on-shelf availability = share of store-product-days in stock).
 -- *_py (prior_year in tables.yml): same store, product and WEEKDAY one year earlier (364 days),
 -- so weekly counts line up with last year's count day; NULL when there is no row then.
@@ -35,9 +40,11 @@ adjustments AS (
     business_date,
     SUM(CASE WHEN movement_type = 'SHRINK' THEN -quantity ELSE 0 END) AS shrink_units,
     SUM(CASE WHEN movement_type = 'DAMAGE' THEN -quantity ELSE 0 END) AS damage_units,
-    SUM(CASE WHEN movement_type = 'COUNT_ADJ' THEN quantity ELSE 0 END) AS count_adj_units
+    SUM(CASE WHEN movement_type = 'SCRAP' THEN -quantity ELSE 0 END) AS scrap_units,
+    SUM(CASE WHEN movement_type = 'COUNT_ADJ' THEN quantity ELSE 0 END) AS count_adj_units,
+    SUM(CASE WHEN movement_type = 'RECEIPT' THEN quantity ELSE 0 END) AS received_units
   FROM ${catalog}.${silver_schema}.inventory_stock_movements
-  WHERE location_type = 'STORE' AND movement_type IN ('SHRINK', 'DAMAGE', 'COUNT_ADJ')
+  WHERE location_type = 'STORE' AND movement_type IN ('SHRINK', 'DAMAGE', 'SCRAP', 'COUNT_ADJ', 'RECEIPT')
   GROUP BY location_id, product_id, business_date
 ),
 counts AS (
@@ -75,14 +82,19 @@ SELECT
   sp.region,
   sp.product_id,
   sp.is_in_stock,
+  pr.is_perishable,
   CAST(COALESCE(a.shrink_units, 0) AS BIGINT) AS shrink_units,
   CAST(COALESCE(a.damage_units, 0) AS BIGINT) AS damage_units,
+  CAST(COALESCE(a.scrap_units, 0) AS BIGINT) AS scrap_units,
   CAST(COALESCE(a.count_adj_units, 0) AS BIGINT) AS count_adj_units,
+  CAST(COALESCE(a.received_units, 0) AS BIGINT) AS received_units,
   CAST(COALESCE(a.shrink_units, 0) * pr.unit_cost AS DECIMAL(32, 2)) AS shrink_cost,
   CAST(COALESCE(a.damage_units, 0) * pr.unit_cost AS DECIMAL(32, 2)) AS damage_cost,
+  CAST(COALESCE(a.scrap_units, 0) * pr.unit_cost AS DECIMAL(32, 2)) AS scrap_cost,
   CAST(COALESCE(a.count_adj_units, 0) * pr.unit_cost AS DECIMAL(32, 2)) AS count_adj_cost,
   CAST(COALESCE(a.shrink_units, 0) * pr.unit_price AS DECIMAL(32, 2)) AS shrink_retail,
   CAST(COALESCE(a.damage_units, 0) * pr.unit_price AS DECIMAL(32, 2)) AS damage_retail,
+  CAST(COALESCE(a.scrap_units, 0) * pr.unit_price AS DECIMAL(32, 2)) AS scrap_retail,
   CAST(COALESCE(a.count_adj_units, 0) * pr.unit_price AS DECIMAL(32, 2)) AS count_adj_retail,
   CAST(COALESCE(c.count_lines, 0) AS BIGINT) AS count_lines,
   CAST(COALESCE(c.count_matched_lines, 0) AS BIGINT) AS count_matched_lines,

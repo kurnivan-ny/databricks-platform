@@ -170,9 +170,11 @@ def test_loss_fact_has_abac_tags_and_last_year_columns(project_dir):
     assert costs == {
         "shrink_cost",
         "damage_cost",
+        "scrap_cost",
         "count_adj_cost",
         "shrink_cost_py",
         "damage_cost_py",
+        "scrap_cost_py",
         "count_adj_cost_py",
     }
     assert all(fact.column_tags[c] == {"sensitivity": "confidential"} for c in costs)

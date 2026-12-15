@@ -34,6 +34,7 @@ bash scripts/bundle.sh core dev run      # run core_daily once (before sales)
   on a day: `valid_from <= day AND (valid_to IS NULL OR day < valid_to)`.
 * Read only `gold.dim_*`, never core's silver ([data contracts](../../docs/data-contracts.md)).
 * `dim_store.is_virtual` / `store_type` mark the online store `S900` (no shelf area; never comparable, never in store KPIs).
+* `dim_product.shelf_life_days` (NULL = does not expire) and `is_perishable` come from the source (phase 12). A shelf-life change opens a new product version.
 * Phase 3 reads the Neon `mdm` schema; phase 4 adds `dim_dc`, `dim_supplier`, `dim_brand` and
   `dim_transporter`; `dim_customer` comes with CRM.
 

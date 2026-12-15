@@ -128,6 +128,13 @@ checks that every `existing` KPI is in the views it lists and that its `_py` / `
 | **Lost sales** `lost_sales` | Retail value of demand lost because the shelf was empty | ↓ lower |  |
 | **Shrinkage** `shrinkage` 🔒 | Stock value lost to theft, loss and damage, at cost | ↓ lower |  |
 | **Shrinkage % of sales** `shrinkage_pct` | Shrink and damage at retail as a share of net sales (store channel) | ↓ lower | 1.5 % (placeholder) |
+| **Scrap units** `scrap_units` | Units of expired goods thrown away at stores | ↓ lower |  |
+| **Scrap (cost)** `scrap_cost` 🔒 | Expired goods thrown away at stores, at current unit cost | ↓ lower |  |
+| **Scrap (retail)** `scrap_retail` | Expired goods thrown away at stores, at current list price | ↓ lower |  |
+| **Scrap % of sales** `scrap_pct` | Scrap at retail as a share of net sales (store channel) | ↓ lower |  |
+| **Scrap rate** `scrap_rate` | Scrap units as a share of units received of perishable products | ↓ lower |  |
+| **Total loss (cost)** `total_loss_cost` 🔒 | Shrink, damage and scrap at current unit cost | ↓ lower |  |
+| **Total loss (retail)** `total_loss_retail` | Shrink, damage and scrap at current list price | ↓ lower |  |
 | **Count accuracy** `count_accuracy` | Share of counted store-products where system stock matched the count | ↑ higher | 97 % (placeholder) |
 | **Damaged units** `damaged_units` | Units written off as damaged | ↓ lower |  |
 
@@ -176,6 +183,8 @@ checks that every `existing` KPI is in the views it lists and that its `_py` / `
 | **Units issued to stores** `dc_issued_units` | Units issued from the DCs to stores | – neutral |  |
 | **DC days of cover** `dc_days_of_cover` | Average DC stock ÷ average units out per day | – neutral |  |
 | **DC stockout rate** `dc_stockout_rate` | Share of DC-product-days with no stock | ↓ lower |  |
+| **DC scrap units** `dc_scrap_units` | Units of expired goods thrown away at distribution centres | ↓ lower |  |
+| **DC scrap (cost)** `dc_scrap_cost` 🔒 | DC scrap at current unit cost | ↓ lower |  |
 
 ### Store operations & HR
 

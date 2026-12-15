@@ -24,7 +24,7 @@ tables:
   # ------------------------------------------------------------------ silver (clean)
   - name: inventory_stock_movements
     layer: silver
-    comment: One row per stock movement at a store or DC (OPENING, RECEIPT, SALE, RETURN, DC_RECEIPT, DC_ISSUE, SHRINK, DAMAGE, COUNT_ADJ); quantity is signed (+ into stock, - out of stock). location_type tells STORE from DC.
+    comment: One row per stock movement at a store or DC (OPENING, RECEIPT, SALE, RETURN, DC_RECEIPT, DC_ISSUE, SHRINK, DAMAGE, SCRAP, COUNT_ADJ); quantity is signed (+ into stock, - out of stock). location_type tells STORE from DC.
     sql: silver/inventory_stock_movements.sql
     write: merge
     keys: [movement_id]
@@ -84,38 +84,42 @@ tables:
   # fct_inventory_stock_day). Network-level: no region, so no row scope.
   - name: fct_inventory_dc_stock_day
     layer: gold
-    comment: Closing stock, units received, issued to stores and sold online per distribution centre, product and day (every day from the first movement), with stock value at current unit cost and last year (*_py). Keys and measures only; attributes in gold.dim_dc / dim_product.
+    comment: Closing stock, units received, issued to stores, sold online and scrapped (expired goods, units and cost) per distribution centre, product and day (every day from the first movement), with stock value at current unit cost and last year (*_py). Keys and measures only; attributes in gold.dim_dc / dim_product.
     sql: gold/fct_inventory_dc_stock_day.sql
     write: replace
     prior_year:
       keys: [dc_id, product_id]
       date: business_date
       offset: 12 months
-      columns: [units_received, units_issued, units_sold_online, closing_stock, stock_value]
+      columns: [units_received, units_issued, units_sold_online, scrap_units, closing_stock, stock_value, scrap_cost]
     column_tags:
       stock_value: {sensitivity: confidential}
       stock_value_py: {sensitivity: confidential}
+      scrap_cost: {sensitivity: confidential}
+      scrap_cost_py: {sensitivity: confidential}
     expect_or_fail:
       closing_stock_present: closing_stock IS NOT NULL
 
   # Phase 8: loss prevention and availability on the stock-day calendar (stores only).
   - name: fct_inventory_loss_day
     layer: gold
-    comment: Shrink, damage and count adjustments (units, cost, retail), cycle counts, lost sales from stockouts (units, value) and the in-stock flag per store, product and day (every day of the stock fact, zero-filled), with the sales denominators and last year (*_py, same weekday). Keys, measures and region only; attributes in gold.dim_store / dim_product.
+    comment: Shrink, damage, scrap (expired goods thrown away) and count adjustments (units, cost, retail), units received, cycle counts, lost sales from stockouts (units, value) and the in-stock flag per store, product and day (every day of the stock fact, zero-filled), with the sales denominators and last year (*_py, same weekday). Keys, measures and region only; attributes in gold.dim_store / dim_product.
     sql: gold/fct_inventory_loss_day.sql
     write: replace
     prior_year:
       keys: [store_id, product_id]
       date: business_date
       offset: 364 days
-      columns: [is_in_stock, shrink_units, damage_units, count_adj_units, shrink_cost, damage_cost, count_adj_cost, shrink_retail, damage_retail, count_adj_retail, count_lines, count_matched_lines, count_abs_diff_units, lost_units, lost_value, sold_units, net_sales]
+      columns: [is_in_stock, shrink_units, damage_units, scrap_units, count_adj_units, received_units, shrink_cost, damage_cost, scrap_cost, count_adj_cost, shrink_retail, damage_retail, scrap_retail, count_adj_retail, count_lines, count_matched_lines, count_abs_diff_units, lost_units, lost_value, sold_units, net_sales]
     column_tags:
       region: {row_scope: region}
       shrink_cost: {sensitivity: confidential}
       damage_cost: {sensitivity: confidential}
+      scrap_cost: {sensitivity: confidential}
       count_adj_cost: {sensitivity: confidential}
       shrink_cost_py: {sensitivity: confidential}
       damage_cost_py: {sensitivity: confidential}
+      scrap_cost_py: {sensitivity: confidential}
       count_adj_cost_py: {sensitivity: confidential}
     expect_or_fail:
       in_stock_flag_present: is_in_stock IS NOT NULL

@@ -6,7 +6,8 @@
 -- stores) out, SALE / RETURN of online orders served from the DC, and SHRINK / DAMAGE / SCRAP /
 -- COUNT_ADJ. Only locations that are a distribution centre in core's dim_dc are kept.
 -- No region: a DC serves several regions, so DC stock is network-level data (no ABAC row scope).
--- stock_value uses the current unit cost (confidential: ABAC mask).
+-- stock_value and scrap_cost use the current unit cost (confidential: ABAC mask).
+-- scrap_units: SCRAP movements (expired goods thrown away) as positive units; they also lower closing stock.
 -- *_py (the prior_year entry in tables.yml): the same DC, product and day one year earlier.
 WITH moves AS (
   SELECT
@@ -16,6 +17,7 @@ WITH moves AS (
     SUM(CASE WHEN m.movement_type IN ('OPENING', 'DC_RECEIPT') THEN m.quantity ELSE 0 END) AS units_received,
     SUM(CASE WHEN m.movement_type = 'DC_ISSUE' THEN -m.quantity ELSE 0 END) AS units_issued,
     SUM(CASE WHEN m.movement_type = 'SALE' THEN -m.quantity ELSE 0 END) AS units_sold_online,
+    SUM(CASE WHEN m.movement_type = 'SCRAP' THEN -m.quantity ELSE 0 END) AS scrap_units,
     SUM(m.quantity) AS net_change
   FROM ${catalog}.${silver_schema}.inventory_stock_movements AS m
   JOIN ${catalog}.${gold_schema}.dim_dc AS d ON d.dc_id = m.location_id
@@ -43,6 +45,7 @@ daily AS (
     COALESCE(m.units_received, 0) AS units_received,
     COALESCE(m.units_issued, 0) AS units_issued,
     COALESCE(m.units_sold_online, 0) AS units_sold_online,
+    COALESCE(m.scrap_units, 0) AS scrap_units,
     SUM(COALESCE(m.net_change, 0)) OVER (
       PARTITION BY c.dc_id, c.product_id ORDER BY c.business_date
     ) AS closing_stock
@@ -58,8 +61,10 @@ SELECT
   d.units_received,
   d.units_issued,
   d.units_sold_online,
+  CAST(d.scrap_units AS BIGINT) AS scrap_units,
   CAST(d.closing_stock AS BIGINT) AS closing_stock,
   CAST(d.closing_stock * pr.unit_cost AS DECIMAL(32, 2)) AS stock_value,
+  CAST(d.scrap_units * pr.unit_cost AS DECIMAL(32, 2)) AS scrap_cost,
   d.business_date = l.latest_date AS is_latest,
   date_trunc('MONTH', d.business_date) = date_trunc('MONTH', l.latest_date) AS is_current_month
 FROM daily AS d
