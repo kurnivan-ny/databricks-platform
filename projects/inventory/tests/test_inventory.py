@@ -228,3 +228,25 @@ def test_loss_reconciliation_checks_are_built_for_the_target_catalog(project_dir
     assert "`prod`.`silver`.`inventory_lost_sales`" in sql
     assert "`prod`.`silver`.`inventory_stock_counts`" in sql
     assert "dev" not in sql
+
+
+def test_silver_keeps_every_movement_type_the_quality_rules_accept(project_dir):
+    """The silver drop rule and the bronze DQ list must name the same movement types: a type
+    missing from the drop rule is quarantined and the stock running sum goes wrong."""
+    tables = yaml.safe_load((project_dir / "src" / "tables" / "tables.yml").read_text("utf-8"))
+    rule = next(
+        t["expect_or_drop"]["known_movement_type"]
+        for t in tables["tables"]
+        if t["name"] == "inventory_stock_movements"
+    )
+    kept = set(re.findall(r"'([A-Z_]+)'", rule))
+    dq = yaml.safe_load((project_dir / "src" / "quality" / "dq_checks.yml").read_text("utf-8"))
+    accepted = {
+        v.strip("'")
+        for t in dq["tables"]
+        if t["table"] == "inventory_stock_movements" and t["layer"] == "bronze"
+        for c in t["checks"]
+        if c["name"] == "valid_movement_type"
+        for v in c["check"]["arguments"]["allowed"]
+    }
+    assert accepted and kept == accepted
