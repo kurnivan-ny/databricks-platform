@@ -640,7 +640,7 @@
     "comp_store_weekday_net_sales_yoy": "MEASURE(comp_store_weekday_net_sales) / NULLIF(MEASURE(comp_store_weekday_net_sales_py), 0) - 1",
     "comparable_net_sales": "SUM(net_sales) FILTER (WHERE is_comparable)",
     "net_sales": "SUM(net_sales)",
-    "new_store_net_sales": "SUM(net_sales) FILTER (WHERE NOT is_comparable)",
+    "new_store_net_sales": "COALESCE(SUM(net_sales) FILTER (WHERE NOT is_comparable), 0)",
     "new_store_share": "MEASURE(new_store_net_sales) / NULLIF(MEASURE(net_sales), 0)",
     "weekday_net_sales": "SUM(net_sales) FILTER (WHERE net_sales_py_weekday IS NOT NULL)",
     "weekday_net_sales_py": "SUM(net_sales_py_weekday)",

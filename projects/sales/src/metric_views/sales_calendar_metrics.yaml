@@ -105,7 +105,7 @@ measures:
     display_name: Comparable-store net sales (aligned)
     comment: Net sales of comparable stores against their Lebaran-aligned last year; the change is aligned same-store sales growth.
   - name: new_store_net_sales
-    expr: SUM(net_sales) FILTER (WHERE NOT is_comparable)
+    expr: COALESCE(SUM(net_sales) FILTER (WHERE NOT is_comparable), 0)
     display_name: New-store net sales
     comment: Net sales of stores that are not yet comparable (open for less than 12 full months before the month).
   - name: comparable_net_sales
