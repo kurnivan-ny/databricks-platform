@@ -120,19 +120,19 @@ def _loss_and_company_checks(catalog: str, gold_schema: str, store_pnl: str) -> 
     dc = qualified_name(catalog, gold_schema, "fct_inventory_dc_stock_day")
     claims = qualified_name(catalog, gold_schema, "fct_merchandising_supplier_claim")
     # inventory cost columns are exact to the cent, so sums reconcile to the cent
-    in_pnl = (
-        f"EXISTS (SELECT 1 FROM {store_pnl} g WHERE g.store_id = l.store_id AND g.month = l.month)"
-    )
     return [
         Check("company_pnl_not_empty", f"SELECT COUNT(*) FROM {company}", expect_positive()),
         Check(
             "store_losses_equal_inventory_gold",
-            f"SELECT ABS((SELECT SUM(shrink_cost) FROM {store_pnl})"
-            f" - (SELECT SUM(l.shrink_cost) FROM {loss} l WHERE {in_pnl}))"
-            f" + ABS((SELECT SUM(damage_cost) FROM {store_pnl})"
-            f" - (SELECT SUM(l.damage_cost) FROM {loss} l WHERE {in_pnl}))"
-            f" + ABS((SELECT SUM(scrap_cost) FROM {store_pnl})"
-            f" - (SELECT SUM(l.scrap_cost) FROM {loss} l WHERE {in_pnl}))",
+            # one join on the store-months the P&L has (a correlated EXISTS repeated per
+            # type failed to compile in Photon on PROD)
+            "SELECT ABS(p.shrink - l.shrink) + ABS(p.damage - l.damage) + ABS(p.scrap - l.scrap) "
+            "FROM (SELECT SUM(shrink_cost) AS shrink, SUM(damage_cost) AS damage, "
+            f"SUM(scrap_cost) AS scrap FROM {store_pnl}) AS p CROSS JOIN "
+            "(SELECT SUM(l.shrink_cost) AS shrink, SUM(l.damage_cost) AS damage, "
+            f"SUM(l.scrap_cost) AS scrap FROM {loss} AS l JOIN "
+            f"(SELECT DISTINCT store_id, month FROM {store_pnl}) AS g "
+            "ON g.store_id = l.store_id AND g.month = l.month) AS l",
             expect_at_most(0.01),
             "P&L shrink, damage and scrap cost = inventory fct_inventory_loss_day, per type",
         ),
