@@ -1,0 +1,59 @@
+# Unity Catalog metric view: rafaksi per promotion or markdown product (the claim item).
+# Published as <catalog>.<semantic_schema>.merchandising_rafaksi_item_metrics.
+# Where the leakage sits: which promotions and which products in clearance were not claimed in
+# full. Promotions and markdowns do not repeat, so there is no last-year value; the month-level
+# KPIs with last year are in merchandising_rafaksi_metrics. Amounts are confidential.
+version: 1.1
+comment: >-
+  Rafaksi entitlement, claimed, settled and unclaimed (leakage) amounts per promotion or
+  markdown product, supplier, claim type and month. Amounts are confidential (masked by ABAC
+  unless the user may see costs).
+source: ${catalog}.${gold_schema}.fct_merchandising_rafaksi_item
+joins:
+  - name: supplier
+    source: ${catalog}.${gold_schema}.dim_supplier
+    "on": source.supplier_id = supplier.supplier_id
+  - name: product
+    source: ${catalog}.${gold_schema}.dim_product
+    "on": source.product_id = product.product_id AND product.is_current
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+  - name: supplier_name
+    expr: supplier.supplier_name
+    display_name: Supplier
+  - name: claim_type
+    expr: CASE claim_type WHEN 'PROMO' THEN 'Promotion' WHEN 'MARKDOWN' THEN 'Markdown' ELSE claim_type END
+    display_name: Claim type
+  - name: claim_item
+    expr: COALESCE(promo_name, product.product_name)
+    display_name: Promotion or product
+  - name: category
+    expr: product.category
+    display_name: Category
+    comment: Markdown items only; a promotion spans several products.
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: item_entitlement
+    expr: SUM(entitlement_amount)
+    display_name: Entitlement
+  - name: item_due_entitlement
+    expr: SUM(due_entitlement_amount)
+    display_name: Entitlement (claims due)
+  - name: item_claimed
+    expr: SUM(claimed_amount)
+    display_name: Claimed
+  - name: item_settled
+    expr: SUM(settled_amount)
+    display_name: Settled
+  - name: item_unclaimed
+    expr: SUM(unclaimed_amount)
+    display_name: Unclaimed (leakage)
+  - name: item_leakage_pct
+    expr: MEASURE(item_unclaimed) / NULLIF(MEASURE(item_due_entitlement), 0)
+    display_name: Leakage %

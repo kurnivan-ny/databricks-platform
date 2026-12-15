@@ -1562,3 +1562,132 @@ kpis:
   unit: usd, better: up, compare: yoy, confidential: true, owner_role: CEO}
 - {name: member_atv_index, domain: retail_overview, label: Member ATV index, definition: Member ATV versus
     non-member ATV, formula: member atv ÷ non-member atv, unit: ratio, better: up, owner_role: CEO}
+- name: rafaksi_entitlement
+  domain: merchandising
+  label: Rafaksi entitlement
+  definition: What suppliers owe for price adjustments - promotion funding and the supplier share of markdowns
+  formula: promo discounts x funding share + (list price - markdown price) x units x support share (not consignment)
+  unit: usd
+  better: neutral
+  compare: yoy
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_rafaksi_metrics]
+- name: rafaksi_claimed
+  domain: merchandising
+  label: Rafaksi claimed
+  definition: Value of the claims submitted to suppliers
+  formula: SUM(claimed_amount)
+  unit: usd
+  better: up
+  compare: yoy
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_rafaksi_metrics]
+- name: rafaksi_approved
+  domain: merchandising
+  label: Rafaksi approved
+  definition: Value of the claims approved by suppliers
+  formula: SUM(approved_amount)
+  unit: usd
+  better: up
+  compare: yoy
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_rafaksi_metrics]
+- name: rafaksi_settled
+  domain: merchandising
+  label: Rafaksi settled
+  definition: Rafaksi paid by the supplier (invoice deduction or credit note)
+  formula: SUM(settled_amount)
+  unit: usd
+  better: up
+  compare: yoy
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_rafaksi_metrics]
+- name: rafaksi_unclaimed
+  domain: merchandising
+  label: Rafaksi unclaimed (leakage)
+  definition: Entitlement that was never claimed, for months whose claims are due
+  formula: SUM(entitlement - claimed) of months from the 10th of the next month
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_rafaksi_metrics]
+- name: rafaksi_leakage_pct
+  domain: merchandising
+  label: Leakage %
+  definition: Share of the entitlement that was never claimed
+  formula: rafaksi_unclaimed ÷ entitlement of months whose claims are due
+  unit: pct
+  better: down
+  compare: yoy_pts
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_rafaksi_metrics]
+- name: rafaksi_recovery_rate
+  domain: merchandising
+  label: Recovery rate
+  definition: Share of the entitlement that suppliers paid
+  formula: rafaksi_settled ÷ entitlement of months whose claims are due
+  unit: pct
+  better: up
+  compare: yoy_pts
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_rafaksi_metrics]
+- name: rafaksi_approval_rate
+  domain: merchandising
+  label: Approval rate
+  definition: Share of decided claims that suppliers did not reject
+  formula: 1 - rejected claims ÷ decided claims
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_rafaksi_metrics]
+- name: rafaksi_avg_days_to_settle
+  domain: merchandising
+  label: Days to settle
+  definition: Average days from submitting a claim to its settlement
+  formula: SUM(settled date - submitted date) ÷ settled claims
+  unit: days
+  better: down
+  compare: yoy
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_rafaksi_metrics]
+- name: rafaksi_net_cost
+  domain: merchandising
+  label: Promo and markdown cost net of rafaksi
+  definition: Promotion discounts plus the markdown price drop, minus the rafaksi settled
+  formula: SUM(adjustment_amount) - rafaksi_settled
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_rafaksi_metrics]
+- name: claim_outstanding
+  domain: merchandising
+  label: Rafaksi outstanding
+  definition: What suppliers still owe on open claims (the claim under review, the approved amount once approved)
+  formula: SUM(outstanding_amount) of SUBMITTED and APPROVED claims
+  unit: usd
+  better: down
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_claim_metrics]

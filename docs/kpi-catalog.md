@@ -90,6 +90,17 @@ checks that every `existing` KPI is in the views it lists and that its `_py` / `
 | **Listed SKUs** `assortment_breadth` | Products listed per store (average) | – neutral |  |
 | **GMROI** `gmroi` 🔒 | Gross margin earned per dollar of average stock at cost | ↑ higher |  |
 | **Promo discount rate** `promo_discount_rate` | Discount given on promotion lines as a share of their gross sales | – neutral |  |
+| **Rafaksi entitlement** `rafaksi_entitlement` 🔒 | What suppliers owe for promotions and markdowns (promo funding; markdown price drop × units × support share, not consignment) | – neutral |  |
+| **Rafaksi claimed** `rafaksi_claimed` 🔒 | Value of the claims submitted to suppliers | ↑ higher |  |
+| **Rafaksi approved** `rafaksi_approved` 🔒 | Value of the claims approved | ↑ higher |  |
+| **Rafaksi settled** `rafaksi_settled` 🔒 | Rafaksi paid (invoice deduction or credit note); feeds the finance P&L line *Rafaksi received* | ↑ higher |  |
+| **Rafaksi unclaimed** `rafaksi_unclaimed` 🔒 | Entitlement never claimed (leakage), months whose claims are due | ↓ lower |  |
+| **Leakage %** `rafaksi_leakage_pct` 🔒 | Unclaimed ÷ entitlement | ↓ lower |  |
+| **Recovery rate** `rafaksi_recovery_rate` 🔒 | Settled ÷ entitlement | ↑ higher |  |
+| **Approval rate** `rafaksi_approval_rate` | Decided claims that were not rejected | ↑ higher |  |
+| **Days to settle** `rafaksi_avg_days_to_settle` | Average days from submission to settlement | ↓ lower |  |
+| **Promo and markdown cost net of rafaksi** `rafaksi_net_cost` 🔒 | Promo discounts + markdown price drop − rafaksi settled | ↓ lower |  |
+| **Rafaksi outstanding** `claim_outstanding` 🔒 | What suppliers still owe on open claims | ↓ lower |  |
 | **Supplier funding** `promo_funding` 🔒 | Supplier share of the promotion discount | – neutral |  |
 | **Active SKU rate** `active_sku_rate` | Listed SKUs that sold in the month | ↑ higher |  |
 | **Range depth** `assortment_depth` | Average stock units per listed SKU | – neutral |  |

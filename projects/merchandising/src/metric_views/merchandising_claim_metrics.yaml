@@ -1,0 +1,65 @@
+# Unity Catalog metric view: rafaksi claims by status, ageing and reject reason.
+# Published as <catalog>.<semantic_schema>.merchandising_claim_metrics.
+# One row per claim as it stands today (a snapshot, so no last-year value). Open claims are
+# those still under review (SUBMITTED) or approved and not yet paid (APPROVED); their age is
+# counted from submission to the latest data day. Amounts are confidential.
+version: 1.1
+comment: >-
+  Rafaksi claims per supplier, status, ageing bucket of open claims and reject reason: claim
+  counts, open claims, the amount still owed by suppliers and days open. Amounts are
+  confidential (masked by ABAC unless the user may see costs); counts and days stay visible.
+source: ${catalog}.${gold_schema}.fct_merchandising_supplier_claim
+joins:
+  - name: supplier
+    source: ${catalog}.${gold_schema}.dim_supplier
+    "on": source.supplier_id = supplier.supplier_id
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+  - name: settled_month
+    expr: settled_month
+    display_name: Month settled
+  - name: supplier_name
+    expr: supplier.supplier_name
+    display_name: Supplier
+  - name: claim_type
+    expr: CASE claim_type WHEN 'PROMO' THEN 'Promotion' WHEN 'MARKDOWN' THEN 'Markdown' ELSE claim_type END
+    display_name: Claim type
+  - name: status
+    expr: status
+    display_name: Status
+  - name: ageing_bucket
+    expr: ageing_bucket
+    display_name: Ageing (open claims)
+  - name: reject_reason
+    expr: reject_reason
+    display_name: Reject reason
+  - name: settlement_method
+    expr: settlement_method
+    display_name: Settlement method
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: claim_count
+    expr: COUNT(1)
+    display_name: Claims
+  - name: open_claims
+    expr: COUNT(1) FILTER (WHERE is_open)
+    display_name: Open claims
+  - name: rejected_claims
+    expr: COUNT(1) FILTER (WHERE status = 'REJECTED')
+    display_name: Rejected claims
+  - name: claim_outstanding
+    expr: SUM(outstanding_amount)
+    display_name: Outstanding (still owed by suppliers)
+  - name: claim_short_paid
+    expr: SUM(short_paid_amount)
+    display_name: Paid below approval
+  - name: claim_avg_days_open
+    expr: AVG(days_open)
+    display_name: Average days open
+    comment: Open claims only, days since submission.

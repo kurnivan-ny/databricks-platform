@@ -41,6 +41,200 @@
       "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.merchandising_price_metrics"
     },
     {
+      "name": "mer_rafaksi",
+      "displayName": "Rafaksi metrics (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.merchandising_rafaksi_metrics"
+    },
+    {
+      "name": "mer_rafaksi_trend",
+      "displayName": "Rafaksi metrics, all months (trends)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.merchandising_rafaksi_metrics"
+    },
+    {
+      "name": "mer_claim",
+      "displayName": "Rafaksi claims (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.merchandising_claim_metrics"
+    },
+    {
+      "name": "mer_claim_open",
+      "displayName": "Rafaksi claims, all months (open claims)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.merchandising_claim_metrics"
+    },
+    {
+      "name": "rafaksi_funnel",
+      "displayName": "Rafaksi from entitlement to cash",
+      "queryLines": [
+        "WITH t AS (\n",
+        "  SELECT\n",
+        "    MEASURE(rafaksi_due_entitlement) AS entitlement,\n",
+        "    MEASURE(rafaksi_claimed) AS claimed,\n",
+        "    MEASURE(rafaksi_approved) AS approved,\n",
+        "    MEASURE(rafaksi_settled) AS settled\n",
+        "  FROM merchandising_rafaksi_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        ")\n",
+        "SELECT 1 AS step, 'Entitlement (claims due)' AS stage, entitlement AS amount, entitlement / NULLIF(entitlement, 0) AS share FROM t\n",
+        "UNION ALL SELECT 2, 'Claimed', claimed, claimed / NULLIF(entitlement, 0) FROM t\n",
+        "UNION ALL SELECT 3, 'Approved', approved, approved / NULLIF(entitlement, 0) FROM t\n",
+        "UNION ALL SELECT 4, 'Settled', settled, settled / NULLIF(entitlement, 0) FROM t\n",
+        "ORDER BY step"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "scorecard_rafaksi_supplier",
+      "displayName": "Rafaksi supplier scorecard",
+      "queryLines": [
+        "WITH per_supplier AS (\n",
+        "  SELECT\n",
+        "    supplier_name,\n",
+        "    MEASURE(rafaksi_due_entitlement) AS entitlement,\n",
+        "    MEASURE(rafaksi_claimed) AS claimed,\n",
+        "    MEASURE(rafaksi_settled) AS settled,\n",
+        "    MEASURE(rafaksi_unclaimed) AS unclaimed,\n",
+        "    MEASURE(rafaksi_leakage_pct) AS leakage_pct,\n",
+        "    MEASURE(rafaksi_leakage_pct_yoy_pts) AS leakage_pct_yoy_pts,\n",
+        "    MEASURE(rafaksi_recovery_rate) AS recovery_rate,\n",
+        "    MEASURE(rafaksi_recovery_rate_yoy_pts) AS recovery_rate_yoy_pts,\n",
+        "    MEASURE(rafaksi_approval_rate) AS approval_rate,\n",
+        "    MEASURE(rafaksi_avg_days_to_settle) AS avg_days_to_settle,\n",
+        "    MEASURE(rafaksi_net_cost) AS net_cost\n",
+        "  FROM merchandising_rafaksi_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "  GROUP BY supplier_name\n",
+        ")\n",
+        "SELECT\n",
+        "  supplier_name,\n",
+        "  entitlement,\n",
+        "  claimed,\n",
+        "  settled,\n",
+        "  unclaimed,\n",
+        "  leakage_pct,\n",
+        "  CASE WHEN leakage_pct_yoy_pts IS NULL THEN '—' ELSE format_string('%+.1f pts', ROUND(CAST(leakage_pct_yoy_pts AS DOUBLE) * 100, 1) + 0.0) END AS leakage_pct_yoy_pts,\n",
+        "  recovery_rate,\n",
+        "  CASE WHEN recovery_rate_yoy_pts IS NULL THEN '—' ELSE format_string('%+.1f pts', ROUND(CAST(recovery_rate_yoy_pts AS DOUBLE) * 100, 1) + 0.0) END AS recovery_rate_yoy_pts,\n",
+        "  approval_rate,\n",
+        "  avg_days_to_settle,\n",
+        "  net_cost\n",
+        "FROM per_supplier\n",
+        "ORDER BY entitlement DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "scorecard_rafaksi_items",
+      "displayName": "Largest unclaimed rafaksi",
+      "queryLines": [
+        "SELECT\n",
+        "  claim_item,\n",
+        "  claim_type,\n",
+        "  supplier_name,\n",
+        "  MEASURE(item_due_entitlement) AS entitlement,\n",
+        "  MEASURE(item_claimed) AS claimed,\n",
+        "  MEASURE(item_unclaimed) AS unclaimed,\n",
+        "  MEASURE(item_leakage_pct) AS leakage_pct\n",
+        "FROM merchandising_rafaksi_item_metrics\n",
+        "WHERE month BETWEEN :period.min AND :period.max\n",
+        "  AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "GROUP BY claim_item, claim_type, supplier_name\n",
+        "ORDER BY unclaimed DESC\n",
+        "LIMIT 15"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "scorecard_store",
       "displayName": "Store promotion and markdown scorecard",
       "queryLines": [
@@ -3610,6 +3804,1453 @@
       ]
     },
     {
+      "name": "rafaksi",
+      "displayName": "Rafaksi",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "rafaksi_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Rafaksi\n",
+                "\n",
+                "How much suppliers owe us for promotions and markdowns (rafaksi), how much we claimed, how much they approved and paid, and what we left unclaimed, against the same months last year. Supplier compensation is chain-wide: the region, store and category filters do not apply here. Recent months are still being settled.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rafaksi_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_freshness",
+                  "fields": [
+                    {
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
+                    {
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{refreshed_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Daily 06:50 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_rafaksi_entitlement",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_rafaksi",
+                  "fields": [
+                    {
+                      "name": "rafaksi_entitlement",
+                      "expression": "MEASURE(`rafaksi_entitlement`)"
+                    },
+                    {
+                      "name": "rafaksi_entitlement_py",
+                      "expression": "MEASURE(`rafaksi_entitlement_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "rafaksi_entitlement",
+                  "displayName": "Rafaksi entitlement",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "rafaksi_entitlement_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Rafaksi entitlement",
+                "showDescription": true,
+                "description": "Owed by suppliers · needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_rafaksi_settled",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_rafaksi",
+                  "fields": [
+                    {
+                      "name": "rafaksi_settled",
+                      "expression": "MEASURE(`rafaksi_settled`)"
+                    },
+                    {
+                      "name": "rafaksi_settled_py",
+                      "expression": "MEASURE(`rafaksi_settled_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "rafaksi_settled",
+                  "displayName": "Rafaksi settled",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "rafaksi_settled_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Rafaksi settled",
+                "showDescription": true,
+                "description": "Paid by invoice deduction or credit note · needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_rafaksi_recovery_rate",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_rafaksi",
+                  "fields": [
+                    {
+                      "name": "rafaksi_recovery_rate",
+                      "expression": "MEASURE(`rafaksi_recovery_rate`)"
+                    },
+                    {
+                      "name": "rafaksi_recovery_rate_py",
+                      "expression": "MEASURE(`rafaksi_recovery_rate_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "rafaksi_recovery_rate",
+                  "displayName": "Recovery rate",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "rafaksi_recovery_rate_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Recovery rate",
+                "showDescription": true,
+                "description": "Settled ÷ entitlement · needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_rafaksi_leakage_pct",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_rafaksi",
+                  "fields": [
+                    {
+                      "name": "rafaksi_leakage_pct",
+                      "expression": "MEASURE(`rafaksi_leakage_pct`)"
+                    },
+                    {
+                      "name": "rafaksi_leakage_pct_py",
+                      "expression": "MEASURE(`rafaksi_leakage_pct_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "rafaksi_leakage_pct",
+                  "displayName": "Leakage %",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "rafaksi_leakage_pct_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Leakage %",
+                "showDescription": true,
+                "description": "Never claimed ÷ entitlement · needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_rafaksi_approval_rate",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_rafaksi",
+                  "fields": [
+                    {
+                      "name": "rafaksi_approval_rate",
+                      "expression": "MEASURE(`rafaksi_approval_rate`)"
+                    },
+                    {
+                      "name": "rafaksi_approval_rate_py",
+                      "expression": "MEASURE(`rafaksi_approval_rate_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "rafaksi_approval_rate",
+                  "displayName": "Approval rate",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "rafaksi_approval_rate_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Approval rate",
+                "showDescription": true,
+                "description": "Decided claims not rejected"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_rafaksi_avg_days_to_settle",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_rafaksi",
+                  "fields": [
+                    {
+                      "name": "rafaksi_avg_days_to_settle",
+                      "expression": "MEASURE(`rafaksi_avg_days_to_settle`)"
+                    },
+                    {
+                      "name": "rafaksi_avg_days_to_settle_py",
+                      "expression": "MEASURE(`rafaksi_avg_days_to_settle_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "rafaksi_avg_days_to_settle",
+                  "displayName": "Days to settle",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "rafaksi_avg_days_to_settle_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Days to settle",
+                "showDescription": true,
+                "description": "Submission to payment"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "rafaksi_funnel_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rafaksi_funnel",
+                  "fields": [
+                    {
+                      "name": "stage",
+                      "expression": "`stage`"
+                    },
+                    {
+                      "name": "amount",
+                      "expression": "`amount`"
+                    },
+                    {
+                      "name": "share",
+                      "expression": "`share`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "stage",
+                    "displayName": "Stage"
+                  },
+                  {
+                    "fieldName": "amount",
+                    "displayName": "Amount",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "share",
+                    "displayName": "% of entitlement",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Entitlement to cash",
+                "showDescription": true,
+                "description": "Filtered months · claims due only · needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "unclaimed_by_supplier",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_rafaksi",
+                  "fields": [
+                    {
+                      "name": "supplier_name",
+                      "expression": "`supplier_name`"
+                    },
+                    {
+                      "name": "rafaksi_unclaimed",
+                      "expression": "MEASURE(`rafaksi_unclaimed`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "rafaksi_unclaimed",
+                  "displayName": "Unclaimed",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "supplier_name",
+                  "displayName": "Supplier",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Unclaimed rafaksi by supplier",
+                "showDescription": true,
+                "description": "Filtered months · entitlement never claimed · needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 6,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "recovery_rate_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_rafaksi_trend",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "rafaksi_recovery_rate",
+                      "expression": "MEASURE(`rafaksi_recovery_rate`)"
+                    },
+                    {
+                      "name": "rafaksi_recovery_rate_py",
+                      "expression": "MEASURE(`rafaksi_recovery_rate_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "rafaksi_recovery_rate",
+                      "displayName": "Recovery rate"
+                    },
+                    {
+                      "fieldName": "rafaksi_recovery_rate_py",
+                      "displayName": "Recovery rate LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Recovery rate vs last year",
+                "showDescription": true,
+                "description": "All months · blue: this year, grey: last year · latest months still settling"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 6,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rafaksi_leakage_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_rafaksi_trend",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "rafaksi_leakage_pct",
+                      "expression": "MEASURE(`rafaksi_leakage_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "rafaksi_leakage_pct",
+                  "displayName": "Leakage %",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Leakage % by month",
+                "showDescription": true,
+                "description": "All months · share of the entitlement never claimed"
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "open_claims_ageing",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_claim_open",
+                  "fields": [
+                    {
+                      "name": "ageing_bucket",
+                      "expression": "`ageing_bucket`"
+                    },
+                    {
+                      "name": "open_claims",
+                      "expression": "MEASURE(`open_claims`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "open_claims",
+                  "displayName": "Open claims",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "ageing_bucket",
+                  "displayName": "Days since submitted",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Open claims by age",
+                "showDescription": true,
+                "description": "All open claims today · under review or approved and unpaid"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 12,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "claims_by_status",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mer_claim",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "claim_count",
+                      "expression": "MEASURE(`claim_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "claim_count",
+                  "displayName": "Claims",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "status",
+                  "displayName": "Status",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Claims by status",
+                "showDescription": true,
+                "description": "Filtered months · submitted, approved, rejected, settled"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 12,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rafaksi_supplier_scorecard",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "scorecard_rafaksi_supplier",
+                  "fields": [
+                    {
+                      "name": "supplier_name",
+                      "expression": "`supplier_name`"
+                    },
+                    {
+                      "name": "entitlement",
+                      "expression": "`entitlement`"
+                    },
+                    {
+                      "name": "claimed",
+                      "expression": "`claimed`"
+                    },
+                    {
+                      "name": "settled",
+                      "expression": "`settled`"
+                    },
+                    {
+                      "name": "unclaimed",
+                      "expression": "`unclaimed`"
+                    },
+                    {
+                      "name": "leakage_pct",
+                      "expression": "`leakage_pct`"
+                    },
+                    {
+                      "name": "leakage_pct_yoy_pts",
+                      "expression": "`leakage_pct_yoy_pts`"
+                    },
+                    {
+                      "name": "recovery_rate",
+                      "expression": "`recovery_rate`"
+                    },
+                    {
+                      "name": "recovery_rate_yoy_pts",
+                      "expression": "`recovery_rate_yoy_pts`"
+                    },
+                    {
+                      "name": "approval_rate",
+                      "expression": "`approval_rate`"
+                    },
+                    {
+                      "name": "avg_days_to_settle",
+                      "expression": "`avg_days_to_settle`"
+                    },
+                    {
+                      "name": "net_cost",
+                      "expression": "`net_cost`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "supplier_name",
+                    "displayName": "Supplier"
+                  },
+                  {
+                    "fieldName": "entitlement",
+                    "displayName": "Entitlement",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "claimed",
+                    "displayName": "Claimed",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "settled",
+                    "displayName": "Settled",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "unclaimed",
+                    "displayName": "Unclaimed",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "leakage_pct",
+                    "displayName": "Leakage %",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "leakage_pct_yoy_pts",
+                    "displayName": "Leakage YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "recovery_rate",
+                    "displayName": "Recovery rate",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "recovery_rate_yoy_pts",
+                    "displayName": "Recovery YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "approval_rate",
+                    "displayName": "Approval rate",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "avg_days_to_settle",
+                    "displayName": "Days to settle",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "net_cost",
+                    "displayName": "Cost net of rafaksi",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Supplier scorecard",
+                "showDescription": true,
+                "description": "Filtered months · cost net of rafaksi = promo discounts + markdowns − settled · — = no data for last year"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "rafaksi_unclaimed_scorecard",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "scorecard_rafaksi_items",
+                  "fields": [
+                    {
+                      "name": "claim_item",
+                      "expression": "`claim_item`"
+                    },
+                    {
+                      "name": "claim_type",
+                      "expression": "`claim_type`"
+                    },
+                    {
+                      "name": "supplier_name",
+                      "expression": "`supplier_name`"
+                    },
+                    {
+                      "name": "entitlement",
+                      "expression": "`entitlement`"
+                    },
+                    {
+                      "name": "claimed",
+                      "expression": "`claimed`"
+                    },
+                    {
+                      "name": "unclaimed",
+                      "expression": "`unclaimed`"
+                    },
+                    {
+                      "name": "leakage_pct",
+                      "expression": "`leakage_pct`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "claim_item",
+                    "displayName": "Promotion or product"
+                  },
+                  {
+                    "fieldName": "claim_type",
+                    "displayName": "Type"
+                  },
+                  {
+                    "fieldName": "supplier_name",
+                    "displayName": "Supplier"
+                  },
+                  {
+                    "fieldName": "entitlement",
+                    "displayName": "Entitlement",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "claimed",
+                    "displayName": "Claimed",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "unclaimed",
+                    "displayName": "Unclaimed",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "leakage_pct",
+                    "displayName": "Leakage %",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Largest unclaimed promotions and markdowns",
+                "showDescription": true,
+                "description": "Filtered months · top 15 by unclaimed amount · needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 23,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
       "name": "about",
       "displayName": "About",
       "pageType": "PAGE_TYPE_CANVAS",
@@ -3750,9 +5391,10 @@
                 "- **Period:** KPI cards, heatmaps, bars and scorecards follow the month filter (default: the last 3 complete months). Trend charts always show every month.\n",
                 "- **CY vs LY:** every KPI card shows the current value, last year (**LY**) and the change %. LY means the same stores, products and calendar days one year earlier.\n",
                 "- **Promo uplift** has no last-year value: a promotion never repeats exactly.\n",
-                "- **Price changes** are chain-wide (one price list), so the region and store filters do not apply to them.\n",
+                "- **Price changes** and **rafaksi** are chain-wide (one price list, one supplier agreement), so the region, store and category filters do not apply to them.\n",
+                "- **Rafaksi** recent months are still being claimed and settled: leakage and recovery only count months whose claims are due (from the 10th of the next month), and *Open claims by age* ignores the month filter.\n",
                 "- **Charts:** blue is this year, grey is last year.\n",
-                "- **Access:** you see only your regions; markdowns, margin, GMROI and supplier funding need cost access (ABAC).\n"
+                "- **Access:** you see only your regions; markdowns, margin, GMROI, supplier funding and every rafaksi amount need cost access (ABAC). Approval rate, days to settle and claim counts stay visible.\n"
               ]
             }
           },
@@ -3809,18 +5451,42 @@
         },
         {
           "widget": {
-            "name": "about_lineage",
+            "name": "about_kpis_rafaksi",
             "multilineTextboxSpec": {
               "lines": [
-                "### Where the data comes from\n",
+                "### KPI definitions: rafaksi\n",
                 "\n",
-                "Back-office prices, promotions and range in Neon (schema `merch`) plus the sales product-day fact and the inventory stock fact → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (merchandising view per store, product and day; promotion days; price changes; range per month) → **metric views** (`merchandising_metrics`, `merchandising_promo_metrics`, `merchandising_range_metrics`, `merchandising_price_metrics`) → this dashboard. Every run checks gross, net, cogs and promotion sales against the sales fact.\n"
+                "Rafaksi is the compensation a supplier pays for price adjustments: promotions and markdowns (not damaged goods).\n",
+                "\n",
+                "- **Entitlement:** promotions: the discount given (stores and online) × the promotion's supplier funding share. Markdowns: (list price − markdown price) × units sold net of returns × the supplier's markdown support share; consignment products get none. Claims are made per promotion and per markdown product, once a month for the month before.\n",
+                "- **Claimed / approved / settled:** the amounts of the claims for the month. A claim is submitted, then approved or rejected, then settled by invoice deduction or credit note (sometimes below the approved amount).\n",
+                "- **Leakage %:** (entitlement − claimed) ÷ entitlement, for months whose claims are due. **Recovery rate:** settled ÷ entitlement, same months.\n",
+                "- **Approval rate:** decided claims that were not rejected. **Days to settle:** submission to settlement, settled claims.\n",
+                "- **Cost net of rafaksi:** promo discounts plus markdowns (list price drop × units) minus rafaksi settled. It differs a little from *Markdowns* on the Pricing page, which approximates the drop from sales and the price list.\n"
               ]
             }
           },
           "position": {
             "x": 0,
             "y": 11,
+            "width": 12,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "about_lineage",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Where the data comes from\n",
+                "\n",
+                "Back-office prices, promotions, range and supplier claims in Neon (schema `merch`) plus the sales product-day fact and the inventory stock fact → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (merchandising view per store, product and day; promotion days; price changes; range per month; rafaksi per item and month; claims) → **metric views** (`merchandising_metrics`, `merchandising_promo_metrics`, `merchandising_range_metrics`, `merchandising_price_metrics`, `merchandising_rafaksi_metrics`, `merchandising_rafaksi_item_metrics`, `merchandising_claim_metrics`) → this dashboard. Every run checks gross, net, cogs and promotion sales against the sales fact.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
             "width": 12,
             "height": 2
           }
@@ -3840,7 +5506,7 @@
           },
           "position": {
             "x": 0,
-            "y": 13,
+            "y": 17,
             "width": 12,
             "height": 2
           }
@@ -3899,6 +5565,32 @@
                 "name": "filter_month_mer_price",
                 "query": {
                   "datasetName": "mer_price",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_mer_rafaksi",
+                "query": {
+                  "datasetName": "mer_rafaksi",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_mer_claim",
+                "query": {
+                  "datasetName": "mer_claim",
                   "fields": [
                     {
                       "name": "month",
@@ -3972,6 +5664,45 @@
                   ],
                   "disaggregated": false
                 }
+              },
+              {
+                "name": "filter_month_rafaksi_funnel",
+                "query": {
+                  "datasetName": "rafaksi_funnel",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_scorecard_rafaksi_supplier",
+                "query": {
+                  "datasetName": "scorecard_rafaksi_supplier",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_scorecard_rafaksi_items",
+                "query": {
+                  "datasetName": "scorecard_rafaksi_items",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
               }
             ],
             "spec": {
@@ -4000,6 +5731,16 @@
                     "queryName": "filter_month_mer_price"
                   },
                   {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_mer_rafaksi"
+                  },
+                  {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_mer_claim"
+                  },
+                  {
                     "parameterName": "period",
                     "queryName": "filter_month_scorecard_store"
                   },
@@ -4018,6 +5759,18 @@
                   {
                     "parameterName": "period",
                     "queryName": "filter_month_movers_category"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_rafaksi_funnel"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_rafaksi_supplier"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_rafaksi_items"
                   }
                 ]
               },
@@ -4854,6 +6607,45 @@
                 }
               },
               {
+                "name": "filter_month_status_mer_rafaksi",
+                "query": {
+                  "datasetName": "mer_rafaksi",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_mer_rafaksi_trend",
+                "query": {
+                  "datasetName": "mer_rafaksi_trend",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_mer_claim",
+                "query": {
+                  "datasetName": "mer_claim",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_month_status_scorecard_store",
                 "query": {
                   "datasetName": "scorecard_store",
@@ -4917,6 +6709,45 @@
                   ],
                   "disaggregated": false
                 }
+              },
+              {
+                "name": "filter_month_status_rafaksi_funnel",
+                "query": {
+                  "datasetName": "rafaksi_funnel",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_scorecard_rafaksi_supplier",
+                "query": {
+                  "datasetName": "scorecard_rafaksi_supplier",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_scorecard_rafaksi_items",
+                "query": {
+                  "datasetName": "scorecard_rafaksi_items",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
               }
             ],
             "spec": {
@@ -4965,6 +6796,21 @@
                     "queryName": "filter_month_status_mer_price_trend"
                   },
                   {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_mer_rafaksi"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_mer_rafaksi_trend"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_mer_claim"
+                  },
+                  {
                     "parameterName": "month_status",
                     "queryName": "filter_month_status_scorecard_store"
                   },
@@ -4983,6 +6829,18 @@
                   {
                     "parameterName": "month_status",
                     "queryName": "filter_month_status_movers_category"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_rafaksi_funnel"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_scorecard_rafaksi_supplier"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_scorecard_rafaksi_items"
                   }
                 ]
               },

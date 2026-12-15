@@ -1,0 +1,113 @@
+# Unity Catalog metric view: rafaksi (supplier compensation for promotions and markdowns) per
+# month, supplier and claim type, with last year.
+# Published as <catalog>.<semantic_schema>.merchandising_rafaksi_metrics.
+# The fact is price level (no store, so no region filter); amounts are confidential.
+# Entitlement = what the supplier owes (promotion funding, markdown price drop x support share);
+# leakage = entitlement that was never claimed; recovery = settled money against entitlement.
+# Leakage and recovery divide by the entitlement of months whose claims are due (due_entitlement:
+# from the 10th of the next month), so the running month does not look like a loss. Recovery of
+# the latest months is still rising: a claim settles 3 to 11 weeks after it is submitted.
+version: 1.1
+comment: >-
+  Rafaksi per month, supplier and claim type: entitlement, claimed, approved and settled
+  amounts, leakage (unclaimed) and leakage %, recovery rate, approval rate, days to settle and
+  the cost of promotions and markdowns net of rafaksi. Amounts are confidential (masked by
+  ABAC unless the user may see costs); approval rate, days to settle and claim counts stay visible.
+source: ${catalog}.${gold_schema}.fct_merchandising_rafaksi_month
+joins:
+  - name: supplier
+    source: ${catalog}.${gold_schema}.dim_supplier
+    "on": source.supplier_id = supplier.supplier_id
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+  - name: supplier_name
+    expr: supplier.supplier_name
+    display_name: Supplier
+  - name: claim_type
+    expr: CASE claim_type WHEN 'PROMO' THEN 'Promotion' WHEN 'MARKDOWN' THEN 'Markdown' ELSE claim_type END
+    display_name: Claim type
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: rafaksi_entitlement
+    expr: SUM(entitlement_amount)
+    compare: yoy
+    display_name: Rafaksi entitlement
+  - name: rafaksi_due_entitlement
+    expr: SUM(due_entitlement_amount)
+    compare: yoy
+    display_name: Rafaksi entitlement (claims due)
+    comment: Entitlement of months whose claims are due; the basis of leakage and recovery.
+  - name: rafaksi_claimed
+    expr: SUM(claimed_amount)
+    compare: yoy
+    display_name: Rafaksi claimed
+  - name: rafaksi_approved
+    expr: SUM(approved_amount)
+    compare: yoy
+    display_name: Rafaksi approved
+  - name: rafaksi_rejected
+    expr: SUM(rejected_amount)
+    compare: yoy
+    display_name: Rafaksi rejected
+  - name: rafaksi_settled
+    expr: SUM(settled_amount)
+    compare: yoy
+    display_name: Rafaksi settled
+  - name: rafaksi_unclaimed
+    expr: SUM(unclaimed_amount)
+    compare: yoy
+    display_name: Rafaksi unclaimed (leakage)
+  - name: rafaksi_leakage_pct
+    expr: MEASURE(rafaksi_unclaimed) / NULLIF(MEASURE(rafaksi_due_entitlement), 0)
+    compare: yoy_pts
+    display_name: Leakage %
+  - name: rafaksi_recovery_rate
+    expr: MEASURE(rafaksi_settled) / NULLIF(MEASURE(rafaksi_due_entitlement), 0)
+    compare: yoy_pts
+    display_name: Recovery rate
+  - name: rafaksi_claims
+    expr: SUM(claims)
+    compare: yoy
+    display_name: Claims
+  - name: rafaksi_claims_decided
+    expr: SUM(claims_decided)
+    compare: yoy
+    display_name: Claims decided
+  - name: rafaksi_claims_rejected
+    expr: SUM(claims_rejected)
+    compare: yoy
+    display_name: Claims rejected
+  - name: rafaksi_claims_settled
+    expr: SUM(claims_settled)
+    compare: yoy
+    display_name: Claims settled
+  - name: rafaksi_approval_rate
+    expr: 1 - MEASURE(rafaksi_claims_rejected) / NULLIF(MEASURE(rafaksi_claims_decided), 0)
+    compare: yoy_pts
+    display_name: Approval rate
+    comment: Decided claims that were not rejected (by number of claims).
+  - name: rafaksi_days_to_settle_total
+    expr: SUM(days_to_settle_total)
+    compare: yoy
+    display_name: Days to settle (sum)
+  - name: rafaksi_avg_days_to_settle
+    expr: MEASURE(rafaksi_days_to_settle_total) / NULLIF(MEASURE(rafaksi_claims_settled), 0)
+    compare: yoy
+    display_name: Average days to settle
+    comment: Days from submission to settlement, over settled claims.
+  - name: rafaksi_adjustment
+    expr: SUM(adjustment_amount)
+    compare: yoy
+    display_name: Promo and markdown cost before rafaksi
+    comment: Promotion discounts (all channels) plus the markdown price drop times units sold.
+  - name: rafaksi_net_cost
+    expr: MEASURE(rafaksi_adjustment) - MEASURE(rafaksi_settled)
+    compare: yoy
+    display_name: Promo and markdown cost net of rafaksi
+    comment: Cost before rafaksi minus the rafaksi settled so far; recent months still fall as claims settle.
