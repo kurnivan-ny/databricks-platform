@@ -98,3 +98,43 @@ tables:
         dimension: completeness
         criticality: warn
         check: {function: sql_expression, arguments: {expression: is_current_month OR opex > 0, msg: closed month without expenses}}
+      - name: losses_not_negative
+        description: Shrink, damage and scrap costs are zero or more
+        dimension: validity
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: shrink_cost >= 0 AND damage_cost >= 0 AND scrap_cost >= 0, msg: negative inventory loss cost}}
+      - name: losses_are_sum_of_types
+        description: Inventory losses = shrink + damage + scrap
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: abs(inventory_loss_cost - (shrink_cost + damage_cost + scrap_cost)) < 0.005, msg: inventory loss is not the sum of its types}}
+      - name: profit_after_losses_reconciles
+        description: Operating profit after losses = gross margin - opex - inventory losses
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: abs(operating_profit_after_losses - (gross_margin - opex - inventory_loss_cost)) < 0.01, msg: profit after losses does not reconcile}}
+
+  - table: fct_finance_company_month
+    layer: gold
+    checks:
+      - name: month_unique
+        description: One company P&L row per month
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [month]}}
+      - name: scrap_and_rafaksi_not_negative
+        description: DC scrap, store losses and rafaksi received are zero or more
+        dimension: validity
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: dc_scrap_cost >= 0 AND rafaksi_received >= 0 AND store_loss_cost >= 0 AND preopening_loss_cost >= 0, msg: negative DC scrap or store loss or rafaksi received}}
+      - name: company_profit_reconciles
+        description: Company operating profit = store operating profit - pre-opening losses - DC scrap + rafaksi received
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: abs(company_operating_profit - (store_operating_profit - preopening_loss_cost - dc_scrap_cost + rafaksi_received)) < 0.005, msg: company profit does not reconcile}}

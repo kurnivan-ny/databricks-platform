@@ -8,7 +8,7 @@ How to read the business dashboards, and how to change them. Five minutes.
 |---|---|---|
 | **Sales & Store Performance** (`sales`) | How much do we sell, and which stores convert visitors? | Sales · Store performance · About |
 | **Inventory** (`inventory`) | Do we have the right stock, or too much or too little? | Stock · Products & replenishment · About |
-| **Finance** (`finance`) | Do stores make money, and are we on budget? | Profit & loss · Costs · About |
+| **Finance** (`finance`) | Do stores make money, and are we on budget? | Profit & loss · Costs · Company P&L · About |
 | **Supply Chain** (`scm`) | Do suppliers deliver, and do stores and online customers get goods on time? | Overview · Inbound · Outbound & transport · DC stock & productivity · About |
 | **Merchandising & Pricing** (`merchandising`) | Do promotions, prices and range earn their keep? | Promotions · Pricing & range · About |
 | **Store Operations** (`store_ops`) | Are stores staffed right, and do people show up? | Labour & staffing · Attendance & schedule · People · About |
@@ -54,7 +54,7 @@ always show the latest day and ignore the month filters.
 ## Good to know
 
 * **Numbers agree everywhere.** Every KPI comes from a metric view (`sales_store_metrics`, `sales_category_metrics`,
-  `inventory_metrics`, `finance_metrics`, `scm_*_metrics`, `merchandising_*_metrics`, `crm_*_metrics`), the same formula for dashboards, SQL and Genie.
+  `inventory_metrics`, `finance_metrics`, `finance_company_metrics`, `scm_*_metrics`, `merchandising_*_metrics`, `crm_*_metrics`), the same formula for dashboards, SQL and Genie.
   Formulas: [KPI definitions](kpi-definitions.md) and each project README.
 * **Finance revenue = Sales revenue.** Finance reads net sales and COGS from the sales project,
   and a check fails the job if they differ.

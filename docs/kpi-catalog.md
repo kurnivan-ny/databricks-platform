@@ -230,6 +230,20 @@ checks that every `existing` KPI is in the views it lists and that its `_py` / `
 | **Staff cost % of sales** `staff_cost_pct` 🔒 | Staff cost as share of net sales | ↓ lower |  |
 | **Operating profit** `operating_profit` 🔒 | Gross margin minus operating expenses | ↑ higher |  |
 | **Operating margin %** `operating_margin_pct` 🔒 | Operating profit as share of net sales | ↑ higher |  |
+| **Shrink (cost)** `shrink_cost` 🔒 | Stock lost to theft and loss at cost (P&L write-off line, not in COGS) | ↓ lower |  |
+| **Damage (cost)** `damage_cost` 🔒 | Damaged stock written off at cost | ↓ lower |  |
+| **Inventory losses % of sales** `loss_cost_pct` 🔒 | Shrink + damage + scrap at cost ÷ net sales (loss cost = `total_loss_cost`, scrap = `scrap_cost`, both also in the Inventory section) | ↓ lower |  |
+| **Gross margin after losses** `gross_margin_after_losses` 🔒 | Gross margin − shrink, damage and scrap | ↑ higher |  |
+| **Gross margin after losses %** `gross_margin_after_losses_pct` 🔒 | ÷ net sales | ↑ higher |  |
+| **Operating profit after losses** `operating_profit_after_losses` 🔒 | Operating profit − shrink, damage and scrap | ↑ higher |  |
+| **Operating margin after losses %** `operating_margin_after_losses_pct` 🔒 | ÷ net sales | ↑ higher |  |
+| **Store net sales (company P&L)** `company_net_sales` 🔒 | Net sales of all stores (store channel; online in phase 10) | ↑ higher |  |
+| **Store operating profit** `store_operating_profit` 🔒 | Profit of all stores after their inventory losses | ↑ higher |  |
+| **Rafaksi received** `rafaksi_received` 🔒 | Supplier compensation for price adjustments, by the month the supplier paid | ↑ higher |  |
+| **Pre-opening losses** `preopening_loss_cost` 🔒 | Stock of a store lost or expired in a month before it traded (no store P&L row), at cost | ↓ lower |  |
+| **Company operating profit** `company_operating_profit` 🔒 | Store operating profit − pre-opening losses − DC scrap (`dc_scrap_cost`, Supply chain) + rafaksi received | ↑ higher |  |
+| **Company operating margin %** `company_operating_margin_pct` 🔒 | Company operating profit ÷ store net sales | ↑ higher |  |
+| **Rafaksi received % of sales** `rafaksi_pct_of_sales` 🔒 | Rafaksi received ÷ store net sales | ↑ higher |  |
 | **Rent per m²** `rent_per_m2` 🔒 | Monthly rent per m² of selling area | ↓ lower |  |
 | **Supply chain cost** `supply_chain_cost` 🔒 *(planned)* | DC labour plus transport cost | ↓ lower |  |
 | **Supply chain cost % of sales** `supply_chain_cost_pct` 🔒 *(planned)* | Supply chain cost as share of net sales | ↓ lower |  |

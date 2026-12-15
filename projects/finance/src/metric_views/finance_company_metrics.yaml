@@ -1,0 +1,60 @@
+# Unity Catalog metric view: company P&L by month (phase 12.4). Published as
+# <catalog>.<semantic_schema>.finance_company_metrics.
+# Source fct_finance_company_month: the store P&L rolled up plus two lines that belong to no
+# store - DC scrap and rafaksi received (supplier compensation, by the month it was settled).
+#   company operating profit = store operating profit - pre-opening losses - DC scrap + rafaksi received
+# Store operating profit is already after the stores' inventory losses (shrink, damage, scrap);
+# pre-opening losses are stock of a store that expired in a month before it traded (no P&L row).
+# Company level: no region or store dimension. Every value is confidential (ABAC mask).
+# Last year: `compare:` generates *_py / *_yoy / *_yoy_pts (platform_common.metric_views).
+version: 1.1
+comment: >-
+  Company profit and loss per month: store net sales and operating profit (after store
+  inventory losses), DC scrap, rafaksi received and the company operating profit. Company
+  level (no store or region). All values are confidential.
+source: ${catalog}.${gold_schema}.fct_finance_company_month
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: company_net_sales
+    expr: SUM(net_sales)
+    compare: yoy
+    display_name: Store net sales
+  - name: store_operating_profit
+    expr: SUM(store_operating_profit)
+    compare: yoy
+    display_name: Store operating profit
+  - name: preopening_loss_cost
+    expr: SUM(preopening_loss_cost)
+    compare: yoy
+    display_name: Pre-opening losses (cost)
+  - name: dc_scrap_cost
+    expr: SUM(dc_scrap_cost)
+    compare: yoy
+    display_name: DC scrap (cost)
+  - name: rafaksi_received
+    expr: SUM(rafaksi_received)
+    compare: yoy
+    display_name: Rafaksi received
+  - name: company_operating_profit
+    expr: SUM(company_operating_profit)
+    compare: yoy
+    display_name: Company operating profit
+  - name: company_operating_margin_pct
+    expr: MEASURE(company_operating_profit) / NULLIF(MEASURE(company_net_sales), 0)
+    compare: yoy_pts
+    display_name: Company operating margin %
+  - name: rafaksi_pct_of_sales
+    expr: MEASURE(rafaksi_received) / NULLIF(MEASURE(company_net_sales), 0)
+    compare: yoy_pts
+    display_name: Rafaksi received % of sales

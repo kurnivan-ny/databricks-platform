@@ -226,7 +226,7 @@ def test_a_measure_lives_in_one_view_of_the_project(project_dir):
 
 def test_job_runs_after_sales_and_inventory_and_ends_with_the_reconciliation(project_dir):
     job = project_jobs(project_dir)["merchandising_daily"]
-    # sales_daily 06:00, inventory_daily 06:30, finance_daily 06:45, merchandising 06:50
+    # sales_daily 06:00, inventory_daily 06:30, merchandising 06:50, finance_daily 07:10
     assert job["schedule"]["quartz_cron_expression"] == "0 50 6 * * ?"
     last = job["tasks"][-1]
     assert last["task_key"] == "quality_checks"

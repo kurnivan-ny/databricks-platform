@@ -123,6 +123,12 @@ Legend: **new** = new table, **changed** = existing table with changes, unmarked
 | `dc_expenses` **new** | `dc_id, expense_month, category` | `RENT`, `UTILITIES` (labour and transport come from `scm`) | update | 70 |
 | `sales_budget` | `store_id, budget_month` | `budget_net_sales` | update | 140 |
 
+Lakehouse (phase 12.4): no new source table. The store P&L adds shrink, damage and scrap cost from
+inventory `fct_inventory_loss_day` (write-offs, not in sales COGS; `gross_margin` and `operating_profit`
+keep their meaning, `*_after_losses` subtract the losses). `fct_finance_company_month` adds DC scrap
+(`fct_inventory_dc_stock_day`) and rafaksi received (`fct_merchandising_supplier_claim`, settled amount by
+`settled_month`). Finance runs at 07:10 UTC, after inventory (06:30) and merchandising (06:50).
+
 ### Phase 12 sources (migrations V010-V020)
 
 New source data for later KPIs. Every table lives in the schema of its owner and follows the
@@ -406,7 +412,7 @@ same rows (`ON CONFLICT DO NOTHING`).
 | inventory | `fct_inventory_stock_day` (store, product, date: stores only; DC stock is `fct_inventory_dc_stock_day`, which also holds DC `scrap_units` and `scrap_cost`), **built (phase 8):** `fct_inventory_loss_day` (store, product, date: shrink, damage, **scrap** (phase 12: `scrap_units`, `scrap_cost` confidential, `scrap_retail`, `received_units`, `is_perishable`), count adjustments, cycle counts, lost sales, in-stock flag; one fact instead of the planned `fct_inventory_adjustment`, `fct_inventory_count` and `fct_inventory_lost_sales_day`, so every KPI has last year on one calendar) |
 | scm | **built (phase 4):** `fct_scm_inbound_day` (dc, supplier, product, PO day), `fct_scm_outbound_day` (dc, store, transporter, order day), `fct_scm_journey_step_day` (process, step, dc, day), `fct_scm_fulfillment_day` (location, type, order day), `fct_scm_productivity_day` (dc, area, brand, day). Planned order-level grains (PO line, DO, order) became **day grains** so last year can be compared; the order grain stays in silver. DC stock: `fct_inventory_dc_stock_day` (inventory project), read by the scm metric view `scm_dc_stock_metrics` |
 | store_ops | **built (phase 7):** `fct_store_ops_shift_day` (store, role, day), `fct_store_ops_labour_location_day` (store, day: labour hours and cost next to net sales, receipts and traffic from `fct_sales_store_day`), `fct_store_ops_headcount_month` (store, month). The planned employee-level grain is **not built**: gold stays at store/role level so no person is identifiable |
-| finance | `fct_finance_store_month` (store, month: full P&L), `fct_finance_dc_month` (dc, month), `fct_finance_working_capital_month` (location, month) |
+| finance | `fct_finance_store_month` (store, month: full P&L; **phase 12.4:** shrink, damage and scrap cost, `inventory_loss_cost`, `gross_margin_after_losses`, `operating_profit_after_losses`, all confidential), **`fct_finance_company_month`** (month: store P&L rolled up, pre-opening store losses, DC scrap, rafaksi received, `company_operating_profit` = store operating profit − pre-opening losses − DC scrap + rafaksi received; no region, all values confidential), `fct_finance_dc_month` (dc, month), `fct_finance_working_capital_month` (location, month) |
 | forecasting | **built (phase 9):** `fct_forecasting_week` (as-of week, store, channel, category, target week; one block per run, with model version), `fct_forecasting_accuracy_week` (store, channel, category, target week, horizon). Planned `fct_forecast_product_week` became store × channel × category × week (category from `dim_product`); the target is demand = `fct_sales_product_day.units_sold` + `fct_inventory_loss_day.lost_units`; product grain is not built |
 
 **Orchestrator `retail_daily`** (bundle `orchestrator`, `run_job` tasks; each domain job also

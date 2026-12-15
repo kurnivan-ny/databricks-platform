@@ -14,11 +14,11 @@ bash scripts/bundle.sh finance dev verify   # every dashboard query + governance
 .venv/Scripts/python -m pytest projects/finance
 ```
 
-Needs the `core`, `sales` and `store_ops` jobs first: finance reads revenue and COGS from `gold.fct_sales_store_month`, staff cost from `gold.fct_store_ops_labour_location_day` and store attributes from `gold.dim_store`.
+Needs the `core`, `sales`, `store_ops`, `inventory` and `merchandising` jobs first: finance reads revenue and COGS from `gold.fct_sales_store_month`, staff cost from `gold.fct_store_ops_labour_location_day`, inventory losses from `gold.fct_inventory_loss_day` and `fct_inventory_dc_stock_day`, rafaksi received from `gold.fct_merchandising_supplier_claim` and store attributes from `gold.dim_store`.
 
 ## What runs
 
-**Job `finance_daily`**: 06:45 UTC (after `core`, `sales_daily` and `store_ops_daily`, which runs at 06:20; paused in DEV). Failures email the
+**Job `finance_daily`**: 07:10 UTC (after `core`, `sales_daily`, `store_ops_daily`, `inventory_daily` and `merchandising_daily`, the last at 06:50; paused in DEV). Failures email the
 deploying user.
 
 `ingest_neon` → `build_silver` → `dq_silver` (gate) → `build_gold` → `data_quality` +
@@ -30,11 +30,12 @@ deploying user.
 | bronze | `finance_sales_budget` | update by `updated_at` (store, month) |
 | silver | same two tables | merge on keys |
 | gold | `fct_finance_store_month` | replace: one P&L row per store and month (keys, measures, `region`), reads `fct_sales_store_month` and `fct_store_ops_labour_location_day`, with last year (`*_py`); store name and city come from core's `dim_store` via a metric-view join |
-| semantic | metric view `finance_metrics` | all KPI formulas |
+| gold | `fct_finance_company_month` | replace: one company row per month - the store P&L rolled up, pre-opening store losses, DC scrap, rafaksi received and the company operating profit (no region; all values confidential) |
+| semantic | metric views `finance_metrics`, `finance_company_metrics` | all KPI formulas |
 
 **Checks that stop the job:** finance net sales = sales net sales; operating expenses = booked
 rent, utilities and marketing plus the staff cost; staff cost = store_ops labour cost; store_ops
-labour cost = the booked STAFF expense.
+labour cost = the booked STAFF expense; P&L shrink, damage and scrap = the inventory fact; company DC scrap, rafaksi received and losses = their source facts, and company totals = the store P&L sums.
 
 ## Staff cost (since phase 7)
 
@@ -51,14 +52,29 @@ The worst case is about 0.03 per store-month (usually below 0.002), so the check
 missing, extra or mispriced shift is dollars and fails it. If a real accounting `STAFF` expense
 replaces the simulated row later, this check becomes the payroll-to-shift reconciliation.
 
+## Inventory losses, DC scrap and rafaksi (since phase 12.4)
+
+- **Store losses** (shrink, damage, scrap = expired goods thrown away) come from `fct_inventory_loss_day`,
+  at cost. They are write-offs of stock bought but never sold, so they are **not** in sales COGS.
+  `gross_margin` and `operating_profit` keep their meaning (before losses); `gross_margin_after_losses`
+  and `operating_profit_after_losses` subtract `inventory_loss_cost` (retail convention: losses are cost of goods).
+  Last year is the inventory fact's own (same weekday, 364 days earlier), so it compares like with like.
+- **Company P&L** (`fct_finance_company_month`): store operating profit (after losses) − pre-opening
+  losses − DC scrap + **rafaksi received** = company operating profit. Rafaksi received is the supplier
+  money that arrived: `settled_amount` of `fct_merchandising_supplier_claim` by `settled_month`.
+  Pre-opening losses are stock of a store that expired in a month before it traded (no sales, so no store
+  P&L row); they are booked here so no loss is dropped. Budget stays per store; the online channel joins
+  the company P&L in phase 10.
+
 ## Dashboard *Finance*
 
 Same layout as *Sales & Store Performance*; see the [dashboard guide](../../docs/dashboards.md).
 
 | Page | Shows |
 |---|---|
-| Profit & loss | 6 KPI cards (vs last year; *Net sales vs budget* vs budget), net sales vs LY vs budget, margin trend, profit by region, margin heatmap, profit movers, budget gap, net sales and margin by store, P&L scorecard |
+| Profit & loss | 6 KPI cards (vs last year; *Net sales vs budget* vs budget), net sales vs LY vs budget, margin trend, profit by region, margin heatmap, profit movers, budget gap, net sales and margin by store, P&L scorecard (with inventory losses and profit after losses), losses by type, losses % of sales by store |
 | Costs | 6 cost cards vs LY, opex trend and mix, sales vs cost ratio, opex % and staff % by store, opex by store (CY vs LY), cost scorecard |
+| Company P&L | 6 cards (store profit, DC scrap, rafaksi received, company profit, margin, rafaksi %), company profit vs LY, margin, rafaksi and DC scrap vs LY, month table from store profit to company profit (region and store filters do not apply) |
 | About | freshness, how to read, KPI formulas, lineage, owner |
 
 Filters: month (last 3 complete months), region, store, month status (*Closed month*).
@@ -72,12 +88,15 @@ Filters: month (last 3 complete months), region, store, month status (*Closed mo
 | Opex % | (rent + staff + utilities + marketing) ÷ net sales |
 | Operating profit | gross margin − operating expenses |
 | Operating margin % | operating profit ÷ net sales |
+| Inventory losses | shrink + damage + scrap at cost (not in COGS) |
+| Gross margin / operating profit after losses | gross margin / operating profit − inventory losses |
+| Company operating profit | store operating profit (after losses) − pre-opening losses − DC scrap + rafaksi received |
 
 Every KPI also has a last-year version (`*_py`) and a change (`*_yoy`, or `*_yoy_pts` for
 percentages).
 
 ## Access (PROD)
 
-`region` limits rows to your regions. COGS, expenses (staff cost included), margin and profit (also their `_py`
+`region` limits rows to your regions. Inventory losses, the *after losses* lines and every value of the company P&L (no region column, so no row filter) are confidential too. COGS, expenses (staff cost included), margin and profit (also their `_py`
 columns) are **confidential**: empty without cost access. Sales and budget stay visible.
 How to grant: [runbook](../../docs/runbook.md#grant-or-revoke-data-access).

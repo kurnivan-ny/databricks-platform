@@ -73,6 +73,7 @@ REQUIRED_TAGS = {
         "approved_amount%",
         "rejected_amount%",
         "settled_amount%",
+        "rafaksi_received%",
         "unclaimed_amount%",
         "outstanding_amount%",
         "short_paid_amount%",
