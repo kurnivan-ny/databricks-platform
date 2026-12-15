@@ -102,3 +102,13 @@ measures:
     expr: MEASURE(dc_outflow_units) / NULLIF(MEASURE(dc_avg_stock), 0)
     compare: yoy
     display_name: DC stock turnover
+  - name: dc_scrap_units
+    expr: SUM(scrap_units)
+    compare: yoy
+    display_name: DC scrap units
+    comment: Expired goods thrown away at the DC (SCRAP movements).
+  - name: dc_scrap_cost
+    expr: SUM(scrap_cost)
+    compare: yoy
+    display_name: DC scrap (cost)
+    comment: DC scrap at current unit cost. Confidential.

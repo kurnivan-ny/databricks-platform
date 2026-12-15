@@ -49,7 +49,7 @@ def _bootstrap(files_root: str | None) -> Path:
 
 
 def loss_checks(catalog: str, silver_schema: str, gold_schema: str) -> list:
-    """Phase 8: gold shrink, counts and lost sales add up to silver (no row lost or doubled)."""
+    """Phase 8/12: gold shrink, scrap, counts and lost sales add up to silver."""
     from platform_common.identifiers import qualified_name
     from platform_common.quality import Check, expect_positive, expect_zero
 
@@ -58,6 +58,8 @@ def loss_checks(catalog: str, silver_schema: str, gold_schema: str) -> list:
     counts = qualified_name(catalog, silver_schema, "inventory_stock_counts")
     lost = qualified_name(catalog, silver_schema, "inventory_lost_sales")
     stores = qualified_name(catalog, gold_schema, "dim_store")
+    dcs = qualified_name(catalog, gold_schema, "dim_dc")
+    dc_stock = qualified_name(catalog, gold_schema, "fct_inventory_dc_stock_day")
     return [
         Check("loss_fact_not_empty", f"SELECT COUNT(*) FROM {loss}", expect_positive()),
         Check(
@@ -70,6 +72,18 @@ def loss_checks(catalog: str, silver_schema: str, gold_schema: str) -> list:
             "WHERE location_type = 'STORE' AND movement_type = 'DAMAGE'))",
             expect_zero(),
             "gold shrink and damage units = silver SHRINK and DAMAGE movements of stores",
+        ),
+        Check(
+            "scrap_matches_silver",
+            f"SELECT ABS((SELECT SUM(scrap_units) FROM {loss}) "
+            f"- (SELECT COALESCE(SUM(-quantity), 0) FROM {moves} "
+            "WHERE location_type = 'STORE' AND movement_type = 'SCRAP')) "
+            f"+ ABS((SELECT SUM(scrap_units) FROM {dc_stock}) "
+            f"- (SELECT COALESCE(SUM(-m.quantity), 0) FROM {moves} AS m "
+            f"JOIN {dcs} AS d ON d.dc_id = m.location_id "
+            "WHERE m.location_type = 'DC' AND m.movement_type = 'SCRAP'))",
+            expect_zero(),
+            "gold scrap units (stores and DCs) = silver SCRAP movements of stores and DCs",
         ),
         Check(
             "count_adjustments_match_silver",

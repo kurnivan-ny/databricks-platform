@@ -544,6 +544,92 @@ kpis:
   owner_role: Head of Inventory
   status: existing
   views: [inventory_loss_metrics]
+- name: scrap_units
+  domain: inventory
+  label: Scrap units
+  definition: Units of expired goods thrown away at stores
+  formula: SUM(SCRAP movement units)
+  unit: units
+  better: down
+  compare: yoy
+  owner_role: Head of Inventory
+  status: existing
+  views:
+  - inventory_loss_metrics
+- name: scrap_cost
+  domain: inventory
+  label: Scrap (cost)
+  definition: Expired goods thrown away at stores, at current unit cost
+  formula: SUM(scrap units × unit cost)
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: Head of Inventory
+  status: existing
+  views:
+  - inventory_loss_metrics
+- name: scrap_retail
+  domain: inventory
+  label: Scrap (retail)
+  definition: Expired goods thrown away at stores, at current list price
+  formula: SUM(scrap units × list price)
+  unit: usd
+  better: down
+  compare: yoy
+  owner_role: Head of Inventory
+  status: existing
+  views:
+  - inventory_loss_metrics
+- name: scrap_pct
+  domain: inventory
+  label: Scrap % of sales
+  definition: Scrap at retail as a share of net sales (store channel)
+  formula: SUM(scrap units × list price) ÷ net_sales
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Inventory
+  status: existing
+  views:
+  - inventory_loss_metrics
+- name: scrap_rate
+  domain: inventory
+  label: Scrap rate
+  definition: Scrap units as a share of units received of perishable products
+  formula: scrap units ÷ units received (perishable products)
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Inventory
+  status: existing
+  views:
+  - inventory_loss_metrics
+- name: total_loss_cost
+  domain: inventory
+  label: Total loss (cost)
+  definition: Shrink, damage and scrap at current unit cost
+  formula: SUM((shrink + damage + scrap units) × unit cost)
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: Head of Inventory
+  status: existing
+  views:
+  - inventory_loss_metrics
+- name: total_loss_retail
+  domain: inventory
+  label: Total loss (retail)
+  definition: Shrink, damage and scrap at current list price
+  formula: SUM((shrink + damage + scrap units) × list price)
+  unit: usd
+  better: down
+  compare: yoy
+  owner_role: Head of Inventory
+  status: existing
+  views:
+  - inventory_loss_metrics
 - name: count_accuracy
   domain: inventory
   label: Count accuracy
@@ -1042,6 +1128,31 @@ kpis:
   unit: pct
   better: down
   compare: yoy_pts
+  owner_role: Head of Supply Chain
+  status: existing
+  views:
+  - scm_dc_stock_metrics
+- name: dc_scrap_units
+  domain: scm
+  label: DC scrap units
+  definition: Units of expired goods thrown away at distribution centres
+  formula: SUM(DC SCRAP movement units)
+  unit: units
+  better: down
+  compare: yoy
+  owner_role: Head of Supply Chain
+  status: existing
+  views:
+  - scm_dc_stock_metrics
+- name: dc_scrap_cost
+  domain: scm
+  label: DC scrap (cost)
+  definition: DC scrap at current unit cost
+  formula: SUM(scrap units × unit cost)
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
   owner_role: Head of Supply Chain
   status: existing
   views:

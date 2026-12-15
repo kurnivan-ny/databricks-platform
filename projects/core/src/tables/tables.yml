@@ -30,7 +30,7 @@ tables:
 
   - name: core_products
     layer: silver
-    comment: Product master data, one row per product, with category, subcategory, brand, list price, unit cost, case size and soft-delete flag.
+    comment: Product master data, one row per product, with category, subcategory, brand, list price, unit cost, case size, shelf life (days, NULL = does not expire), is_perishable and soft-delete flag.
     sql: silver/core_products.sql
     write: merge
     keys: [product_id]
@@ -38,6 +38,7 @@ tables:
       product_id_present: product_id IS NOT NULL
       category_present: category IS NOT NULL
       cost_not_above_price: unit_cost <= unit_price
+      shelf_life_positive: shelf_life_days IS NULL OR shelf_life_days > 0
 
   # SCD Type 2 history (plain Delta tables, no streaming): one row per version with
   # valid_from / valid_to / is_current.
@@ -53,7 +54,7 @@ tables:
 
   - name: core_products_history
     layer: silver
-    comment: Product master data history (SCD Type 2), one row per product version with valid_from, valid_to and is_current.
+    comment: Product master data history (SCD Type 2, shelf life included), one row per product version with valid_from, valid_to and is_current.
     sql: silver/core_products_history.sql
     write: scd2
     keys: [product_id]
@@ -116,7 +117,7 @@ tables:
 
   - name: dim_product
     layer: gold
-    comment: Product dimension (SCD Type 2) shared by every domain; join is_current for current attributes.
+    comment: Product dimension (SCD Type 2) shared by every domain, with shelf_life_days and is_perishable; join is_current for current attributes.
     sql: gold/dim_product.sql
     write: replace
     column_tags:

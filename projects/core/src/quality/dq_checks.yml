@@ -58,6 +58,11 @@ tables:
         dimension: validity
         criticality: error
         check: {function: sql_expression, arguments: {expression: unit_price > 0, msg: unit_price must be positive}}
+      - name: shelf_life_positive
+        description: A shelf life, when set, is at least one day (NULL = does not expire)
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: shelf_life_days IS NULL OR shelf_life_days > 0, msg: shelf_life_days must be positive}}
       - name: cost_not_above_price
         description: Unit cost is not above the list price (no negative margin)
         dimension: accuracy

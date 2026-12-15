@@ -2,7 +2,9 @@
 # day/month (phase 8). Published by publish_metric_views as <catalog>.<semantic_schema>.
 # inventory_loss_metrics. Fact: gold.fct_inventory_loss_day (store x product x day, zero-filled).
 # Shrink % of sales = (SHRINK + DAMAGE at retail) / net sales of the STORE channel; count
-# adjustments are shown separately. Cost values are confidential (masked by ABAC unless the user
+# adjustments are shown separately. Scrap (phase 12) = expired goods thrown away at stores: scrap %
+# of sales = scrap at retail / net sales; scrap rate = scrap units / units received of perishable
+# products; total loss = shrink + damage + scrap. DC scrap is in scm_dc_stock_metrics. Cost values are confidential (masked by ABAC unless the user
 # may see costs); retail values and rates are not.
 # Last year: `compare:` generates *_py (same store, product and weekday, 364 days earlier),
 # *_yoy = relative change and *_yoy_pts = change of a rate in points
@@ -11,7 +13,8 @@
 version: 1.1
 comment: >-
   Loss prevention and availability per store, product and day: shrink and damage (units, cost
-  and retail value), shrink % of sales, cycle-count accuracy, lost sales from stockouts (units,
+  and retail value), scrap of expired goods (units, cost, retail value, % of sales, rate of
+  perishable deliveries), total loss, shrink % of sales, cycle-count accuracy, lost sales from stockouts (units,
   value, % of demand) and on-shelf availability; cost values are confidential.
 source: ${catalog}.${gold_schema}.fct_inventory_loss_day
 joins:
@@ -44,6 +47,9 @@ dimensions:
   - name: city
     expr: store.city
     display_name: City
+  - name: is_perishable
+    expr: is_perishable
+    display_name: Perishable
   - name: month_status
     expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
     display_name: Month status
@@ -84,6 +90,56 @@ measures:
     display_name: Shrinkage % of sales
     comment: Shrink and damage at retail divided by net sales. Target 1.5 %.
     synonyms: [shrink rate, shrink percentage]
+
+  # ---------------------------------------------------------------- scrap (expired goods)
+  - name: scrap_units
+    expr: SUM(scrap_units)
+    compare: yoy
+    display_name: Scrap units
+    comment: Units of expired goods thrown away at stores (SCRAP movements).
+    synonyms: [expired units, wastage units]
+  - name: scrap_cost
+    expr: SUM(scrap_cost)
+    compare: yoy
+    display_name: Scrap (cost)
+    comment: Scrapped units at current unit cost. Confidential.
+    synonyms: [expiry loss, wastage]
+  - name: scrap_retail
+    expr: SUM(scrap_retail)
+    compare: yoy
+    display_name: Scrap (retail)
+    comment: Scrapped units at current list price.
+  - name: scrap_pct
+    expr: MEASURE(scrap_retail) / NULLIF(MEASURE(store_net_sales), 0)
+    compare: yoy_pts
+    display_name: Scrap % of sales
+    comment: Scrap at retail divided by net sales of the store channel.
+    synonyms: [wastage rate]
+  - name: perishable_received_units
+    expr: SUM(received_units) FILTER (WHERE is_perishable)
+    compare: py
+    py_expr: SUM(received_units_py) FILTER (WHERE is_perishable)
+    display_name: Perishable units received
+    comment: Supplier deliveries (RECEIPT) of products with a shelf life; opening stock excluded.
+  - name: scrap_rate
+    expr: MEASURE(scrap_units) / NULLIF(MEASURE(perishable_received_units), 0)
+    compare: yoy_pts
+    display_name: Scrap rate
+    comment: Scrap units divided by units received of perishable products.
+    synonyms: [expiry rate]
+  - name: total_loss_cost
+    expr: SUM(shrink_cost) + SUM(damage_cost) + SUM(scrap_cost)
+    compare: yoy
+    py_expr: SUM(shrink_cost_py) + SUM(damage_cost_py) + SUM(scrap_cost_py)
+    display_name: Total loss (cost)
+    comment: Shrink, damage and scrap at current unit cost. Confidential.
+    synonyms: [total shrinkage]
+  - name: total_loss_retail
+    expr: SUM(shrink_retail) + SUM(damage_retail) + SUM(scrap_retail)
+    compare: yoy
+    py_expr: SUM(shrink_retail_py) + SUM(damage_retail_py) + SUM(scrap_retail_py)
+    display_name: Total loss (retail)
+    comment: Shrink, damage and scrap at current list price.
 
   # ---------------------------------------------------------------- cycle counts
   - name: count_adj_units

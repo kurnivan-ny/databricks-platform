@@ -635,6 +635,128 @@ pages:
     - [availability_rate, Availability, pct]
     title: Store loss prevention scorecard
     description: Filtered months · — = no data for the same weekdays last year
+- name: scrap
+  title: Scrap
+  widgets:
+  - type: text
+    name: scrap_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Scrap (expired goods)
+
+      Perishable stock thrown away at stores after it expired, against the same weekdays last year. DC scrap is in the DC stock measures of Supply Chain. Scrap value is at list price; cost needs cost access.
+  - type: freshness
+    name: scrap_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_scrap_retail
+    at: [0, 2, 2, 4]
+    dataset: loss_metrics
+    measure: scrap_retail
+    target: scrap_retail_py
+    title: Scrap value
+    description: At list price
+    format: usd
+    better: down
+  - type: kpi
+    name: kpi_scrap_cost
+    at: [2, 2, 2, 4]
+    dataset: loss_metrics
+    measure: scrap_cost
+    target: scrap_cost_py
+    title: Scrap at cost
+    description: Needs cost access
+    format: usd
+    better: down
+  - type: kpi
+    name: kpi_scrap_units
+    at: [4, 2, 2, 4]
+    dataset: loss_metrics
+    measure: scrap_units
+    target: scrap_units_py
+    title: Scrap units
+    description: Units thrown away
+    format: int
+    better: down
+  - type: kpi
+    name: kpi_scrap_pct
+    at: [6, 2, 2, 4]
+    dataset: loss_metrics
+    measure: scrap_pct
+    target: scrap_pct_py
+    title: Scrap % of sales
+    description: Scrap at retail ÷ net sales
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_scrap_rate
+    at: [8, 2, 2, 4]
+    dataset: loss_metrics
+    measure: scrap_rate
+    target: scrap_rate_py
+    title: Scrap rate
+    description: Scrap ÷ perishable units received
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_total_loss_retail
+    at: [10, 2, 2, 4]
+    dataset: loss_metrics
+    measure: total_loss_retail
+    target: total_loss_retail_py
+    title: Total loss
+    description: Shrink + damage + scrap, retail
+    format: usd
+    better: down
+  - type: trend
+    name: scrap_pct_trend
+    at: [0, 6, 6, 6]
+    dataset: loss_trend
+    series:
+    - [scrap_pct, Scrap % of sales]
+    - [scrap_pct_py, Scrap % LY]
+    title: Scrap % of sales vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: pct
+  - type: month_bars
+    name: scrap_units_by_month
+    at: [6, 6, 6, 6]
+    dataset: loss_trend
+    measure: [scrap_units, Scrap units]
+    title: Scrap units by month
+    description: All months · units thrown away
+    format: int
+    colour: amber
+  - type: bars
+    name: scrap_by_category
+    at: [0, 12, 6, 6]
+    dataset: loss_metrics
+    category: [category, Category]
+    measure: [scrap_retail, Scrap value]
+    title: Scrap value by category
+    description: Highest first · at list price
+    format: usd
+    colour: amber
+  - type: bars
+    name: scrap_by_store
+    at: [6, 12, 6, 6]
+    dataset: loss_metrics
+    category: [store_name, Store]
+    measure: [scrap_pct, Scrap % of sales]
+    title: Scrap % of sales by store
+    description: Highest first
+    format: pct
+    colour: amber
+  - type: bars
+    name: scrap_by_product
+    at: [0, 18, 12, 8]
+    dataset: loss_metrics
+    category: [product_name, Product]
+    measure: [scrap_retail, Scrap value]
+    title: Scrap value by product
+    description: Highest first · perishable products only
+    format: usd
+    colour: amber
 - name: about
   title: About
   widgets:
@@ -697,6 +819,7 @@ pages:
       - **Lost sales:** units the shelf could not serve × the shelf price of the day. **Lost sales % of demand:** lost units ÷ (units sold + lost units).
       - **On-shelf availability:** store-product-days with stock on hand ÷ all store-product-days (1 − stockout rate).
       - **LY** on this page is the same store, product and weekday one year earlier (364 days). Online orders shipped from a DC are not store stockouts and are not included.
+      - **Scrap** (Scrap page): expired goods thrown away at stores. **Scrap % of sales:** scrap units × list price ÷ net sales of the store channel. **Scrap rate:** scrap units ÷ units received of perishable products (supplier deliveries, opening stock excluded). Scrap value at cost needs cost access.
   - type: text
     name: about_lineage
     at: [0, 14, 12, 2]
