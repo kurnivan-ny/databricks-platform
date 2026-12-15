@@ -3,7 +3,10 @@
 # Cross-project read (declared, tested): the sales fact gold.fct_sales_store_month (net
 # sales, COGS, region, selling area), so finance revenue always equals sales revenue. Other
 # domains are read only through gold dim_* / fct_* (docs/data-contracts.md). The job runs
-# after core, sales_daily and store_ops_daily (06:45 UTC).
+# after core, sales_daily, store_ops_daily, inventory_daily and merchandising_daily (07:10 UTC).
+# Phase 12.4 adds gold reads: inventory gold.fct_inventory_loss_day (store losses) and
+# fct_inventory_dc_stock_day (DC scrap), merchandising gold.fct_merchandising_supplier_claim
+# (rafaksi received).
 #
 # Staff cost (phase 7): comes from gold.fct_store_ops_labour_location_day (store_ops: worked
 # hours + 0.5 x overtime, times the hourly rate, from hr.shifts), summed per store and month.
@@ -68,5 +71,52 @@ tables:
       marketing_py: {sensitivity: confidential}
       opex_py: {sensitivity: confidential}
       operating_profit_py: {sensitivity: confidential}
+      shrink_cost: {sensitivity: confidential}
+      damage_cost: {sensitivity: confidential}
+      scrap_cost: {sensitivity: confidential}
+      inventory_loss_cost: {sensitivity: confidential}
+      gross_margin_after_losses: {sensitivity: confidential}
+      operating_profit_after_losses: {sensitivity: confidential}
+      shrink_cost_py: {sensitivity: confidential}
+      damage_cost_py: {sensitivity: confidential}
+      scrap_cost_py: {sensitivity: confidential}
+      inventory_loss_cost_py: {sensitivity: confidential}
+      gross_margin_after_losses_py: {sensitivity: confidential}
+      operating_profit_after_losses_py: {sensitivity: confidential}
     expect_or_fail:
       profit_reconciles: abs(operating_profit - (net_sales - cogs - opex)) < 0.005
+      losses_reconcile: abs(inventory_loss_cost - (shrink_cost + damage_cost + scrap_cost)) < 0.005
+      profit_after_losses_reconciles: abs(operating_profit_after_losses - (operating_profit - inventory_loss_cost)) < 0.01
+
+  # Company level (phase 12.4): the store P&L rolled up plus the DC scrap and the rafaksi
+  # received, which belong to no store. No region column, so no row scope (like the DC stock
+  # fact). Every value is confidential: a region-limited user must not read company-wide sales
+  # and profit from it, and a user without cost access sees nothing.
+  - name: fct_finance_company_month
+    layer: gold
+    comment: Company P&L per month - store net sales, COGS, gross margin, store inventory losses, opex and store operating profit (rolled up from the store P&L), pre-opening store losses (stock that expired before a store traded), DC scrap cost, rafaksi received (settled by suppliers) and company operating profit = store operating profit - pre-opening losses - DC scrap + rafaksi received, with last year. No store or region; all values confidential.
+    sql: gold/fct_finance_company_month.sql
+    write: replace
+    column_tags:
+      net_sales: {sensitivity: confidential}
+      cogs: {sensitivity: confidential}
+      gross_margin: {sensitivity: confidential}
+      store_loss_cost: {sensitivity: confidential}
+      opex: {sensitivity: confidential}
+      store_operating_profit: {sensitivity: confidential}
+      preopening_loss_cost: {sensitivity: confidential}
+      dc_scrap_cost: {sensitivity: confidential}
+      rafaksi_received: {sensitivity: confidential}
+      company_operating_profit: {sensitivity: confidential}
+      net_sales_py: {sensitivity: confidential}
+      cogs_py: {sensitivity: confidential}
+      gross_margin_py: {sensitivity: confidential}
+      store_loss_cost_py: {sensitivity: confidential}
+      opex_py: {sensitivity: confidential}
+      store_operating_profit_py: {sensitivity: confidential}
+      preopening_loss_cost_py: {sensitivity: confidential}
+      dc_scrap_cost_py: {sensitivity: confidential}
+      rafaksi_received_py: {sensitivity: confidential}
+      company_operating_profit_py: {sensitivity: confidential}
+    expect_or_fail:
+      company_profit_reconciles: abs(company_operating_profit - (store_operating_profit - preopening_loss_cost - dc_scrap_cost + rafaksi_received)) < 0.005

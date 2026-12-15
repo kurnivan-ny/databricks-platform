@@ -2,10 +2,12 @@
 #   python scripts/build_dashboards.py generate   (check: verify the JSON is up to date)
 # Widget types and keys: shared/python/platform_common/dashboards (docs/dashboards.md).
 project: finance
-schedule: Daily 06:45 UTC
+schedule: Daily 07:10 UTC
 datasets:
 - {name: fin_metrics, display: Finance metrics (metric view), metric_view: finance_metrics}
 - {name: fin_all_months, display: 'Finance metrics, all months (trends)', metric_view: finance_metrics}
+- {name: fin_company, display: Company P&L (metric view), metric_view: finance_company_metrics}
+- {name: fin_company_all, display: 'Company P&L, all months (trends)', metric_view: finance_company_metrics}
 - name: scorecard_pnl
   display: Store P&L scorecard
   parameters: [period, month_status]
@@ -24,7 +26,9 @@ datasets:
         MEASURE(operating_profit) AS operating_profit,
         MEASURE(operating_profit_yoy) AS operating_profit_yoy,
         MEASURE(operating_margin_pct) AS operating_margin_pct,
-        MEASURE(operating_margin_pct_yoy_pts) AS operating_margin_pct_yoy_pts
+        MEASURE(operating_margin_pct_yoy_pts) AS operating_margin_pct_yoy_pts,
+        MEASURE(total_loss_cost) AS total_loss_cost,
+        MEASURE(operating_profit_after_losses) AS operating_profit_after_losses
       FROM finance_metrics
       WHERE month BETWEEN :period.min AND :period.max
         AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
@@ -43,9 +47,41 @@ datasets:
       operating_profit,
       @yoy(operating_profit_yoy),
       operating_margin_pct,
-      @yoy_pts(operating_margin_pct_yoy_pts)
+      @yoy_pts(operating_margin_pct_yoy_pts),
+      total_loss_cost,
+      operating_profit_after_losses
     FROM per_store
     ORDER BY net_sales DESC
+- name: company_bridge
+  display: Company P&L by month (store profit to company profit)
+  parameters: [period, month_status]
+  sql: |-
+    WITH per_month AS (
+      SELECT
+        month,
+        MEASURE(store_operating_profit) AS store_operating_profit,
+        MEASURE(preopening_loss_cost) AS preopening_loss_cost,
+        MEASURE(dc_scrap_cost) AS dc_scrap_cost,
+        MEASURE(rafaksi_received) AS rafaksi_received,
+        MEASURE(company_operating_profit) AS company_operating_profit,
+        MEASURE(company_operating_profit_yoy) AS company_operating_profit_yoy,
+        MEASURE(company_operating_margin_pct) AS company_operating_margin_pct
+      FROM finance_company_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      GROUP BY month
+    )
+    SELECT
+      date_format(month, 'yyyy-MM') AS month_label,
+      store_operating_profit,
+      preopening_loss_cost,
+      dc_scrap_cost,
+      rafaksi_received,
+      company_operating_profit,
+      @yoy(company_operating_profit_yoy),
+      company_operating_margin_pct
+    FROM per_month
+    ORDER BY month DESC
 - name: scorecard_costs
   display: Store cost scorecard
   parameters: [period, month_status]
@@ -279,8 +315,31 @@ pages:
     - [operating_profit_yoy, Profit YoY, null, yoy]
     - [operating_margin_pct, Op. margin %, pct]
     - [operating_margin_pct_yoy_pts, Op. margin YoY, null, yoy]
+    - [total_loss_cost, Inventory losses, usd]
+    - [operating_profit_after_losses, Profit after losses, usd]
     title: Store P&L scorecard
-    description: Filtered months · — = no data for the same months last year · costs need cost access
+    description: Filtered months · — = no data for the same months last year · costs need cost access · losses = shrink + damage + scrap
+  - type: stacked_month_bars
+    name: losses_by_type
+    at: [0, 35, 6, 6]
+    dataset: fin_all_months
+    series:
+    - [shrink_cost, Shrink]
+    - [damage_cost, Damage]
+    - [scrap_cost, Scrap (expired)]
+    title: Inventory losses by type
+    description: All months · at cost · stacked, top edge = total · needs cost access
+    format: usd
+  - type: bars
+    name: loss_pct_by_store
+    at: [6, 35, 6, 6]
+    dataset: fin_metrics
+    category: [store_name, Store]
+    measure: [loss_cost_pct, Inventory losses % of sales]
+    title: Inventory losses % of sales by store
+    description: Shrink + damage + scrap at cost · highest first
+    format: pct
+    colour: amber
 - name: costs
   title: Costs
   widgets:
@@ -434,6 +493,130 @@ pages:
     - [staff_cost_pct, Staff %, pct]
     title: Store cost scorecard
     description: Filtered months · — = no data for the same months last year · needs cost access
+- name: company
+  title: Company P&L
+  widgets:
+  - type: text
+    name: company_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Company P&L
+
+      Store operating profit (after shrink, damage and scrap) → minus DC scrap → plus rafaksi received → company operating profit. Company level: the region and store filters do not apply. All values need cost access.
+  - type: freshness
+    name: company_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_store_profit
+    at: [0, 2, 2, 4]
+    dataset: fin_company
+    measure: store_operating_profit
+    target: store_operating_profit_py
+    title: Store operating profit
+    description: After store losses
+    format: usd
+  - type: kpi
+    name: kpi_dc_scrap
+    at: [2, 2, 2, 4]
+    dataset: fin_company
+    measure: dc_scrap_cost
+    target: dc_scrap_cost_py
+    title: DC scrap
+    description: Expired goods at cost · lower is better
+    format: usd
+    better: down
+  - type: kpi
+    name: kpi_rafaksi_received
+    at: [4, 2, 2, 4]
+    dataset: fin_company
+    measure: rafaksi_received
+    target: rafaksi_received_py
+    title: Rafaksi received
+    description: Supplier compensation paid
+    format: usd
+  - type: kpi
+    name: kpi_company_profit
+    at: [6, 2, 2, 4]
+    dataset: fin_company
+    measure: company_operating_profit
+    target: company_operating_profit_py
+    title: Company operating profit
+    description: Store profit − DC scrap + rafaksi
+    format: usd
+  - type: kpi
+    name: kpi_company_margin
+    at: [8, 2, 2, 4]
+    dataset: fin_company
+    measure: company_operating_margin_pct
+    target: company_operating_margin_pct_py
+    title: Company operating margin %
+    description: Profit ÷ store net sales
+    format: pct
+  - type: kpi
+    name: kpi_rafaksi_pct
+    at: [10, 2, 2, 4]
+    dataset: fin_company
+    measure: rafaksi_pct_of_sales
+    target: rafaksi_pct_of_sales_py
+    title: Rafaksi % of sales
+    description: Received ÷ store net sales
+    format: pct
+  - type: trend
+    name: company_profit_trend
+    at: [0, 6, 8, 6]
+    dataset: fin_company_all
+    series:
+    - [company_operating_profit, Company operating profit]
+    - [company_operating_profit_py, Company operating profit LY]
+    - [store_operating_profit, Store operating profit]
+    title: Company operating profit vs last year
+    description: 'All months · blue: this year, grey: last year, orange: store profit before DC scrap and rafaksi'
+    format: usd
+    colours: [blue, grey, orange]
+  - type: month_bars
+    name: company_margin_trend
+    at: [8, 6, 4, 6]
+    dataset: fin_company_all
+    measure: [company_operating_margin_pct, Company operating margin %]
+    title: Company operating margin by month
+    description: All months · current month is month to date
+    format: pct
+    colour: green
+  - type: trend
+    name: rafaksi_received_trend
+    at: [0, 12, 6, 6]
+    dataset: fin_company_all
+    series:
+    - [rafaksi_received, Rafaksi received]
+    - [rafaksi_received_py, Rafaksi received LY]
+    title: Rafaksi received vs last year
+    description: 'All months · by the month the supplier paid · blue: this year, grey: last year'
+    format: usd
+  - type: trend
+    name: dc_scrap_trend
+    at: [6, 12, 6, 6]
+    dataset: fin_company_all
+    series:
+    - [dc_scrap_cost, DC scrap]
+    - [dc_scrap_cost_py, DC scrap LY]
+    title: DC scrap vs last year
+    description: 'All months · at cost · blue: this year, grey: last year'
+    format: usd
+  - type: scorecard
+    name: company_bridge_table
+    at: [0, 18, 12, 6]
+    dataset: company_bridge
+    columns:
+    - [month_label, Month]
+    - [store_operating_profit, Store operating profit, usd]
+    - [preopening_loss_cost, − Pre-opening losses, usd]
+    - [dc_scrap_cost, − DC scrap, usd]
+    - [rafaksi_received, + Rafaksi received, usd]
+    - [company_operating_profit, Company operating profit, usd]
+    - [company_operating_profit_yoy, Profit YoY, null, yoy]
+    - [company_operating_margin_pct, Margin %, pct]
+    title: From store profit to company profit
+    description: Filtered months · company profit = store profit − pre-opening losses − DC scrap + rafaksi received · needs cost access
 - name: about
   title: About
   widgets:
@@ -464,17 +647,19 @@ pages:
       - **Access:** you see only your regions; COGS, costs, margins and profit need cost access (ABAC).
   - type: text
     name: about_kpis_pnl
-    at: [0, 8, 6, 3]
+    at: [0, 8, 6, 4]
     markdown: |
       ### KPI definitions: P&L
 
       - **Net sales:** gross sales − discounts − returns, excl. VAT (the sales project's number).
       - **Budget:** last year's net sales of the month × 1.05; the first year has none.
       - **Gross margin %:** (net sales − COGS) ÷ net sales.
-      - **Operating profit:** gross margin − operating expenses. **Operating margin %:** ÷ net sales.
+      - **Operating profit:** gross margin − operating expenses (before inventory losses). **Operating margin %:** ÷ net sales.
+      - **Inventory losses:** shrink + damage + scrap (expired goods thrown away) at cost. They are not in COGS (COGS is the cost of units sold).
+      - **After losses:** gross margin and operating profit minus the inventory losses.
   - type: text
     name: about_kpis_costs
-    at: [6, 8, 6, 3]
+    at: [6, 8, 6, 4]
     markdown: |
       ### KPI definitions: costs
 
@@ -483,15 +668,24 @@ pages:
       - **Staff:** the store_ops labour cost: (hours worked + 0.5 × overtime) × hourly rate, from the shift roster. **Marketing:** 2 % of net sales.
       - **Opex % / staff cost %:** the cost ÷ net sales.
   - type: text
+    name: about_kpis_company
+    at: [0, 12, 12, 3]
+    markdown: |
+      ### KPI definitions: company P&L
+
+      - **Store operating profit:** net sales − COGS − inventory losses − operating expenses, all stores (store channel; the online channel joins in phase 10).
+      - **DC scrap:** expired goods thrown away at distribution centres, at cost. **Rafaksi received:** what suppliers paid for promotion and markdown price adjustments, in the month it was settled.
+      - **Company operating profit:** store operating profit − pre-opening losses (stock that expired before a store opened) − DC scrap + rafaksi received. Company level, so the region and store filters do not apply; budget stays per store.
+  - type: text
     name: about_lineage
-    at: [0, 11, 12, 2]
+    at: [0, 15, 12, 2]
     markdown: |
       ### Where the data comes from
 
-      Back-office expenses and budgets in Neon (rent, utilities, marketing) plus the staff cost from the store_ops project's labour fact → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (P&L per store and month, with net sales and COGS from the sales project) → **metric view** (`finance_metrics`) → this dashboard. Every run checks that finance revenue equals sales revenue, that operating expenses equal the booked expenses plus staff cost, and that store_ops labour cost equals the booked staff expense.
+      Back-office expenses and budgets in Neon (rent, utilities, marketing) plus the staff cost from the store_ops project's labour fact → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (P&L per store and month, with net sales and COGS from the sales project and inventory losses from the inventory project; company P&L per month with DC scrap and the rafaksi received from the merchandising project) → **metric views** (`finance_metrics`, `finance_company_metrics`) → this dashboard. Every run checks that finance revenue equals sales revenue, that operating expenses equal the booked expenses plus staff cost, that store_ops labour cost equals the booked staff expense, and that losses, DC scrap and rafaksi received equal their source facts.
   - type: owner
     name: about_owner
-    at: [0, 13, 12, 2]
+    at: [0, 17, 12, 2]
 - name: filters
   title: Filters
   type: filters
@@ -502,8 +696,8 @@ pages:
     title: Month
     widget: date_range
     field: month
-    fields_on: [fin_metrics]
-    params_on: [scorecard_pnl, scorecard_costs, movers_store, budget_by_store]
+    fields_on: [fin_metrics, fin_company]
+    params_on: [scorecard_pnl, scorecard_costs, movers_store, budget_by_store, company_bridge]
     param: period
     default: last_3_complete_months
   - type: filter
@@ -526,7 +720,7 @@ pages:
     title: Month status
     widget: multi_select
     field: month_status
-    fields_on: [fin_metrics, fin_all_months]
-    params_on: [scorecard_pnl, scorecard_costs, movers_store, budget_by_store]
+    fields_on: [fin_metrics, fin_all_months, fin_company, fin_company_all]
+    params_on: [scorecard_pnl, scorecard_costs, movers_store, budget_by_store, company_bridge]
     param: month_status
     default: closed_month

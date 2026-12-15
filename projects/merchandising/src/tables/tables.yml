@@ -8,6 +8,7 @@
 #                                           (STORE channel here): units, gross, discounts, returns,
 #                                           net sales, cogs and the promoted part (promo_*)
 #   gold.fct_inventory_stock_day            closing stock and stock value per store, product, day
+#   gold.dim_brand                          brand -> supplier (rafaksi is settled per supplier)
 # The job runs after core, sales_daily (06:00) and inventory_daily (06:30), at 06:50 UTC.
 
 settings:
@@ -60,6 +61,43 @@ tables:
     keys: [store_id, product_id]
     expect_or_drop:
       key_present: store_id IS NOT NULL AND product_id IS NOT NULL
+
+  - name: merchandising_rafaksi_terms
+    layer: silver
+    comment: Supplier support share per claim type (PROMO, MARKDOWN) and validity period (the MARKDOWN share is yearly).
+    sql: silver/merchandising_rafaksi_terms.sql
+    write: merge
+    keys: [supplier_id, claim_type, valid_from]
+    expect_or_drop:
+      key_present: supplier_id IS NOT NULL AND valid_from IS NOT NULL
+      known_claim_type: claim_type IN ('PROMO', 'MARKDOWN')
+      support_in_range: support_pct BETWEEN 0 AND 100
+      dates_in_order: valid_to >= valid_from
+
+  - name: merchandising_product_terms
+    layer: silver
+    comment: Purchase type per product (OUTRIGHT or CONSIGNMENT), versioned by valid_from; consignment products get no markdown rafaksi.
+    sql: silver/merchandising_product_terms.sql
+    write: merge
+    keys: [product_id, valid_from]
+    expect_or_drop:
+      key_present: product_id IS NOT NULL AND valid_from IS NOT NULL
+      known_purchase_type: purchase_type IN ('OUTRIGHT', 'CONSIGNMENT')
+
+  - name: merchandising_supplier_claims
+    layer: silver
+    comment: One row per rafaksi claim in its latest state (SUBMITTED, APPROVED or REJECTED, then SETTLED) with claimed, approved and settled amounts and dates.
+    sql: silver/merchandising_supplier_claims.sql
+    write: merge
+    keys: [claim_id]
+    expect_or_drop:
+      claim_id_present: claim_id IS NOT NULL
+      known_claim_type: claim_type IN ('PROMO', 'MARKDOWN')
+      known_status: status IN ('SUBMITTED', 'APPROVED', 'REJECTED', 'SETTLED')
+      known_settlement_method: settlement_method IS NULL OR settlement_method IN ('INVOICE_DEDUCTION', 'CREDIT_NOTE')
+      known_reject_reason: reject_reason IS NULL OR reject_reason IN ('NOT_IN_AGREEMENT', 'LATE_SUBMISSION', 'DUPLICATE_CLAIM', 'MISSING_PROOF')
+      claimed_not_negative: claimed_amount >= 0
+      period_in_order: period_end >= period_start
 
   # ------------------------------------------------------------------ gold (measures)
   # Additive measures only; KPI ratios live in the metric views (src/metric_views).
@@ -136,3 +174,85 @@ tables:
       region: {row_scope: region}
     expect_or_fail:
       listed_flag_binary: listed_skus IN (0, 1)
+
+  - name: fct_merchandising_rafaksi_item
+    layer: gold
+    comment: Rafaksi (supplier compensation for promotions and markdowns) per month, supplier and claim item (a promotion or a product in clearance) - entitlement next to claimed, approved, rejected, settled and outstanding amounts, leakage (unclaimed) and claim counts. Price level, so no store or region. Amounts are confidential.
+    sql: gold/fct_merchandising_rafaksi_item.sql
+    write: replace
+    column_tags:
+      entitlement_amount: {sensitivity: confidential}
+      online_entitlement_amount: {sensitivity: confidential}
+      adjustment_amount: {sensitivity: confidential}
+      due_entitlement_amount: {sensitivity: confidential}
+      claimed_amount: {sensitivity: confidential}
+      approved_amount: {sensitivity: confidential}
+      rejected_amount: {sensitivity: confidential}
+      settled_amount: {sensitivity: confidential}
+      unclaimed_amount: {sensitivity: confidential}
+      outstanding_amount: {sensitivity: confidential}
+      short_paid_amount: {sensitivity: confidential}
+    expect_or_fail:
+      item_present: item_key IS NOT NULL
+      amounts_not_negative: claimed_amount >= 0 AND approved_amount >= 0 AND settled_amount >= 0
+
+  - name: fct_merchandising_rafaksi_month
+    layer: gold
+    comment: Rafaksi per month, supplier and claim type (PROMO, MARKDOWN) - the monthly roll-up of fct_merchandising_rafaksi_item - with last year (_py). Amounts are confidential.
+    sql: gold/fct_merchandising_rafaksi_month.sql
+    write: replace
+    prior_year:
+      keys: [supplier_id, claim_type]
+      date: month
+      offset: 12 months
+      columns:
+        - entitlement_amount
+        - due_entitlement_amount
+        - adjustment_amount
+        - claims
+        - claims_decided
+        - claims_rejected
+        - claims_settled
+        - claimed_amount
+        - approved_amount
+        - rejected_amount
+        - settled_amount
+        - unclaimed_amount
+        - days_to_settle_total
+    column_tags:
+      entitlement_amount: {sensitivity: confidential}
+      entitlement_amount_py: {sensitivity: confidential}
+      online_entitlement_amount: {sensitivity: confidential}
+      adjustment_amount: {sensitivity: confidential}
+      adjustment_amount_py: {sensitivity: confidential}
+      due_entitlement_amount: {sensitivity: confidential}
+      due_entitlement_amount_py: {sensitivity: confidential}
+      claimed_amount: {sensitivity: confidential}
+      claimed_amount_py: {sensitivity: confidential}
+      approved_amount: {sensitivity: confidential}
+      approved_amount_py: {sensitivity: confidential}
+      rejected_amount: {sensitivity: confidential}
+      rejected_amount_py: {sensitivity: confidential}
+      settled_amount: {sensitivity: confidential}
+      settled_amount_py: {sensitivity: confidential}
+      unclaimed_amount: {sensitivity: confidential}
+      unclaimed_amount_py: {sensitivity: confidential}
+      outstanding_amount: {sensitivity: confidential}
+      short_paid_amount: {sensitivity: confidential}
+    expect_or_fail:
+      decided_within_claims: claims_decided <= claims AND claims_rejected <= claims_decided AND claims_settled <= claims_decided
+
+  - name: fct_merchandising_supplier_claim
+    layer: gold
+    comment: One row per rafaksi claim in its latest state - status, claimed, approved, rejected, settled and outstanding amounts, dates, days to settle and the ageing bucket of open claims. settled_month is the month the money arrived (rafaksi received). Amounts are confidential.
+    sql: gold/fct_merchandising_supplier_claim.sql
+    write: replace
+    column_tags:
+      claimed_amount: {sensitivity: confidential}
+      approved_amount: {sensitivity: confidential}
+      rejected_amount: {sensitivity: confidential}
+      settled_amount: {sensitivity: confidential}
+      outstanding_amount: {sensitivity: confidential}
+      short_paid_amount: {sensitivity: confidential}
+    expect_or_fail:
+      claim_present: claim_id IS NOT NULL

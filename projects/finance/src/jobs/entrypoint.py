@@ -105,7 +105,75 @@ def build_checks(catalog: str, silver_schema: str, gold_schema: str) -> list:
             "only, 0.05 tolerance)",
         ),
     ]
+    checks += _loss_and_company_checks(catalog, gold_schema, gold)
     return checks
+
+
+def _loss_and_company_checks(catalog: str, gold_schema: str, store_pnl: str) -> list:
+    """Phase 12.4: inventory losses, DC scrap and rafaksi received against their source facts,
+    and the company P&L against the store P&L."""
+    from platform_common.identifiers import qualified_name
+    from platform_common.quality import Check, expect_at_most, expect_positive
+
+    company = qualified_name(catalog, gold_schema, "fct_finance_company_month")
+    loss = qualified_name(catalog, gold_schema, "fct_inventory_loss_day")
+    dc = qualified_name(catalog, gold_schema, "fct_inventory_dc_stock_day")
+    claims = qualified_name(catalog, gold_schema, "fct_merchandising_supplier_claim")
+    # inventory cost columns are exact to the cent, so sums reconcile to the cent
+    in_pnl = (
+        f"EXISTS (SELECT 1 FROM {store_pnl} g WHERE g.store_id = l.store_id AND g.month = l.month)"
+    )
+    return [
+        Check("company_pnl_not_empty", f"SELECT COUNT(*) FROM {company}", expect_positive()),
+        Check(
+            "store_losses_equal_inventory_gold",
+            f"SELECT ABS((SELECT SUM(shrink_cost) FROM {store_pnl})"
+            f" - (SELECT SUM(l.shrink_cost) FROM {loss} l WHERE {in_pnl}))"
+            f" + ABS((SELECT SUM(damage_cost) FROM {store_pnl})"
+            f" - (SELECT SUM(l.damage_cost) FROM {loss} l WHERE {in_pnl}))"
+            f" + ABS((SELECT SUM(scrap_cost) FROM {store_pnl})"
+            f" - (SELECT SUM(l.scrap_cost) FROM {loss} l WHERE {in_pnl}))",
+            expect_at_most(0.01),
+            "P&L shrink, damage and scrap cost = inventory fct_inventory_loss_day, per type",
+        ),
+        Check(
+            "company_losses_equal_all_inventory_store_losses",
+            # store P&L losses plus the pre-opening losses (store-months without sales) are
+            # every shrink, damage and scrap cost of the inventory fact: nothing is dropped
+            f"SELECT ABS((SELECT SUM(store_loss_cost + preopening_loss_cost) FROM {company})"
+            f" - (SELECT SUM(shrink_cost + damage_cost + scrap_cost) FROM {loss}))",
+            expect_at_most(0.01),
+            "company store losses + pre-opening losses = all of fct_inventory_loss_day",
+        ),
+        Check(
+            "dc_scrap_equals_inventory_gold",
+            f"SELECT ABS((SELECT SUM(dc_scrap_cost) FROM {company})"
+            f" - (SELECT SUM(scrap_cost) FROM {dc}))",
+            expect_at_most(0.01),
+            "company DC scrap cost = inventory fct_inventory_dc_stock_day",
+        ),
+        Check(
+            "rafaksi_received_equals_merchandising_claims",
+            f"SELECT ABS((SELECT SUM(rafaksi_received) FROM {company})"
+            f" - (SELECT COALESCE(SUM(settled_amount), 0) FROM {claims}"
+            " WHERE settled_month IS NOT NULL))",
+            expect_at_most(0.01),
+            "company rafaksi received = settled amount of merchandising's supplier claim fact",
+        ),
+        Check(
+            "company_totals_equal_store_pnl",
+            f"SELECT ABS((SELECT SUM(net_sales) FROM {company})"
+            f" - (SELECT SUM(net_sales) FROM {store_pnl}))"
+            f" + ABS((SELECT SUM(cogs) FROM {company}) - (SELECT SUM(cogs) FROM {store_pnl}))"
+            f" + ABS((SELECT SUM(store_loss_cost) FROM {company})"
+            f" - (SELECT SUM(inventory_loss_cost) FROM {store_pnl}))"
+            f" + ABS((SELECT SUM(opex) FROM {company}) - (SELECT SUM(opex) FROM {store_pnl}))"
+            f" + ABS((SELECT SUM(store_operating_profit) FROM {company})"
+            f" - (SELECT SUM(operating_profit_after_losses) FROM {store_pnl}))",
+            expect_at_most(0.05),
+            "company net sales, COGS, store losses, opex and store profit = the store P&L sums",
+        ),
+    ]
 
 
 def cmd_quality_checks(args, project: Path) -> None:

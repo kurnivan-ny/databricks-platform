@@ -66,6 +66,17 @@ REQUIRED_TAGS = {
         "hourly_rate%",
         "markdown_amount%",
         "points_balance%",
+        # rafaksi (supplier compensation): entitlement, claim and settlement amounts
+        "%entitlement_amount%",
+        "adjustment_amount%",
+        "claimed_amount%",
+        "approved_amount%",
+        "rejected_amount%",
+        "settled_amount%",
+        "rafaksi_received%",
+        "unclaimed_amount%",
+        "outstanding_amount%",
+        "short_paid_amount%",
     ),
     ROW_SCOPE_TAG: ("region",),
 }

@@ -11,6 +11,16 @@
       "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.finance_metrics"
     },
     {
+      "name": "fin_company",
+      "displayName": "Company P&L (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.finance_company_metrics"
+    },
+    {
+      "name": "fin_company_all",
+      "displayName": "Company P&L, all months (trends)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.finance_company_metrics"
+    },
+    {
       "name": "scorecard_pnl",
       "displayName": "Store P&L scorecard",
       "queryLines": [
@@ -28,7 +38,9 @@
         "    MEASURE(operating_profit) AS operating_profit,\n",
         "    MEASURE(operating_profit_yoy) AS operating_profit_yoy,\n",
         "    MEASURE(operating_margin_pct) AS operating_margin_pct,\n",
-        "    MEASURE(operating_margin_pct_yoy_pts) AS operating_margin_pct_yoy_pts\n",
+        "    MEASURE(operating_margin_pct_yoy_pts) AS operating_margin_pct_yoy_pts,\n",
+        "    MEASURE(total_loss_cost) AS total_loss_cost,\n",
+        "    MEASURE(operating_profit_after_losses) AS operating_profit_after_losses\n",
         "  FROM finance_metrics\n",
         "  WHERE month BETWEEN :period.min AND :period.max\n",
         "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
@@ -47,9 +59,74 @@
         "  operating_profit,\n",
         "  CASE WHEN operating_profit_yoy IS NULL THEN '—' ELSE format_string('%+.1f%%', ROUND(CAST(operating_profit_yoy AS DOUBLE) * 100, 1) + 0.0) END AS operating_profit_yoy,\n",
         "  operating_margin_pct,\n",
-        "  CASE WHEN operating_margin_pct_yoy_pts IS NULL THEN '—' ELSE format_string('%+.1f pts', ROUND(CAST(operating_margin_pct_yoy_pts AS DOUBLE) * 100, 1) + 0.0) END AS operating_margin_pct_yoy_pts\n",
+        "  CASE WHEN operating_margin_pct_yoy_pts IS NULL THEN '—' ELSE format_string('%+.1f pts', ROUND(CAST(operating_margin_pct_yoy_pts AS DOUBLE) * 100, 1) + 0.0) END AS operating_margin_pct_yoy_pts,\n",
+        "  total_loss_cost,\n",
+        "  operating_profit_after_losses\n",
         "FROM per_store\n",
         "ORDER BY net_sales DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "company_bridge",
+      "displayName": "Company P&L by month (store profit to company profit)",
+      "queryLines": [
+        "WITH per_month AS (\n",
+        "  SELECT\n",
+        "    month,\n",
+        "    MEASURE(store_operating_profit) AS store_operating_profit,\n",
+        "    MEASURE(preopening_loss_cost) AS preopening_loss_cost,\n",
+        "    MEASURE(dc_scrap_cost) AS dc_scrap_cost,\n",
+        "    MEASURE(rafaksi_received) AS rafaksi_received,\n",
+        "    MEASURE(company_operating_profit) AS company_operating_profit,\n",
+        "    MEASURE(company_operating_profit_yoy) AS company_operating_profit_yoy,\n",
+        "    MEASURE(company_operating_margin_pct) AS company_operating_margin_pct\n",
+        "  FROM finance_company_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "  GROUP BY month\n",
+        ")\n",
+        "SELECT\n",
+        "  date_format(month, 'yyyy-MM') AS month_label,\n",
+        "  store_operating_profit,\n",
+        "  preopening_loss_cost,\n",
+        "  dc_scrap_cost,\n",
+        "  rafaksi_received,\n",
+        "  company_operating_profit,\n",
+        "  CASE WHEN company_operating_profit_yoy IS NULL THEN '—' ELSE format_string('%+.1f%%', ROUND(CAST(company_operating_profit_yoy AS DOUBLE) * 100, 1) + 0.0) END AS company_operating_profit_yoy,\n",
+        "  company_operating_margin_pct\n",
+        "FROM per_month\n",
+        "ORDER BY month DESC"
       ],
       "parameters": [
         {
@@ -346,7 +423,7 @@
                 "showTitle": true,
                 "title": "Last updated",
                 "showDescription": true,
-                "description": "Daily 06:45 UTC · status on About"
+                "description": "Daily 07:10 UTC · status on About"
               }
             }
           },
@@ -1633,6 +1710,14 @@
                     {
                       "name": "operating_margin_pct_yoy_pts",
                       "expression": "`operating_margin_pct_yoy_pts`"
+                    },
+                    {
+                      "name": "total_loss_cost",
+                      "expression": "`total_loss_cost`"
+                    },
+                    {
+                      "name": "operating_profit_after_losses",
+                      "expression": "`operating_profit_after_losses`"
                     }
                   ],
                   "disaggregated": true
@@ -1834,6 +1919,32 @@
                         }
                       ]
                     }
+                  },
+                  {
+                    "fieldName": "total_loss_cost",
+                    "displayName": "Inventory losses",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "operating_profit_after_losses",
+                    "displayName": "Profit after losses",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
                   }
                 ]
               },
@@ -1841,7 +1952,7 @@
                 "showTitle": true,
                 "title": "Store P&L scorecard",
                 "showDescription": true,
-                "description": "Filtered months · — = no data for the same months last year · costs need cost access"
+                "description": "Filtered months · — = no data for the same months last year · costs need cost access · losses = shrink + damage + scrap"
               }
             }
           },
@@ -1850,6 +1961,180 @@
             "y": 30,
             "width": 12,
             "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "losses_by_type",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "shrink_cost",
+                      "expression": "MEASURE(`shrink_cost`)"
+                    },
+                    {
+                      "name": "damage_cost",
+                      "expression": "MEASURE(`damage_cost`)"
+                    },
+                    {
+                      "name": "scrap_cost",
+                      "expression": "MEASURE(`scrap_cost`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "shrink_cost",
+                      "displayName": "Shrink"
+                    },
+                    {
+                      "fieldName": "damage_cost",
+                      "displayName": "Damage"
+                    },
+                    {
+                      "fieldName": "scrap_cost",
+                      "displayName": "Scrap (expired)"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Inventory losses by type",
+                "showDescription": true,
+                "description": "All months · at cost · stacked, top edge = total · needs cost access"
+              },
+              "mark": {
+                "layout": "stack"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 35,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "loss_pct_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "loss_cost_pct",
+                      "expression": "MEASURE(`loss_cost_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "loss_cost_pct",
+                  "displayName": "Inventory losses % of sales",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Inventory losses % of sales by store",
+                "showDescription": true,
+                "description": "Shrink + damage + scrap at cost · highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 35,
+            "width": 6,
+            "height": 6
           }
         }
       ]
@@ -1920,7 +2205,7 @@
                 "showTitle": true,
                 "title": "Last updated",
                 "showDescription": true,
-                "description": "Daily 06:45 UTC · status on About"
+                "description": "Daily 07:10 UTC · status on About"
               }
             }
           },
@@ -3215,6 +3500,1126 @@
       ]
     },
     {
+      "name": "company",
+      "displayName": "Company P&L",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "company_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Company P&L\n",
+                "\n",
+                "Store operating profit (after shrink, damage and scrap) → minus DC scrap → plus rafaksi received → company operating profit. Company level: the region and store filters do not apply. All values need cost access.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "company_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_freshness",
+                  "fields": [
+                    {
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
+                    {
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{refreshed_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Daily 07:10 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_store_profit",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_company",
+                  "fields": [
+                    {
+                      "name": "store_operating_profit",
+                      "expression": "MEASURE(`store_operating_profit`)"
+                    },
+                    {
+                      "name": "store_operating_profit_py",
+                      "expression": "MEASURE(`store_operating_profit_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "store_operating_profit",
+                  "displayName": "Store operating profit",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "store_operating_profit_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Store operating profit",
+                "showDescription": true,
+                "description": "After store losses"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_dc_scrap",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_company",
+                  "fields": [
+                    {
+                      "name": "dc_scrap_cost",
+                      "expression": "MEASURE(`dc_scrap_cost`)"
+                    },
+                    {
+                      "name": "dc_scrap_cost_py",
+                      "expression": "MEASURE(`dc_scrap_cost_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "dc_scrap_cost",
+                  "displayName": "DC scrap",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "dc_scrap_cost_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "DC scrap",
+                "showDescription": true,
+                "description": "Expired goods at cost · lower is better"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_rafaksi_received",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_company",
+                  "fields": [
+                    {
+                      "name": "rafaksi_received",
+                      "expression": "MEASURE(`rafaksi_received`)"
+                    },
+                    {
+                      "name": "rafaksi_received_py",
+                      "expression": "MEASURE(`rafaksi_received_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "rafaksi_received",
+                  "displayName": "Rafaksi received",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "rafaksi_received_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Rafaksi received",
+                "showDescription": true,
+                "description": "Supplier compensation paid"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_company_profit",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_company",
+                  "fields": [
+                    {
+                      "name": "company_operating_profit",
+                      "expression": "MEASURE(`company_operating_profit`)"
+                    },
+                    {
+                      "name": "company_operating_profit_py",
+                      "expression": "MEASURE(`company_operating_profit_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "company_operating_profit",
+                  "displayName": "Company operating profit",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "company_operating_profit_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Company operating profit",
+                "showDescription": true,
+                "description": "Store profit − DC scrap + rafaksi"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_company_margin",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_company",
+                  "fields": [
+                    {
+                      "name": "company_operating_margin_pct",
+                      "expression": "MEASURE(`company_operating_margin_pct`)"
+                    },
+                    {
+                      "name": "company_operating_margin_pct_py",
+                      "expression": "MEASURE(`company_operating_margin_pct_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "company_operating_margin_pct",
+                  "displayName": "Company operating margin %",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "company_operating_margin_pct_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Company operating margin %",
+                "showDescription": true,
+                "description": "Profit ÷ store net sales"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_rafaksi_pct",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_company",
+                  "fields": [
+                    {
+                      "name": "rafaksi_pct_of_sales",
+                      "expression": "MEASURE(`rafaksi_pct_of_sales`)"
+                    },
+                    {
+                      "name": "rafaksi_pct_of_sales_py",
+                      "expression": "MEASURE(`rafaksi_pct_of_sales_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "rafaksi_pct_of_sales",
+                  "displayName": "Rafaksi % of sales",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "rafaksi_pct_of_sales_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Rafaksi % of sales",
+                "showDescription": true,
+                "description": "Received ÷ store net sales"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "company_profit_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_company_all",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "company_operating_profit",
+                      "expression": "MEASURE(`company_operating_profit`)"
+                    },
+                    {
+                      "name": "company_operating_profit_py",
+                      "expression": "MEASURE(`company_operating_profit_py`)"
+                    },
+                    {
+                      "name": "store_operating_profit",
+                      "expression": "MEASURE(`store_operating_profit`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "company_operating_profit",
+                      "displayName": "Company operating profit"
+                    },
+                    {
+                      "fieldName": "company_operating_profit_py",
+                      "displayName": "Company operating profit LY"
+                    },
+                    {
+                      "fieldName": "store_operating_profit",
+                      "displayName": "Store operating profit"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Company operating profit vs last year",
+                "showDescription": true,
+                "description": "All months · blue: this year, grey: last year, orange: store profit before DC scrap and rafaksi"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB",
+                  "#F47230"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 8,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "company_margin_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_company_all",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "company_operating_margin_pct",
+                      "expression": "MEASURE(`company_operating_margin_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "company_operating_margin_pct",
+                  "displayName": "Company operating margin %",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Company operating margin by month",
+                "showDescription": true,
+                "description": "All months · current month is month to date"
+              },
+              "mark": {
+                "colors": [
+                  "#00A972"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 6,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rafaksi_received_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_company_all",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "rafaksi_received",
+                      "expression": "MEASURE(`rafaksi_received`)"
+                    },
+                    {
+                      "name": "rafaksi_received_py",
+                      "expression": "MEASURE(`rafaksi_received_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "rafaksi_received",
+                      "displayName": "Rafaksi received"
+                    },
+                    {
+                      "fieldName": "rafaksi_received_py",
+                      "displayName": "Rafaksi received LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Rafaksi received vs last year",
+                "showDescription": true,
+                "description": "All months · by the month the supplier paid · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "dc_scrap_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fin_company_all",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "dc_scrap_cost",
+                      "expression": "MEASURE(`dc_scrap_cost`)"
+                    },
+                    {
+                      "name": "dc_scrap_cost_py",
+                      "expression": "MEASURE(`dc_scrap_cost_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "dc_scrap_cost",
+                      "displayName": "DC scrap"
+                    },
+                    {
+                      "fieldName": "dc_scrap_cost_py",
+                      "displayName": "DC scrap LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "DC scrap vs last year",
+                "showDescription": true,
+                "description": "All months · at cost · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "company_bridge_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "company_bridge",
+                  "fields": [
+                    {
+                      "name": "month_label",
+                      "expression": "`month_label`"
+                    },
+                    {
+                      "name": "store_operating_profit",
+                      "expression": "`store_operating_profit`"
+                    },
+                    {
+                      "name": "preopening_loss_cost",
+                      "expression": "`preopening_loss_cost`"
+                    },
+                    {
+                      "name": "dc_scrap_cost",
+                      "expression": "`dc_scrap_cost`"
+                    },
+                    {
+                      "name": "rafaksi_received",
+                      "expression": "`rafaksi_received`"
+                    },
+                    {
+                      "name": "company_operating_profit",
+                      "expression": "`company_operating_profit`"
+                    },
+                    {
+                      "name": "company_operating_profit_yoy",
+                      "expression": "`company_operating_profit_yoy`"
+                    },
+                    {
+                      "name": "company_operating_margin_pct",
+                      "expression": "`company_operating_margin_pct`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "month_label",
+                    "displayName": "Month"
+                  },
+                  {
+                    "fieldName": "store_operating_profit",
+                    "displayName": "Store operating profit",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "preopening_loss_cost",
+                    "displayName": "− Pre-opening losses",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "dc_scrap_cost",
+                    "displayName": "− DC scrap",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "rafaksi_received",
+                    "displayName": "+ Rafaksi received",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "company_operating_profit",
+                    "displayName": "Company operating profit",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "company_operating_profit_yoy",
+                    "displayName": "Profit YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "company_operating_margin_pct",
+                    "displayName": "Margin %",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "From store profit to company profit",
+                "showDescription": true,
+                "description": "Filtered months · company profit = store profit − pre-opening losses − DC scrap + rafaksi received · needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
       "name": "about",
       "displayName": "About",
       "pageType": "PAGE_TYPE_CANVAS",
@@ -3280,7 +4685,7 @@
                 "showTitle": true,
                 "title": "Last updated",
                 "showDescription": true,
-                "description": "Daily 06:45 UTC · status on About"
+                "description": "Daily 07:10 UTC · status on About"
               }
             }
           },
@@ -3376,7 +4781,9 @@
                 "- **Net sales:** gross sales − discounts − returns, excl. VAT (the sales project's number).\n",
                 "- **Budget:** last year's net sales of the month × 1.05; the first year has none.\n",
                 "- **Gross margin %:** (net sales − COGS) ÷ net sales.\n",
-                "- **Operating profit:** gross margin − operating expenses. **Operating margin %:** ÷ net sales.\n"
+                "- **Operating profit:** gross margin − operating expenses (before inventory losses). **Operating margin %:** ÷ net sales.\n",
+                "- **Inventory losses:** shrink + damage + scrap (expired goods thrown away) at cost. They are not in COGS (COGS is the cost of units sold).\n",
+                "- **After losses:** gross margin and operating profit minus the inventory losses.\n"
               ]
             }
           },
@@ -3384,7 +4791,7 @@
             "x": 0,
             "y": 8,
             "width": 6,
-            "height": 3
+            "height": 4
           }
         },
         {
@@ -3405,6 +4812,26 @@
             "x": 6,
             "y": 8,
             "width": 6,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "about_kpis_company",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### KPI definitions: company P&L\n",
+                "\n",
+                "- **Store operating profit:** net sales − COGS − inventory losses − operating expenses, all stores (store channel; the online channel joins in phase 10).\n",
+                "- **DC scrap:** expired goods thrown away at distribution centres, at cost. **Rafaksi received:** what suppliers paid for promotion and markdown price adjustments, in the month it was settled.\n",
+                "- **Company operating profit:** store operating profit − pre-opening losses (stock that expired before a store opened) − DC scrap + rafaksi received. Company level, so the region and store filters do not apply; budget stays per store.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 12,
             "height": 3
           }
         },
@@ -3415,13 +4842,13 @@
               "lines": [
                 "### Where the data comes from\n",
                 "\n",
-                "Back-office expenses and budgets in Neon (rent, utilities, marketing) plus the staff cost from the store_ops project's labour fact → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (P&L per store and month, with net sales and COGS from the sales project) → **metric view** (`finance_metrics`) → this dashboard. Every run checks that finance revenue equals sales revenue, that operating expenses equal the booked expenses plus staff cost, and that store_ops labour cost equals the booked staff expense.\n"
+                "Back-office expenses and budgets in Neon (rent, utilities, marketing) plus the staff cost from the store_ops project's labour fact → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (P&L per store and month, with net sales and COGS from the sales project and inventory losses from the inventory project; company P&L per month with DC scrap and the rafaksi received from the merchandising project) → **metric views** (`finance_metrics`, `finance_company_metrics`) → this dashboard. Every run checks that finance revenue equals sales revenue, that operating expenses equal the booked expenses plus staff cost, that store_ops labour cost equals the booked staff expense, and that losses, DC scrap and rafaksi received equal their source facts.\n"
               ]
             }
           },
           "position": {
             "x": 0,
-            "y": 11,
+            "y": 15,
             "width": 12,
             "height": 2
           }
@@ -3441,7 +4868,7 @@
           },
           "position": {
             "x": 0,
-            "y": 13,
+            "y": 17,
             "width": 12,
             "height": 2
           }
@@ -3461,6 +4888,19 @@
                 "name": "filter_month_fin_metrics",
                 "query": {
                   "datasetName": "fin_metrics",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_fin_company",
+                "query": {
+                  "datasetName": "fin_company",
                   "fields": [
                     {
                       "name": "month",
@@ -3521,6 +4961,19 @@
                   ],
                   "disaggregated": false
                 }
+              },
+              {
+                "name": "filter_month_company_bridge",
+                "query": {
+                  "datasetName": "company_bridge",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
               }
             ],
             "spec": {
@@ -3532,6 +4985,11 @@
                     "fieldName": "month",
                     "displayName": "Month",
                     "queryName": "filter_month_fin_metrics"
+                  },
+                  {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_fin_company"
                   },
                   {
                     "parameterName": "period",
@@ -3548,6 +5006,10 @@
                   {
                     "parameterName": "period",
                     "queryName": "filter_month_budget_by_store"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_company_bridge"
                   }
                 ]
               },
@@ -3874,6 +5336,32 @@
                 }
               },
               {
+                "name": "filter_month_status_fin_company",
+                "query": {
+                  "datasetName": "fin_company",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_fin_company_all",
+                "query": {
+                  "datasetName": "fin_company_all",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_month_status_scorecard_pnl",
                 "query": {
                   "datasetName": "scorecard_pnl",
@@ -3924,6 +5412,19 @@
                   ],
                   "disaggregated": false
                 }
+              },
+              {
+                "name": "filter_month_status_company_bridge",
+                "query": {
+                  "datasetName": "company_bridge",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
               }
             ],
             "spec": {
@@ -3942,6 +5443,16 @@
                     "queryName": "filter_month_status_fin_all_months"
                   },
                   {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_fin_company"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_fin_company_all"
+                  },
+                  {
                     "parameterName": "month_status",
                     "queryName": "filter_month_status_scorecard_pnl"
                   },
@@ -3956,6 +5467,10 @@
                   {
                     "parameterName": "month_status",
                     "queryName": "filter_month_status_budget_by_store"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_company_bridge"
                   }
                 ]
               },

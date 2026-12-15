@@ -5,7 +5,18 @@
 -- store's trading months; the current month is month-to-date (expenses accrue too).
 --   gross_margin     = net_sales - cogs
 --   opex             = rent + staff_cost + utilities + marketing
---   operating_profit = gross_margin - opex
+--   operating_profit = gross_margin - opex          (before inventory losses: unchanged since phase 1)
+-- Inventory losses (phase 12.4) come from the inventory project's gold.fct_inventory_loss_day,
+-- summed per store and month, at cost (confidential): shrink (theft, loss), damage and scrap
+-- (expired goods thrown away). They are write-offs of stock that was bought but never sold, so
+-- they are NOT in sales COGS (cost of the units sold). They reduce profit, shown as extra lines:
+--   inventory_loss_cost           = shrink_cost + damage_cost + scrap_cost
+--   gross_margin_after_losses     = gross_margin - inventory_loss_cost  (retail: losses are cost of goods)
+--   operating_profit_after_losses = operating_profit - inventory_loss_cost
+-- gross_margin and operating_profit keep their meaning; the company P&L
+-- (fct_finance_company_month) starts from operating_profit_after_losses.
+-- Loss *_py: the inventory fact's own last year (same weekday, 364 days earlier), summed over
+-- the month's days, so it compares like with like; NULL when there is no last year.
 -- Staff cost (phase 7) comes from the store_ops project: the monthly sum of labour_cost in
 -- gold.fct_store_ops_labour_location_day (worked hours + 0.5 x overtime, times the hourly
 -- rate, from hr.shifts). The STAFF rows of finance.store_expenses are NOT used here (that
@@ -29,6 +40,19 @@ labour AS (
   FROM ${catalog}.${gold_schema}.fct_store_ops_labour_location_day
   GROUP BY store_id, month
   HAVING SUM(scheduled_hours) > 0  -- months without shifts have no staff cost row (no last year)
+),
+losses AS (
+  SELECT
+    store_id,
+    month,
+    SUM(shrink_cost) AS shrink_cost,
+    SUM(damage_cost) AS damage_cost,
+    SUM(scrap_cost) AS scrap_cost,
+    SUM(shrink_cost_py) AS shrink_cost_py,
+    SUM(damage_cost_py) AS damage_cost_py,
+    SUM(scrap_cost_py) AS scrap_cost_py
+  FROM ${catalog}.${gold_schema}.fct_inventory_loss_day
+  GROUP BY store_id, month
 ),
 costs AS (
   SELECT
@@ -74,9 +98,39 @@ SELECT
     s.net_sales_py - s.cogs_py - (ly.rent + ly.staff_cost + ly.utilities + ly.marketing)
     AS DECIMAL(16, 2)
   ) AS operating_profit_py,
+  CAST(COALESCE(x.shrink_cost, 0) AS DECIMAL(16, 2)) AS shrink_cost,
+  CAST(COALESCE(x.damage_cost, 0) AS DECIMAL(16, 2)) AS damage_cost,
+  CAST(COALESCE(x.scrap_cost, 0) AS DECIMAL(16, 2)) AS scrap_cost,
+  CAST(
+    COALESCE(x.shrink_cost, 0) + COALESCE(x.damage_cost, 0) + COALESCE(x.scrap_cost, 0)
+    AS DECIMAL(16, 2)
+  ) AS inventory_loss_cost,
+  CAST(
+    s.net_sales - s.cogs - COALESCE(x.shrink_cost, 0) - COALESCE(x.damage_cost, 0) - COALESCE(x.scrap_cost, 0)
+    AS DECIMAL(16, 2)
+  ) AS gross_margin_after_losses,
+  CAST(
+    s.net_sales - s.cogs - COALESCE(e.rent + e.staff_cost + e.utilities + e.marketing, 0)
+      - COALESCE(x.shrink_cost, 0) - COALESCE(x.damage_cost, 0) - COALESCE(x.scrap_cost, 0)
+    AS DECIMAL(16, 2)
+  ) AS operating_profit_after_losses,
+  CAST(x.shrink_cost_py AS DECIMAL(16, 2)) AS shrink_cost_py,
+  CAST(x.damage_cost_py AS DECIMAL(16, 2)) AS damage_cost_py,
+  CAST(x.scrap_cost_py AS DECIMAL(16, 2)) AS scrap_cost_py,
+  CAST(x.shrink_cost_py + x.damage_cost_py + x.scrap_cost_py AS DECIMAL(16, 2)) AS inventory_loss_cost_py,
+  CAST(
+    s.net_sales_py - s.cogs_py - (x.shrink_cost_py + x.damage_cost_py + x.scrap_cost_py)
+    AS DECIMAL(16, 2)
+  ) AS gross_margin_after_losses_py,
+  CAST(
+    s.net_sales_py - s.cogs_py - (ly.rent + ly.staff_cost + ly.utilities + ly.marketing)
+      - (x.shrink_cost_py + x.damage_cost_py + x.scrap_cost_py)
+    AS DECIMAL(16, 2)
+  ) AS operating_profit_after_losses_py,
   s.month = MAX(s.month) OVER () AS is_current_month
 FROM ${catalog}.${gold_schema}.fct_sales_store_month AS s
 LEFT JOIN costs AS e ON e.store_id = s.store_id AND e.month = s.month
 LEFT JOIN costs AS ly ON ly.store_id = s.store_id AND ly.month = add_months(s.month, -12)
+LEFT JOIN losses AS x ON x.store_id = s.store_id AND x.month = s.month
 LEFT JOIN ${catalog}.${silver_schema}.finance_sales_budget AS b
   ON b.store_id = s.store_id AND b.budget_month = s.month

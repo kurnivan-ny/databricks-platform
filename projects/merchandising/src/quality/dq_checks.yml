@@ -75,6 +75,83 @@ tables:
         criticality: error
         check: {function: is_unique, arguments: {columns: [store_id, product_id]}}
 
+  - table: merchandising_supplier_claims
+    layer: bronze
+    checks:
+      - name: claim_id_unique
+        description: Each claim appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [claim_id]}}
+      - name: valid_claim_type
+        description: Claim type is PROMO or MARKDOWN
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: "claim_type IN ('PROMO', 'MARKDOWN')", msg: unknown claim type}}
+      - name: valid_status
+        description: Status is SUBMITTED, APPROVED, REJECTED or SETTLED
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: "status IN ('SUBMITTED', 'APPROVED', 'REJECTED', 'SETTLED')", msg: unknown claim status}}
+      - name: valid_settlement_method
+        description: Settlement method is an invoice deduction or a credit note (when set)
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: "settlement_method IS NULL OR settlement_method IN ('INVOICE_DEDUCTION', 'CREDIT_NOTE')", msg: unknown settlement method}}
+      - name: valid_reject_reason
+        description: Reject reason is one of the four known reasons (when set)
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: "reject_reason IS NULL OR reject_reason IN ('NOT_IN_AGREEMENT', 'LATE_SUBMISSION', 'DUPLICATE_CLAIM', 'MISSING_PROOF')", msg: unknown reject reason}}
+      - name: amounts_in_order
+        description: Settled is at most approved, approved at most claimed
+        dimension: consistency
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: "(approved_amount IS NULL OR approved_amount <= claimed_amount) AND (settled_amount IS NULL OR settled_amount <= approved_amount)", msg: amounts not settled <= approved <= claimed}}
+      - name: dates_in_order
+        description: Submitted, approved and settled dates follow each other
+        dimension: consistency
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: "(approved_date IS NULL OR approved_date >= submitted_date) AND (settled_date IS NULL OR settled_date >= approved_date)", msg: claim dates out of order}}
+      - name: rejected_has_reason
+        description: A rejected claim carries a reject reason
+        dimension: completeness
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: "status <> 'REJECTED' OR reject_reason IS NOT NULL", msg: rejected claim without a reason}}
+      - name: settled_has_method
+        description: A settled claim carries its settlement method, amount and date
+        dimension: completeness
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: "status <> 'SETTLED' OR (settlement_method IS NOT NULL AND settled_amount IS NOT NULL AND settled_date IS NOT NULL)", msg: "settled claim without method, amount or date"}}
+
+  - table: merchandising_rafaksi_terms
+    layer: bronze
+    checks:
+      - name: term_unique
+        description: One support share per supplier, claim type and start date
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [supplier_id, claim_type, valid_from]}}
+      - name: support_between_0_and_100
+        description: Support share is between 0 and 100
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: support_pct BETWEEN 0 AND 100, msg: support percent out of range}}
+
+  - table: merchandising_product_terms
+    layer: bronze
+    checks:
+      - name: product_valid_from_unique
+        description: One purchase-type row per product and start date
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [product_id, valid_from]}}
+      - name: valid_purchase_type
+        description: Purchase type is OUTRIGHT or CONSIGNMENT
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: "purchase_type IN ('OUTRIGHT', 'CONSIGNMENT')", msg: unknown purchase type}}
+
   # ------------------------------------------------------------------ silver: after cleaning
   - table: merchandising_promotion_items
     layer: silver
@@ -127,6 +204,64 @@ tables:
           arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
       - name: product_exists
         description: Every range row is for a known product
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [product_id], ref_columns: [product_id], ref_table: "${catalog}.${gold_schema}.dim_product"}
+
+  - table: merchandising_supplier_claims
+    layer: silver
+    checks:
+      - name: claim_id_unique
+        description: One row per claim after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [claim_id]}}
+      - name: amounts_in_order
+        description: Settled is at most approved, approved at most claimed
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "(approved_amount IS NULL OR approved_amount <= claimed_amount) AND (settled_amount IS NULL OR settled_amount <= approved_amount)", msg: amounts not settled <= approved <= claimed}}
+      - name: dates_in_order
+        description: Submitted, approved and settled dates follow each other
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "(approved_date IS NULL OR approved_date >= submitted_date) AND (settled_date IS NULL OR settled_date >= approved_date)", msg: claim dates out of order}}
+      - name: rejected_has_reason
+        description: A rejected claim carries a reject reason
+        dimension: completeness
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "status <> 'REJECTED' OR reject_reason IS NOT NULL", msg: rejected claim without a reason}}
+      - name: settled_has_method
+        description: A settled claim carries its settlement method, amount and date
+        dimension: completeness
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "status <> 'SETTLED' OR (settlement_method IS NOT NULL AND settled_amount IS NOT NULL AND settled_date IS NOT NULL)", msg: "settled claim without method, amount or date"}}
+      - name: supplier_exists
+        description: Every claim is for a known supplier
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [supplier_id], ref_columns: [supplier_id], ref_table: "${catalog}.${gold_schema}.dim_supplier"}
+      - name: promo_exists
+        description: A promotion claim points at a known promotion
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [promo_id], ref_columns: [promo_id], ref_table: "${catalog}.${silver_schema}.merchandising_promotions"}
+      - name: product_exists
+        description: A markdown claim points at a known product
         dimension: integrity
         criticality: error
         enforce: true
@@ -190,3 +325,56 @@ tables:
         criticality: error
         enforce: true
         check: {function: is_unique, arguments: {columns: [store_id, product_id, month]}}
+
+  - table: fct_merchandising_rafaksi_item
+    layer: gold
+    checks:
+      - name: item_month_unique
+        description: One row per month, supplier, claim type and item
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [month, supplier_id, claim_type, item_key]}}
+      - name: claimed_within_entitlement
+        description: Closed months are never claimed above the entitlement (a negative leakage points at a gap in the entitlement)
+        dimension: accuracy
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: "NOT claim_window_closed OR unclaimed_amount >= -0.01", msg: claimed above the entitlement}}
+      - name: settled_within_approved
+        description: Settled never exceeds approved, approved never exceeds claimed
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: settled_amount <= approved_amount AND approved_amount <= claimed_amount, msg: amounts not settled <= approved <= claimed}}
+
+  - table: fct_merchandising_rafaksi_month
+    layer: gold
+    checks:
+      - name: month_supplier_type_unique
+        description: One row per month, supplier and claim type
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [month, supplier_id, claim_type]}}
+
+  - table: fct_merchandising_supplier_claim
+    layer: gold
+    checks:
+      - name: claim_id_unique
+        description: One row per claim
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [claim_id]}}
+      - name: settled_within_approved
+        description: Settled never exceeds approved, approved never exceeds claimed
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: settled_amount <= approved_amount AND approved_amount <= claimed_amount, msg: amounts not settled <= approved <= claimed}}
+      - name: ageing_only_for_open_claims
+        description: Only open claims carry an ageing bucket
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "(ageing_bucket IS NOT NULL) = is_open", msg: ageing bucket and open status disagree}}

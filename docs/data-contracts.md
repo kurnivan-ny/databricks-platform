@@ -123,6 +123,12 @@ Legend: **new** = new table, **changed** = existing table with changes, unmarked
 | `dc_expenses` **new** | `dc_id, expense_month, category` | `RENT`, `UTILITIES` (labour and transport come from `scm`) | update | 70 |
 | `sales_budget` | `store_id, budget_month` | `budget_net_sales` | update | 140 |
 
+Lakehouse (phase 12.4): no new source table. The store P&L adds shrink, damage and scrap cost from
+inventory `fct_inventory_loss_day` (write-offs, not in sales COGS; `gross_margin` and `operating_profit`
+keep their meaning, `*_after_losses` subtract the losses). `fct_finance_company_month` adds DC scrap
+(`fct_inventory_dc_stock_day`) and rafaksi received (`fct_merchandising_supplier_claim`, settled amount by
+`settled_month`). Finance runs at 07:10 UTC, after inventory (06:30) and merchandising (06:50).
+
 ### Phase 12 sources (migrations V010-V020)
 
 New source data for later KPIs. Every table lives in the schema of its owner and follows the
@@ -172,6 +178,13 @@ subtracted) x `rafaksi_terms.support_pct`. Claims for last month are submitted o
 are rejected, approved = 90-100 % of claimed, settled 15-60 days after approval and now and then
 in part. The row is updated on those days, so `settled_amount <= approved_amount <= claimed_amount`
 always holds.
+
+Lakehouse (phase 12.3, merchandising): `rafaksi_terms`, `supplier_claims` and `product_terms` are
+ingested (update by `updated_at`). The PROMO entitlement reuses `promo_funding` of
+`fct_merchandising_promo_product_day` (stores) and applies the same rule to online promoted sales;
+the MARKDOWN entitlement is (list - markdown price) x net units x `support_pct`, 0 for consignment
+products. Leakage = entitlement - claimed, counted once the month's claims are due (10th of the next
+month). All rafaksi amounts are `sensitivity = confidential`.
 
 **`pos`** (owner: sales)
 
@@ -394,12 +407,12 @@ same rows (`ON CONFLICT DO NOTHING`).
 |---|---|
 | core | `dim_store` (SCD2, with `dc_id`, `is_virtual`, `store_type`), `dim_product` (SCD2, with `subcategory`, `brand_id`, `case_size`, `shelf_life_days`, `is_perishable`) (both read from `mdm` since phase 3; built with `dim_date`), `dim_brand`, `dim_supplier`, `dim_dc`, `dim_transporter`, `dim_customer` (pseudonymous, no PII), `dim_date` (`ly_date`, `retail_week`, holiday, peak) |
 | sales | `fct_sales_store_day` (store, date, channel), `fct_sales_product_day` (store, product, date, channel); phase 2.2 builds `fct_sales_store_day` (with `channel`, since phase 3), `fct_sales_store_month` and `fct_sales_category_month`. The month facts read the `STORE` channel only (store KPIs and SSSG keep their meaning; online sales stay in the day fact) and are kept to hold the like-for-like last year (`*_py`, same days) and the comparable-store rule (`is_comparable`), which a daily fact cannot express in a metric view |
-| merchandising | `fct_merchandising_promo_product_day` (promo, store, product, date: actual vs forecast baseline), `fct_merchandising_price_change` (product, valid_from), `fct_merchandising_assortment_month` (store, product, month) |
+| merchandising | `fct_merchandising_promo_product_day` (promo, store, product, date: actual vs forecast baseline), `fct_merchandising_price_change` (product, valid_from), `fct_merchandising_assortment_month` (store, product, month), **phase 12.3 (rafaksi):** `fct_merchandising_rafaksi_item` (month, supplier, claim type, promotion or product: entitlement, claimed, approved, rejected, settled, unclaimed, outstanding; amounts confidential), `fct_merchandising_rafaksi_month` (month, supplier, claim type, with `*_py`), `fct_merchandising_supplier_claim` (claim: status, dates, days to settle, ageing bucket; `settled_month` and `settled_amount` give the rafaksi received per month for the finance P&L) |
 | crm | `fct_crm_customer_month` (customer, month: spend, visits, RFM), `fct_crm_campaign` (campaign), `fct_crm_service_ticket` (ticket) |
 | inventory | `fct_inventory_stock_day` (store, product, date: stores only; DC stock is `fct_inventory_dc_stock_day`, which also holds DC `scrap_units` and `scrap_cost`), **built (phase 8):** `fct_inventory_loss_day` (store, product, date: shrink, damage, **scrap** (phase 12: `scrap_units`, `scrap_cost` confidential, `scrap_retail`, `received_units`, `is_perishable`), count adjustments, cycle counts, lost sales, in-stock flag; one fact instead of the planned `fct_inventory_adjustment`, `fct_inventory_count` and `fct_inventory_lost_sales_day`, so every KPI has last year on one calendar) |
 | scm | **built (phase 4):** `fct_scm_inbound_day` (dc, supplier, product, PO day), `fct_scm_outbound_day` (dc, store, transporter, order day), `fct_scm_journey_step_day` (process, step, dc, day), `fct_scm_fulfillment_day` (location, type, order day), `fct_scm_productivity_day` (dc, area, brand, day). Planned order-level grains (PO line, DO, order) became **day grains** so last year can be compared; the order grain stays in silver. DC stock: `fct_inventory_dc_stock_day` (inventory project), read by the scm metric view `scm_dc_stock_metrics` |
 | store_ops | **built (phase 7):** `fct_store_ops_shift_day` (store, role, day), `fct_store_ops_labour_location_day` (store, day: labour hours and cost next to net sales, receipts and traffic from `fct_sales_store_day`), `fct_store_ops_headcount_month` (store, month). The planned employee-level grain is **not built**: gold stays at store/role level so no person is identifiable |
-| finance | `fct_finance_store_month` (store, month: full P&L), `fct_finance_dc_month` (dc, month), `fct_finance_working_capital_month` (location, month) |
+| finance | `fct_finance_store_month` (store, month: full P&L; **phase 12.4:** shrink, damage and scrap cost, `inventory_loss_cost`, `gross_margin_after_losses`, `operating_profit_after_losses`, all confidential), **`fct_finance_company_month`** (month: store P&L rolled up, pre-opening store losses, DC scrap, rafaksi received, `company_operating_profit` = store operating profit − pre-opening losses − DC scrap + rafaksi received; no region, all values confidential), `fct_finance_dc_month` (dc, month), `fct_finance_working_capital_month` (location, month) |
 | forecasting | **built (phase 9):** `fct_forecasting_week` (as-of week, store, channel, category, target week; one block per run, with model version), `fct_forecasting_accuracy_week` (store, channel, category, target week, horizon). Planned `fct_forecast_product_week` became store × channel × category × week (category from `dim_product`); the target is demand = `fct_sales_product_day.units_sold` + `fct_inventory_loss_day.lost_units`; product grain is not built |
 
 **Orchestrator `retail_daily`** (bundle `orchestrator`, `run_job` tasks; each domain job also

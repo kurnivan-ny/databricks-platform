@@ -7,6 +7,7 @@ Shared commands (ingest, build-tables, data-quality, publish-metric-views) live 
 that belong to merchandising:
 
   quality-checks        fail on empty facts; reconcile with sales gold (gross, net, cogs, promo)
+                        and with the silver rafaksi claims
 
 The same file runs locally (repo checkout) and in a serverless job, where the bundle
 syncs ``projects/merchandising`` and ``shared/python`` under ``${workspace.file_path}``.
@@ -58,6 +59,10 @@ def merchandising_checks(catalog: str, silver: str, gold: str) -> list:
     range_month = qualified_name(catalog, gold, "fct_merchandising_assortment_month")
     sales_fact = qualified_name(catalog, gold, "fct_sales_product_day")
     price_history = qualified_name(catalog, silver, "merchandising_price_history")
+    rafaksi_item = qualified_name(catalog, gold, "fct_merchandising_rafaksi_item")
+    rafaksi_month = qualified_name(catalog, gold, "fct_merchandising_rafaksi_month")
+    claim_fact = qualified_name(catalog, gold, "fct_merchandising_supplier_claim")
+    claims = qualified_name(catalog, silver, "merchandising_supplier_claims")
     return [
         Check("sales_day_not_empty", f"SELECT COUNT(*) FROM {sales_day}", expect_positive()),
         Check("promo_days_not_empty", f"SELECT COUNT(*) FROM {promo_day}", expect_positive()),
@@ -99,6 +104,50 @@ def merchandising_checks(catalog: str, silver: str, gold: str) -> list:
             f"SELECT (SELECT COUNT(*) FROM {prices}) - (SELECT COUNT(*) FROM {price_history})",
             expect_zero(),
             "one price-change row per price history row",
+        ),
+        Check("rafaksi_items_not_empty", f"SELECT COUNT(*) FROM {rafaksi_item}", expect_positive()),
+        Check("supplier_claims_not_empty", f"SELECT COUNT(*) FROM {claim_fact}", expect_positive()),
+        Check(
+            "rafaksi_claims_equal_silver",
+            # claimed, approved and settled amounts in the monthly fact = the claims in silver
+            f"SELECT ABS((SELECT SUM(claimed_amount) FROM {rafaksi_month})"
+            f" - (SELECT SUM(claimed_amount) FROM {claims}))"
+            f" + ABS((SELECT SUM(approved_amount) FROM {rafaksi_month})"
+            f" - (SELECT SUM(COALESCE(approved_amount, 0)) FROM {claims}))"
+            f" + ABS((SELECT SUM(settled_amount) FROM {rafaksi_month})"
+            f" - (SELECT SUM(COALESCE(settled_amount, 0)) FROM {claims}))"
+            f" + ABS((SELECT SUM(claims) FROM {rafaksi_month}) - (SELECT COUNT(*) FROM {claims}))",
+            expect_at_most(0.01),
+            "claimed, approved, settled and claim count here = the claims in silver",
+        ),
+        Check(
+            "rafaksi_claim_fact_equals_silver",
+            f"SELECT ABS((SELECT SUM(claimed_amount) FROM {claim_fact})"
+            f" - (SELECT SUM(claimed_amount) FROM {claims}))"
+            f" + ABS((SELECT SUM(settled_amount) FROM {claim_fact})"
+            f" - (SELECT SUM(COALESCE(settled_amount, 0)) FROM {claims}))"
+            f" + ABS((SELECT COUNT(*) FROM {claim_fact}) - (SELECT COUNT(*) FROM {claims}))",
+            expect_at_most(0.01),
+            "one claim row per silver claim with the same claimed and settled amounts",
+        ),
+        Check(
+            "rafaksi_promo_entitlement_includes_promo_funding",
+            # the store part of the promotion entitlement is the promotion funding of the
+            # promotion fact (promo discounts x funding share): reused, not recomputed
+            f"SELECT ABS((SELECT SUM(entitlement_amount - online_entitlement_amount)"
+            f" FROM {rafaksi_item} WHERE claim_type = 'PROMO')"
+            f" - (SELECT SUM(promo_funding) FROM {promo_day}))",
+            expect_at_most(0.01),
+            "PROMO entitlement of stores = promo_funding of fct_merchandising_promo_product_day",
+        ),
+        Check(
+            "rafaksi_promo_adjustment_equals_sales_gold",
+            # every promoted sale (stores and online) lies on a calendar promotion
+            f"SELECT ABS((SELECT SUM(adjustment_amount) FROM {rafaksi_item}"
+            f" WHERE claim_type = 'PROMO')"
+            f" - (SELECT SUM(promo_discounts) FROM {sales_fact}))",
+            expect_at_most(0.01),
+            "promotion discounts here = promo_discounts in fct_sales_product_day (all channels)",
         ),
     ]
 

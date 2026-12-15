@@ -45,3 +45,24 @@ tables:
     keys: [store_id, product_id]
     watermark: updated_at
     comment: Current range per store and product from Neon (is_listed, listed_from, delisted_at; a delisting is an update, changed rows merged by store and product).
+
+  - source: rafaksi_terms
+    target: merchandising_rafaksi_terms
+    load: update
+    keys: [supplier_id, claim_type, valid_from]
+    watermark: updated_at
+    comment: Supplier support share per claim type (PROMO, MARKDOWN) and validity period from Neon (changed rows merged by supplier, claim type and valid_from).
+
+  - source: supplier_claims
+    target: merchandising_supplier_claims
+    load: update
+    keys: [claim_id]
+    watermark: updated_at
+    comment: Rafaksi claims from Neon (SUBMITTED, APPROVED or REJECTED, then SETTLED; amounts and dates fill in as the claim moves; changed rows merged by claim_id).
+
+  - source: product_terms
+    target: merchandising_product_terms
+    load: update
+    keys: [product_id, valid_from]
+    watermark: updated_at
+    comment: Purchase type per product from Neon (OUTRIGHT or CONSIGNMENT, versioned by valid_from; changed rows merged by product and valid_from).

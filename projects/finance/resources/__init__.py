@@ -20,5 +20,5 @@ load_resources = daily_job_resources(
         " the store P&L per month in gold with the sales project's revenue and COGS,"
         " publishes the finance metric view and reconciles revenue and expenses."
     ),
-    cron="0 45 6 * * ?",
+    cron="0 10 7 * * ?",
 )

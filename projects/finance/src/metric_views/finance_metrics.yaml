@@ -107,3 +107,41 @@ measures:
   - name: rent_per_m2
     expr: MEASURE(rent) / NULLIF(MEASURE(selling_area_m2_months), 0)
     display_name: Rent per m2 per month
+  # Inventory losses (phase 12.4): write-offs of stock at cost; not part of sales COGS.
+  # operating_profit above is BEFORE losses; the *_after_losses measures subtract them.
+  - name: shrink_cost
+    expr: SUM(shrink_cost)
+    compare: yoy
+    display_name: Shrink (cost)
+  - name: damage_cost
+    expr: SUM(damage_cost)
+    compare: yoy
+    display_name: Damage (cost)
+  - name: scrap_cost
+    expr: SUM(scrap_cost)
+    compare: yoy
+    display_name: Scrap, expired write-off (cost)
+  - name: total_loss_cost
+    expr: SUM(inventory_loss_cost)
+    compare: yoy
+    display_name: Inventory losses (cost)
+  - name: loss_cost_pct
+    expr: MEASURE(total_loss_cost) / NULLIF(MEASURE(net_sales), 0)
+    compare: yoy_pts
+    display_name: Inventory losses % of sales
+  - name: gross_margin_after_losses
+    expr: SUM(gross_margin_after_losses)
+    compare: yoy
+    display_name: Gross margin after losses
+  - name: gross_margin_after_losses_pct
+    expr: MEASURE(gross_margin_after_losses) / NULLIF(MEASURE(net_sales), 0)
+    compare: yoy_pts
+    display_name: Gross margin after losses %
+  - name: operating_profit_after_losses
+    expr: SUM(operating_profit_after_losses)
+    compare: yoy
+    display_name: Operating profit after losses
+  - name: operating_margin_after_losses_pct
+    expr: MEASURE(operating_profit_after_losses) / NULLIF(MEASURE(net_sales), 0)
+    compare: yoy_pts
+    display_name: Operating margin after losses %

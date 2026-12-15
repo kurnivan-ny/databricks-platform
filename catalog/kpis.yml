@@ -569,6 +569,7 @@ kpis:
   status: existing
   views:
   - inventory_loss_metrics
+  - finance_metrics
 - name: scrap_retail
   domain: inventory
   label: Scrap (retail)
@@ -618,6 +619,7 @@ kpis:
   status: existing
   views:
   - inventory_loss_metrics
+  - finance_metrics
 - name: total_loss_retail
   domain: inventory
   label: Total loss (retail)
@@ -1157,6 +1159,7 @@ kpis:
   status: existing
   views:
   - scm_dc_stock_metrics
+  - finance_company_metrics
 - name: labour_hours
   domain: store_ops
   label: Labour hours
@@ -1562,3 +1565,300 @@ kpis:
   unit: usd, better: up, compare: yoy, confidential: true, owner_role: CEO}
 - {name: member_atv_index, domain: retail_overview, label: Member ATV index, definition: Member ATV versus
     non-member ATV, formula: member atv ÷ non-member atv, unit: ratio, better: up, owner_role: CEO}
+- name: rafaksi_entitlement
+  domain: merchandising
+  label: Rafaksi entitlement
+  definition: What suppliers owe for price adjustments - promotion funding and the supplier share of markdowns
+  formula: promo discounts x funding share + (list price - markdown price) x units x support share (not consignment)
+  unit: usd
+  better: neutral
+  compare: yoy
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_rafaksi_metrics]
+- name: rafaksi_claimed
+  domain: merchandising
+  label: Rafaksi claimed
+  definition: Value of the claims submitted to suppliers
+  formula: SUM(claimed_amount)
+  unit: usd
+  better: up
+  compare: yoy
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_rafaksi_metrics]
+- name: rafaksi_approved
+  domain: merchandising
+  label: Rafaksi approved
+  definition: Value of the claims approved by suppliers
+  formula: SUM(approved_amount)
+  unit: usd
+  better: up
+  compare: yoy
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_rafaksi_metrics]
+- name: rafaksi_settled
+  domain: merchandising
+  label: Rafaksi settled
+  definition: Rafaksi paid by the supplier (invoice deduction or credit note)
+  formula: SUM(settled_amount)
+  unit: usd
+  better: up
+  compare: yoy
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_rafaksi_metrics]
+- name: rafaksi_unclaimed
+  domain: merchandising
+  label: Rafaksi unclaimed (leakage)
+  definition: Entitlement that was never claimed, for months whose claims are due
+  formula: SUM(entitlement - claimed) of months from the 10th of the next month
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_rafaksi_metrics]
+- name: rafaksi_leakage_pct
+  domain: merchandising
+  label: Leakage %
+  definition: Share of the entitlement that was never claimed
+  formula: rafaksi_unclaimed ÷ entitlement of months whose claims are due
+  unit: pct
+  better: down
+  compare: yoy_pts
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_rafaksi_metrics]
+- name: rafaksi_recovery_rate
+  domain: merchandising
+  label: Recovery rate
+  definition: Share of the entitlement that suppliers paid
+  formula: rafaksi_settled ÷ entitlement of months whose claims are due
+  unit: pct
+  better: up
+  compare: yoy_pts
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_rafaksi_metrics]
+- name: rafaksi_approval_rate
+  domain: merchandising
+  label: Approval rate
+  definition: Share of decided claims that suppliers did not reject
+  formula: 1 - rejected claims ÷ decided claims
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_rafaksi_metrics]
+- name: rafaksi_avg_days_to_settle
+  domain: merchandising
+  label: Days to settle
+  definition: Average days from submitting a claim to its settlement
+  formula: SUM(settled date - submitted date) ÷ settled claims
+  unit: days
+  better: down
+  compare: yoy
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_rafaksi_metrics]
+- name: rafaksi_net_cost
+  domain: merchandising
+  label: Promo and markdown cost net of rafaksi
+  definition: Promotion discounts plus the markdown price drop, minus the rafaksi settled
+  formula: SUM(adjustment_amount) - rafaksi_settled
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_rafaksi_metrics]
+- name: claim_outstanding
+  domain: merchandising
+  label: Rafaksi outstanding
+  definition: What suppliers still owe on open claims (the claim under review, the approved amount once approved)
+  formula: SUM(outstanding_amount) of SUBMITTED and APPROVED claims
+  unit: usd
+  better: down
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_claim_metrics]
+- name: shrink_cost
+  domain: finance
+  label: Shrink (cost)
+  definition: Stock lost to theft and loss at cost, a write-off line of the store P&L (not in sales COGS)
+  formula: SUM(shrink units × unit cost)
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: damage_cost
+  domain: finance
+  label: Damage (cost)
+  definition: Damaged stock written off at cost, a write-off line of the store P&L
+  formula: SUM(damage units × unit cost)
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: loss_cost_pct
+  domain: finance
+  label: Inventory losses % of sales
+  definition: Shrink, damage and scrap at cost as a share of net sales
+  formula: total_loss_cost ÷ net_sales
+  unit: pct
+  better: down
+  compare: yoy_pts
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: gross_margin_after_losses
+  domain: finance
+  label: Gross margin after losses
+  definition: Gross margin minus shrink, damage and scrap (retail convention - losses are cost of goods)
+  formula: gross_margin − total_loss_cost
+  unit: usd
+  better: up
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: gross_margin_after_losses_pct
+  domain: finance
+  label: Gross margin after losses %
+  definition: Gross margin after losses as a share of net sales
+  formula: gross_margin_after_losses ÷ net_sales
+  unit: pct
+  better: up
+  compare: yoy_pts
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: operating_profit_after_losses
+  domain: finance
+  label: Operating profit after losses
+  definition: Store operating profit after shrink, damage and scrap write-offs
+  formula: operating_profit − total_loss_cost
+  unit: usd
+  better: up
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: operating_margin_after_losses_pct
+  domain: finance
+  label: Operating margin after losses %
+  definition: Operating profit after losses as a share of net sales
+  formula: operating_profit_after_losses ÷ net_sales
+  unit: pct
+  better: up
+  compare: yoy_pts
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: company_net_sales
+  domain: finance
+  label: Store net sales (company P&L)
+  definition: Net sales of all stores in the company P&L (store channel; online joins in phase 10)
+  formula: SUM(net_sales) of the store P&L
+  unit: usd
+  better: up
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_company_metrics]
+- name: store_operating_profit
+  domain: finance
+  label: Store operating profit
+  definition: Operating profit of all stores after their inventory losses
+  formula: net sales − COGS − store losses − opex, summed over stores
+  unit: usd
+  better: up
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_company_metrics]
+- name: preopening_loss_cost
+  domain: finance
+  label: Pre-opening losses (cost)
+  definition: Stock of a store that expired or was lost in a month before the store traded (no store P&L row)
+  formula: SUM(shrink + damage + scrap cost) of store-months without sales
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_company_metrics]
+- name: rafaksi_received
+  domain: finance
+  label: Rafaksi received
+  definition: Supplier compensation for promotion and markdown price adjustments, by the month the supplier paid
+  formula: SUM(settled_amount) by settled month
+  unit: usd
+  better: up
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_company_metrics]
+- name: company_operating_profit
+  domain: finance
+  label: Company operating profit
+  definition: Store operating profit minus pre-opening losses and DC scrap, plus rafaksi received
+  formula: store_operating_profit − preopening_loss_cost − dc_scrap_cost + rafaksi_received
+  unit: usd
+  better: up
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_company_metrics]
+- name: company_operating_margin_pct
+  domain: finance
+  label: Company operating margin %
+  definition: Company operating profit as a share of store net sales
+  formula: company_operating_profit ÷ company_net_sales
+  unit: pct
+  better: up
+  compare: yoy_pts
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_company_metrics]
+- name: rafaksi_pct_of_sales
+  domain: finance
+  label: Rafaksi received % of sales
+  definition: Rafaksi received as a share of store net sales
+  formula: rafaksi_received ÷ company_net_sales
+  unit: pct
+  better: up
+  compare: yoy_pts
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_company_metrics]
