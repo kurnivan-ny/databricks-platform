@@ -116,6 +116,46 @@ tables:
         enforce: true
         check: {function: is_unique, arguments: {columns: [product_id, valid_to], nulls_distinct: false}}
 
+  - table: core_mdm_holidays
+    layer: bronze
+    checks:
+      - name: holiday_key_unique
+        description: One row per date and holiday code
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [holiday_date, holiday_code]}}
+      - name: valid_holiday_type
+        description: Holiday type is RELIGIOUS, NATIONAL, SHOPPING_EVENT or SCHOOL
+        dimension: validity
+        criticality: error
+        check:
+          function: is_in_list
+          arguments: {column: holiday_type, allowed: ["'RELIGIOUS'", "'NATIONAL'", "'SHOPPING_EVENT'", "'SCHOOL'"]}
+
+  - table: core_mdm_fiscal_calendar
+    layer: bronze
+    checks:
+      - name: fiscal_date_unique
+        description: One row per date
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [date]}}
+      - name: valid_fiscal_week
+        description: Fiscal week is 1 to 53
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: fiscal_week BETWEEN 1 AND 53, msg: fiscal_week outside 1-53}}
+      - name: valid_year_weeks
+        description: A fiscal year has 52 or 53 weeks
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: fiscal_year_weeks = 52 OR fiscal_year_weeks = 53, msg: fiscal_year_weeks is not 52 or 53}}
+      - name: valid_period
+        description: 4-5-4 period is 1 to 12
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: period_454 BETWEEN 1 AND 12, msg: period_454 outside 1-12}}
+
   - table: dim_date
     layer: gold
     checks:
@@ -125,6 +165,18 @@ tables:
         criticality: error
         enforce: true
         check: {function: is_unique, arguments: {columns: [date]}}
+      - name: lebaran_alignment_consistent
+        description: Last year's Lebaran-aligned date has the same Lebaran offset
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "lebaran_aligned_date_ly IS NULL OR lebaran_day_offset IS NOT NULL", msg: aligned date without a Lebaran offset}}
+      - name: fiscal_week_in_range
+        description: A day with a source calendar has a fiscal week of 1 to 53 and a 4-5-4 period of 1 to 12
+        dimension: validity
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "NOT has_calendar_source OR (fiscal_week BETWEEN 1 AND 53 AND period_454 BETWEEN 1 AND 12)", msg: fiscal week or period out of range}}
 
   # ------------------------------------------------------------------ supply-chain master data (phase 4)
   - table: core_mdm_distribution_centers

@@ -14,7 +14,8 @@ settings:
 
 tables:
   # Bronze is loaded from Neon over JDBC by the ingest task (src/ingestion/sources.yml):
-  # core_mdm_stores, core_mdm_products (Neon schema mdm).
+  # core_mdm_stores, core_mdm_products (Neon schema mdm), plus the calendar tables
+  # core_mdm_holidays and core_mdm_fiscal_calendar (full snapshots, phase 13.1).
 
   # ------------------------------------------------------------------ silver (clean)
   - name: core_stores
@@ -85,7 +86,7 @@ tables:
 
   - name: core_brands
     layer: silver
-    comment: Brands, one row per brand, with the supplier that delivers it.
+    comment: Brands, one row per brand, with the supplier that delivers it and the own-brand (private label) flag.
     sql: silver/core_brands.sql
     write: merge
     keys: [brand_id]
@@ -100,6 +101,28 @@ tables:
     keys: [transporter_id]
     expect_or_fail:
       transporter_id_present: transporter_id IS NOT NULL
+
+  # Calendar (phase 13.1): full snapshots from the source, so write: replace (a row removed in
+  # the source disappears). The drop lists equal the bronze DQ value lists (checked by a test).
+  - name: core_holidays
+    layer: silver
+    comment: Indonesian retail holidays 2025-2027, one row per date and holiday code (a date can carry several), with type, store-closed and reduced-hours flags.
+    sql: silver/core_holidays.sql
+    write: replace
+    expect_or_drop:
+      key_present: holiday_date IS NOT NULL AND holiday_code IS NOT NULL
+      known_holiday_type: holiday_type IN ('RELIGIOUS', 'NATIONAL', 'SHOPPING_EVENT', 'SCHOOL')
+
+  - name: core_fiscal_calendar
+    layer: silver
+    comment: Fiscal calendar 2025-2027, one row per date, with Monday-Sunday fiscal week, 4-5-4 period and the comparable date last year.
+    sql: silver/core_fiscal_calendar.sql
+    write: replace
+    expect_or_drop:
+      date_present: date IS NOT NULL
+      valid_fiscal_week: fiscal_week BETWEEN 1 AND 53
+      valid_year_weeks: fiscal_year_weeks = 52 OR fiscal_year_weeks = 53
+      valid_period: period_454 BETWEEN 1 AND 12
 
   # ------------------------------------------------------------------ gold (dimensions)
   # column_tags are the ABAC attributes (platform_common.governance): region rows are
@@ -117,7 +140,7 @@ tables:
 
   - name: dim_product
     layer: gold
-    comment: Product dimension (SCD Type 2) shared by every domain, with shelf_life_days and is_perishable; join is_current for current attributes.
+    comment: Product dimension (SCD Type 2) shared by every domain, with shelf_life_days, is_perishable and is_own_brand (the current brand flag); join is_current for current attributes.
     sql: gold/dim_product.sql
     write: replace
     column_tags:
@@ -144,7 +167,7 @@ tables:
 
   - name: dim_brand
     layer: gold
-    comment: Brand dimension shared by every domain, with the supplier that delivers the brand.
+    comment: Brand dimension shared by every domain, with the supplier that delivers the brand and the is_own_brand (private label) flag.
     sql: gold/dim_brand.sql
     write: replace
     expect_or_fail:
@@ -160,7 +183,7 @@ tables:
 
   - name: dim_date
     layer: gold
-    comment: Calendar 2024-2027, one row per day, with month, ISO week, weekend flag and the like-for-like last-year date.
+    comment: Calendar 2024-2027, one row per day, with month, ISO week, weekend flag, the like-for-like last-year date, the fiscal calendar (weeks, 4-5-4, comparable date) and Indonesian holiday attributes (Ramadan, Lebaran, THR, payday, Harbolnas, season, Lebaran-aligned last-year date); both calendars come from the source and cover 2025-2027 (2024 is NULL).
     sql: gold/dim_date.sql
     write: replace
     expect_or_fail:
