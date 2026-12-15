@@ -90,7 +90,7 @@ jobs:
         run: |
           python -m simulator reseed --database postgres --yes-i-mean-it
           python -m simulator seed --start-date 2025-01-01 --now 2026-12-10T23:00
-          python -m simulator size --max-full-mb 300 --days 1 --full-days 1
+          python -m simulator size --max-full-mb 300 --days 1 --full-days 1 --vacuum
 
   validate:
     name: Validate bundle · ${{ matrix.project }}

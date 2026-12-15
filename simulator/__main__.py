@@ -40,6 +40,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--full-days", type=int, default=710, help="size: days of the full history."
     )
+    parser.add_argument(
+        "--vacuum",
+        action="store_true",
+        help="size: VACUUM (FULL, ANALYZE) first, so only live data is measured (CI only: it"
+        " locks every table; never use it on Neon).",
+    )
     return parser.parse_args(argv)
 
 
@@ -91,6 +97,10 @@ def main(argv: list[str] | None = None) -> int:
     started = time.monotonic()
     try:
         if args.command == "size":
+            if args.vacuum:
+                # dead rows from seed updates and catalog bloat from the tests would otherwise
+                # make the size depend on when autovacuum happened to run
+                db.conn.execute("VACUUM (FULL, ANALYZE)")
             print_size(db)
             return check_size(db, args)
         if args.command == "reseed":
