@@ -77,6 +77,58 @@ tables:
         criticality: error
         check: {function: is_unique, arguments: {columns: [dc_id, work_date, area, brand_id]}}
 
+  # phase 13.6: capacity and transport (the vehicle types are the same list as the silver expect_or_drop)
+  - table: scm_dc_capacity
+    layer: bronze
+    checks:
+      - name: dc_month_unique
+        description: One capacity row per DC and month
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [dc_id, capacity_month]}}
+
+  - table: scm_truck_trips
+    layer: bronze
+    checks:
+      - name: trip_id_unique
+        description: Each truck trip appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [trip_id]}}
+      - name: vehicle_type_known
+        description: The vehicle is a van or a 4 t or 8 t truck
+        dimension: validity
+        criticality: warn
+        check:
+          function: is_in_list
+          arguments:
+            column: vehicle_type
+            allowed: ["'VAN'", "'TRUCK_4T'", "'TRUCK_8T'"]
+      - name: fill_rate_in_range
+        description: The fill rate is above 0 and at most 1
+        dimension: validity
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: "fill_rate > 0 AND fill_rate <= 1", msg: fill rate out of range}}
+      - name: load_within_capacity
+        description: The load does not exceed the vehicle capacity (units and m3)
+        dimension: consistency
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: "loaded_units <= capacity_units AND loaded_m3 <= capacity_m3", msg: truck loaded above capacity}}
+
+  - table: scm_truck_trip_stops
+    layer: bronze
+    checks:
+      - name: trip_stop_unique
+        description: One row per trip and stop number
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [trip_id, stop_no]}}
+      - name: do_on_one_trip
+        description: A delivery order is on one trip only
+        dimension: uniqueness
+        criticality: warn
+        check: {function: is_unique, arguments: {columns: [do_id]}}
+
   # ------------------------------------------------------------------ silver: after cleaning
   - table: scm_purchase_orders
     layer: silver
@@ -225,6 +277,68 @@ tables:
           function: foreign_key
           arguments: {columns: [dc_id], ref_columns: [dc_id], ref_table: "${catalog}.${gold_schema}.dim_dc"}
 
+  - table: scm_dc_capacity
+    layer: silver
+    checks:
+      - name: dc_month_unique
+        description: One capacity row per DC and month after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [dc_id, capacity_month]}}
+      - name: dc_exists
+        description: Every capacity row is for a known DC
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [dc_id], ref_columns: [dc_id], ref_table: "${catalog}.${gold_schema}.dim_dc"}
+
+  - table: scm_truck_trips
+    layer: silver
+    checks:
+      - name: trip_id_unique
+        description: One row per truck trip after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [trip_id]}}
+      - name: dc_exists
+        description: Every trip leaves from a known DC
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [dc_id], ref_columns: [dc_id], ref_table: "${catalog}.${gold_schema}.dim_dc"}
+      - name: transporter_exists
+        description: Every trip has a known transporter
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [transporter_id], ref_columns: [transporter_id], ref_table: "${catalog}.${gold_schema}.dim_transporter"}
+
+  - table: scm_truck_trip_stops
+    layer: silver
+    checks:
+      - name: trip_stop_unique
+        description: One row per trip and stop number after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [trip_id, stop_no]}}
+      - name: store_exists
+        description: Every stop is for a known store
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
+
   # ------------------------------------------------------------------ gold: business sanity
   - table: fct_scm_outbound_day
     layer: gold
@@ -298,3 +412,82 @@ tables:
         criticality: error
         enforce: true
         check: {function: is_unique, arguments: {columns: [dc_id, area, brand_id, work_date]}}
+
+  - table: fct_scm_order_cycle
+    layer: gold
+    checks:
+      - name: process_order_unique
+        description: One row per process and order
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [process, order_id]}}
+      - name: cycle_only_when_complete
+        description: Cycle hours exist exactly for completed orders and are not negative
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "(is_complete AND cycle_hours IS NOT NULL AND cycle_hours >= 0) OR (NOT is_complete AND cycle_hours IS NULL)", msg: cycle hours do not follow completion}}
+
+  - table: fct_scm_dc_capacity_day
+    layer: gold
+    checks:
+      - name: dc_day_unique
+        description: One row per DC and working day
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [dc_id, work_date]}}
+      - name: flags_follow_capacity
+        description: The over-90 and over-100 flags follow the units handled against capacity, and over 100 implies over 90
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "over_100_day <= over_90_day AND (over_100_day = 1) = (units_handled > capacity_units) AND units_handled = inbound_units + outbound_units", msg: capacity flags do not match the units}}
+
+  - table: fct_scm_truck_trip_day
+    layer: gold
+    checks:
+      - name: dc_transporter_vehicle_day_unique
+        description: One row per DC, transporter, vehicle type and trip day
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [dc_id, transporter_id, vehicle_type, trip_date]}}
+      - name: load_within_capacity
+        description: Loaded units and m3 do not exceed capacity, and under-60 trips do not exceed trips
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "loaded_units <= capacity_units AND loaded_m3 <= capacity_m3 AND under_60_trips <= trips AND stops >= trips", msg: truck load or trip counts do not add up}}
+
+  - table: fct_scm_replenishment_week
+    layer: gold
+    checks:
+      - name: store_category_week_unique
+        description: One row per store, category and week
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, category, week_start]}}
+      - name: weeks_start_on_monday
+        description: The week starts on a Monday
+        dimension: validity
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: "weekday(week_start) = 0", msg: week does not start on a Monday}}
+
+  - table: fct_scm_online_cost_month
+    layer: gold
+    checks:
+      - name: dc_month_unique
+        description: One row per DC and month
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [dc_id, month]}}
+      - name: cost_not_negative
+        description: Orders, estimated units and cost are not negative
+        dimension: validity
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "online_orders >= 0 AND est_online_units >= 0 AND est_pick_pack_cost >= 0 AND outbound_labour_cost >= 0", msg: negative online cost input}}

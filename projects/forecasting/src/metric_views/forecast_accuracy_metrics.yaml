@@ -181,3 +181,27 @@ measures:
   - name: benchmark_covered_demand_pct
     expr: SUM(LEAST(actual_units, benchmark_units)) / NULLIF(MEASURE(actual_units), 0)
     display_name: Demand covered by benchmark
+  # ---- replenishment vs forecast (phase 13.6): units the DC shipped to the store against its forecast
+  - name: replenished_units
+    expr: SUM(replenished_units)
+    display_name: Replenishment units shipped
+    comment: >-
+      Units the DC shipped to the store for the category in the week (scm goods issue); on STORE rows
+      only, empty for weeks scm has no data.
+  - name: replenishment_forecast_units
+    expr: SUM(replenishment_forecast_units)
+    display_name: Forecast units (replenishment basis)
+    comment: STORE and ONLINE forecast of the store and category, on the rows that have shipped units.
+  - name: replenishment_abs_error
+    expr: COALESCE(SUM(ABS(replenished_units - replenishment_forecast_units)), 0)
+    display_name: Replenishment absolute error (units)
+  - name: replenishment_accuracy
+    expr: 1 - MEASURE(replenishment_abs_error) / NULLIF(MEASURE(replenishment_forecast_units), 0)
+    display_name: Replenishment accuracy
+    comment: One minus the weighted error of the units shipped against the forecast.
+  - name: replenishment_bias
+    expr: >-
+      (MEASURE(replenished_units) - MEASURE(replenishment_forecast_units))
+      / NULLIF(MEASURE(replenishment_forecast_units), 0)
+    display_name: Replenishment bias
+    comment: Positive = the DC shipped more than the forecast, negative = less.

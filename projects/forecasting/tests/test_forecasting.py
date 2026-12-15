@@ -625,7 +625,7 @@ def test_tracking_signal_is_empty_for_a_perfect_forecast():
 
 def test_new_table_columns_are_added_to_an_older_table():
     class Existing:
-        columns = tuple(n for n, _ in tables.ACCURACY.columns[:-2])
+        columns = tuple(n for n, _ in tables.ACCURACY.columns[:-4])
 
     class Spark(RecordingSpark):
         def sql(self, statement):
@@ -642,4 +642,41 @@ def test_new_table_columns_are_added_to_an_older_table():
         log=lambda m: None,
     )
     alter = next(s for s in spark.statements if s.startswith("ALTER TABLE"))
-    assert "`tracking_signal` DOUBLE, `is_biased` BOOLEAN" in alter
+    assert "`tracking_signal` DOUBLE, `is_biased` BOOLEAN, `replenished_units` DOUBLE" in alter
+
+
+def test_replenishment_is_added_to_store_rows_against_the_store_forecast():
+    forecasts, actuals = _accuracy_input([0, 0, 0])
+    online = forecasts.copy()
+    online["channel"] = "ONLINE"
+    online["forecast_units"] = 10
+    accuracy = evaluation.accuracy_rows(
+        pd.concat([forecasts, online], ignore_index=True),
+        pd.concat([actuals, actuals.assign(channel="ONLINE")], ignore_index=True),
+    )
+    weeks = sorted(accuracy["target_week"].unique())
+    shipped = pd.DataFrame(
+        {
+            "store_id": "S001",
+            "category": "ALL",
+            "target_week": [weeks[0], weeks[1]],
+            "shipped_units": [90.0, 120.0],
+        }
+    )
+    out = evaluation.add_replenishment(accuracy, shipped, weeks[0], weeks[2])
+    assert list(out.columns) == evaluation.accuracy_columns()
+    store = out[out["channel"] == "STORE"].sort_values("target_week")
+    assert list(store["replenished_units"]) == [
+        90.0,
+        120.0,
+        0.0,
+    ]  # no shipment in a covered week = 0
+    assert list(store["replenishment_forecast_units"]) == [110.0] * 3  # STORE 100 + ONLINE 10
+    assert out[out["channel"] == "ONLINE"]["replenished_units"].isna().all()
+    # weeks outside the scm data stay empty
+    later = evaluation.add_replenishment(accuracy, shipped, weeks[0], weeks[1])
+    third = later[(later["channel"] == "STORE") & (later["target_week"] == weeks[2])]
+    assert third["replenished_units"].isna().all()
+    assert evaluation.add_replenishment(accuracy, shipped.iloc[0:0], weeks[0], weeks[2]).equals(
+        accuracy
+    )

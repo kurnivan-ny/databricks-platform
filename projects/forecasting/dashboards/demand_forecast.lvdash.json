@@ -2979,6 +2979,174 @@
             "width": 12,
             "height": 8
           }
+        },
+        {
+          "widget": {
+            "name": "replenishment_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc_all",
+                  "fields": [
+                    {
+                      "name": "week_start",
+                      "expression": "`week_start`"
+                    },
+                    {
+                      "name": "replenished_units",
+                      "expression": "MEASURE(`replenished_units`)"
+                    },
+                    {
+                      "name": "replenishment_forecast_units",
+                      "expression": "MEASURE(`replenishment_forecast_units`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "week_start",
+                  "displayName": "Week",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "replenished_units",
+                      "displayName": "Shipped to stores"
+                    },
+                    {
+                      "fieldName": "replenishment_forecast_units",
+                      "displayName": "Forecast"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Replenishment shipped vs forecast",
+                "showDescription": true,
+                "description": "All weeks · blue: units the DC shipped to stores, grey: the forecast"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 34,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "replenishment_bias_by_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "replenishment_bias",
+                      "expression": "MEASURE(`replenishment_bias`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "replenishment_bias",
+                  "displayName": "Replenishment bias",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Replenishment bias by category",
+                "showDescription": true,
+                "description": "Shipped vs forecast · positive = the DC shipped more than forecast"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 34,
+            "width": 6,
+            "height": 6
+          }
         }
       ]
     },
@@ -4143,6 +4311,7 @@
                 "- **Forecast value added (FVA):** benchmark error − model error, in WAPE points (Forecast quality page).\n",
                 "- **Tracking signal:** cumulative error ÷ mean absolute error per series; beyond ±4 = biased (shown from week 4).\n",
                 "- **Service level:** share of series-weeks where actual units ≤ forecast units. Stock is not compared.\n",
+                "- **Replenishment vs forecast:** units the DC shipped to a store for a category in the week (scm) against the store's forecast.\n",
                 "- **Forecast net sales:** forecast units at each store's average net price per unit over the last 13 weeks.\n"
               ]
             }

@@ -436,6 +436,27 @@ pages:
     - [service_level, Service level, pct]
     title: Forecast quality by series
     description: Filtered weeks and horizon · biggest tracking signals first · beyond ±4 = biased
+  - type: trend
+    name: replenishment_trend
+    at: [0, 34, 6, 6]
+    dataset: acc_all
+    x: [week_start, Week]
+    series:
+    - [replenished_units, Shipped to stores]
+    - [replenishment_forecast_units, Forecast]
+    title: Replenishment shipped vs forecast
+    description: 'All weeks · blue: units the DC shipped to stores, grey: the forecast'
+    format: num
+  - type: bars
+    name: replenishment_bias_by_category
+    at: [6, 34, 6, 6]
+    dataset: acc
+    category: [category, Category]
+    measure: [replenishment_bias, Replenishment bias]
+    title: Replenishment bias by category
+    description: Shipped vs forecast · positive = the DC shipped more than forecast
+    format: pct
+    colour: amber
 - name: next_weeks
   title: Next weeks
   widgets:
@@ -603,6 +624,7 @@ pages:
       - **Forecast value added (FVA):** benchmark error − model error, in WAPE points (Forecast quality page).
       - **Tracking signal:** cumulative error ÷ mean absolute error per series; beyond ±4 = biased (shown from week 4).
       - **Service level:** share of series-weeks where actual units ≤ forecast units. Stock is not compared.
+      - **Replenishment vs forecast:** units the DC shipped to a store for a category in the week (scm) against the store's forecast.
       - **Forecast net sales:** forecast units at each store's average net price per unit over the last 13 weeks.
   - type: text
     name: about_lineage

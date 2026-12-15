@@ -15,6 +15,14 @@ datasets:
 - {name: dcs, display: DC stock metrics (metric view), metric_view: scm_dc_stock_metrics}
 - {name: dcs_all, display: 'DC stock metrics, all months (trends)', metric_view: scm_dc_stock_metrics}
 - {name: dcs_current, display: 'DC stock metrics, latest day (stock on hand)', metric_view: scm_dc_stock_metrics}
+- {name: trk, display: Truck trip metrics (metric view), metric_view: scm_truck_metrics}
+- {name: trk_all, display: 'Truck trip metrics, all months (trends)', metric_view: scm_truck_metrics}
+- {name: cap, display: DC capacity metrics (metric view), metric_view: scm_dc_capacity_metrics}
+- {name: cap_all, display: 'DC capacity metrics, all months (trends)', metric_view: scm_dc_capacity_metrics}
+- {name: onl, display: Online cost metrics (metric view), metric_view: scm_online_cost_metrics}
+- {name: onl_all, display: 'Online cost metrics, all months (trends)', metric_view: scm_online_cost_metrics}
+- {name: cyc, display: Order cycle time metrics (metric view), metric_view: scm_cycle_time_metrics}
+- {name: cyc_all, display: 'Order cycle time metrics, all months (trends)', metric_view: scm_cycle_time_metrics}
 - name: scorecard_dc
   display: DC scorecard
   parameters: [period, region, dc, month_status]
@@ -203,6 +211,87 @@ datasets:
     FROM per_dc AS p
     LEFT JOIN on_hand AS h ON h.dc_name = p.dc_name
     ORDER BY p.dc_issued_units DESC
+- name: scorecard_truck
+  display: Truck scorecard
+  parameters: [period, dc, month_status]
+  sql: |-
+    SELECT
+      dc_name,
+      transporter_name,
+      vehicle_type,
+      MEASURE(trips) AS trips,
+      MEASURE(stops_per_trip) AS stops_per_trip,
+      MEASURE(km_per_trip) AS km_per_trip,
+      MEASURE(units_per_km) AS units_per_km,
+      MEASURE(fill_rate_units_pct) AS fill_rate_units_pct,
+      MEASURE(fill_rate_m3_pct) AS fill_rate_m3_pct,
+      MEASURE(under_60_trips_pct) AS under_60_trips_pct
+    FROM scm_truck_metrics
+    WHERE month BETWEEN :period.min AND :period.max
+      AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      AND (size(:dc) = 0 OR array_contains(:dc, dc_name))
+    GROUP BY dc_name, transporter_name, vehicle_type
+    ORDER BY trips DESC
+- name: scorecard_cycle
+  display: Order cycle time scorecard
+  parameters: [period, dc, month_status]
+  sql: |-
+    SELECT
+      dc_name,
+      MEASURE(orders) AS orders,
+      MEASURE(completion_pct) AS completion_pct,
+      MEASURE(inbound_cycle_days) AS inbound_cycle_days,
+      MEASURE(p90_inbound_cycle_days) AS p90_inbound_cycle_days,
+      MEASURE(outbound_cycle_days) AS outbound_cycle_days,
+      MEASURE(p90_outbound_cycle_days) AS p90_outbound_cycle_days,
+      MEASURE(end_to_end_days) AS end_to_end_days
+    FROM scm_cycle_time_metrics
+    WHERE month BETWEEN :period.min AND :period.max
+      AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      AND (size(:dc) = 0 OR array_contains(:dc, dc_name))
+    GROUP BY dc_name
+    ORDER BY orders DESC
+- name: scorecard_capacity
+  display: DC capacity and online cost scorecard
+  parameters: [period, dc, month_status]
+  sql: |-
+    WITH cap AS (
+      SELECT
+        dc_name,
+        MEASURE(units_handled) AS units_handled,
+        MEASURE(capacity_utilisation_pct) AS capacity_utilisation_pct,
+        MEASURE(peak_utilisation_pct) AS peak_utilisation_pct,
+        MEASURE(days_over_90) AS days_over_90,
+        MEASURE(days_over_100) AS days_over_100
+      FROM scm_dc_capacity_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+        AND (size(:dc) = 0 OR array_contains(:dc, dc_name))
+      GROUP BY dc_name
+    ),
+    onl AS (
+      SELECT
+        dc_name,
+        MEASURE(dc_online_orders) AS dc_online_orders,
+        MEASURE(online_cost_per_order) AS online_cost_per_order
+      FROM scm_online_cost_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+        AND (size(:dc) = 0 OR array_contains(:dc, dc_name))
+      GROUP BY dc_name
+    )
+    SELECT
+      c.dc_name,
+      c.units_handled,
+      c.capacity_utilisation_pct,
+      c.peak_utilisation_pct,
+      c.days_over_90,
+      c.days_over_100,
+      o.dc_online_orders,
+      o.online_cost_per_order
+    FROM cap AS c
+    LEFT JOIN onl AS o ON o.dc_name = c.dc_name
+    ORDER BY c.units_handled DESC
 - data_status: scm
   extra: |
     SELECT sort_order, item, detail FROM __CATALOG__.__SEMANTIC_SCHEMA__.scm_data_coverage
@@ -837,6 +926,309 @@ pages:
     - [dc_turnover, Turnover, one]
     title: DC stock scorecard
     description: Filtered months · stock on hand = latest day · — = no data for the same days last year
+- name: transport
+  title: Transport & capacity
+  widgets:
+  - type: text
+    name: transport_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Transport and DC capacity
+
+      Are the trucks full, and do the DCs have room? Truck fill compares what was loaded with the vehicle capacity; DC utilisation compares the units handled a day with the DC's daily capacity. Targets are placeholders. Online pick and pack cost per order is an estimate (no courier cost in the data).
+  - type: freshness
+    name: transport_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_truck_fill
+    at: [0, 2, 2, 4]
+    dataset: trk
+    measure: fill_rate_units_pct
+    target: fill_rate_target
+    target_label: Target
+    title: Truck fill rate
+    description: Loaded ÷ capacity units
+    format: pct
+    better: up
+  - type: kpi
+    name: kpi_trip_fill
+    at: [2, 2, 2, 4]
+    dataset: trk
+    measure: avg_trip_fill_pct
+    target: fill_rate_units_pct
+    target_label: Load-weighted
+    title: Average trip fill
+    description: Each trip counts once
+    format: pct
+    better: up
+  - type: kpi
+    name: kpi_under_60
+    at: [4, 2, 2, 4]
+    dataset: trk
+    measure: under_60_trips_pct
+    target: under_60_trips_target
+    target_label: Target
+    title: Trips under 60% full
+    description: Share of trips
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_dc_utilisation
+    at: [6, 2, 2, 4]
+    dataset: cap
+    measure: capacity_utilisation_pct
+    target: capacity_utilisation_target
+    target_label: Target
+    title: DC capacity use
+    description: Units handled ÷ daily capacity
+    format: pct
+    better: neutral
+  - type: kpi
+    name: kpi_days_over_90
+    at: [8, 2, 2, 4]
+    dataset: cap
+    measure: days_over_90_pct
+    target: days_over_90_target
+    target_label: Target
+    title: Days over 90% of capacity
+    description: Share of working days
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_truck_fill_m3
+    at: [10, 2, 2, 4]
+    dataset: trk
+    measure: fill_rate_m3_pct
+    target: fill_rate_target
+    target_label: Target
+    title: Truck fill rate (m³)
+    description: Loaded ÷ capacity volume
+    format: pct
+    better: up
+  - type: trend
+    name: truck_fill_trend
+    at: [0, 6, 6, 6]
+    dataset: trk_all
+    series:
+    - [fill_rate_units_pct, Fill rate (units)]
+    - [fill_rate_m3_pct, Fill rate (m3)]
+    title: Truck fill rate by month
+    description: 'All months · blue: units, grey: volume'
+    format: pct
+  - type: trend
+    name: capacity_trend
+    at: [6, 6, 6, 6]
+    dataset: cap_all
+    series:
+    - [capacity_utilisation_pct, Average day]
+    - [peak_utilisation_pct, Peak day]
+    title: DC capacity use by month
+    description: 'All months · blue: average working day, grey: busiest day'
+    format: pct
+  - type: bars
+    name: fill_by_vehicle
+    at: [0, 12, 6, 6]
+    dataset: trk
+    category: [vehicle_type, Vehicle type]
+    measure: [fill_rate_units_pct, Fill rate]
+    title: Truck fill rate by vehicle type
+    description: Loaded ÷ capacity units · highest first
+    format: pct
+  - type: bars
+    name: fill_by_transporter
+    at: [6, 12, 6, 6]
+    dataset: trk
+    category: [transporter_name, Transporter]
+    measure: [fill_rate_units_pct, Fill rate]
+    title: Truck fill rate by transporter
+    description: Loaded ÷ capacity units · highest first
+    format: pct
+  - type: bars
+    name: utilisation_by_dc
+    at: [0, 18, 6, 6]
+    dataset: cap
+    category: [dc_name, DC]
+    measure: [capacity_utilisation_pct, Capacity use]
+    title: DC capacity use by DC
+    description: Units handled ÷ daily capacity
+    format: pct
+    colour: amber
+  - type: bars
+    name: online_cost_by_dc
+    at: [6, 18, 6, 6]
+    dataset: onl
+    category: [dc_name, DC]
+    measure: [online_cost_per_order, Cost per order]
+    title: Online pick and pack cost per order
+    description: Estimate · labour only · needs cost access
+    format: usd
+    colour: green
+  - type: scorecard
+    name: truck_scorecard
+    at: [0, 24, 12, 6]
+    dataset: scorecard_truck
+    columns:
+    - [dc_name, DC]
+    - [transporter_name, Transporter]
+    - [vehicle_type, Vehicle]
+    - [trips, Trips, int]
+    - [stops_per_trip, Stops per trip, one]
+    - [km_per_trip, Km per trip, one]
+    - [units_per_km, Units per km, num2]
+    - [fill_rate_units_pct, Fill (units), pct]
+    - [fill_rate_m3_pct, Fill (m3), pct]
+    - [under_60_trips_pct, Under 60%, pct]
+    title: Truck scorecard
+    description: Filtered months · by DC, transporter and vehicle type
+  - type: scorecard
+    name: capacity_scorecard
+    at: [0, 30, 12, 5]
+    dataset: scorecard_capacity
+    columns:
+    - [dc_name, DC]
+    - [units_handled, Units handled, int]
+    - [capacity_utilisation_pct, Capacity use, pct]
+    - [peak_utilisation_pct, Peak day, pct]
+    - [days_over_90, Days over 90%, int]
+    - [days_over_100, Days over 100%, int]
+    - [dc_online_orders, Online orders from DC, int]
+    - [online_cost_per_order, Online cost per order, usd]
+    title: DC capacity and online cost
+    description: Filtered months · cost per order is an estimate and needs cost access
+- name: cycle_time
+  title: Cycle time
+  widgets:
+  - type: text
+    name: cycle_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Order cycle time
+
+      How many days from a purchase order to goods in the store? Cards show the average and, as the comparison value, the P90 (9 in 10 orders are done within it). End to end = inbound (PO created to received at the DC) plus outbound (store order to received at the store); completed orders only. Region does not apply: purchase orders have no store.
+  - type: freshness
+    name: cycle_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_end_to_end
+    at: [0, 2, 2, 4]
+    dataset: cyc
+    measure: end_to_end_days
+    target: p90_end_to_end_days
+    target_label: P90
+    title: End-to-end cycle time
+    description: Days, inbound + outbound
+    format: one
+    better: down
+  - type: kpi
+    name: kpi_inbound_cycle
+    at: [2, 2, 2, 4]
+    dataset: cyc
+    measure: inbound_cycle_days
+    target: p90_inbound_cycle_days
+    target_label: P90
+    title: Inbound cycle time
+    description: Days, PO created to DC receipt
+    format: one
+    better: down
+  - type: kpi
+    name: kpi_outbound_cycle
+    at: [4, 2, 2, 4]
+    dataset: cyc
+    measure: outbound_cycle_days
+    target: p90_outbound_cycle_days
+    target_label: P90
+    title: Outbound cycle time
+    description: Days, store order to store receipt
+    format: one
+    better: down
+  - type: kpi
+    name: kpi_supplier_stage
+    at: [6, 2, 2, 4]
+    dataset: cyc
+    measure: avg_supplier_days
+    target: p90_supplier_days
+    target_label: P90
+    title: Supplier stage
+    description: Days, PO created to arrival at DC
+    format: one
+    better: down
+  - type: kpi
+    name: kpi_dc_stage
+    at: [8, 2, 2, 4]
+    dataset: cyc
+    measure: avg_dc_processing_days
+    target: p90_dc_processing_days
+    target_label: P90
+    title: DC processing stage
+    description: Days, store order to goods issue
+    format: one
+    better: down
+  - type: kpi
+    name: kpi_transit_stage
+    at: [10, 2, 2, 4]
+    dataset: cyc
+    measure: avg_transit_days
+    target: p90_transit_days
+    target_label: P90
+    title: Transit stage
+    description: Days, goods issue to store arrival
+    format: one
+    better: down
+  - type: trend
+    name: cycle_trend
+    at: [0, 6, 6, 6]
+    dataset: cyc_all
+    series:
+    - [end_to_end_days, End to end]
+    - [p90_end_to_end_days, End to end P90]
+    title: End-to-end cycle time by month
+    description: 'All months · days · blue: average, grey: P90 (upper bound)'
+    format: one
+  - type: trend
+    name: cycle_process_trend
+    at: [6, 6, 6, 6]
+    dataset: cyc_all
+    series:
+    - [inbound_cycle_days, Inbound]
+    - [outbound_cycle_days, Outbound]
+    title: Inbound and outbound cycle time by month
+    description: 'All months · days · blue: inbound, grey: outbound'
+    format: one
+  - type: bars
+    name: inbound_cycle_by_dc
+    at: [0, 12, 6, 6]
+    dataset: cyc
+    category: [dc_name, DC]
+    measure: [inbound_cycle_days, Inbound cycle time]
+    title: Inbound cycle time by DC
+    description: Days, PO created to goods receipt · longest first
+    format: one
+    colour: amber
+  - type: bars
+    name: outbound_cycle_by_store
+    at: [6, 12, 6, 6]
+    dataset: cyc
+    category: [store_name, Store]
+    measure: [outbound_cycle_days, Outbound cycle time]
+    title: Outbound cycle time by store
+    description: Days, store order to store receipt · longest first
+    format: one
+    colour: amber
+  - type: scorecard
+    name: cycle_scorecard
+    at: [0, 18, 12, 5]
+    dataset: scorecard_cycle
+    columns:
+    - [dc_name, DC]
+    - [orders, Orders, int]
+    - [completion_pct, Completed, pct]
+    - [inbound_cycle_days, Inbound days, one]
+    - [p90_inbound_cycle_days, Inbound P90, one]
+    - [outbound_cycle_days, Outbound days, one]
+    - [p90_outbound_cycle_days, Outbound P90, one]
+    - [end_to_end_days, End to end days, one]
+    title: Order cycle time by DC
+    description: Filtered months · days · completed orders
 - name: about
   title: About
   widgets:
@@ -901,15 +1293,26 @@ pages:
       - **DC days of cover:** average DC stock ÷ average units out per day (issued to stores plus sold online).
       - **Productivity vs target:** units processed ÷ units at the target output per hour.
   - type: text
+    name: about_kpis_transport
+    at: [0, 13, 12, 6]
+    markdown: |
+      ### KPI definitions: transport, capacity and cycle time
+
+      - **Truck fill rate:** loaded ÷ capacity, in units or in m³, summed over the trips. **Average trip fill** gives each trip the same weight. **Trips under 60 %:** trips with a fill rate below 60 % ÷ trips.
+      - **Stops per trip, km per trip, units per km:** stops ÷ trips, round-trip distance ÷ trips, loaded units ÷ distance.
+      - **DC capacity use:** units handled (received plus shipped, from the DC labour log, online orders included) ÷ the daily capacity of the month, over working days. **Days over 90 %** counts days above 90 % of capacity.
+      - **Order cycle time:** days from the first to the last step of a completed order. Inbound = PO created to goods receipt at the DC; outbound = store order to store goods receipt. **End to end** = inbound average + outbound average (orders are not linked one to one). **P90** = 9 in 10 orders are done within it; the end-to-end P90 is the sum of the two, an upper bound.
+      - **Online cost per order (estimate):** online orders shipped from a DC × units per online order × the DC's outbound labour cost per unit, ÷ orders. Picking and packing labour only; there is no courier or packaging cost in the data.
+  - type: text
     name: about_lineage
-    at: [0, 13, 12, 2]
+    at: [0, 19, 12, 2]
     markdown: |
       ### Where the data comes from
 
       Back-office supply-chain tables in Neon (purchase orders, delivery orders, step logs, online fulfilment, DC labour) and stock movements → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (one fact per process with the shared store, DC, supplier and transporter data) → **metric views** (`scm_*_metrics`) → this dashboard. Every run checks each gold fact against silver.
   - type: owner
     name: about_owner
-    at: [0, 15, 12, 2]
+    at: [0, 21, 12, 2]
 - name: filters
   title: Filters
   type: filters
@@ -920,8 +1323,8 @@ pages:
     title: Month
     widget: date_range
     field: month
-    fields_on: [out, inb, ful, prod, dcs]
-    params_on: [scorecard_dc, scorecard_supplier, scorecard_transporter, journey_inbound, journey_outbound, scorecard_dc_stock]
+    fields_on: [out, inb, ful, prod, dcs, trk, cap, onl, cyc]
+    params_on: [scorecard_dc, scorecard_supplier, scorecard_transporter, journey_inbound, journey_outbound, scorecard_dc_stock, scorecard_truck, scorecard_cycle, scorecard_capacity]
     param: period
     default: last_3_complete_months
   - type: filter
@@ -939,8 +1342,8 @@ pages:
     title: DC
     widget: multi_select
     field: dc_name
-    fields_on: [out, out_all, inb, inb_all, prod, prod_all, dcs, dcs_all, dcs_current]
-    params_on: [scorecard_dc, scorecard_supplier, scorecard_transporter, journey_inbound, journey_outbound, scorecard_dc_stock]
+    fields_on: [out, out_all, inb, inb_all, prod, prod_all, dcs, dcs_all, dcs_current, trk, trk_all, cap, cap_all, onl, onl_all, cyc, cyc_all]
+    params_on: [scorecard_dc, scorecard_supplier, scorecard_transporter, journey_inbound, journey_outbound, scorecard_dc_stock, scorecard_truck, scorecard_cycle, scorecard_capacity]
     param: dc
   - type: filter
     name: filter_month_status
@@ -948,7 +1351,7 @@ pages:
     title: Month status
     widget: multi_select
     field: month_status
-    fields_on: [out, inb, ful, prod, dcs]
-    params_on: [scorecard_dc, scorecard_supplier, scorecard_transporter, scorecard_dc_stock]
+    fields_on: [out, inb, ful, prod, dcs, trk, cap, onl, cyc]
+    params_on: [scorecard_dc, scorecard_supplier, scorecard_transporter, scorecard_dc_stock, scorecard_truck, scorecard_cycle, scorecard_capacity]
     param: month_status
     default: closed_month

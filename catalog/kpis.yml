@@ -2283,3 +2283,179 @@ kpis:
   owner_role: CFO
   status: existing
   views: [finance_company_metrics]
+- name: end_to_end_days
+  domain: scm
+  label: End-to-end cycle time
+  definition: Days from PO created to received at the DC, plus store order to received at the store (average of completed orders)
+  formula: inbound_cycle_days + outbound_cycle_days
+  unit: days
+  better: down
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_cycle_time_metrics]
+- name: p90_end_to_end_days
+  domain: scm
+  label: End-to-end cycle time P90
+  definition: Sum of the inbound and outbound P90 in days (an upper bound of the P90 of the whole chain)
+  formula: p90_inbound_cycle_days + p90_outbound_cycle_days
+  unit: days
+  better: down
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_cycle_time_metrics]
+- name: inbound_cycle_days
+  domain: scm
+  label: Inbound cycle time
+  definition: Days from PO created to goods receipt at the DC, completed purchase orders
+  formula: AVG(goods receipt time − PO created time)
+  unit: days
+  better: down
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_cycle_time_metrics]
+- name: outbound_cycle_days
+  domain: scm
+  label: Outbound cycle time
+  definition: Days from store order created to store goods receipt, completed delivery orders
+  formula: AVG(store goods receipt time − STO created time)
+  unit: days
+  better: down
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_cycle_time_metrics]
+- name: p90_cycle_days
+  domain: scm
+  label: Order cycle time P90
+  definition: 9 in 10 completed orders are done within this many days
+  formula: PERCENTILE_APPROX(cycle hours, 0.9) ÷ 24
+  unit: days
+  better: down
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_cycle_time_metrics]
+- name: capacity_utilisation_pct
+  domain: scm
+  label: DC capacity use
+  definition: Units handled (received plus shipped) against the daily capacity of the month, over working days
+  formula: Σ units handled ÷ Σ daily capacity
+  unit: pct
+  better: neutral
+  target: 0.85
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_dc_capacity_metrics]
+- name: days_over_90
+  domain: scm
+  label: Days over 90% of capacity
+  definition: Working days with units handled above 90 percent of the DC capacity
+  formula: SUM(days with units handled > 0.9 × capacity)
+  unit: count
+  better: down
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_dc_capacity_metrics]
+- name: days_over_100
+  domain: scm
+  label: Days over capacity
+  definition: Working days with units handled above the DC capacity
+  formula: SUM(days with units handled > capacity)
+  unit: count
+  better: down
+  target: 0
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_dc_capacity_metrics]
+- name: fill_rate_units_pct
+  domain: scm
+  label: Truck fill rate (units)
+  definition: Units loaded against the vehicle capacity in units, over the trips
+  formula: Σ loaded units ÷ Σ capacity units
+  unit: pct
+  better: up
+  target: 0.8
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_truck_metrics]
+- name: fill_rate_m3_pct
+  domain: scm
+  label: Truck fill rate (m3)
+  definition: Volume loaded against the vehicle capacity in m3, over the trips
+  formula: Σ loaded m3 ÷ Σ capacity m3
+  unit: pct
+  better: up
+  target: 0.8
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_truck_metrics]
+- name: under_60_trips_pct
+  domain: scm
+  label: Trips under 60% full
+  definition: Share of truck trips with a fill rate below 60 percent
+  formula: trips with fill < 60 % ÷ trips
+  unit: pct
+  better: down
+  target: 0.1
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_truck_metrics]
+- name: stops_per_trip
+  domain: scm
+  label: Stops per trip
+  definition: Delivery stops per truck trip
+  formula: Σ stops ÷ trips
+  unit: ratio
+  better: up
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_truck_metrics]
+- name: km_per_trip
+  domain: scm
+  label: Km per trip
+  definition: Round-trip distance per truck trip
+  formula: Σ distance km ÷ trips
+  unit: ratio
+  better: neutral
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_truck_metrics]
+- name: units_per_km
+  domain: scm
+  label: Units per km
+  definition: Units delivered per km driven
+  formula: Σ loaded units ÷ Σ distance km
+  unit: ratio
+  better: up
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_truck_metrics]
+- name: online_cost_per_order
+  domain: scm
+  label: Online cost per order (estimate)
+  definition: Estimated pick and pack labour cost per online order shipped from a DC; no courier or packaging cost in the data
+  formula: Σ (orders × units per order × outbound labour cost per unit) ÷ orders
+  unit: usd
+  better: down
+  confidential: true
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_online_cost_metrics]
+- name: replenishment_accuracy
+  domain: forecasting
+  label: Replenishment accuracy
+  definition: One minus the weighted error of units the DC shipped to stores against the weekly forecast of the store and category
+  formula: 1 − Σ|shipped − forecast| ÷ Σ forecast
+  unit: pct
+  better: up
+  owner_role: Head of Demand Planning
+  status: existing
+  views: [forecast_accuracy_metrics]
+- name: replenishment_bias
+  domain: forecasting
+  label: Replenishment bias
+  definition: Whether the DC shipped more or less than the store forecast
+  formula: (Σ shipped − Σ forecast) ÷ Σ forecast
+  unit: pct
+  better: neutral
+  owner_role: Head of Demand Planning
+  status: existing
+  views: [forecast_accuracy_metrics]

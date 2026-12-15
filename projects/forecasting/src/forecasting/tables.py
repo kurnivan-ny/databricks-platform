@@ -126,12 +126,16 @@ ACCURACY = TableDef(
         # added last: older tables get them with ALTER TABLE ADD COLUMNS (positional append)
         ("tracking_signal", "DOUBLE"),
         ("is_biased", "BOOLEAN"),
+        ("replenished_units", "DOUBLE"),
+        ("replenishment_forecast_units", "DOUBLE"),
     ),
     comment=(
         "Forecast against actual per store, channel, category, target week and horizon, "
         "using the forecast issued horizon weeks before (as-of), with absolute "
-        "error, the seasonal-naive benchmark error and the tracking signal (cumulative "
-        "error over MAD per series and horizon; biased when above 4 in absolute value)."
+        "error, the seasonal-naive benchmark error, the tracking signal (cumulative "
+        "error over MAD per series and horizon; biased when above 4 in absolute value) and, "
+        "on STORE rows, the units the DC shipped to the store for replenishment against the "
+        "store forecast."
     ),
     tags=_REGION_TAG,
 )

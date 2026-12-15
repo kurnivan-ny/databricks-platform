@@ -1,0 +1,40 @@
+# Unity Catalog metric view: units shipped to stores for replenishment by store, category and week.
+# Published as <catalog>.<semantic_schema>.scm_replenishment_metrics. The forecasting project compares
+# these units with the weekly demand forecast of the same store, category and week.
+version: 1.1
+comment: >-
+  Replenishment units shipped (goods issue) and ordered per store, product category and week.
+source: ${catalog}.${gold_schema}.fct_scm_replenishment_week
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: week_start
+    expr: week_start
+    display_name: Week
+    comment: Monday of the goods-issue week.
+  - name: month
+    expr: CAST(DATE_TRUNC('MONTH', week_start) AS DATE)
+    display_name: Month
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+  - name: category
+    expr: category
+    display_name: Category
+
+measures:
+  - name: replenishment_shipped_units
+    expr: SUM(shipped_units)
+    display_name: Replenishment units shipped
+  - name: replenishment_ordered_units
+    expr: SUM(ordered_units)
+    display_name: Replenishment units ordered
+  - name: replenishment_fill_pct
+    expr: MEASURE(replenishment_shipped_units) / NULLIF(MEASURE(replenishment_ordered_units), 0)
+    display_name: Replenishment fill rate

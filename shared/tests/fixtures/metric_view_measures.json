@@ -270,6 +270,11 @@
     "forecast_value_added": "MEASURE(benchmark_mape) - MEASURE(forecast_mape)",
     "fva_pct": "MEASURE(forecast_value_added) / NULLIF(MEASURE(benchmark_mape), 0)",
     "mean_ape": "AVG(abs_pct_error)",
+    "replenished_units": "SUM(replenished_units)",
+    "replenishment_abs_error": "COALESCE(SUM(ABS(replenished_units - replenishment_forecast_units)), 0)",
+    "replenishment_accuracy": "1 - MEASURE(replenishment_abs_error) / NULLIF(MEASURE(replenishment_forecast_units), 0)",
+    "replenishment_bias": "(MEASURE(replenished_units) - MEASURE(replenishment_forecast_units)) / NULLIF(MEASURE(replenishment_forecast_units), 0)",
+    "replenishment_forecast_units": "SUM(replenishment_forecast_units)",
     "service_level": "COALESCE(AVG(CASE WHEN actual_units <= forecast_units THEN 1.0 ELSE 0.0 END), 0)",
     "tracked_series_weeks": "COUNT(tracking_signal)",
     "tracking_signal": "SUM(error) / NULLIF(AVG(abs_error), 0)"
@@ -972,6 +977,42 @@
     "web_sessions_py": "SUM(sessions_py)",
     "web_sessions_yoy": "MEASURE(web_sessions) / NULLIF(MEASURE(web_sessions_py), 0) - 1"
   },
+  "scm_cycle_time_metrics": {
+    "avg_cycle_days": "AVG(cycle_hours) / 24",
+    "avg_dc_processing_days": "AVG(dc_processing_hours) / 24",
+    "avg_dock_days": "AVG(dock_hours) / 24",
+    "avg_store_receiving_days": "AVG(store_receiving_hours) / 24",
+    "avg_supplier_days": "AVG(supplier_hours) / 24",
+    "avg_transit_days": "AVG(transit_hours) / 24",
+    "completed_orders": "COUNT(CASE WHEN is_complete THEN 1 END)",
+    "completion_pct": "MEASURE(completed_orders) / NULLIF(MEASURE(orders), 0)",
+    "end_to_end_days": "MEASURE(inbound_cycle_days) + MEASURE(outbound_cycle_days)",
+    "inbound_cycle_days": "AVG(CASE WHEN process = 'INBOUND' THEN cycle_hours END) / 24",
+    "orders": "COUNT(1)",
+    "outbound_cycle_days": "AVG(CASE WHEN process = 'OUTBOUND' THEN cycle_hours END) / 24",
+    "p90_cycle_days": "PERCENTILE_APPROX(cycle_hours, 0.9) / 24",
+    "p90_dc_processing_days": "PERCENTILE_APPROX(dc_processing_hours, 0.9) / 24",
+    "p90_end_to_end_days": "MEASURE(p90_inbound_cycle_days) + MEASURE(p90_outbound_cycle_days)",
+    "p90_inbound_cycle_days": "PERCENTILE_APPROX(CASE WHEN process = 'INBOUND' THEN cycle_hours END, 0.9) / 24",
+    "p90_outbound_cycle_days": "PERCENTILE_APPROX(CASE WHEN process = 'OUTBOUND' THEN cycle_hours END, 0.9) / 24",
+    "p90_supplier_days": "PERCENTILE_APPROX(supplier_hours, 0.9) / 24",
+    "p90_transit_days": "PERCENTILE_APPROX(transit_hours, 0.9) / 24"
+  },
+  "scm_dc_capacity_metrics": {
+    "avg_pallet_positions": "AVG(pallet_positions)",
+    "capacity_days": "SUM(capacity_days)",
+    "capacity_units": "SUM(capacity_units)",
+    "capacity_utilisation_pct": "MEASURE(units_handled) / NULLIF(MEASURE(capacity_units), 0)",
+    "capacity_utilisation_target": "MAX(0.85)",
+    "days_over_100": "COALESCE(SUM(over_100_day), 0)",
+    "days_over_90": "COALESCE(SUM(over_90_day), 0)",
+    "days_over_90_pct": "MEASURE(days_over_90) / NULLIF(MEASURE(capacity_days), 0)",
+    "days_over_90_target": "MAX(0.10)",
+    "inbound_units": "SUM(inbound_units)",
+    "outbound_units": "SUM(outbound_units)",
+    "peak_utilisation_pct": "MAX(units_handled / NULLIF(capacity_units, 0))",
+    "units_handled": "SUM(units_handled)"
+  },
   "scm_dc_stock_metrics": {
     "dc_avg_daily_outflow": "MEASURE(dc_outflow_units) / NULLIF(MEASURE(dc_days), 0)",
     "dc_avg_daily_outflow_py": "MEASURE(dc_outflow_units_py) / NULLIF(MEASURE(dc_days_py), 0)",
@@ -1107,6 +1148,13 @@
     "step_over_sla_pct": "SUM(over_sla_events) / NULLIF(SUM(timed_events), 0)",
     "timed_events": "SUM(timed_events)"
   },
+  "scm_online_cost_metrics": {
+    "dc_online_orders": "SUM(online_orders)",
+    "est_online_units": "SUM(est_online_units)",
+    "online_cost_per_order": "MEASURE(online_pick_pack_cost) / NULLIF(MEASURE(dc_online_orders), 0)",
+    "online_pick_pack_cost": "SUM(est_pick_pack_cost)",
+    "online_units_per_order": "MEASURE(est_online_units) / NULLIF(MEASURE(dc_online_orders), 0)"
+  },
   "scm_outbound_metrics": {
     "arrived_dos": "SUM(arrived_dos)",
     "arrived_dos_py": "SUM(arrived_dos_py)",
@@ -1208,6 +1256,30 @@
     "target_output_qty_py": "SUM(target_output_qty_py)",
     "target_qty": "SUM(target_qty_day)",
     "target_qty_py": "SUM(target_qty_day_py)"
+  },
+  "scm_replenishment_metrics": {
+    "replenishment_fill_pct": "MEASURE(replenishment_shipped_units) / NULLIF(MEASURE(replenishment_ordered_units), 0)",
+    "replenishment_ordered_units": "SUM(ordered_units)",
+    "replenishment_shipped_units": "SUM(shipped_units)"
+  },
+  "scm_truck_metrics": {
+    "avg_trip_fill_pct": "SUM(fill_rate_sum) / NULLIF(MEASURE(trips), 0)",
+    "capacity_m3": "SUM(capacity_m3)",
+    "capacity_units": "SUM(capacity_units)",
+    "distance_km": "SUM(distance_km)",
+    "fill_rate_m3_pct": "MEASURE(loaded_m3) / NULLIF(MEASURE(capacity_m3), 0)",
+    "fill_rate_target": "MAX(0.80)",
+    "fill_rate_units_pct": "MEASURE(loaded_units) / NULLIF(MEASURE(capacity_units), 0)",
+    "km_per_trip": "MEASURE(distance_km) / NULLIF(MEASURE(trips), 0)",
+    "loaded_m3": "SUM(loaded_m3)",
+    "loaded_units": "SUM(loaded_units)",
+    "stops": "SUM(stops)",
+    "stops_per_trip": "MEASURE(stops) / NULLIF(MEASURE(trips), 0)",
+    "trips": "SUM(trips)",
+    "under_60_trips": "COALESCE(SUM(under_60_trips), 0)",
+    "under_60_trips_pct": "MEASURE(under_60_trips) / NULLIF(MEASURE(trips), 0)",
+    "under_60_trips_target": "MAX(0.10)",
+    "units_per_km": "MEASURE(loaded_units) / NULLIF(MEASURE(distance_km), 0)"
   },
   "store_ops_headcount_metrics": {
     "headcount": "MEASURE(headcount_months) / NULLIF(MEASURE(months_in_period), 0)",

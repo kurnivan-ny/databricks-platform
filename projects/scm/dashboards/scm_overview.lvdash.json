@@ -56,6 +56,46 @@
       "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.scm_dc_stock_metrics"
     },
     {
+      "name": "trk",
+      "displayName": "Truck trip metrics (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.scm_truck_metrics"
+    },
+    {
+      "name": "trk_all",
+      "displayName": "Truck trip metrics, all months (trends)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.scm_truck_metrics"
+    },
+    {
+      "name": "cap",
+      "displayName": "DC capacity metrics (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.scm_dc_capacity_metrics"
+    },
+    {
+      "name": "cap_all",
+      "displayName": "DC capacity metrics, all months (trends)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.scm_dc_capacity_metrics"
+    },
+    {
+      "name": "onl",
+      "displayName": "Online cost metrics (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.scm_online_cost_metrics"
+    },
+    {
+      "name": "onl_all",
+      "displayName": "Online cost metrics, all months (trends)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.scm_online_cost_metrics"
+    },
+    {
+      "name": "cyc",
+      "displayName": "Order cycle time metrics (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.scm_cycle_time_metrics"
+    },
+    {
+      "name": "cyc_all",
+      "displayName": "Order cycle time metrics, all months (trends)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.scm_cycle_time_metrics"
+    },
+    {
       "name": "scorecard_dc",
       "displayName": "DC scorecard",
       "queryLines": [
@@ -468,6 +508,222 @@
         "FROM per_dc AS p\n",
         "LEFT JOIN on_hand AS h ON h.dc_name = p.dc_name\n",
         "ORDER BY p.dc_issued_units DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "dc",
+          "keyword": "dc",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "scorecard_truck",
+      "displayName": "Truck scorecard",
+      "queryLines": [
+        "SELECT\n",
+        "  dc_name,\n",
+        "  transporter_name,\n",
+        "  vehicle_type,\n",
+        "  MEASURE(trips) AS trips,\n",
+        "  MEASURE(stops_per_trip) AS stops_per_trip,\n",
+        "  MEASURE(km_per_trip) AS km_per_trip,\n",
+        "  MEASURE(units_per_km) AS units_per_km,\n",
+        "  MEASURE(fill_rate_units_pct) AS fill_rate_units_pct,\n",
+        "  MEASURE(fill_rate_m3_pct) AS fill_rate_m3_pct,\n",
+        "  MEASURE(under_60_trips_pct) AS under_60_trips_pct\n",
+        "FROM scm_truck_metrics\n",
+        "WHERE month BETWEEN :period.min AND :period.max\n",
+        "  AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "  AND (size(:dc) = 0 OR array_contains(:dc, dc_name))\n",
+        "GROUP BY dc_name, transporter_name, vehicle_type\n",
+        "ORDER BY trips DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "dc",
+          "keyword": "dc",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "scorecard_cycle",
+      "displayName": "Order cycle time scorecard",
+      "queryLines": [
+        "SELECT\n",
+        "  dc_name,\n",
+        "  MEASURE(orders) AS orders,\n",
+        "  MEASURE(completion_pct) AS completion_pct,\n",
+        "  MEASURE(inbound_cycle_days) AS inbound_cycle_days,\n",
+        "  MEASURE(p90_inbound_cycle_days) AS p90_inbound_cycle_days,\n",
+        "  MEASURE(outbound_cycle_days) AS outbound_cycle_days,\n",
+        "  MEASURE(p90_outbound_cycle_days) AS p90_outbound_cycle_days,\n",
+        "  MEASURE(end_to_end_days) AS end_to_end_days\n",
+        "FROM scm_cycle_time_metrics\n",
+        "WHERE month BETWEEN :period.min AND :period.max\n",
+        "  AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "  AND (size(:dc) = 0 OR array_contains(:dc, dc_name))\n",
+        "GROUP BY dc_name\n",
+        "ORDER BY orders DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "dc",
+          "keyword": "dc",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "scorecard_capacity",
+      "displayName": "DC capacity and online cost scorecard",
+      "queryLines": [
+        "WITH cap AS (\n",
+        "  SELECT\n",
+        "    dc_name,\n",
+        "    MEASURE(units_handled) AS units_handled,\n",
+        "    MEASURE(capacity_utilisation_pct) AS capacity_utilisation_pct,\n",
+        "    MEASURE(peak_utilisation_pct) AS peak_utilisation_pct,\n",
+        "    MEASURE(days_over_90) AS days_over_90,\n",
+        "    MEASURE(days_over_100) AS days_over_100\n",
+        "  FROM scm_dc_capacity_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "    AND (size(:dc) = 0 OR array_contains(:dc, dc_name))\n",
+        "  GROUP BY dc_name\n",
+        "),\n",
+        "onl AS (\n",
+        "  SELECT\n",
+        "    dc_name,\n",
+        "    MEASURE(dc_online_orders) AS dc_online_orders,\n",
+        "    MEASURE(online_cost_per_order) AS online_cost_per_order\n",
+        "  FROM scm_online_cost_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "    AND (size(:dc) = 0 OR array_contains(:dc, dc_name))\n",
+        "  GROUP BY dc_name\n",
+        ")\n",
+        "SELECT\n",
+        "  c.dc_name,\n",
+        "  c.units_handled,\n",
+        "  c.capacity_utilisation_pct,\n",
+        "  c.peak_utilisation_pct,\n",
+        "  c.days_over_90,\n",
+        "  c.days_over_100,\n",
+        "  o.dc_online_orders,\n",
+        "  o.online_cost_per_order\n",
+        "FROM cap AS c\n",
+        "LEFT JOIN onl AS o ON o.dc_name = c.dc_name\n",
+        "ORDER BY c.units_handled DESC"
       ],
       "parameters": [
         {
@@ -6176,6 +6432,2462 @@
       ]
     },
     {
+      "name": "transport",
+      "displayName": "Transport & capacity",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "transport_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Transport and DC capacity\n",
+                "\n",
+                "Are the trucks full, and do the DCs have room? Truck fill compares what was loaded with the vehicle capacity; DC utilisation compares the units handled a day with the DC's daily capacity. Targets are placeholders. Online pick and pack cost per order is an estimate (no courier cost in the data).\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "transport_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_freshness",
+                  "fields": [
+                    {
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
+                    {
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{refreshed_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Daily 06:40 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_truck_fill",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "trk",
+                  "fields": [
+                    {
+                      "name": "fill_rate_units_pct",
+                      "expression": "MEASURE(`fill_rate_units_pct`)"
+                    },
+                    {
+                      "name": "fill_rate_target",
+                      "expression": "MEASURE(`fill_rate_target`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "fill_rate_units_pct",
+                  "displayName": "Truck fill rate",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "fill_rate_target",
+                  "displayName": "Target",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Truck fill rate",
+                "showDescription": true,
+                "description": "Loaded ÷ capacity units"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_trip_fill",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "trk",
+                  "fields": [
+                    {
+                      "name": "avg_trip_fill_pct",
+                      "expression": "MEASURE(`avg_trip_fill_pct`)"
+                    },
+                    {
+                      "name": "fill_rate_units_pct",
+                      "expression": "MEASURE(`fill_rate_units_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg_trip_fill_pct",
+                  "displayName": "Average trip fill",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "fill_rate_units_pct",
+                  "displayName": "Load-weighted",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Average trip fill",
+                "showDescription": true,
+                "description": "Each trip counts once"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_under_60",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "trk",
+                  "fields": [
+                    {
+                      "name": "under_60_trips_pct",
+                      "expression": "MEASURE(`under_60_trips_pct`)"
+                    },
+                    {
+                      "name": "under_60_trips_target",
+                      "expression": "MEASURE(`under_60_trips_target`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "under_60_trips_pct",
+                  "displayName": "Trips under 60% full",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "under_60_trips_target",
+                  "displayName": "Target",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Trips under 60% full",
+                "showDescription": true,
+                "description": "Share of trips"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_dc_utilisation",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cap",
+                  "fields": [
+                    {
+                      "name": "capacity_utilisation_pct",
+                      "expression": "MEASURE(`capacity_utilisation_pct`)"
+                    },
+                    {
+                      "name": "capacity_utilisation_target",
+                      "expression": "MEASURE(`capacity_utilisation_target`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "capacity_utilisation_pct",
+                  "displayName": "DC capacity use",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "capacity_utilisation_target",
+                  "displayName": "Target",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "DC capacity use",
+                "showDescription": true,
+                "description": "Units handled ÷ daily capacity"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_days_over_90",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cap",
+                  "fields": [
+                    {
+                      "name": "days_over_90_pct",
+                      "expression": "MEASURE(`days_over_90_pct`)"
+                    },
+                    {
+                      "name": "days_over_90_target",
+                      "expression": "MEASURE(`days_over_90_target`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "days_over_90_pct",
+                  "displayName": "Days over 90% of capacity",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "days_over_90_target",
+                  "displayName": "Target",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Days over 90% of capacity",
+                "showDescription": true,
+                "description": "Share of working days"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_truck_fill_m3",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "trk",
+                  "fields": [
+                    {
+                      "name": "fill_rate_m3_pct",
+                      "expression": "MEASURE(`fill_rate_m3_pct`)"
+                    },
+                    {
+                      "name": "fill_rate_target",
+                      "expression": "MEASURE(`fill_rate_target`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "fill_rate_m3_pct",
+                  "displayName": "Truck fill rate (m³)",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "fill_rate_target",
+                  "displayName": "Target",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Truck fill rate (m³)",
+                "showDescription": true,
+                "description": "Loaded ÷ capacity volume"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "truck_fill_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "trk_all",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "fill_rate_units_pct",
+                      "expression": "MEASURE(`fill_rate_units_pct`)"
+                    },
+                    {
+                      "name": "fill_rate_m3_pct",
+                      "expression": "MEASURE(`fill_rate_m3_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "fill_rate_units_pct",
+                      "displayName": "Fill rate (units)"
+                    },
+                    {
+                      "fieldName": "fill_rate_m3_pct",
+                      "displayName": "Fill rate (m3)"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Truck fill rate by month",
+                "showDescription": true,
+                "description": "All months · blue: units, grey: volume"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "capacity_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cap_all",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "capacity_utilisation_pct",
+                      "expression": "MEASURE(`capacity_utilisation_pct`)"
+                    },
+                    {
+                      "name": "peak_utilisation_pct",
+                      "expression": "MEASURE(`peak_utilisation_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "capacity_utilisation_pct",
+                      "displayName": "Average day"
+                    },
+                    {
+                      "fieldName": "peak_utilisation_pct",
+                      "displayName": "Peak day"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "DC capacity use by month",
+                "showDescription": true,
+                "description": "All months · blue: average working day, grey: busiest day"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "fill_by_vehicle",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "trk",
+                  "fields": [
+                    {
+                      "name": "vehicle_type",
+                      "expression": "`vehicle_type`"
+                    },
+                    {
+                      "name": "fill_rate_units_pct",
+                      "expression": "MEASURE(`fill_rate_units_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "fill_rate_units_pct",
+                  "displayName": "Fill rate",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "vehicle_type",
+                  "displayName": "Vehicle type",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Truck fill rate by vehicle type",
+                "showDescription": true,
+                "description": "Loaded ÷ capacity units · highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "fill_by_transporter",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "trk",
+                  "fields": [
+                    {
+                      "name": "transporter_name",
+                      "expression": "`transporter_name`"
+                    },
+                    {
+                      "name": "fill_rate_units_pct",
+                      "expression": "MEASURE(`fill_rate_units_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "fill_rate_units_pct",
+                  "displayName": "Fill rate",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "transporter_name",
+                  "displayName": "Transporter",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Truck fill rate by transporter",
+                "showDescription": true,
+                "description": "Loaded ÷ capacity units · highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "utilisation_by_dc",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cap",
+                  "fields": [
+                    {
+                      "name": "dc_name",
+                      "expression": "`dc_name`"
+                    },
+                    {
+                      "name": "capacity_utilisation_pct",
+                      "expression": "MEASURE(`capacity_utilisation_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "capacity_utilisation_pct",
+                  "displayName": "Capacity use",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "dc_name",
+                  "displayName": "DC",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "DC capacity use by DC",
+                "showDescription": true,
+                "description": "Units handled ÷ daily capacity"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "online_cost_by_dc",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "onl",
+                  "fields": [
+                    {
+                      "name": "dc_name",
+                      "expression": "`dc_name`"
+                    },
+                    {
+                      "name": "online_cost_per_order",
+                      "expression": "MEASURE(`online_cost_per_order`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "online_cost_per_order",
+                  "displayName": "Cost per order",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "dc_name",
+                  "displayName": "DC",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#00A972"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Online pick and pack cost per order",
+                "showDescription": true,
+                "description": "Estimate · labour only · needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 18,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "truck_scorecard",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "scorecard_truck",
+                  "fields": [
+                    {
+                      "name": "dc_name",
+                      "expression": "`dc_name`"
+                    },
+                    {
+                      "name": "transporter_name",
+                      "expression": "`transporter_name`"
+                    },
+                    {
+                      "name": "vehicle_type",
+                      "expression": "`vehicle_type`"
+                    },
+                    {
+                      "name": "trips",
+                      "expression": "`trips`"
+                    },
+                    {
+                      "name": "stops_per_trip",
+                      "expression": "`stops_per_trip`"
+                    },
+                    {
+                      "name": "km_per_trip",
+                      "expression": "`km_per_trip`"
+                    },
+                    {
+                      "name": "units_per_km",
+                      "expression": "`units_per_km`"
+                    },
+                    {
+                      "name": "fill_rate_units_pct",
+                      "expression": "`fill_rate_units_pct`"
+                    },
+                    {
+                      "name": "fill_rate_m3_pct",
+                      "expression": "`fill_rate_m3_pct`"
+                    },
+                    {
+                      "name": "under_60_trips_pct",
+                      "expression": "`under_60_trips_pct`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "dc_name",
+                    "displayName": "DC"
+                  },
+                  {
+                    "fieldName": "transporter_name",
+                    "displayName": "Transporter"
+                  },
+                  {
+                    "fieldName": "vehicle_type",
+                    "displayName": "Vehicle"
+                  },
+                  {
+                    "fieldName": "trips",
+                    "displayName": "Trips",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "stops_per_trip",
+                    "displayName": "Stops per trip",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "km_per_trip",
+                    "displayName": "Km per trip",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "units_per_km",
+                    "displayName": "Units per km",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 2
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "fill_rate_units_pct",
+                    "displayName": "Fill (units)",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "fill_rate_m3_pct",
+                    "displayName": "Fill (m3)",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "under_60_trips_pct",
+                    "displayName": "Under 60%",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Truck scorecard",
+                "showDescription": true,
+                "description": "Filtered months · by DC, transporter and vehicle type"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 24,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "capacity_scorecard",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "scorecard_capacity",
+                  "fields": [
+                    {
+                      "name": "dc_name",
+                      "expression": "`dc_name`"
+                    },
+                    {
+                      "name": "units_handled",
+                      "expression": "`units_handled`"
+                    },
+                    {
+                      "name": "capacity_utilisation_pct",
+                      "expression": "`capacity_utilisation_pct`"
+                    },
+                    {
+                      "name": "peak_utilisation_pct",
+                      "expression": "`peak_utilisation_pct`"
+                    },
+                    {
+                      "name": "days_over_90",
+                      "expression": "`days_over_90`"
+                    },
+                    {
+                      "name": "days_over_100",
+                      "expression": "`days_over_100`"
+                    },
+                    {
+                      "name": "dc_online_orders",
+                      "expression": "`dc_online_orders`"
+                    },
+                    {
+                      "name": "online_cost_per_order",
+                      "expression": "`online_cost_per_order`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "dc_name",
+                    "displayName": "DC"
+                  },
+                  {
+                    "fieldName": "units_handled",
+                    "displayName": "Units handled",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "capacity_utilisation_pct",
+                    "displayName": "Capacity use",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "peak_utilisation_pct",
+                    "displayName": "Peak day",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "days_over_90",
+                    "displayName": "Days over 90%",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "days_over_100",
+                    "displayName": "Days over 100%",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "dc_online_orders",
+                    "displayName": "Online orders from DC",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "online_cost_per_order",
+                    "displayName": "Online cost per order",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "DC capacity and online cost",
+                "showDescription": true,
+                "description": "Filtered months · cost per order is an estimate and needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 30,
+            "width": 12,
+            "height": 5
+          }
+        }
+      ]
+    },
+    {
+      "name": "cycle_time",
+      "displayName": "Cycle time",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "cycle_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Order cycle time\n",
+                "\n",
+                "How many days from a purchase order to goods in the store? Cards show the average and, as the comparison value, the P90 (9 in 10 orders are done within it). End to end = inbound (PO created to received at the DC) plus outbound (store order to received at the store); completed orders only. Region does not apply: purchase orders have no store.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "cycle_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_freshness",
+                  "fields": [
+                    {
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
+                    {
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{refreshed_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Daily 06:40 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_end_to_end",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cyc",
+                  "fields": [
+                    {
+                      "name": "end_to_end_days",
+                      "expression": "MEASURE(`end_to_end_days`)"
+                    },
+                    {
+                      "name": "p90_end_to_end_days",
+                      "expression": "MEASURE(`p90_end_to_end_days`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "end_to_end_days",
+                  "displayName": "End-to-end cycle time",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "p90_end_to_end_days",
+                  "displayName": "P90",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "End-to-end cycle time",
+                "showDescription": true,
+                "description": "Days, inbound + outbound"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_inbound_cycle",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cyc",
+                  "fields": [
+                    {
+                      "name": "inbound_cycle_days",
+                      "expression": "MEASURE(`inbound_cycle_days`)"
+                    },
+                    {
+                      "name": "p90_inbound_cycle_days",
+                      "expression": "MEASURE(`p90_inbound_cycle_days`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "inbound_cycle_days",
+                  "displayName": "Inbound cycle time",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "p90_inbound_cycle_days",
+                  "displayName": "P90",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Inbound cycle time",
+                "showDescription": true,
+                "description": "Days, PO created to DC receipt"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_outbound_cycle",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cyc",
+                  "fields": [
+                    {
+                      "name": "outbound_cycle_days",
+                      "expression": "MEASURE(`outbound_cycle_days`)"
+                    },
+                    {
+                      "name": "p90_outbound_cycle_days",
+                      "expression": "MEASURE(`p90_outbound_cycle_days`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "outbound_cycle_days",
+                  "displayName": "Outbound cycle time",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "p90_outbound_cycle_days",
+                  "displayName": "P90",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Outbound cycle time",
+                "showDescription": true,
+                "description": "Days, store order to store receipt"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_supplier_stage",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cyc",
+                  "fields": [
+                    {
+                      "name": "avg_supplier_days",
+                      "expression": "MEASURE(`avg_supplier_days`)"
+                    },
+                    {
+                      "name": "p90_supplier_days",
+                      "expression": "MEASURE(`p90_supplier_days`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg_supplier_days",
+                  "displayName": "Supplier stage",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "p90_supplier_days",
+                  "displayName": "P90",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Supplier stage",
+                "showDescription": true,
+                "description": "Days, PO created to arrival at DC"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_dc_stage",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cyc",
+                  "fields": [
+                    {
+                      "name": "avg_dc_processing_days",
+                      "expression": "MEASURE(`avg_dc_processing_days`)"
+                    },
+                    {
+                      "name": "p90_dc_processing_days",
+                      "expression": "MEASURE(`p90_dc_processing_days`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg_dc_processing_days",
+                  "displayName": "DC processing stage",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "p90_dc_processing_days",
+                  "displayName": "P90",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "DC processing stage",
+                "showDescription": true,
+                "description": "Days, store order to goods issue"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_transit_stage",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cyc",
+                  "fields": [
+                    {
+                      "name": "avg_transit_days",
+                      "expression": "MEASURE(`avg_transit_days`)"
+                    },
+                    {
+                      "name": "p90_transit_days",
+                      "expression": "MEASURE(`p90_transit_days`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg_transit_days",
+                  "displayName": "Transit stage",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "p90_transit_days",
+                  "displayName": "P90",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Transit stage",
+                "showDescription": true,
+                "description": "Days, goods issue to store arrival"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "cycle_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cyc_all",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "end_to_end_days",
+                      "expression": "MEASURE(`end_to_end_days`)"
+                    },
+                    {
+                      "name": "p90_end_to_end_days",
+                      "expression": "MEASURE(`p90_end_to_end_days`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "end_to_end_days",
+                      "displayName": "End to end"
+                    },
+                    {
+                      "fieldName": "p90_end_to_end_days",
+                      "displayName": "End to end P90"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "End-to-end cycle time by month",
+                "showDescription": true,
+                "description": "All months · days · blue: average, grey: P90 (upper bound)"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "cycle_process_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cyc_all",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "inbound_cycle_days",
+                      "expression": "MEASURE(`inbound_cycle_days`)"
+                    },
+                    {
+                      "name": "outbound_cycle_days",
+                      "expression": "MEASURE(`outbound_cycle_days`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "inbound_cycle_days",
+                      "displayName": "Inbound"
+                    },
+                    {
+                      "fieldName": "outbound_cycle_days",
+                      "displayName": "Outbound"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Inbound and outbound cycle time by month",
+                "showDescription": true,
+                "description": "All months · days · blue: inbound, grey: outbound"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "inbound_cycle_by_dc",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cyc",
+                  "fields": [
+                    {
+                      "name": "dc_name",
+                      "expression": "`dc_name`"
+                    },
+                    {
+                      "name": "inbound_cycle_days",
+                      "expression": "MEASURE(`inbound_cycle_days`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "inbound_cycle_days",
+                  "displayName": "Inbound cycle time",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "dc_name",
+                  "displayName": "DC",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Inbound cycle time by DC",
+                "showDescription": true,
+                "description": "Days, PO created to goods receipt · longest first"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "outbound_cycle_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cyc",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "outbound_cycle_days",
+                      "expression": "MEASURE(`outbound_cycle_days`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "outbound_cycle_days",
+                  "displayName": "Outbound cycle time",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Outbound cycle time by store",
+                "showDescription": true,
+                "description": "Days, store order to store receipt · longest first"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "cycle_scorecard",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "scorecard_cycle",
+                  "fields": [
+                    {
+                      "name": "dc_name",
+                      "expression": "`dc_name`"
+                    },
+                    {
+                      "name": "orders",
+                      "expression": "`orders`"
+                    },
+                    {
+                      "name": "completion_pct",
+                      "expression": "`completion_pct`"
+                    },
+                    {
+                      "name": "inbound_cycle_days",
+                      "expression": "`inbound_cycle_days`"
+                    },
+                    {
+                      "name": "p90_inbound_cycle_days",
+                      "expression": "`p90_inbound_cycle_days`"
+                    },
+                    {
+                      "name": "outbound_cycle_days",
+                      "expression": "`outbound_cycle_days`"
+                    },
+                    {
+                      "name": "p90_outbound_cycle_days",
+                      "expression": "`p90_outbound_cycle_days`"
+                    },
+                    {
+                      "name": "end_to_end_days",
+                      "expression": "`end_to_end_days`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "dc_name",
+                    "displayName": "DC"
+                  },
+                  {
+                    "fieldName": "orders",
+                    "displayName": "Orders",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "completion_pct",
+                    "displayName": "Completed",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "inbound_cycle_days",
+                    "displayName": "Inbound days",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "p90_inbound_cycle_days",
+                    "displayName": "Inbound P90",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "outbound_cycle_days",
+                    "displayName": "Outbound days",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "p90_outbound_cycle_days",
+                    "displayName": "Outbound P90",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "end_to_end_days",
+                    "displayName": "End to end days",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Order cycle time by DC",
+                "showDescription": true,
+                "description": "Filtered months · days · completed orders"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 12,
+            "height": 5
+          }
+        }
+      ]
+    },
+    {
       "name": "about",
       "displayName": "About",
       "pageType": "PAGE_TYPE_CANVAS",
@@ -6397,6 +9109,28 @@
         },
         {
           "widget": {
+            "name": "about_kpis_transport",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### KPI definitions: transport, capacity and cycle time\n",
+                "\n",
+                "- **Truck fill rate:** loaded ÷ capacity, in units or in m³, summed over the trips. **Average trip fill** gives each trip the same weight. **Trips under 60 %:** trips with a fill rate below 60 % ÷ trips.\n",
+                "- **Stops per trip, km per trip, units per km:** stops ÷ trips, round-trip distance ÷ trips, loaded units ÷ distance.\n",
+                "- **DC capacity use:** units handled (received plus shipped, from the DC labour log, online orders included) ÷ the daily capacity of the month, over working days. **Days over 90 %** counts days above 90 % of capacity.\n",
+                "- **Order cycle time:** days from the first to the last step of a completed order. Inbound = PO created to goods receipt at the DC; outbound = store order to store goods receipt. **End to end** = inbound average + outbound average (orders are not linked one to one). **P90** = 9 in 10 orders are done within it; the end-to-end P90 is the sum of the two, an upper bound.\n",
+                "- **Online cost per order (estimate):** online orders shipped from a DC × units per online order × the DC's outbound labour cost per unit, ÷ orders. Picking and packing labour only; there is no courier or packaging cost in the data.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 13,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
             "name": "about_lineage",
             "multilineTextboxSpec": {
               "lines": [
@@ -6408,7 +9142,7 @@
           },
           "position": {
             "x": 0,
-            "y": 13,
+            "y": 19,
             "width": 12,
             "height": 2
           }
@@ -6428,7 +9162,7 @@
           },
           "position": {
             "x": 0,
-            "y": 15,
+            "y": 21,
             "width": 12,
             "height": 2
           }
@@ -6500,6 +9234,58 @@
                 "name": "filter_month_dcs",
                 "query": {
                   "datasetName": "dcs",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_trk",
+                "query": {
+                  "datasetName": "trk",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_cap",
+                "query": {
+                  "datasetName": "cap",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_onl",
+                "query": {
+                  "datasetName": "onl",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_cyc",
+                "query": {
+                  "datasetName": "cyc",
                   "fields": [
                     {
                       "name": "month",
@@ -6586,6 +9372,45 @@
                   ],
                   "disaggregated": false
                 }
+              },
+              {
+                "name": "filter_month_scorecard_truck",
+                "query": {
+                  "datasetName": "scorecard_truck",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_scorecard_cycle",
+                "query": {
+                  "datasetName": "scorecard_cycle",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_scorecard_capacity",
+                "query": {
+                  "datasetName": "scorecard_capacity",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
               }
             ],
             "spec": {
@@ -6619,6 +9444,26 @@
                     "queryName": "filter_month_dcs"
                   },
                   {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_trk"
+                  },
+                  {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_cap"
+                  },
+                  {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_onl"
+                  },
+                  {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_cyc"
+                  },
+                  {
                     "parameterName": "period",
                     "queryName": "filter_month_scorecard_dc"
                   },
@@ -6641,6 +9486,18 @@
                   {
                     "parameterName": "period",
                     "queryName": "filter_month_scorecard_dc_stock"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_truck"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_cycle"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_capacity"
                   }
                 ]
               },
@@ -6923,6 +9780,110 @@
                 }
               },
               {
+                "name": "filter_dc_trk",
+                "query": {
+                  "datasetName": "trk",
+                  "fields": [
+                    {
+                      "name": "dc_name",
+                      "expression": "`dc_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_dc_trk_all",
+                "query": {
+                  "datasetName": "trk_all",
+                  "fields": [
+                    {
+                      "name": "dc_name",
+                      "expression": "`dc_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_dc_cap",
+                "query": {
+                  "datasetName": "cap",
+                  "fields": [
+                    {
+                      "name": "dc_name",
+                      "expression": "`dc_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_dc_cap_all",
+                "query": {
+                  "datasetName": "cap_all",
+                  "fields": [
+                    {
+                      "name": "dc_name",
+                      "expression": "`dc_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_dc_onl",
+                "query": {
+                  "datasetName": "onl",
+                  "fields": [
+                    {
+                      "name": "dc_name",
+                      "expression": "`dc_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_dc_onl_all",
+                "query": {
+                  "datasetName": "onl_all",
+                  "fields": [
+                    {
+                      "name": "dc_name",
+                      "expression": "`dc_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_dc_cyc",
+                "query": {
+                  "datasetName": "cyc",
+                  "fields": [
+                    {
+                      "name": "dc_name",
+                      "expression": "`dc_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_dc_cyc_all",
+                "query": {
+                  "datasetName": "cyc_all",
+                  "fields": [
+                    {
+                      "name": "dc_name",
+                      "expression": "`dc_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_dc_scorecard_dc",
                 "query": {
                   "datasetName": "scorecard_dc",
@@ -6999,6 +9960,45 @@
                   ],
                   "disaggregated": false
                 }
+              },
+              {
+                "name": "filter_dc_scorecard_truck",
+                "query": {
+                  "datasetName": "scorecard_truck",
+                  "parameters": [
+                    {
+                      "name": "dc",
+                      "keyword": "dc"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_dc_scorecard_cycle",
+                "query": {
+                  "datasetName": "scorecard_cycle",
+                  "parameters": [
+                    {
+                      "name": "dc",
+                      "keyword": "dc"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_dc_scorecard_capacity",
+                "query": {
+                  "datasetName": "scorecard_capacity",
+                  "parameters": [
+                    {
+                      "name": "dc",
+                      "keyword": "dc"
+                    }
+                  ],
+                  "disaggregated": false
+                }
               }
             ],
             "spec": {
@@ -7052,6 +10052,46 @@
                     "queryName": "filter_dc_dcs_current"
                   },
                   {
+                    "fieldName": "dc_name",
+                    "displayName": "DC",
+                    "queryName": "filter_dc_trk"
+                  },
+                  {
+                    "fieldName": "dc_name",
+                    "displayName": "DC",
+                    "queryName": "filter_dc_trk_all"
+                  },
+                  {
+                    "fieldName": "dc_name",
+                    "displayName": "DC",
+                    "queryName": "filter_dc_cap"
+                  },
+                  {
+                    "fieldName": "dc_name",
+                    "displayName": "DC",
+                    "queryName": "filter_dc_cap_all"
+                  },
+                  {
+                    "fieldName": "dc_name",
+                    "displayName": "DC",
+                    "queryName": "filter_dc_onl"
+                  },
+                  {
+                    "fieldName": "dc_name",
+                    "displayName": "DC",
+                    "queryName": "filter_dc_onl_all"
+                  },
+                  {
+                    "fieldName": "dc_name",
+                    "displayName": "DC",
+                    "queryName": "filter_dc_cyc"
+                  },
+                  {
+                    "fieldName": "dc_name",
+                    "displayName": "DC",
+                    "queryName": "filter_dc_cyc_all"
+                  },
+                  {
                     "parameterName": "dc",
                     "queryName": "filter_dc_scorecard_dc"
                   },
@@ -7074,6 +10114,18 @@
                   {
                     "parameterName": "dc",
                     "queryName": "filter_dc_scorecard_dc_stock"
+                  },
+                  {
+                    "parameterName": "dc",
+                    "queryName": "filter_dc_scorecard_truck"
+                  },
+                  {
+                    "parameterName": "dc",
+                    "queryName": "filter_dc_scorecard_cycle"
+                  },
+                  {
+                    "parameterName": "dc",
+                    "queryName": "filter_dc_scorecard_capacity"
                   }
                 ]
               },
@@ -7160,6 +10212,58 @@
                 }
               },
               {
+                "name": "filter_month_status_trk",
+                "query": {
+                  "datasetName": "trk",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_cap",
+                "query": {
+                  "datasetName": "cap",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_onl",
+                "query": {
+                  "datasetName": "onl",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_cyc",
+                "query": {
+                  "datasetName": "cyc",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_month_status_scorecard_dc",
                 "query": {
                   "datasetName": "scorecard_dc",
@@ -7210,6 +10314,45 @@
                   ],
                   "disaggregated": false
                 }
+              },
+              {
+                "name": "filter_month_status_scorecard_truck",
+                "query": {
+                  "datasetName": "scorecard_truck",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_scorecard_cycle",
+                "query": {
+                  "datasetName": "scorecard_cycle",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_scorecard_capacity",
+                "query": {
+                  "datasetName": "scorecard_capacity",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
               }
             ],
             "spec": {
@@ -7243,6 +10386,26 @@
                     "queryName": "filter_month_status_dcs"
                   },
                   {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_trk"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_cap"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_onl"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_cyc"
+                  },
+                  {
                     "parameterName": "month_status",
                     "queryName": "filter_month_status_scorecard_dc"
                   },
@@ -7257,6 +10420,18 @@
                   {
                     "parameterName": "month_status",
                     "queryName": "filter_month_status_scorecard_dc_stock"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_scorecard_truck"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_scorecard_cycle"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_scorecard_capacity"
                   }
                 ]
               },

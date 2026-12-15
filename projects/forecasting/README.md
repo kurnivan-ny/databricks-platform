@@ -79,6 +79,12 @@ Settings (horizon, retrain cadence, holdout, backtest, promotion margin) are in 
   **backtest** as of each of the last `backtest_weeks` (8) weeks, so accuracy shows at once
   (method `seasonal_naive`, run id `<run>-backtest`); model accuracy follows week by week.
   The model is not backtested: the champion was fitted on those weeks.
+* **Replenishment vs forecast (phase 13.6):** the accuracy table also holds, on `STORE` rows, the
+  units the DC shipped to the store for the category in the week
+  (`gold.fct_scm_replenishment_week`, read when the table exists, so scm must have run) next to the
+  store's `STORE` + `ONLINE` forecast. The measures `replenishment_accuracy` and
+  `replenishment_bias` compare them; product grain is not available. Weeks outside the scm
+  history stay empty, weeks inside it with no shipment count as 0.
 * Weeks with zero actual units count in the weighted error but have no percentage error
   (`mean_ape` skips them).
 

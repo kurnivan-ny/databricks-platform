@@ -26,6 +26,7 @@ from platform_common.quality import Check, expect_positive, expect_zero
 
 from forecasting import evaluation, features, model, registry, scoring, tables
 
+REPLENISHMENT_FACT = "fct_scm_replenishment_week"
 SALES_FACT = "fct_sales_product_day"
 LOSS_FACT = "fct_inventory_loss_day"
 PRODUCT_DIM = "dim_product"
@@ -75,6 +76,10 @@ class Names:
     @property
     def sales(self) -> str:
         return qualified_name(self.catalog, self.gold, SALES_FACT)
+
+    @property
+    def replenishment(self) -> str:
+        return qualified_name(self.catalog, self.gold, REPLENISHMENT_FACT)
 
     @property
     def loss(self) -> str:
@@ -282,12 +287,33 @@ def has_earlier_runs(spark: Any, names: Names, origin: pd.Timestamp) -> bool:
 # ----------------------------------------------------------------------------- evaluate
 
 
+def add_replenishment(spark: Any, names: Names, accuracy: pd.DataFrame) -> pd.DataFrame:
+    """Add the scm replenishment units (supply side) to the accuracy rows.
+
+    Reads gold.fct_scm_replenishment_week (weekly goods-issue units per store and category). The
+    scm project runs before this one; without the table (or without rows) the columns stay empty.
+    """
+    source = names.replenishment
+    if accuracy.empty or not spark.catalog.tableExists(source.replace("`", "")):
+        return accuracy
+    shipped = spark.sql(
+        f"SELECT store_id, category, week_start AS target_week, shipped_units FROM {source}"
+    ).toPandas()
+    if shipped.empty:
+        return accuracy
+    shipped["target_week"] = pd.to_datetime(shipped["target_week"])
+    return evaluation.add_replenishment(
+        accuracy, shipped, shipped["target_week"].min(), shipped["target_week"].max()
+    )
+
+
 def evaluate_step(spark: Any, names: Names) -> pd.DataFrame:
     """Rebuild the accuracy table: every closed target week against its as-of forecast."""
     forecasts = spark.sql(f"SELECT * FROM {names.table(tables.FORECAST)}").toPandas()
     for column in ("as_of_week", "target_week", "run_date"):
         forecasts[column] = pd.to_datetime(forecasts[column])
     result = evaluation.accuracy_rows(forecasts, read_series(spark, names))
+    result = add_replenishment(spark, names, result)
     tables.write_table(
         spark, tables.ACCURACY, result, names.catalog, names.schemas, full_replace=True
     )
@@ -406,5 +432,17 @@ def build_checks(names: Names) -> list[Check]:
             f"/ COUNT(*) FROM {acc}), 0)), 9)",
             expect_zero(),
             "service level in the metric view = share of series-weeks with actual <= forecast",
+        ),
+        Check(
+            "replenishment_matches_scm",
+            f"SELECT ROUND(ABS(COALESCE((SELECT SUM(replenished_units) FROM {acc} "
+            f"WHERE horizon_weeks = 1 AND channel = 'STORE'), 0) "
+            f"- COALESCE((SELECT SUM(r.shipped_units) FROM {names.replenishment} AS r "
+            f"JOIN (SELECT DISTINCT store_id, category, target_week FROM {acc} "
+            f"WHERE horizon_weeks = 1 AND channel = 'STORE') AS a "
+            f"ON a.store_id = r.store_id AND a.category = r.category "
+            f"AND a.target_week = r.week_start), 0)), 3)",
+            expect_zero(),
+            "replenishment units in the accuracy table = scm shipped units of the same weeks",
         ),
     ]

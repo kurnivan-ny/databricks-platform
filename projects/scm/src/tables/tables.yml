@@ -3,7 +3,9 @@
 # Write modes: merge (silver, on keys), replace (gold).
 #
 # Cross-project reads (declared, tested): core's shared dimensions in ${gold_schema}:
-# dim_store (current version, for region), dim_dc. Other domains are read only through gold
+# dim_store (current version, for region), dim_dc, dim_product (category) and, for the estimated
+# online fulfilment cost (phase 13.6), sales' fct_sales_store_day (units and receipts of the virtual
+# online store; sales deploys first). Other domains are read only through gold
 # dim_* / fct_* (docs/data-contracts.md). The job runs after core and inventory (06:40 UTC):
 # the SCM metric view scm_dc_stock_metrics reads inventory's fct_inventory_dc_stock_day.
 #
@@ -163,6 +165,42 @@ tables:
     expect_or_fail:
       key_present: dc_id IS NOT NULL AND work_date IS NOT NULL AND brand_id IS NOT NULL
 
+  - name: scm_dc_capacity
+    layer: silver
+    comment: One row per DC and month with the units the DC can handle a day and its pallet positions.
+    sql: silver/scm_dc_capacity.sql
+    write: merge
+    keys: [dc_id, capacity_month]
+    expect_or_drop:
+      capacity_positive: capacity_units_day > 0 AND pallet_positions > 0
+    expect_or_fail:
+      key_present: dc_id IS NOT NULL AND capacity_month IS NOT NULL
+
+  - name: scm_truck_trips
+    layer: silver
+    comment: One row per truck trip (DC, goods issue day, transporter) with vehicle type, capacity and load in units and m3, stops, round-trip distance and fill rate.
+    sql: silver/scm_truck_trips.sql
+    write: merge
+    keys: [trip_id]
+    expect_or_drop:
+      known_vehicle_type: vehicle_type IN ('VAN', 'TRUCK_4T', 'TRUCK_8T')
+      fill_rate_in_range: fill_rate > 0 AND fill_rate <= 1
+      load_within_capacity: loaded_units <= capacity_units AND loaded_m3 <= capacity_m3
+      positive_trip: loaded_units > 0 AND stops > 0 AND distance_km > 0
+    expect_or_fail:
+      trip_id_present: trip_id IS NOT NULL
+
+  - name: scm_truck_trip_stops
+    layer: silver
+    comment: One row per stop of a truck trip (a delivery order to a store) with the units loaded.
+    sql: silver/scm_truck_trip_stops.sql
+    write: merge
+    keys: [trip_id, stop_no]
+    expect_or_drop:
+      positive_units: units_loaded > 0
+    expect_or_fail:
+      key_present: trip_id IS NOT NULL AND stop_no IS NOT NULL AND do_id IS NOT NULL
+
   # ------------------------------------------------------------------ gold (measures)
   - name: fct_scm_outbound_day
     layer: gold
@@ -232,3 +270,52 @@ tables:
       manpower_cost_py: {sensitivity: confidential}
     expect_or_fail:
       hours_present: hours IS NOT NULL
+
+  # Phase 13.6: order cycle time, DC capacity, truck fill, replenishment and online cost. DC-level or
+  # order-level facts without last year (no prior_year).
+  - name: fct_scm_order_cycle
+    layer: gold
+    comment: One row per purchase order (INBOUND) and delivery order (OUTBOUND) with the hours between its milestones (PO created, arrived at the DC, goods receipt; STO created, goods issue, arrival at the store, store goods receipt) and the total cycle hours of completed orders. Keys, measures and region (outbound only).
+    sql: gold/fct_scm_order_cycle.sql
+    write: replace
+    column_tags:
+      region: {row_scope: region}
+    expect_or_fail:
+      order_present: order_id IS NOT NULL
+
+  - name: fct_scm_dc_capacity_day
+    layer: gold
+    comment: DC units handled (inbound and outbound labour units) per DC and working day against the units a day the DC can handle that month, with the days over 90 and 100 percent of capacity. DC-level.
+    sql: gold/fct_scm_dc_capacity_day.sql
+    write: replace
+    expect_or_fail:
+      capacity_present: capacity_units IS NOT NULL
+
+  - name: fct_scm_truck_trip_day
+    layer: gold
+    comment: Truck trips per DC, transporter, vehicle type and trip day with stops, loaded and capacity units and m3, distance and the trips under 60 percent full. DC-level.
+    sql: gold/fct_scm_truck_trip_day.sql
+    write: replace
+    expect_or_fail:
+      trips_present: trips IS NOT NULL
+
+  - name: fct_scm_replenishment_week
+    layer: gold
+    comment: Units shipped to stores for replenishment per store, product category and goods-issue week (Monday); the supply side the forecasting project compares with the weekly demand forecast.
+    sql: gold/fct_scm_replenishment_week.sql
+    write: replace
+    column_tags:
+      region: {row_scope: region}
+    expect_or_fail:
+      shipped_present: shipped_units IS NOT NULL
+
+  - name: fct_scm_online_cost_month
+    layer: gold
+    comment: Estimated pick and pack labour cost of the online orders each DC fulfilled per month (orders x units per online order x the outbound labour cost per unit of the DC). Excludes courier, packaging and last-mile cost (no source). Cost columns confidential. DC-level.
+    sql: gold/fct_scm_online_cost_month.sql
+    write: replace
+    column_tags:
+      outbound_labour_cost: {sensitivity: confidential}
+      est_pick_pack_cost: {sensitivity: confidential}
+    expect_or_fail:
+      orders_present: online_orders IS NOT NULL

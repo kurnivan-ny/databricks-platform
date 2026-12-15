@@ -215,6 +215,21 @@ checks that every `existing` KPI is in the views it lists and that its `_py` / `
 | **DC stockout rate** `dc_stockout_rate` | Share of DC-product-days with no stock | ↓ lower |  |
 | **DC scrap units** `dc_scrap_units` | Units of expired goods thrown away at distribution centres | ↓ lower |  |
 | **DC scrap (cost)** `dc_scrap_cost` 🔒 | DC scrap at current unit cost | ↓ lower |  |
+| **End-to-end cycle time** `end_to_end_days` | Days from PO created to received at the DC, plus store order to received at the store (average of completed orders) | ↓ lower |  |
+| **End-to-end cycle time P90** `p90_end_to_end_days` | Sum of the inbound and outbound P90 in days (an upper bound of the P90 of the whole chain) | ↓ lower |  |
+| **Inbound cycle time** `inbound_cycle_days` | Days from PO created to goods receipt at the DC, completed purchase orders | ↓ lower |  |
+| **Outbound cycle time** `outbound_cycle_days` | Days from store order created to store goods receipt, completed delivery orders | ↓ lower |  |
+| **Order cycle time P90** `p90_cycle_days` | 9 in 10 completed orders are done within this many days | ↓ lower |  |
+| **DC capacity use** `capacity_utilisation_pct` | Units handled (received plus shipped) against the daily capacity of the month, over working days | – neutral | 85 % (placeholder) |
+| **Days over 90% of capacity** `days_over_90` | Working days with units handled above 90 percent of the DC capacity | ↓ lower |  |
+| **Days over capacity** `days_over_100` | Working days with units handled above the DC capacity | ↓ lower | 0 |
+| **Truck fill rate (units)** `fill_rate_units_pct` | Units loaded against the vehicle capacity in units, over the trips | ↑ higher | 80 % (placeholder) |
+| **Truck fill rate (m3)** `fill_rate_m3_pct` | Volume loaded against the vehicle capacity in m3, over the trips | ↑ higher | 80 % (placeholder) |
+| **Trips under 60% full** `under_60_trips_pct` | Share of truck trips with a fill rate below 60 percent | ↓ lower | 10 % (placeholder) |
+| **Stops per trip** `stops_per_trip` | Delivery stops per truck trip | ↑ higher |  |
+| **Km per trip** `km_per_trip` | Round-trip distance per truck trip | – neutral |  |
+| **Units per km** `units_per_km` | Units delivered per km driven | ↑ higher |  |
+| **Online cost per order (estimate)** `online_cost_per_order` 🔒 | Estimated pick and pack labour cost per online order shipped from a DC; no courier or packaging cost in the data | ↓ lower |  |
 
 ### Store operations & HR
 
@@ -288,6 +303,8 @@ checks that every `existing` KPI is in the views it lists and that its `_py` / `
 | **Biased series** `biased_series` | Series flagged as biased in the selected weeks | ↓ lower |  |
 | **Service level (forecast)** `service_level` | Share of series-weeks where the forecast covered demand | ↑ higher |  |
 | **Demand covered by forecast** `covered_demand_pct` | Share of actual units the forecast covered | ↑ higher |  |
+| **Replenishment accuracy** `replenishment_accuracy` | One minus the weighted error of units shipped to stores against the store forecast | ↑ higher |  |
+| **Replenishment bias** `replenishment_bias` | Whether the DC shipped more or less than the store forecast | – neutral |  |
 
 ### Retail overview (cross-domain)
 

@@ -1,0 +1,43 @@
+# Unity Catalog metric view: estimated pick and pack labour cost of online orders shipped from DCs, by DC and
+# month. Published as <catalog>.<semantic_schema>.scm_online_cost_metrics.
+# Estimate = DC-fulfilled online orders x units per online order x the DC's outbound labour cost per unit.
+# No courier, packaging or last-mile cost exists in the data. Cost measures are confidential (ABAC).
+version: 1.1
+comment: >-
+  Online orders fulfilled by each DC and the estimated pick and pack labour cost per order
+  (confidential). Courier and packaging are not included: no source.
+source: ${catalog}.${gold_schema}.fct_scm_online_cost_month
+joins:
+  - name: dc
+    source: ${catalog}.${gold_schema}.dim_dc
+    "on": source.dc_id = dc.dc_id
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+  - name: dc_name
+    expr: dc.dc_name
+    display_name: DC
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: dc_online_orders
+    expr: SUM(online_orders)
+    display_name: Online orders shipped from DCs
+  - name: est_online_units
+    expr: SUM(est_online_units)
+    display_name: Estimated online units
+  - name: online_pick_pack_cost
+    expr: SUM(est_pick_pack_cost)
+    display_name: Online pick and pack cost (estimate)
+    comment: Estimated labour cost. Confidential.
+  - name: online_units_per_order
+    expr: MEASURE(est_online_units) / NULLIF(MEASURE(dc_online_orders), 0)
+    display_name: Units per online order
+  - name: online_cost_per_order
+    expr: MEASURE(online_pick_pack_cost) / NULLIF(MEASURE(dc_online_orders), 0)
+    display_name: Online cost per order
+    comment: Estimated pick and pack labour cost per order shipped from a DC. Confidential.
