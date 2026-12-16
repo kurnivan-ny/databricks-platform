@@ -2,7 +2,7 @@
 # after build_silver, data_quality runs gold. enforce: true stops the job when the rule
 # fails (error rules in silver or gold only); bronze is report-only.
 # Rows that break a silver expect_or_drop rule (tables.yml) never reach silver: they are in
-# <table>_quarantine. References point at core's shared dimension (gold.dim_store).
+# ops.quarantine (one table per catalog). References point at core's shared dimension (gold.dim_store).
 # The bronze employees table holds personal data: rules read only ids and business columns.
 
 settings:

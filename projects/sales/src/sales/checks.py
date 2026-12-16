@@ -557,6 +557,11 @@ def build_checks(
     silver = lambda t: qualified_name(catalog, silver_schema, t)  # noqa: E731
     gold = lambda t: qualified_name(catalog, gold_schema, t)  # noqa: E731
     semantic = lambda t: qualified_name(catalog, semantic_schema, t)  # noqa: E731
+    # Rejected silver rows of one table: all quarantines share ops.quarantine.
+    quarantine = lambda t: (  # noqa: E731
+        f"(SELECT * FROM {qualified_name(catalog, 'ops', 'quarantine')} WHERE table_name = "
+        f"'{catalog}.{silver_schema}.{t}')"
+    )
     store_mv, category_mv = semantic("sales_store_metrics"), semantic("sales_category_metrics")
     channel_mv = semantic("sales_channel_metrics")
     kpi_select = ", ".join(f"MEASURE({k}) AS {k}" for k in KPI_COLUMNS)
@@ -576,7 +581,7 @@ def build_checks(
         ),
         Check(
             "quarantine_share_below_1pct",
-            f"SELECT (SELECT COUNT(*) FROM {silver('sales_transaction_lines_quarantine')}) "
+            f"SELECT (SELECT COUNT(*) FROM {quarantine('sales_transaction_lines')}) "
             f"/ (SELECT COUNT(*) FROM {silver('sales_transaction_lines')})",
             expect_at_most(MAX_QUARANTINE_SHARE),
         ),

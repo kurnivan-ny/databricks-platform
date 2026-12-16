@@ -89,7 +89,7 @@ Neon       ─JDBC─▶ BRONZE → SILVER → DQ GATE → GOLD → METRIC VIEWS
 | Step | What it is | In restaurant terms |
 |---|---|---|
 | **Ingest (bronze)** | copies the shop's till database (Neon) into bronze over JDBC: only new or changed rows, logged in `ops` | the delivery truck arrives, and the delivery note is filed |
-| **Silver** | cleaned data; bad rows go to a `_quarantine` table | washed and cut; rotten pieces set aside |
+| **Silver** | cleaned data; bad rows go to the one `ops.quarantine` table (not one per table: the free metastore allows 500 objects) | washed and cut; rotten pieces set aside |
 | **Gold** | totals per store per day and month | cooked dishes |
 | **Metric views** | every KPI formula, written once (net sales, SSSG, ATV, UPT, YoY, …) | the official recipe book |
 | **Data quality (DQX)** | measures rules on bronze, silver and gold; results on the Platform Ops dashboard | the hygiene inspector's report |
@@ -344,7 +344,7 @@ Design rules that are easy to break when editing:
 | Object | Created by | Why |
 |---|---|---|
 | Catalogs `dev`, `prod` and schemas `bronze`, `silver`, `gold`, `ops` | you, once, with `scripts/bootstrap_uc.sql` | Several projects share them, so destroying one project must never delete them. |
-| Tables (bronze, silver, gold, quarantine) and ops tables | the job, every run | They are data, built from the source and the SQL files. |
+| Tables (bronze, silver, gold) and ops tables (incl. `ops.quarantine`) | the job, every run | They are data, built from the source and the SQL files. |
 | Secret scope `neon-prod` | you, once, with the CLI ([secrets.md](secrets.md)) | Secrets must never be in Git. |
 | Governed tags, ABAC policies, access table | tags: you, once; the rest: the `governance` job | Policies are not a bundle resource type; access rows hold user emails. |
 | Metric views | the job's `publish_metric_views` step | Metric views are not yet a bundle resource type. |

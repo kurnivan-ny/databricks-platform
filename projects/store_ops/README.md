@@ -33,7 +33,7 @@ paused in DEV). Failures email the deploying user.
 | bronze | `store_ops_employees`, `store_ops_shifts` | update by `updated_at`, merged on the key |
 | bronze | `store_ops_trainings` | append by `created_at` (insert-only) |
 | bronze (13.7) | `store_ops_store_audits`, `store_ops_safety_incidents` (hr), `store_ops_cash_counts` (**pos** schema) | append by `created_at` (insert-only) |
-| silver | same 6 names | merge on keys; rows that break a rule go to `<table>_quarantine`; **no names, e-mail or phone** |
+| silver | same 6 names | merge on keys; rows that break a rule go to `ops.quarantine`; **no names, e-mail or phone** |
 | gold | `fct_store_ops_shift_day` | replace; store × role × day (zero-filled): shifts, hours, absence, lateness, overtime, labour cost, last year (`*_py`) |
 | gold | `fct_store_ops_labour_location_day` | replace; store × day: labour hours and cost next to net sales, receipts, units and traffic from `fct_sales_store_day` |
 | gold | `fct_store_ops_headcount_month` | replace; store × month: average headcount, joiners, leavers, trainings |

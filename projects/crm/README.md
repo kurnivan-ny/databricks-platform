@@ -16,7 +16,7 @@ the sales project's member receipts. Dashboard: **Customer & Loyalty**.
 | Layer | Tables |
 |---|---|
 | bronze | `crm_customers`, `crm_loyalty_ledger`, `crm_campaigns`, `crm_campaign_responses`, `crm_service_tickets` (loads by `updated_at`; ledger and responses append by `created_at`) |
-| silver | the same tables typed, deduped and checked (bad rows go to `<table>_quarantine`); `crm_customers_history` (SCD2) |
+| silver | the same tables typed, deduped and checked (bad rows go to `ops.quarantine`); `crm_customers_history` (SCD2) |
 | gold | `dim_customer` (SCD2, pseudonymous), `fct_crm_customer_month`, `fct_crm_store_month`, `fct_crm_campaign`, `fct_crm_campaign_month`, `fct_crm_service_month` |
 | semantic | metric views `crm_member_metrics`, `crm_store_metrics`, `crm_campaign_metrics`, `crm_campaign_detail_metrics`, `crm_service_metrics` |
 

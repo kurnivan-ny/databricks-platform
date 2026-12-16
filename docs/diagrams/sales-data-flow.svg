@@ -74,7 +74,7 @@
 
     <rect x="552" y="248" width="120" height="56" rx="10" fill="#fdf2f2" stroke="#b42318"/>
     <text x="612" y="272" font-size="13" font-weight="700" fill="#0f172a">Quarantine</text>
-    <text x="612" y="292">*_quarantine</text>
+    <text x="612" y="292">ops.quarantine</text>
 
     <rect x="728" y="248" width="120" height="56" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
     <text x="788" y="272" font-size="13" font-weight="700" fill="#0f172a">Quality checks</text>

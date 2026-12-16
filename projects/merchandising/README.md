@@ -36,7 +36,7 @@ Tables are prefixed with the project name: `merchandising_` / `fct_merchandising
 | bronze | `merchandising_promotion_items` | append by `created_at` (item_id) |
 | bronze | `merchandising_promotions`, `merchandising_assortment` | update by `updated_at` |
 | bronze | `merchandising_supplier_claims`, `merchandising_rafaksi_terms`, `merchandising_product_terms` | update by `updated_at` (claim_id; supplier, claim type, valid_from; product, valid_from) |
-| silver | the same seven | merge on keys, rejected rows to `_quarantine` |
+| silver | the same seven | merge on keys, rejected rows to `ops.quarantine` |
 | gold | `fct_merchandising_sales_day` | replace: the STORE sales of `fct_sales_product_day` per store, product and day plus list price, markdown, promo funding and closing stock, with last year (`*_py`) |
 | gold | `fct_merchandising_promo_product_day` | replace: promotion days per store and product, units vs baseline |
 | gold | `fct_merchandising_price_change` | replace: one row per shelf price change |

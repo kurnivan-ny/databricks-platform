@@ -49,7 +49,7 @@ source table with its load type. Every bronze row carries `_ingested_at`, `_run_
 | bronze | `sales_pos_store_traffic` | **update**: changed rows by `updated_at`, merged on keys |
 | bronze | `sales_pos_voids`, `sales_pos_web_sessions_day`, `sales_pos_online_order_cancellations`, `sales_pos_gift_card_ledger` | **append** (phase 13.2) |
 | bronze | `sales_pos_gift_cards` | **update** (balance and status change) |
-| silver | `sales_transaction_lines`, `sales_store_traffic` | merge on keys (+ `*_quarantine`) |
+| silver | `sales_transaction_lines`, `sales_store_traffic` | merge on keys (rejects to `ops.quarantine`) |
 | gold | `fct_sales_store_day`, `fct_sales_store_month`, `fct_sales_category_month` | replace |
 | gold | `fct_sales_product_day` (store, product, day, channel), `fct_sales_channel_month` (store, month, channel) | replace (phase 8) |
 | semantic | metric views `sales_store_metrics`, `sales_category_metrics`, `sales_channel_metrics` | `CREATE OR REPLACE VIEW … WITH METRICS` (published by the platform) |

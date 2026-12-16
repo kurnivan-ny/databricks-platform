@@ -32,7 +32,7 @@ Failures email the deploying user.
 |---|---|---|
 | bronze | `scm_purchase_orders`, `scm_po_lines`, `scm_store_orders`, `scm_delivery_orders`, `scm_do_lines`, `scm_fulfillment_orders`, `scm_sla`, `scm_targets`, `scm_dc_capacity`, `scm_truck_trips`, `scm_truck_trip_stops` | update by `updated_at`, merged on the key |
 | bronze | `scm_inbound_events`, `scm_outbound_events`, `scm_store_feedback`, `scm_manpower_shifts` | append by `created_at` (insert-only) |
-| silver | same 15 names | merge on keys; rows that break a rule go to `<table>_quarantine` |
+| silver | same 15 names | merge on keys; rows that break a rule go to `ops.quarantine` |
 | gold | `fct_scm_outbound_day`, `fct_scm_inbound_day`, `fct_scm_fulfillment_day`, `fct_scm_productivity_day` | replace; one row per key and **day** (zero-filled), additive measures, last year (`*_py`) |
 | gold | `fct_scm_journey_step_day` | replace; step events with hours since the previous step and the SLA |
 | gold (13.6) | `fct_scm_order_cycle` (one row per PO and DO), `fct_scm_dc_capacity_day`, `fct_scm_truck_trip_day`, `fct_scm_replenishment_week`, `fct_scm_online_cost_month` | replace; no last year |

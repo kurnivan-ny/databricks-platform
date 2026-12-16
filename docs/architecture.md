@@ -76,7 +76,7 @@ On the GitHub **free plan**, environment secrets and required reviewers work onl
 
 *Each arrow is one job task step. Ingestion copies the Neon POS tables into bronze over JDBC
 (incremental by watermark) and logs every load in `ops`; silver merges on keys and
-quarantines rejected rows, gold aggregates, the metric views hold every KPI formula, and DQX
+quarantines rejected rows (one `ops.quarantine` table, because of the 500-object limit), gold aggregates, the metric views hold every KPI formula, and DQX
 measures bronze, silver and gold into `ops` (critical silver rules gate gold).*
 
 | Decision | Why |
@@ -86,7 +86,7 @@ measures bronze, silver and gold into `ops` (critical silver rules gate gold).*
 | **Bronze from Neon over JDBC**, config-driven (`sources.yml`): load types `append` / `update` / `overwrite`, timestamp watermarks, audit columns, run log in `ops`. | Incremental and re-runnable; every load is traceable to a run; schema drift is recorded, not silent. |
 | **Data quality with DQX** (`dq_checks.yml`, results in `ops.dq_results`): report-only except rules marked `enforce`, which gate gold (silver rules run right after silver). | Every layer is measured without changing what loads; critical silver problems never reach gold or the dashboards. The silver expectations remain the one place that drops rows. |
 | **Write modes:** silver `merge` (current state) and `scd2` (master data history), gold `replace`. | Silver upserts by business key; products and stores keep every version as plain Delta tables (no streaming); gold is always consistent. |
-| **Expectations:** `expect` (warn), `expect_or_drop` (rows go to `<table>_quarantine`), `expect_or_fail` (stop the build). | Bad data is visible, not silent. |
+| **Expectations:** `expect` (warn), `expect_or_drop` (rows go to `ops.quarantine`, one table per catalog), `expect_or_fail` (stop the build). | Bad data is visible, not silent. |
 | **Unity Catalog metric views are the semantic layer.** Gold tables hold only additive measures; every ratio, prior-year and YoY measure is defined once. | Ratios stay correct at any filter or grouping. The dashboard, SQL and Genie share one definition. |
 | **The job publishes the metric views.** It runs `CREATE OR REPLACE VIEW … WITH METRICS`. | Metric views are not yet a bundle resource type. Redeploying an old release and re-running the job also rolls them back. |
 | **The dashboard reads the metric views directly.** Templates use `__CATALOG__` tokens, rendered per target. | Metric-view datasets need fully qualified names, which bundle variables cannot reach inside the JSON file. |
