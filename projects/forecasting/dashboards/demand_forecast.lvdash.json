@@ -144,7 +144,7 @@
         "  AND (size(:channel) = 0 OR array_contains(:channel, channel))\n",
         "  AND (size(:horizon) = 0 OR array_contains(:horizon, horizon_label))\n",
         "GROUP BY store_name, channel, category\n",
-        "ORDER BY ABS(MEASURE(tracking_signal)) DESC NULLS LAST, actual_units DESC\n",
+        "ORDER BY ABS(tracking_signal) DESC NULLS LAST, actual_units DESC\n",
         "LIMIT 200"
       ],
       "parameters": [

@@ -147,7 +147,7 @@ measures:
       Above +4 = forecast too high for too long, below -4 = too low.
     synonyms: [ts]
   - name: tracked_series_weeks
-    expr: COUNT(tracking_signal)
+    expr: COUNT(source.tracking_signal)
     display_name: Series-weeks tracked
     comment: Series-weeks with a tracking signal (at least 4 weeks of history and non-zero error).
   - name: biased_series_weeks

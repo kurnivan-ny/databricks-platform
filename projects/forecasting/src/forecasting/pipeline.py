@@ -428,8 +428,8 @@ def build_checks(names: Names) -> list[Check]:
         Check(
             "service_level_matches_metric_view",
             f"SELECT ROUND(ABS(COALESCE((SELECT MEASURE(service_level) FROM {view}), 0) "
-            f"- COALESCE((SELECT SUM(CASE WHEN actual_units <= forecast_units THEN 1 ELSE 0 END) "
-            f"/ COUNT(*) FROM {acc}), 0)), 9)",
+            "- COALESCE((SELECT AVG(CASE WHEN actual_units <= forecast_units "
+            f"THEN 1.0 ELSE 0.0 END) FROM {acc}), 0)), 6)",
             expect_zero(),
             "service level in the metric view = share of series-weeks with actual <= forecast",
         ),

@@ -65,7 +65,7 @@ datasets:
       AND (size(:channel) = 0 OR array_contains(:channel, channel))
       AND (size(:horizon) = 0 OR array_contains(:horizon, horizon_label))
     GROUP BY store_name, channel, category
-    ORDER BY ABS(MEASURE(tracking_signal)) DESC NULLS LAST, actual_units DESC
+    ORDER BY ABS(tracking_signal) DESC NULLS LAST, actual_units DESC
     LIMIT 200
 - name: next_weeks
   display: Next weeks forecast by store and channel

@@ -276,7 +276,7 @@
     "replenishment_bias": "(MEASURE(replenished_units) - MEASURE(replenishment_forecast_units)) / NULLIF(MEASURE(replenishment_forecast_units), 0)",
     "replenishment_forecast_units": "SUM(replenishment_forecast_units)",
     "service_level": "COALESCE(AVG(CASE WHEN actual_units <= forecast_units THEN 1.0 ELSE 0.0 END), 0)",
-    "tracked_series_weeks": "COUNT(tracking_signal)",
+    "tracked_series_weeks": "COUNT(source.tracking_signal)",
     "tracking_signal": "SUM(error) / NULLIF(AVG(abs_error), 0)"
   },
   "forecast_outlook_metrics": {
