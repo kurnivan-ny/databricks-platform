@@ -9,15 +9,16 @@ To **create** them the first time, follow the [setup guide](setup.md).
 
 | Secret | Stored in | Used by | Can do |
 |---|---|---|---|
-| `DATABRICKS_HOST` | GitHub repository secret | all workflows | nothing alone (the workspace URL) |
-| `DATABRICKS_TOKEN` (dev) | GitHub repository secret | CI, Deploy DEV, Token expiry check | act in the workspace as the token owner |
-| `DATABRICKS_TOKEN` (prod) | GitHub environment `prod` | Deploy PROD | act in the workspace as the token owner |
+| `DEV_DATABRICKS_HOST` | GitHub repository secret | CI, Deploy DEV, Token expiry check | nothing alone (the DEV workspace URL) |
+| `DEV_DATABRICKS_TOKEN` | GitHub repository secret | CI, Deploy DEV, Token expiry check | act in the DEV workspace as the token owner |
+| `DATABRICKS_HOST` | GitHub repository secret | CI (PROD validate), Deploy PROD, Token expiry check | nothing alone (the PROD workspace URL) |
+| `DATABRICKS_TOKEN` | GitHub environment `prod` (or repository secret) | Deploy PROD, Token expiry check | act in the PROD workspace as the token owner |
 | `NEON_DATABASE_URL` | GitHub environment `neon-prod` | OLTP simulator | read/write Neon database `sales` (`app_writer`) |
-| `host`, `database`, `user`, `password` | Databricks secret scope `neon-prod` | job task `ingest_neon` | **read only** the schemas `pos`, `inventory`, `finance` (`lakehouse_ro`) |
-| profile `free-edition` | `~/.databrickscfg` on your laptop | `scripts/bundle.sh`, `databricks` CLI | act in the workspace as you |
+| `host`, `database`, `user`, `password` | Databricks secret scope `neon-prod` (PROD workspace) and `neon-dev` (DEV workspace) | job task `ingest_neon` | **read only** the schemas `pos`, `inventory`, `finance` (`lakehouse_ro`) |
+| profiles `free-edition` (PROD) and `dev` (DEV) | `~/.databrickscfg` on your laptop | `scripts/bundle.sh`, `databricks` CLI | act in that workspace as you |
 
-Why two Databricks tokens if both belong to the same user? You can revoke or rotate DEV and
-PROD separately. Free Edition has no service principals, so CI uses personal access tokens.
+Why two Databricks tokens? DEV and PROD are different workspaces. Free Edition has no
+service principals, so CI uses personal access tokens.
 
 ## Check without showing the value
 

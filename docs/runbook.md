@@ -15,6 +15,7 @@ Day-to-day operations for the platform. Commands run from the repository root in
 10. [Grant or revoke data access](#grant-or-revoke-data-access)
 11. [Rotate tokens and passwords](#rotate-tokens-and-passwords)
 12. [Troubleshooting](#troubleshooting)
+13. [DEV workspace](#dev-workspace)
 
 ## Local setup
 
@@ -22,9 +23,15 @@ First time? Follow the [setup guide](setup.md): laptop, Databricks, Neon, secret
 GitHub, step by step. Day to day you only need:
 
 ```bash
-export DATABRICKS_CONFIG_PROFILE=free-edition  # PowerShell: $env:DATABRICKS_CONFIG_PROFILE="free-edition"
 .venv/Scripts/python -m pytest
 ```
+
+DEV and PROD are two Databricks workspaces. `scripts/bundle.sh` picks the CLI profile by
+target: `dev` uses profile `dev` (`DATABRICKS_DEV_PROFILE` overrides), `prod` uses
+`free-edition` (`DATABRICKS_PROD_PROFILE` overrides). An exported `DATABRICKS_CONFIG_PROFILE`
+is ignored there; with `DATABRICKS_HOST` set (CI) no profile is used. For a script or CLI
+call outside `bundle.sh`, pass `--profile` or export `DATABRICKS_CONFIG_PROFILE` yourself.
+`bash scripts/bundle.sh core dev whoami` shows which workspace a target talks to.
 
 ## Deploy, run and verify a project
 
@@ -51,17 +58,22 @@ Deployments land in `/Workspace/databricks-platform/<target>/<project>`. DEV is 
 every pull request deploys its changed projects there when CI passes, so the latest deploy
 wins. To put DEV back to `main`, run **Actions → Deploy DEV** with `all`.
 
-**DEV data.** DEV does not read Neon: its bronze tables are a frozen copy of PROD bronze
-(`DEEP CLONE`), kept until you refresh it. Silver, gold and the metric views are rebuilt
-from that copy on every run, so DEV numbers only change when the code changes. Refresh:
+**DEV data.** DEV has its own workspace. Its bronze is a frozen `DEEP CLONE` of PROD
+bronze, read through the Delta Sharing catalog `prod_share` (the share covers the whole schema
+`prod.bronze`, so new PROD bronze tables appear automatically). A run keeps the bronze
+tables DEV already has. Tables DEV lacks (first build, new project) are cloned from
+`prod_share`; sources PROD does not have yet are ingested from Neon (scope `neon-dev`).
+Silver, gold and the metric views are rebuilt on every run, so DEV numbers only change when the
+code changes, and CI runs are reproducible and cost no clone or Neon traffic. Refresh
+(re-clones every table from PROD, and re-ingests new sources from Neon):
 
 ```bash
 cd projects/sales
-databricks bundle run -t dev sales_daily --params refresh_bronze_snapshot=true
+databricks --profile dev bundle run -t dev sales_daily --params refresh_bronze_snapshot=true
 ```
 
-Ingestion code itself (`platform_common.ingestion`) is covered by unit tests in DEV and
-runs against Neon only in PROD; watch the Platform Ops *Ingestion* page after a release.
+Why not "always ingest"? It would make DEV numbers move between CI runs and spend Neon
+compute on every PR. After a Neon reseed, refresh with `full_refresh=true` as for PROD.
 
 ## Release to PROD
 
@@ -113,7 +125,7 @@ project at once.
    `templates/project` to `projects/<name>` with the platform's shape already in place: the
    job `<name>_daily` (ingest → silver → DQ gate → gold → DQ + metric views) from the shared
    factory (`resources/__init__.py` → `platform_common.bundle`), the shared entrypoint
-   (`platform_common.job_entrypoint`), DEV snapshot of PROD bronze, failure email.
+   (`platform_common.job_entrypoint`), frozen DEV bronze, failure email.
 2. Fill in every `TODO(new-project)` marker the script lists: source tables, SQL, quality
    rules, metric view, job description and schedule, README. The shared platform tests
    (`pytest shared/tests/test_projects.py`) cover every project and fail until none is left.
@@ -412,3 +424,51 @@ for the tokens and both Neon passwords: [secrets.md](secrets.md#rotate).
 | `migration V… was edited after it was applied` | An applied SQL file changed. Revert it and add a new `V<NNN>__*.sql` instead. |
 | `password authentication failed` (simulator or `ingest_neon`) | The Neon branch was deleted, reset or its password changed. Reset the role's password on branch `main`, then update GitHub `neon-prod` → `NEON_DATABASE_URL` (app_writer) or Databricks `neon-prod` → `password` (lakehouse_ro). |
 | Simulator: `connection timeout` | The Neon compute was waking from scale-to-zero or the URL points at `-pooler`. Retry; use the direct endpoint. |
+
+## DEV workspace
+
+DEV runs in a second Free Edition workspace (its own metastore): one metastore allows
+500 tables/views, too few for DEV and PROD together. PROD stays in the original workspace.
+
+One-time setup, in order:
+
+1. Create a second Databricks Free Edition account (another e-mail) and open its workspace.
+2. In that workspace: **Settings → Developer → Access tokens** and generate two tokens,
+   `local-cli` and `github-ci-dev`. Never paste a token in a file or chat.
+3. CLI profile `dev`: `databricks configure --profile dev` (workspace URL + `local-cli` token),
+   check with `bash scripts/bundle.sh core dev whoami`.
+4. Create the catalog `dev` in the UI (**Catalog → Create catalog**, Default Storage): Free
+   Edition cannot create managed catalogs from the CLI. Then `bash scripts/setup_dev_workspace.sh`
+   (idempotent): checks the catalog, creates the schemas and the secret scope `neon-dev`, and
+   prints the next commands.
+
+5. Store the Neon login, same read-only `lakehouse_ro` as PROD (the script prints the exact
+   commands; you type the values): `databricks --profile dev secrets put-secret neon-dev host|database|user|password`.
+   Delta Sharing from PROD (once, in the UI; no ids or hosts are stored in the repo):
+   * PROD workspace: enable external sharing on the metastore (**Catalog → Settings**); create
+     the share `prod_bronze` containing the schema `prod.bronze`.
+   * DEV workspace: copy the metastore sharing identifier (`<cloud:region:uuid>`, from
+     **Catalog → Delta Sharing → Share my data**). PROD: create recipient `dev_workspace` (type
+     Databricks, that identifier) and grant it `SELECT` on the share `prod_bronze`.
+   * DEV: **Catalog → Delta Sharing → Shared with me** shows the provider. Create the catalog:
+     `databricks --profile dev catalogs create prod_share --provider-name <provider> --share-name prod_bronze`.
+   * Check in the DEV SQL editor: `SELECT count(*) FROM prod_share.bronze.<a bronze table>`.
+6. GitHub repository secrets `DEV_DATABRICKS_HOST` (URL of the new workspace) and
+   `DEV_DATABRICKS_TOKEN` (the `github-ci-dev` token). `DATABRICKS_HOST` and
+   `DATABRICKS_TOKEN` stay the PROD workspace.
+7. First DEV build, one project at a time (each needs the previous silver/gold tables):
+   `core → sales → store_ops → inventory → scm → finance → merchandising → crm → forecasting → governance → platform_ops`
+   with `bash scripts/bundle.sh <project> dev deploy && bash scripts/bundle.sh <project> dev run`
+   (or **Actions → Deploy DEV** with `all`). The first run clones DEV bronze from `prod_share`
+   (Neon only for sources PROD lacks); later runs keep it frozen. Pace the runs: the Free Edition
+   daily compute limit applies to this workspace too.
+8. Clean up the old `dev` catalog in the PROD workspace. **Manual, needs your approval, not
+   automated.** Only after step 7 is green and DEV dashboards are checked:
+   `DROP CATALOG dev CASCADE` in the PROD workspace SQL editor, and delete the folder
+   `/Workspace/databricks-platform/dev` and the `[dev]` jobs and dashboards there. Check
+   twice that you run it in the PROD workspace profile (`free-edition`), and that the
+   catalog name is `dev`, not `prod`.
+
+Notes: DEV has no ABAC policies (PROD only). DEV reads PROD data only through the read-only share
+`prod_share`, never the `prod` catalog.
+Tokens of both workspaces are checked weekly by the Token expiry workflow.

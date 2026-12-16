@@ -36,9 +36,9 @@ Run commands from the repository root in Git Bash (Windows) or any POSIX shell.
 
 ## 2. Databricks
 
-**2a. Schemas.** Open the **SQL editor** and run `scripts/bootstrap_uc.sql`. It creates
-`bronze`, `silver`, `gold`, `semantic` (metric views only), `ops` and `governance` in the catalogs `dev` and `prod` (create
-the two catalogs first under **Catalog → +** if they do not exist).
+**2a. Schemas (PROD workspace).** Open the **SQL editor** and run `scripts/bootstrap_uc.sql`. It creates
+`bronze`, `silver`, `gold`, `semantic` (metric views only), `ops` and `governance` in the catalog `prod` (the `dev` part of the script is only for the old shared
+workspace). DEV has its own workspace: see [runbook: DEV workspace](runbook.md#dev-workspace).
 
 **2b. Tokens.** **Settings → Developer → Access tokens → Generate new token**, three times:
 

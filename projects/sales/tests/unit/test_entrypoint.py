@@ -61,8 +61,8 @@ def test_ingest_flags_parse():
 
 
 def test_ingest_snapshot_flags_parse():
-    args = parse("ingest", "--catalog=dev", "--snapshot-from=prod", "--refresh-snapshot=true")
-    assert args.snapshot_from == "prod" and args.refresh_snapshot is True
+    args = parse("ingest", "--catalog=dev", "--snapshot-from=prod_share", "--refresh-snapshot=true")
+    assert args.snapshot_from == "prod_share" and args.refresh_snapshot is True
     prod = parse("ingest", "--catalog=prod", "--snapshot-from=")
     assert prod.snapshot_from == "" and prod.refresh_snapshot is False
     with pytest.raises(SystemExit):

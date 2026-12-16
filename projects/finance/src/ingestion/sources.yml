@@ -1,7 +1,7 @@
 # JDBC ingestion of the Neon back-office schema `finance` into bronze
 # (platform_common.ingestion). The simulator derives these tables from the POS data
 # (simulator/steps/s12_finance.py). Credentials: the read-only lakehouse_ro
-# login in the secret scope passed as --secret-scope (neon-prod); nothing secret here.
+# login in the secret scope passed as --secret-scope (neon-dev | neon-prod); nothing secret here.
 
 source:
   system: neon_pos

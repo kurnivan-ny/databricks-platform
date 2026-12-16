@@ -1,7 +1,7 @@
 # JDBC ingestion of the shared master data (Neon schema mdm) into bronze Delta tables.
 # Executed by platform_common.ingestion (entrypoint command: ingest).
 #
-# * Credentials come from the Databricks secret scope passed as --secret-scope (neon-prod:
+# * Credentials come from the Databricks secret scope passed as --secret-scope (neon-dev | neon-prod:
 #   the read-only lakehouse_ro login on Neon branch main). Nothing secret lives here.
 # * core owns stores and products for every domain; other domains read gold.dim_* only.
 # * Phase 3: master data comes from mdm (pos.stores / pos.products are only the till's copy).

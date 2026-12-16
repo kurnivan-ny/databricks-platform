@@ -48,8 +48,9 @@ variables:
     description: Secret scope with the read-only Neon login (host, database, user, password).
   bronze_snapshot_from:
     description: >-
-      Catalog to copy bronze from instead of reading Neon (DEV: prod, a frozen snapshot).
-      Empty = ingest from Neon.
+      DEV: catalog to clone bronze from (prod_share, the Delta Sharing catalog of PROD bronze).
+      Tables the share does not have yet are read from the source (Neon). Existing DEV tables
+      stay frozen unless refresh_bronze_snapshot=true. Empty = always ingest from the source.
     default: ""
   warehouse_id:
     description: SQL warehouse used by the dashboard (Free Edition has exactly one).
@@ -79,9 +80,9 @@ targets:
         environment: dev
     variables:
       catalog: dev
-      # DEV does not read Neon: bronze is a frozen copy of PROD bronze, refreshed on request.
-      neon_secret_scope: neon-prod
-      bronze_snapshot_from: prod
+      # DEV has its own workspace: bronze is cloned from PROD (Delta Sharing), then frozen until refreshed.
+      neon_secret_scope: neon-dev
+      bronze_snapshot_from: prod_share
       name_prefix: "[dev] "
 
   prod:

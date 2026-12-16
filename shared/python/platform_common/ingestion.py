@@ -545,13 +545,13 @@ def snapshot_sources(
     refresh: bool = False,
     log: Callable[[str], None] = print,
 ) -> tuple[list[str], list[str]]:
-    """DEV: copy the bronze tables of ``from_catalog`` (PROD) instead of reading the source.
+    """DEV: fill bronze from ``from_catalog`` (``prod_share``, PROD bronze via Delta Sharing).
 
-    The copy is a frozen snapshot: an existing table is kept unless ``refresh`` is set, so
-    DEV data only changes when someone asks for it. Returns the tables (re)created and the
-    *source* names of tables ``from_catalog`` does not have yet (a new project before its
-    first PROD run), even when DEV already has a copy; the caller ingests those from the
-    source (incrementally, by watermark) until PROD has them.
+    Bronze is frozen: a table DEV already has is kept unless ``refresh`` is set, so DEV data
+    only changes on request and normal runs cost no clone or source traffic. A table DEV
+    lacks (or every table, on refresh) is deep-cloned from ``from_catalog``; if the share
+    does not have it either (a source not yet in PROD), it is ingested from the source.
+    Returns the tables cloned and the *source* names the caller must ingest.
     """
     config = load_sources(config_path)
     problems = validate_sources(config)
@@ -563,19 +563,16 @@ def snapshot_sources(
     copied, missing = [], []
     for spec in config.tables:
         target = qualified_name(catalog, schema, spec.target)
-        # Checked first: until PROD has the table there is nothing to freeze, so DEV keeps
-        # loading it from the source incrementally (an existing DEV copy is not frozen yet).
-        if not spark.catalog.tableExists(f"{from_catalog}.{schema}.{spec.target}"):
+        if not refresh and spark.catalog.tableExists(f"{catalog}.{schema}.{spec.target}"):
+            log(f"{target}: frozen, kept")
+        elif spark.catalog.tableExists(f"{from_catalog}.{schema}.{spec.target}"):
+            spark.sql(
+                f"CREATE OR REPLACE TABLE {target} DEEP CLONE "
+                f"{qualified_name(from_catalog, schema, spec.target)}"
+            )
+            copied.append(target)
+            log(f"{target}: cloned from {from_catalog}")
+        else:
             log(f"{target}: not in {from_catalog} yet, read from the source")
             missing.append(spec.source)
-            continue
-        if not refresh and spark.catalog.tableExists(f"{catalog}.{schema}.{spec.target}"):
-            log(f"{target}: frozen snapshot kept")
-            continue
-        spark.sql(
-            f"CREATE OR REPLACE TABLE {target} DEEP CLONE "
-            f"{qualified_name(from_catalog, schema, spec.target)}"
-        )
-        copied.append(target)
-        log(f"{target}: snapshot copied from {from_catalog}")
     return copied, missing

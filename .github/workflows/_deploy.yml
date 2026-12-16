@@ -36,9 +36,10 @@ jobs:
       max-parallel: 1
       matrix:
         project: ${{ fromJSON(inputs.projects) }}
+    # DEV and PROD are separate Databricks workspaces with their own credentials.
     env:
-      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
-      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+      DATABRICKS_HOST: ${{ inputs.target == 'dev' && secrets.DEV_DATABRICKS_HOST || secrets.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ inputs.target == 'dev' && secrets.DEV_DATABRICKS_TOKEN || secrets.DATABRICKS_TOKEN }}
     steps:
       - uses: actions/checkout@v5
         with:
