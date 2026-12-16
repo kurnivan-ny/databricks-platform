@@ -1,0 +1,103 @@
+# Unity Catalog metric view: near-expiry stock at distribution centres by week, DC, category and
+# product (phase 13.3). Published by publish_metric_views as <catalog>.<semantic_schema>.
+# inventory_dc_expiry_metrics. Fact: gold.fct_inventory_dc_expiry_week (DC x perishable product x
+# weekly check). Network-level (no region), like the DC stock fact. Same logic as the store view
+# inventory_expiry_metrics: a weekly check is a snapshot, so plain measures are per week when
+# grouped by week and sums of weekly checks otherwise; the *_now measures read the latest check.
+# Values at cost are confidential (masked by ABAC unless the user may see costs).
+# Last year: `compare:` generates *_py (same DC, product and Monday 364 days earlier), *_yoy and
+# *_yoy_pts (platform_common.metric_views).
+version: 1.1
+comment: >-
+  Near-expiry stock per DC, perishable product and weekly check: units expiring within 7 and 30
+  days, their value at cost, share of the DC perishable stock, and DC scrap of the following 7
+  days against the units at risk. Values at cost are confidential.
+source: ${catalog}.${gold_schema}.fct_inventory_dc_expiry_week
+joins:
+  - name: dc
+    source: ${catalog}.${gold_schema}.dim_dc
+    "on": source.dc_id = dc.dc_id
+  - name: product
+    source: ${catalog}.${gold_schema}.dim_product
+    "on": source.product_id = product.product_id AND product.is_current
+
+dimensions:
+  - name: check_date
+    expr: check_date
+    display_name: Week
+  - name: month
+    expr: month
+    display_name: Month
+  - name: dc_name
+    expr: dc.dc_name
+    display_name: DC
+  - name: category
+    expr: product.category
+    display_name: Category
+  - name: product_name
+    expr: product.product_name
+    display_name: Product
+  - name: purchase_type
+    expr: purchase_type
+    display_name: Purchase type
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: dc_checks
+    expr: COUNT(DISTINCT check_date)
+    display_name: Weekly checks
+  - name: dc_expiring_7d_units
+    expr: SUM(units_expiring_7d)
+    compare: yoy
+    display_name: DC units expiring within 7 days
+    comment: Per weekly check; summed over the checks of the period.
+  - name: dc_expiring_30d_units
+    expr: SUM(units_expiring_30d)
+    compare: yoy
+    display_name: DC units expiring within 30 days
+    comment: Per weekly check (includes the 7-day units); summed over the checks of the period.
+  - name: dc_expiring_30d_value
+    expr: SUM(stock_value_expiring_30d)
+    compare: yoy
+    display_name: DC value expiring within 30 days (cost)
+    comment: At current unit cost. Confidential.
+  - name: dc_perishable_stock_units
+    expr: SUM(stock_units)
+    compare: yoy
+    display_name: DC perishable stock on check days (units)
+  - name: dc_expiring_30d_share
+    expr: MEASURE(dc_expiring_30d_units) / NULLIF(MEASURE(dc_perishable_stock_units), 0)
+    compare: yoy_pts
+    display_name: DC share expiring within 30 days
+  - name: dc_expiring_7d_units_now
+    expr: COALESCE(SUM(units_expiring_7d) FILTER (WHERE is_latest_check), 0)
+    compare: yoy
+    py_expr: SUM(units_expiring_7d_py) FILTER (WHERE is_latest_check)
+    display_name: DC units expiring within 7 days (latest check)
+  - name: dc_expiring_30d_units_now
+    expr: COALESCE(SUM(units_expiring_30d) FILTER (WHERE is_latest_check), 0)
+    compare: yoy
+    py_expr: SUM(units_expiring_30d_py) FILTER (WHERE is_latest_check)
+    display_name: DC units expiring within 30 days (latest check)
+  - name: dc_expiring_30d_value_now
+    expr: COALESCE(SUM(stock_value_expiring_30d) FILTER (WHERE is_latest_check), 0)
+    compare: yoy
+    py_expr: SUM(stock_value_expiring_30d_py) FILTER (WHERE is_latest_check)
+    display_name: DC value expiring within 30 days (cost, latest check)
+    comment: Confidential.
+  - name: dc_at_risk_7d_units
+    expr: COALESCE(SUM(units_expiring_7d) FILTER (WHERE has_next_week), 0)
+    compare: py
+    py_expr: SUM(units_expiring_7d_py) FILTER (WHERE has_next_week)
+    display_name: DC units at risk (expiring within 7 days, complete weeks)
+  - name: dc_scrapped_next_7d_units
+    expr: COALESCE(SUM(scrap_units_next_7d) FILTER (WHERE has_next_week), 0)
+    compare: py
+    py_expr: SUM(scrap_units_next_7d_py) FILTER (WHERE has_next_week)
+    display_name: DC units scrapped in the 7 days from the check
+  - name: dc_scrap_vs_at_risk
+    expr: MEASURE(dc_scrapped_next_7d_units) / NULLIF(MEASURE(dc_at_risk_7d_units), 0)
+    compare: yoy_pts
+    display_name: DC scrapped vs at risk

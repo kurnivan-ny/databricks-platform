@@ -167,6 +167,21 @@ checks that every `existing` KPI is in the views it lists and that its `_py` / `
 | **Total loss (retail)** `total_loss_retail` | Shrink, damage and scrap at current list price | ↓ lower |  |
 | **Count accuracy** `count_accuracy` | Share of counted store-products where system stock matched the count | ↑ higher | 97 % (placeholder) |
 | **Damaged units** `damaged_units` | Units written off as damaged | ↓ lower |  |
+| **Aged stock (units)** `aged_unit_share_90_now` | Share of units on hand with no sale for over 90 days, latest day | ↓ lower |  |
+| **Aged stock value** `aged_value_90_now` 🔒 | Stock at cost with no sale for over 90 days | ↓ lower |  |
+| **Aged stock share (value)** `aged_share_90_now` 🔒 | Share of the stock value with no sale for over 90 days | ↓ lower |  |
+| **Overstock (units)** `overstock_unit_share_now` | Share of units in store-products with more than 60 days of cover | ↓ lower | 60 days of cover (placeholder) |
+| **Overstock value** `overstock_value_now` 🔒 | Overstock at current unit cost | ↓ lower |  |
+| **Core-SKU availability** `core_availability` | Share of store-product-days with stock for core SKUs (best sellers making 80 % of a category's units) | ↑ higher |  |
+| **Stock-to-sales ratio** `stock_to_sales` 🔒 | Average stock value ÷ monthly sales at cost; 1.0 = one month of sales in stock | – neutral |  |
+| **Negative stock days** `negative_stock_days` | Store-product-days with closing stock below zero (data quality signal) | ↓ lower | 0 |
+| **Units expiring in 7 days** `expiring_7d_units_now` | Units at stores expiring within 7 days at the latest weekly check | ↓ lower |  |
+| **Units expiring in 30 days** `expiring_30d_units_now` | Units at stores expiring within 30 days at the latest weekly check (includes the 7-day units) | ↓ lower |  |
+| **Value expiring in 30 days** `expiring_30d_value_now` 🔒 | The same units at current unit cost | ↓ lower |  |
+| **Share expiring in 30 days** `expiring_30d_share_now` | Units expiring within 30 days ÷ perishable stock on the check day | ↓ lower |  |
+| **Scrapped vs at risk** `scrap_vs_at_risk` | Scrap in the 7 days from a check ÷ units expiring within 7 days at it (indicative) | – neutral |  |
+| **DC units expiring in 30 days** `dc_expiring_30d_units_now` | Units at distribution centres expiring within 30 days at the latest check | ↓ lower |  |
+| **DC scrap units (inventory)** `dc_scrapped_units` | DC scrap from the DC stock fact, shown on the inventory dashboard (same numbers as `dc_scrap_units`, Supply chain) | ↓ lower |  |
 
 ### Supply chain (inbound, outbound, delivery & POD, online fulfillment)
 

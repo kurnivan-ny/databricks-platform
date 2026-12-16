@@ -82,6 +82,52 @@ tables:
         criticality: error
         check: {function: is_not_less_than, arguments: {column: lost_units, limit: 1}}
 
+  - table: inventory_expiry_checks
+    layer: bronze
+    checks:
+      - name: location_product_check_unique
+        description: One expiry check per location, product and check date
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [location_id, product_id, check_date]}}
+      - name: valid_location_type
+        description: Location type is STORE or DC
+        dimension: validity
+        criticality: error
+        check:
+          function: is_in_list
+          arguments:
+            column: location_type
+            allowed: ["'STORE'", "'DC'"]
+      - name: expiring_units_in_order
+        description: Units expiring within 30 days include those expiring within 7 days, and neither is negative
+        dimension: consistency
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: units_expiring_7d >= 0 AND units_expiring_30d >= units_expiring_7d, msg: expiring units out of order}}
+      - name: check_date_not_in_future
+        description: Check date is not in the future
+        dimension: accuracy
+        criticality: warn
+        check: {function: is_not_in_future, arguments: {column: check_date, offset: 86400}}
+
+  - table: inventory_product_terms
+    layer: bronze
+    checks:
+      - name: product_valid_from_unique
+        description: One terms row per product and valid_from
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [product_id, valid_from]}}
+      - name: valid_purchase_type
+        description: Purchase type is OUTRIGHT or CONSIGNMENT
+        dimension: validity
+        criticality: error
+        check:
+          function: is_in_list
+          arguments:
+            column: purchase_type
+            allowed: ["'OUTRIGHT'", "'CONSIGNMENT'"]
+
   # ------------------------------------------------------------------ silver: after cleaning
   - table: inventory_stock_movements
     layer: silver
@@ -156,6 +202,47 @@ tables:
           function: foreign_key
           arguments: {columns: [product_id], ref_columns: [product_id], ref_table: "${catalog}.${gold_schema}.dim_product"}
 
+  - table: inventory_expiry_checks
+    layer: silver
+    checks:
+      - name: location_product_check_unique
+        description: One expiry check per location, product and check date after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [location_id, product_id, check_date]}}
+      - name: product_exists
+        description: Every check is for a known product
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [product_id], ref_columns: [product_id], ref_table: "${catalog}.${gold_schema}.dim_product"}
+      - name: expiry_not_before_check
+        description: The earliest expiry date is not before the check date
+        dimension: consistency
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: earliest_expiry_date >= check_date, msg: earliest expiry date before the check date}}
+
+  - table: inventory_product_terms
+    layer: silver
+    checks:
+      - name: product_valid_from_unique
+        description: One terms row per product and valid_from after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [product_id, valid_from]}}
+      - name: product_exists
+        description: Every terms row is for a known product
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [product_id], ref_columns: [product_id], ref_table: "${catalog}.${gold_schema}.dim_product"}
+
   # ------------------------------------------------------------------ gold: business sanity
   - table: fct_inventory_stock_day
     layer: gold
@@ -216,3 +303,73 @@ tables:
         dimension: completeness
         criticality: warn
         check: {function: sql_expression, arguments: {expression: lost_units = 0 OR lost_value > 0, msg: lost units without a retail value}}
+
+  - table: fct_inventory_health_day
+    layer: gold
+    checks:
+      - name: store_product_day_unique
+        description: One row per store, product and day
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, product_id, business_date]}}
+      - name: stock_not_negative
+        description: Closing stock is not below zero (negative stock means more sold than the ledger holds, a data quality signal)
+        dimension: accuracy
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: closing_stock >= 0, msg: negative closing stock}}
+      - name: aged_buckets_nested
+        description: Aged units over 180 days are within those over 90, which are within those over 60, which are within the closing stock
+        dimension: consistency
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: aged_units_180 <= aged_units_90 AND aged_units_90 <= aged_units_60 AND (aged_units_60 = 0 OR aged_units_60 = closing_stock), msg: aged units out of order}}
+      - name: overstock_within_stock
+        description: Overstock units are 0 or the whole closing stock
+        dimension: consistency
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: overstock_units = 0 OR overstock_units = closing_stock, msg: overstock units out of range}}
+      - name: purchase_type_known
+        description: Purchase type is OUTRIGHT or CONSIGNMENT
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: "purchase_type IN ('OUTRIGHT', 'CONSIGNMENT')", msg: unknown purchase type}}
+
+  - table: fct_inventory_expiry_week
+    layer: gold
+    checks:
+      - name: store_product_check_unique
+        description: One row per store, product and check date
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, product_id, check_date]}}
+      - name: expiring_units_in_order
+        description: Units expiring within 30 days include those within 7 days
+        dimension: consistency
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: units_expiring_7d >= 0 AND units_expiring_30d >= units_expiring_7d, msg: expiring units out of order}}
+      - name: expiring_within_stock
+        description: Units expiring within 30 days do not exceed the stock on the check day
+        dimension: consistency
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: units_expiring_30d <= stock_units, msg: more units expiring than in stock}}
+
+  - table: fct_inventory_dc_expiry_week
+    layer: gold
+    checks:
+      - name: dc_product_check_unique
+        description: One row per DC, product and check date
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [dc_id, product_id, check_date]}}
+      - name: expiring_units_in_order
+        description: Units expiring within 30 days include those within 7 days
+        dimension: consistency
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: units_expiring_7d >= 0 AND units_expiring_30d >= units_expiring_7d, msg: expiring units out of order}}
+      - name: expiring_within_stock
+        description: Units expiring within 30 days do not exceed the DC stock on the check day
+        dimension: consistency
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: units_expiring_30d <= stock_units, msg: more units expiring than in stock}}

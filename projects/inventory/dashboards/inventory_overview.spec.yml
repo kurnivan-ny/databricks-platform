@@ -9,6 +9,17 @@ datasets:
 - {name: inv_current, display: 'Inventory metrics, latest day (stock on hand)', metric_view: inventory_metrics}
 - {name: loss_metrics, display: Loss prevention and availability (metric view), metric_view: inventory_loss_metrics}
 - {name: loss_trend, display: 'Loss prevention and availability, all months (trends)', metric_view: inventory_loss_metrics}
+- {name: hc_metrics, display: Stock health (metric view), metric_view: inventory_health_metrics}
+- {name: hc_all_months, display: 'Stock health, all months (trends)', metric_view: inventory_health_metrics}
+- {name: hc_current, display: 'Stock health, latest day (aged stock, overstock)', metric_view: inventory_health_metrics}
+- {name: exp_metrics, display: Near expiry at stores (metric view), metric_view: inventory_expiry_metrics}
+- {name: exp_all, display: 'Near expiry at stores, all weeks (trends)', metric_view: inventory_expiry_metrics}
+- {name: exp_current, display: 'Near expiry at stores, latest check', metric_view: inventory_expiry_metrics}
+- {name: dcx_metrics, display: Near expiry at DCs (metric view), metric_view: inventory_dc_expiry_metrics}
+- {name: dcx_all, display: 'Near expiry at DCs, all weeks (trends)', metric_view: inventory_dc_expiry_metrics}
+- {name: dcx_current, display: 'Near expiry at DCs, latest check', metric_view: inventory_dc_expiry_metrics}
+- {name: dcs_metrics, display: DC scrap (metric view), metric_view: inventory_dc_scrap_metrics}
+- {name: dcs_all, display: 'DC scrap, all months (trends)', metric_view: inventory_dc_scrap_metrics}
 - name: scorecard_store
   display: Store stock scorecard
   parameters: [period, category, month_status]
@@ -154,6 +165,128 @@ datasets:
     SELECT category, units_sold_yoy, CASE WHEN units_sold_yoy >= 0 THEN 'Growing' ELSE 'Declining' END AS direction
     FROM per_category
     WHERE units_sold_yoy IS NOT NULL
+- name: scorecard_health_store
+  display: Store stock health scorecard
+  parameters: [period, category, month_status]
+  sql: |-
+    WITH per_store AS (
+      SELECT
+        store_name,
+        region,
+        MEASURE(core_availability) AS core_availability,
+        MEASURE(core_availability_yoy_pts) AS core_availability_yoy_pts,
+        MEASURE(stock_to_sales) AS stock_to_sales,
+        MEASURE(negative_stock_days) AS negative_stock_days
+      FROM inventory_health_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+        AND (size(:category) = 0 OR array_contains(:category, category))
+      GROUP BY store_name, region
+    ),
+    on_hand AS (
+      SELECT
+        store_name,
+        MEASURE(stock_units_now) AS stock_on_hand,
+        MEASURE(aged_units_90_now) AS aged_units_90,
+        MEASURE(aged_unit_share_90_now) AS aged_unit_share_90,
+        MEASURE(aged_unit_share_90_now_yoy_pts) AS aged_unit_share_90_yoy_pts,
+        MEASURE(aged_share_90_now) AS aged_value_share_90,
+        MEASURE(overstock_unit_share_now) AS overstock_unit_share
+      FROM inventory_health_metrics
+      WHERE size(:category) = 0 OR array_contains(:category, category)
+      GROUP BY store_name
+    )
+    SELECT
+      p.store_name,
+      p.region,
+      h.stock_on_hand,
+      h.aged_units_90,
+      h.aged_unit_share_90,
+      @yoy_pts(h.aged_unit_share_90_yoy_pts),
+      h.aged_value_share_90,
+      h.overstock_unit_share,
+      p.core_availability,
+      @yoy_pts(p.core_availability_yoy_pts),
+      p.stock_to_sales,
+      p.negative_stock_days
+    FROM per_store AS p
+    LEFT JOIN on_hand AS h ON h.store_name = p.store_name
+    ORDER BY h.aged_unit_share_90 DESC
+- name: scorecard_health_product
+  display: Product stock health scorecard
+  parameters: [region, store]
+  sql: |-
+    WITH per_product AS (
+      SELECT
+        product_name,
+        category,
+        MEASURE(stock_units_now) AS stock_on_hand,
+        MEASURE(aged_units_90_now) AS aged_units_90,
+        MEASURE(aged_unit_share_90_now) AS aged_unit_share_90,
+        MEASURE(aged_unit_share_90_now_yoy_pts) AS aged_unit_share_90_yoy_pts,
+        MEASURE(overstock_units_now) AS overstock_units,
+        MEASURE(overstock_unit_share_now) AS overstock_unit_share
+      FROM inventory_health_metrics
+      WHERE (size(:region) = 0 OR array_contains(:region, region))
+        AND (size(:store) = 0 OR array_contains(:store, store_name))
+      GROUP BY product_name, category
+    )
+    SELECT
+      product_name,
+      category,
+      stock_on_hand,
+      aged_units_90,
+      aged_unit_share_90,
+      @yoy_pts(aged_unit_share_90_yoy_pts),
+      overstock_units,
+      overstock_unit_share
+    FROM per_product
+    ORDER BY aged_units_90 DESC
+- name: scorecard_expiry_store
+  display: Store near-expiry scorecard
+  parameters: [period, category, month_status]
+  sql: |-
+    WITH per_store AS (
+      SELECT
+        store_name,
+        region,
+        MEASURE(at_risk_7d_units) AS at_risk_7d_units,
+        MEASURE(scrapped_next_7d_units) AS scrapped_next_7d_units,
+        MEASURE(scrap_vs_at_risk) AS scrap_vs_at_risk
+      FROM inventory_expiry_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+        AND (size(:category) = 0 OR array_contains(:category, category))
+      GROUP BY store_name, region
+    ),
+    latest AS (
+      SELECT
+        store_name,
+        MEASURE(perishable_units_now) AS perishable_units,
+        MEASURE(expiring_7d_units_now) AS expiring_7d_units,
+        MEASURE(expiring_30d_units_now) AS expiring_30d_units,
+        MEASURE(expiring_30d_share_now) AS expiring_30d_share,
+        MEASURE(expiring_30d_share_now_yoy_pts) AS expiring_30d_share_yoy_pts,
+        MEASURE(expiring_30d_value_now) AS expiring_30d_value
+      FROM inventory_expiry_metrics
+      WHERE size(:category) = 0 OR array_contains(:category, category)
+      GROUP BY store_name
+    )
+    SELECT
+      p.store_name,
+      p.region,
+      l.perishable_units,
+      l.expiring_7d_units,
+      l.expiring_30d_units,
+      l.expiring_30d_share,
+      @yoy_pts(l.expiring_30d_share_yoy_pts),
+      l.expiring_30d_value,
+      p.at_risk_7d_units,
+      p.scrapped_next_7d_units,
+      p.scrap_vs_at_risk
+    FROM per_store AS p
+    LEFT JOIN latest AS l ON l.store_name = p.store_name
+    ORDER BY l.expiring_30d_share DESC
 - data_status: inventory
   extra: |
     SELECT sort_order, item, detail FROM __CATALOG__.__SEMANTIC_SCHEMA__.inventory_data_coverage
@@ -644,7 +777,7 @@ pages:
     markdown: |
       ## Scrap (expired goods)
 
-      Perishable stock thrown away at stores after it expired, against the same weekdays last year. DC scrap is in the DC stock measures of Supply Chain. Scrap value is at list price; cost needs cost access.
+      Perishable stock thrown away at stores after it expired, against the same weekdays last year. DC scrap is at the bottom of the page. Scrap value is at list price; cost needs cost access. Consignment losses are charged back to the supplier.
   - type: freshness
     name: scrap_freshness
     at: [9, 0, 3, 2]
@@ -757,6 +890,465 @@ pages:
     description: Highest first · perishable products only
     format: usd
     colour: amber
+  - type: trend
+    name: dc_scrap_trend
+    at: [0, 26, 6, 6]
+    dataset: dcs_all
+    series:
+    - [dc_scrapped_units, DC scrap units]
+    - [dc_scrapped_units_py, DC scrap units LY]
+    title: DC scrap units vs last year
+    description: 'All months · expired goods thrown away at distribution centres · blue: this year, grey: last year'
+    format: int
+  - type: bars
+    name: dc_scrap_by_dc
+    at: [6, 26, 6, 6]
+    dataset: dcs_metrics
+    category: [dc_name, DC]
+    measure: [dc_scrapped_units, DC scrap units]
+    title: DC scrap units by DC
+    description: Filtered months · highest first
+    format: int
+    colour: amber
+  - type: bars
+    name: loss_by_purchase_type
+    at: [0, 32, 6, 6]
+    dataset: loss_metrics
+    category: [purchase_type, Purchase type]
+    measure: [total_loss_retail, Total loss]
+    title: 'Total loss: outright vs consignment'
+    description: Shrink + damage + scrap at retail · consignment losses are charged back to the supplier
+    format: usd
+    colour: amber
+  - type: bars
+    name: scrap_by_purchase_type
+    at: [6, 32, 6, 6]
+    dataset: loss_metrics
+    category: [purchase_type, Purchase type]
+    measure: [scrap_retail, Scrap value]
+    title: 'Scrap value: outright vs consignment'
+    description: At list price · stores
+    format: usd
+    colour: amber
+- name: stock_health
+  title: Stock health
+  widgets:
+  - type: text
+    name: stock_health_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Stock health
+
+      Stock that does not sell (no sale for over 90 days), stock that lasts too long (over 60 days of cover), whether the best-selling products are on the shelf, and how many months of sales sit in stock. Aged stock and overstock show the latest day and ignore the month filter. Thresholds (60 and 90 days) are placeholders.
+  - type: freshness
+    name: stock_health_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_aged_share
+    at: [0, 2, 2, 4]
+    dataset: hc_current
+    measure: aged_unit_share_90_now
+    target: aged_unit_share_90_now_py
+    title: Aged stock
+    description: Units, no sale for over 90 days · latest day
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_aged_value
+    at: [2, 2, 2, 4]
+    dataset: hc_current
+    measure: aged_value_90_now
+    target: aged_value_90_now_py
+    title: Aged stock value
+    description: At cost · needs cost access
+    format: usd
+    better: down
+  - type: kpi
+    name: kpi_overstock_share
+    at: [4, 2, 2, 4]
+    dataset: hc_current
+    measure: overstock_unit_share_now
+    target: overstock_unit_share_now_py
+    title: Overstock
+    description: Units with over 60 days of cover · latest day
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_core_availability
+    at: [6, 2, 2, 4]
+    dataset: hc_metrics
+    measure: core_availability
+    target: core_availability_py
+    title: Core-SKU availability
+    description: Best sellers in stock · days
+    format: pct
+  - type: kpi
+    name: kpi_stock_to_sales
+    at: [8, 2, 2, 4]
+    dataset: hc_metrics
+    measure: stock_to_sales
+    target: stock_to_sales_py
+    title: Stock-to-sales
+    description: Months of sales in stock · at cost
+    format: one
+    better: neutral
+  - type: kpi
+    name: kpi_negative_stock
+    at: [10, 2, 2, 4]
+    dataset: hc_metrics
+    measure: negative_stock_days
+    target: negative_stock_days_py
+    title: Negative stock days
+    description: Store-product-days below zero
+    format: int
+    better: down
+  - type: trend
+    name: aged_share_trend
+    at: [0, 6, 6, 6]
+    dataset: hc_all_months
+    series:
+    - [aged_unit_share_90, Aged stock share]
+    - [aged_unit_share_90_py, Aged stock share LY]
+    title: Aged stock share vs last year
+    description: 'All months · units with no sale for over 90 days · blue: this year, grey: last year'
+    format: pct
+  - type: trend
+    name: stock_to_sales_trend
+    at: [6, 6, 6, 6]
+    dataset: hc_all_months
+    series:
+    - [stock_to_sales, Stock-to-sales]
+    - [stock_to_sales_py, Stock-to-sales LY]
+    title: Stock-to-sales vs last year
+    description: 'All months · months of sales in stock · blue: this year, grey: last year'
+    format: one
+  - type: trend
+    name: core_availability_trend
+    at: [0, 12, 6, 6]
+    dataset: hc_all_months
+    series:
+    - [core_availability, Core-SKU availability]
+    - [core_availability_py, Core availability LY]
+    title: Core-SKU availability vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: pct
+  - type: trend
+    name: overstock_share_trend
+    at: [6, 12, 6, 6]
+    dataset: hc_all_months
+    series:
+    - [overstock_unit_share, Overstock share]
+    - [overstock_unit_share_py, Overstock share LY]
+    title: Overstock share vs last year
+    description: 'All months · units with over 60 days of cover · blue: this year, grey: last year'
+    format: pct
+  - type: bars
+    name: stock_by_age_band
+    at: [0, 18, 6, 6]
+    dataset: hc_current
+    category: [age_band, Days since last sale]
+    measure: [stock_units_now, Stock on hand]
+    title: Stock by days since last sale
+    description: Units, latest day · largest first
+    format: int
+    colour: amber
+  - type: bars
+    name: stock_by_purchase_type
+    at: [6, 18, 6, 6]
+    dataset: hc_current
+    category: [purchase_type, Purchase type]
+    measure: [stock_value_now, Stock value]
+    title: 'Stock value: outright vs consignment'
+    description: At cost, latest day · needs cost access · consignment stock belongs to the supplier
+    format: usd
+  - type: bars
+    name: aged_by_category
+    at: [0, 24, 6, 6]
+    dataset: hc_current
+    category: [category, Category]
+    measure: [aged_unit_share_90_now, Aged stock share]
+    title: Aged stock share by category
+    description: Units with no sale for over 90 days · highest first
+    format: pct
+    colour: amber
+  - type: bars
+    name: aged_by_store
+    at: [6, 24, 6, 6]
+    dataset: hc_current
+    category: [store_name, Store]
+    measure: [aged_unit_share_90_now, Aged stock share]
+    title: Aged stock share by store
+    description: Units with no sale for over 90 days · highest first
+    format: pct
+    colour: amber
+  - type: heatmap
+    name: aged_store_category
+    at: [0, 30, 6, 6]
+    dataset: hc_current
+    x: [category, Category]
+    y: [store_name, Store]
+    measure: [aged_unit_share_90_now, Aged stock share]
+    title: Aged stock share by store × category
+    description: Darker = more stock without sales
+    format: pct
+  - type: bars
+    name: core_availability_by_store
+    at: [6, 30, 6, 6]
+    dataset: hc_metrics
+    category: [store_name, Store]
+    measure: [core_availability, Core-SKU availability]
+    title: Core-SKU availability by store
+    description: Highest first · core = best sellers making 80 % of a category's units
+    format: pct
+  - type: month_bars
+    name: negative_stock_by_month
+    at: [0, 36, 6, 6]
+    dataset: hc_all_months
+    measure: [negative_stock_days, Negative stock days]
+    title: Negative stock days by month
+    description: All months · store-product-days below zero (data quality signal)
+    format: int
+    colour: amber
+  - type: bars
+    name: overstock_by_category
+    at: [6, 36, 6, 6]
+    dataset: hc_current
+    category: [category, Category]
+    measure: [overstock_unit_share_now, Overstock share]
+    title: Overstock share by category
+    description: Units with over 60 days of cover · highest first
+    format: pct
+    colour: amber
+  - type: scorecard
+    name: health_product_scorecard
+    at: [0, 42, 12, 6]
+    dataset: scorecard_health_product
+    columns:
+    - [product_name, Product]
+    - [category, Category]
+    - [stock_on_hand, Stock on hand, int]
+    - [aged_units_90, Aged units (>90 days), int]
+    - [aged_unit_share_90, Aged share, pct]
+    - [aged_unit_share_90_yoy_pts, Aged YoY, null, yoy_inverted]
+    - [overstock_units, Overstock units, int]
+    - [overstock_unit_share, Overstock share, pct]
+    title: Product stock health scorecard
+    description: Latest day · most aged units first · region and store filters apply
+  - type: scorecard
+    name: health_store_scorecard
+    at: [0, 48, 12, 5]
+    dataset: scorecard_health_store
+    columns:
+    - [store_name, Store]
+    - [region, Region]
+    - [stock_on_hand, Stock on hand, int]
+    - [aged_units_90, Aged units (>90 days), int]
+    - [aged_unit_share_90, Aged share, pct]
+    - [aged_unit_share_90_yoy_pts, Aged YoY, null, yoy_inverted]
+    - [aged_value_share_90, Aged value share, pct]
+    - [overstock_unit_share, Overstock share, pct]
+    - [core_availability, Core availability, pct]
+    - [core_availability_yoy_pts, Core YoY, null, yoy]
+    - [stock_to_sales, Stock-to-sales, one]
+    - [negative_stock_days, Negative days, int]
+    title: Store stock health scorecard
+    description: Aged and overstock = latest day · availability, stock-to-sales and negative days follow the month filter · aged value share needs cost access
+- name: near_expiry
+  title: Near expiry
+  widgets:
+  - type: text
+    name: near_expiry_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Near expiry
+
+      Perishable stock that expires within 7 and 30 days, from the weekly Monday check at stores and distribution centres, and how much of what was at risk was thrown away in the following 7 days. The cards show the latest check and ignore the month filter. Value at cost needs cost access.
+  - type: freshness
+    name: near_expiry_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_expiring_7d
+    at: [0, 2, 2, 4]
+    dataset: exp_current
+    measure: expiring_7d_units_now
+    target: expiring_7d_units_now_py
+    title: Expiring in 7 days
+    description: Units at stores · latest check
+    format: int
+    better: down
+  - type: kpi
+    name: kpi_expiring_30d
+    at: [2, 2, 2, 4]
+    dataset: exp_current
+    measure: expiring_30d_units_now
+    target: expiring_30d_units_now_py
+    title: Expiring in 30 days
+    description: Units at stores · includes the 7-day units
+    format: int
+    better: down
+  - type: kpi
+    name: kpi_expiring_30d_value
+    at: [4, 2, 2, 4]
+    dataset: exp_current
+    measure: expiring_30d_value_now
+    target: expiring_30d_value_now_py
+    title: Expiring in 30 days (cost)
+    description: At cost · needs cost access
+    format: usd
+    better: down
+  - type: kpi
+    name: kpi_expiring_30d_share
+    at: [6, 2, 2, 4]
+    dataset: exp_current
+    measure: expiring_30d_share_now
+    target: expiring_30d_share_now_py
+    title: Share expiring in 30 days
+    description: Of the perishable stock at stores
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_dc_expiring_30d
+    at: [8, 2, 2, 4]
+    dataset: dcx_current
+    measure: dc_expiring_30d_units_now
+    target: dc_expiring_30d_units_now_py
+    title: DC expiring in 30 days
+    description: Units at distribution centres
+    format: int
+    better: down
+  - type: kpi
+    name: kpi_scrap_vs_at_risk
+    at: [10, 2, 2, 4]
+    dataset: exp_metrics
+    measure: scrap_vs_at_risk
+    target: scrap_vs_at_risk_py
+    title: Scrapped vs at risk
+    description: Scrap in the next 7 days ÷ units expiring in 7 days
+    format: pct
+    better: neutral
+  - type: trend
+    name: expiring_weekly_trend
+    at: [0, 6, 6, 6]
+    dataset: exp_all
+    x: [check_date, Week]
+    series:
+    - [expiring_30d_units, Within 30 days]
+    - [expiring_7d_units, Within 7 days]
+    colours: [blue, amber]
+    title: Units expiring at stores by week
+    description: 'All weeks · weekly Monday check · blue: within 30 days, amber: within 7 days'
+    format: int
+  - type: trend
+    name: expiring_share_trend
+    at: [6, 6, 6, 6]
+    dataset: exp_all
+    x: [check_date, Week]
+    series:
+    - [expiring_30d_share, Share expiring in 30 days]
+    - [expiring_30d_share_py, Share LY]
+    title: Share expiring in 30 days vs last year
+    description: 'All weeks · of the perishable stock at stores · blue: this year, grey: last year'
+    format: pct
+  - type: trend
+    name: at_risk_vs_scrapped_trend
+    at: [0, 12, 6, 6]
+    dataset: exp_all
+    x: [check_date, Week]
+    series:
+    - [at_risk_7d_units, At risk (expiring in 7 days)]
+    - [scrapped_next_7d_units, Scrapped in the next 7 days]
+    colours: [amber, blue]
+    title: At risk vs scrapped, stores
+    description: 'All complete weeks · amber: expiring within 7 days at the check, blue: scrap in the 7 days from it · indicative'
+    format: int
+  - type: trend
+    name: dc_expiring_weekly_trend
+    at: [6, 12, 6, 6]
+    dataset: dcx_all
+    x: [check_date, Week]
+    series:
+    - [dc_expiring_30d_units, Within 30 days]
+    - [dc_expiring_7d_units, Within 7 days]
+    colours: [blue, amber]
+    title: Units expiring at DCs by week
+    description: 'All weeks · weekly Monday check · blue: within 30 days, amber: within 7 days'
+    format: int
+  - type: bars
+    name: expiring_by_category
+    at: [0, 18, 6, 6]
+    dataset: exp_current
+    category: [category, Category]
+    measure: [expiring_30d_share_now, Share expiring in 30 days]
+    title: Share expiring in 30 days by category
+    description: Latest check · highest first
+    format: pct
+    colour: amber
+  - type: bars
+    name: expiring_by_store
+    at: [6, 18, 6, 6]
+    dataset: exp_current
+    category: [store_name, Store]
+    measure: [expiring_30d_units_now, Units expiring in 30 days]
+    title: Units expiring in 30 days by store
+    description: Latest check · highest first
+    format: int
+    colour: amber
+  - type: bars
+    name: expiring_by_product
+    at: [0, 24, 6, 7]
+    dataset: exp_current
+    category: [product_name, Product]
+    measure: [expiring_30d_units_now, Units expiring in 30 days]
+    title: Units expiring in 30 days by product
+    description: Latest check · stores · highest first
+    format: int
+    colour: amber
+  - type: bars
+    name: dc_expiring_by_dc
+    at: [6, 24, 6, 7]
+    dataset: dcx_current
+    category: [dc_name, DC]
+    measure: [dc_expiring_30d_units_now, Units expiring in 30 days]
+    title: Units expiring in 30 days by DC
+    description: Latest check · highest first
+    format: int
+    colour: amber
+  - type: bars
+    name: expiring_value_by_purchase_type
+    at: [0, 31, 6, 6]
+    dataset: exp_current
+    category: [purchase_type, Purchase type]
+    measure: [expiring_30d_value_now, Value expiring in 30 days]
+    title: 'Value expiring: outright vs consignment'
+    description: At cost, latest check · needs cost access · consignment stock belongs to the supplier
+    format: usd
+  - type: bars
+    name: scrap_vs_at_risk_by_category
+    at: [6, 31, 6, 6]
+    dataset: exp_metrics
+    category: [category, Category]
+    measure: [scrap_vs_at_risk, Scrapped vs at risk]
+    title: Scrapped vs at risk by category
+    description: Filtered months · scrap in the 7 days from the check ÷ units expiring in 7 days
+    format: pct
+  - type: scorecard
+    name: expiry_store_scorecard
+    at: [0, 37, 12, 5]
+    dataset: scorecard_expiry_store
+    columns:
+    - [store_name, Store]
+    - [region, Region]
+    - [perishable_units, Perishable stock, int]
+    - [expiring_7d_units, Expiring in 7 days, int]
+    - [expiring_30d_units, Expiring in 30 days, int]
+    - [expiring_30d_share, Share expiring, pct]
+    - [expiring_30d_share_yoy_pts, Share YoY, null, yoy_inverted]
+    - [expiring_30d_value, Expiring value (cost), usd]
+    - [at_risk_7d_units, At risk (7 days), int]
+    - [scrapped_next_7d_units, Scrapped next 7 days, int]
+    - [scrap_vs_at_risk, Scrapped vs at risk, pct]
+    title: Store near-expiry scorecard
+    description: Stock columns = latest check · at-risk columns follow the month filter · expiring value needs cost access
 - name: about
   title: About
   widgets:
@@ -821,15 +1413,28 @@ pages:
       - **LY** on this page is the same store, product and weekday one year earlier (364 days). Online orders shipped from a DC are not store stockouts and are not included.
       - **Scrap** (Scrap page): expired goods thrown away at stores. **Scrap % of sales:** scrap units × list price ÷ net sales of the store channel. **Scrap rate:** scrap units ÷ units received of perishable products (supplier deliveries, opening stock excluded). Scrap value at cost needs cost access.
   - type: text
+    name: about_kpis_health
+    at: [0, 14, 12, 4]
+    markdown: |
+      ### KPI definitions: stock health and near expiry
+
+      - **Aged stock:** units (or value at cost) in stock with no sale for over 90 days (60 and 180 are also in the data); a product that never sold counts from its first movement. **Share** = aged ÷ stock on hand. Latest day.
+      - **Overstock:** days of cover above 60 (placeholder): stock ÷ average daily units sold of the last 28 days. Needs 28 days of history and some sales (no sales in 28 days is aged stock). Latest day.
+      - **Core-SKU availability:** store-product-days with stock for **core** SKUs ÷ all core store-product-days. Core = per store and category the best sellers that make 80 % of the units sold in the last 90 days (today's range is applied to every day).
+      - **Stock-to-sales:** average stock value ÷ monthly sales at cost (30-day month); 1.0 = one month of sales in stock.
+      - **Negative stock days:** store-product-days with closing stock below zero (more sold than the ledger holds): a data quality signal, normally 0.
+      - **Near expiry:** from the weekly Monday check: units expiring within 7 and 30 days (30 includes 7), at cost, and as a share of the perishable stock on the check day. **Scrapped vs at risk:** scrap in the 7 days from the check ÷ units expiring within 7 days (indicative: the ledger has no batches).
+      - **Outright vs consignment:** the purchase type of the product today (consignment stock belongs to the supplier; its losses are charged back).
+  - type: text
     name: about_lineage
-    at: [0, 14, 12, 2]
+    at: [0, 18, 12, 2]
     markdown: |
       ### Where the data comes from
 
-      Back-office stock movements in Neon (opening, deliveries, sales, returns) → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (closing stock per store, product and day, with the sales project's store and product data) → **metric views** (`inventory_metrics`; `inventory_loss_metrics` from stock counts, lost sales, shrink movements and the sales project's product-day sales) → this dashboard. Every run checks the gold closing stock against the source's stock on hand.
+      Back-office stock movements in Neon (opening, deliveries, sales, returns) → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (closing stock per store, product and day, with the sales project's store and product data) → **metric views** (`inventory_metrics`; `inventory_loss_metrics` from stock counts, lost sales, shrink movements and the sales project's product-day sales; `inventory_health_metrics` from the stock-day fact; `inventory_expiry_metrics` and `inventory_dc_expiry_metrics` from the weekly expiry checks; `inventory_dc_scrap_metrics`) → this dashboard. Every run checks the gold closing stock against the source's stock on hand.
   - type: owner
     name: about_owner
-    at: [0, 16, 12, 2]
+    at: [0, 20, 12, 2]
 - name: filters
   title: Filters
   type: filters
@@ -840,8 +1445,8 @@ pages:
     title: Month
     widget: date_range
     field: month
-    fields_on: [inv_metrics, loss_metrics]
-    params_on: [scorecard_store, scorecard_product, scorecard_loss, movers_store, movers_category]
+    fields_on: [inv_metrics, loss_metrics, hc_metrics, exp_metrics, dcx_metrics, dcs_metrics]
+    params_on: [scorecard_store, scorecard_product, scorecard_loss, movers_store, movers_category, scorecard_health_store, scorecard_expiry_store]
     param: period
     default: last_3_complete_months
   - type: filter
@@ -850,8 +1455,8 @@ pages:
     title: Region
     widget: multi_select
     field: region
-    fields_on: [inv_metrics, inv_all_months, inv_current, loss_metrics, loss_trend, scorecard_store, scorecard_loss, movers_store]
-    params_on: [scorecard_product, movers_category]
+    fields_on: [inv_metrics, inv_all_months, inv_current, loss_metrics, loss_trend, hc_metrics, hc_all_months, hc_current, exp_metrics, exp_all, exp_current, scorecard_store, scorecard_loss, movers_store]
+    params_on: [scorecard_product, movers_category, scorecard_health_product]
     param: region
   - type: filter
     name: filter_store
@@ -859,8 +1464,8 @@ pages:
     title: Store
     widget: multi_select
     field: store_name
-    fields_on: [inv_metrics, inv_all_months, inv_current, loss_metrics, loss_trend, scorecard_store, scorecard_loss, movers_store]
-    params_on: [scorecard_product, movers_category]
+    fields_on: [inv_metrics, inv_all_months, inv_current, loss_metrics, loss_trend, hc_metrics, hc_all_months, hc_current, exp_metrics, exp_all, exp_current, scorecard_store, scorecard_loss, movers_store]
+    params_on: [scorecard_product, movers_category, scorecard_health_product]
     param: store
   - type: filter
     name: filter_category
@@ -868,8 +1473,8 @@ pages:
     title: Category
     widget: multi_select
     field: category
-    fields_on: [inv_metrics, inv_all_months, inv_current, loss_metrics, loss_trend, scorecard_product, movers_category]
-    params_on: [scorecard_store, scorecard_loss, movers_store]
+    fields_on: [inv_metrics, inv_all_months, inv_current, loss_metrics, loss_trend, hc_metrics, hc_all_months, hc_current, exp_metrics, exp_all, exp_current, dcx_metrics, dcx_all, dcx_current, dcs_metrics, dcs_all, scorecard_product, scorecard_health_product, movers_category]
+    params_on: [scorecard_store, scorecard_loss, movers_store, scorecard_health_store, scorecard_expiry_store]
     param: category
   - type: filter
     name: filter_month_status
@@ -877,7 +1482,7 @@ pages:
     title: Month status
     widget: multi_select
     field: month_status
-    fields_on: [inv_metrics, inv_all_months, loss_metrics, loss_trend]
-    params_on: [scorecard_store, scorecard_product, scorecard_loss, movers_store, movers_category]
+    fields_on: [inv_metrics, inv_all_months, loss_metrics, loss_trend, hc_metrics, hc_all_months, exp_metrics, exp_all, dcx_metrics, dcx_all, dcs_metrics, dcs_all]
+    params_on: [scorecard_store, scorecard_product, scorecard_loss, movers_store, movers_category, scorecard_health_store, scorecard_expiry_store]
     param: month_status
     default: closed_month

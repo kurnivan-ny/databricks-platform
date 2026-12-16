@@ -26,6 +26,61 @@
       "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.inventory_loss_metrics"
     },
     {
+      "name": "hc_metrics",
+      "displayName": "Stock health (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.inventory_health_metrics"
+    },
+    {
+      "name": "hc_all_months",
+      "displayName": "Stock health, all months (trends)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.inventory_health_metrics"
+    },
+    {
+      "name": "hc_current",
+      "displayName": "Stock health, latest day (aged stock, overstock)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.inventory_health_metrics"
+    },
+    {
+      "name": "exp_metrics",
+      "displayName": "Near expiry at stores (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.inventory_expiry_metrics"
+    },
+    {
+      "name": "exp_all",
+      "displayName": "Near expiry at stores, all weeks (trends)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.inventory_expiry_metrics"
+    },
+    {
+      "name": "exp_current",
+      "displayName": "Near expiry at stores, latest check",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.inventory_expiry_metrics"
+    },
+    {
+      "name": "dcx_metrics",
+      "displayName": "Near expiry at DCs (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.inventory_dc_expiry_metrics"
+    },
+    {
+      "name": "dcx_all",
+      "displayName": "Near expiry at DCs, all weeks (trends)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.inventory_dc_expiry_metrics"
+    },
+    {
+      "name": "dcx_current",
+      "displayName": "Near expiry at DCs, latest check",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.inventory_dc_expiry_metrics"
+    },
+    {
+      "name": "dcs_metrics",
+      "displayName": "DC scrap (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.inventory_dc_scrap_metrics"
+    },
+    {
+      "name": "dcs_all",
+      "displayName": "DC scrap, all months (trends)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.inventory_dc_scrap_metrics"
+    },
+    {
       "name": "scorecard_store",
       "displayName": "Store stock scorecard",
       "queryLines": [
@@ -396,6 +451,246 @@
         {
           "displayName": "store",
           "keyword": "store",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "scorecard_health_store",
+      "displayName": "Store stock health scorecard",
+      "queryLines": [
+        "WITH per_store AS (\n",
+        "  SELECT\n",
+        "    store_name,\n",
+        "    region,\n",
+        "    MEASURE(core_availability) AS core_availability,\n",
+        "    MEASURE(core_availability_yoy_pts) AS core_availability_yoy_pts,\n",
+        "    MEASURE(stock_to_sales) AS stock_to_sales,\n",
+        "    MEASURE(negative_stock_days) AS negative_stock_days\n",
+        "  FROM inventory_health_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "    AND (size(:category) = 0 OR array_contains(:category, category))\n",
+        "  GROUP BY store_name, region\n",
+        "),\n",
+        "on_hand AS (\n",
+        "  SELECT\n",
+        "    store_name,\n",
+        "    MEASURE(stock_units_now) AS stock_on_hand,\n",
+        "    MEASURE(aged_units_90_now) AS aged_units_90,\n",
+        "    MEASURE(aged_unit_share_90_now) AS aged_unit_share_90,\n",
+        "    MEASURE(aged_unit_share_90_now_yoy_pts) AS aged_unit_share_90_yoy_pts,\n",
+        "    MEASURE(aged_share_90_now) AS aged_value_share_90,\n",
+        "    MEASURE(overstock_unit_share_now) AS overstock_unit_share\n",
+        "  FROM inventory_health_metrics\n",
+        "  WHERE size(:category) = 0 OR array_contains(:category, category)\n",
+        "  GROUP BY store_name\n",
+        ")\n",
+        "SELECT\n",
+        "  p.store_name,\n",
+        "  p.region,\n",
+        "  h.stock_on_hand,\n",
+        "  h.aged_units_90,\n",
+        "  h.aged_unit_share_90,\n",
+        "  CASE WHEN h.aged_unit_share_90_yoy_pts IS NULL THEN '—' ELSE format_string('%+.1f pts', ROUND(CAST(h.aged_unit_share_90_yoy_pts AS DOUBLE) * 100, 1) + 0.0) END AS aged_unit_share_90_yoy_pts,\n",
+        "  h.aged_value_share_90,\n",
+        "  h.overstock_unit_share,\n",
+        "  p.core_availability,\n",
+        "  CASE WHEN p.core_availability_yoy_pts IS NULL THEN '—' ELSE format_string('%+.1f pts', ROUND(CAST(p.core_availability_yoy_pts AS DOUBLE) * 100, 1) + 0.0) END AS core_availability_yoy_pts,\n",
+        "  p.stock_to_sales,\n",
+        "  p.negative_stock_days\n",
+        "FROM per_store AS p\n",
+        "LEFT JOIN on_hand AS h ON h.store_name = p.store_name\n",
+        "ORDER BY h.aged_unit_share_90 DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "category",
+          "keyword": "category",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "scorecard_health_product",
+      "displayName": "Product stock health scorecard",
+      "queryLines": [
+        "WITH per_product AS (\n",
+        "  SELECT\n",
+        "    product_name,\n",
+        "    category,\n",
+        "    MEASURE(stock_units_now) AS stock_on_hand,\n",
+        "    MEASURE(aged_units_90_now) AS aged_units_90,\n",
+        "    MEASURE(aged_unit_share_90_now) AS aged_unit_share_90,\n",
+        "    MEASURE(aged_unit_share_90_now_yoy_pts) AS aged_unit_share_90_yoy_pts,\n",
+        "    MEASURE(overstock_units_now) AS overstock_units,\n",
+        "    MEASURE(overstock_unit_share_now) AS overstock_unit_share\n",
+        "  FROM inventory_health_metrics\n",
+        "  WHERE (size(:region) = 0 OR array_contains(:region, region))\n",
+        "    AND (size(:store) = 0 OR array_contains(:store, store_name))\n",
+        "  GROUP BY product_name, category\n",
+        ")\n",
+        "SELECT\n",
+        "  product_name,\n",
+        "  category,\n",
+        "  stock_on_hand,\n",
+        "  aged_units_90,\n",
+        "  aged_unit_share_90,\n",
+        "  CASE WHEN aged_unit_share_90_yoy_pts IS NULL THEN '—' ELSE format_string('%+.1f pts', ROUND(CAST(aged_unit_share_90_yoy_pts AS DOUBLE) * 100, 1) + 0.0) END AS aged_unit_share_90_yoy_pts,\n",
+        "  overstock_units,\n",
+        "  overstock_unit_share\n",
+        "FROM per_product\n",
+        "ORDER BY aged_units_90 DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "region",
+          "keyword": "region",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "store",
+          "keyword": "store",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "scorecard_expiry_store",
+      "displayName": "Store near-expiry scorecard",
+      "queryLines": [
+        "WITH per_store AS (\n",
+        "  SELECT\n",
+        "    store_name,\n",
+        "    region,\n",
+        "    MEASURE(at_risk_7d_units) AS at_risk_7d_units,\n",
+        "    MEASURE(scrapped_next_7d_units) AS scrapped_next_7d_units,\n",
+        "    MEASURE(scrap_vs_at_risk) AS scrap_vs_at_risk\n",
+        "  FROM inventory_expiry_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "    AND (size(:category) = 0 OR array_contains(:category, category))\n",
+        "  GROUP BY store_name, region\n",
+        "),\n",
+        "latest AS (\n",
+        "  SELECT\n",
+        "    store_name,\n",
+        "    MEASURE(perishable_units_now) AS perishable_units,\n",
+        "    MEASURE(expiring_7d_units_now) AS expiring_7d_units,\n",
+        "    MEASURE(expiring_30d_units_now) AS expiring_30d_units,\n",
+        "    MEASURE(expiring_30d_share_now) AS expiring_30d_share,\n",
+        "    MEASURE(expiring_30d_share_now_yoy_pts) AS expiring_30d_share_yoy_pts,\n",
+        "    MEASURE(expiring_30d_value_now) AS expiring_30d_value\n",
+        "  FROM inventory_expiry_metrics\n",
+        "  WHERE size(:category) = 0 OR array_contains(:category, category)\n",
+        "  GROUP BY store_name\n",
+        ")\n",
+        "SELECT\n",
+        "  p.store_name,\n",
+        "  p.region,\n",
+        "  l.perishable_units,\n",
+        "  l.expiring_7d_units,\n",
+        "  l.expiring_30d_units,\n",
+        "  l.expiring_30d_share,\n",
+        "  CASE WHEN l.expiring_30d_share_yoy_pts IS NULL THEN '—' ELSE format_string('%+.1f pts', ROUND(CAST(l.expiring_30d_share_yoy_pts AS DOUBLE) * 100, 1) + 0.0) END AS expiring_30d_share_yoy_pts,\n",
+        "  l.expiring_30d_value,\n",
+        "  p.at_risk_7d_units,\n",
+        "  p.scrapped_next_7d_units,\n",
+        "  p.scrap_vs_at_risk\n",
+        "FROM per_store AS p\n",
+        "LEFT JOIN latest AS l ON l.store_name = p.store_name\n",
+        "ORDER BY l.expiring_30d_share DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "category",
+          "keyword": "category",
           "dataType": "STRING",
           "complexType": "MULTI",
           "defaultSelection": {
@@ -4715,7 +5010,7 @@
               "lines": [
                 "## Scrap (expired goods)\n",
                 "\n",
-                "Perishable stock thrown away at stores after it expired, against the same weekdays last year. DC scrap is in the DC stock measures of Supply Chain. Scrap value is at list price; cost needs cost access.\n"
+                "Perishable stock thrown away at stores after it expired, against the same weekdays last year. DC scrap is at the bottom of the page. Scrap value is at list price; cost needs cost access. Consignment losses are charged back to the supplier.\n"
               ]
             }
           },
@@ -5697,6 +5992,3954 @@
             "width": 12,
             "height": 8
           }
+        },
+        {
+          "widget": {
+            "name": "dc_scrap_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dcs_all",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "dc_scrapped_units",
+                      "expression": "MEASURE(`dc_scrapped_units`)"
+                    },
+                    {
+                      "name": "dc_scrapped_units_py",
+                      "expression": "MEASURE(`dc_scrapped_units_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "dc_scrapped_units",
+                      "displayName": "DC scrap units"
+                    },
+                    {
+                      "fieldName": "dc_scrapped_units_py",
+                      "displayName": "DC scrap units LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "DC scrap units vs last year",
+                "showDescription": true,
+                "description": "All months · expired goods thrown away at distribution centres · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 26,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "dc_scrap_by_dc",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dcs_metrics",
+                  "fields": [
+                    {
+                      "name": "dc_name",
+                      "expression": "`dc_name`"
+                    },
+                    {
+                      "name": "dc_scrapped_units",
+                      "expression": "MEASURE(`dc_scrapped_units`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "dc_scrapped_units",
+                  "displayName": "DC scrap units",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "dc_name",
+                  "displayName": "DC",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "DC scrap units by DC",
+                "showDescription": true,
+                "description": "Filtered months · highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 26,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "loss_by_purchase_type",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "loss_metrics",
+                  "fields": [
+                    {
+                      "name": "purchase_type",
+                      "expression": "`purchase_type`"
+                    },
+                    {
+                      "name": "total_loss_retail",
+                      "expression": "MEASURE(`total_loss_retail`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "total_loss_retail",
+                  "displayName": "Total loss",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "purchase_type",
+                  "displayName": "Purchase type",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Total loss: outright vs consignment",
+                "showDescription": true,
+                "description": "Shrink + damage + scrap at retail · consignment losses are charged back to the supplier"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 32,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "scrap_by_purchase_type",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "loss_metrics",
+                  "fields": [
+                    {
+                      "name": "purchase_type",
+                      "expression": "`purchase_type`"
+                    },
+                    {
+                      "name": "scrap_retail",
+                      "expression": "MEASURE(`scrap_retail`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "scrap_retail",
+                  "displayName": "Scrap value",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "purchase_type",
+                  "displayName": "Purchase type",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Scrap value: outright vs consignment",
+                "showDescription": true,
+                "description": "At list price · stores"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 32,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "stock_health",
+      "displayName": "Stock health",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "stock_health_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Stock health\n",
+                "\n",
+                "Stock that does not sell (no sale for over 90 days), stock that lasts too long (over 60 days of cover), whether the best-selling products are on the shelf, and how many months of sales sit in stock. Aged stock and overstock show the latest day and ignore the month filter. Thresholds (60 and 90 days) are placeholders.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "stock_health_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_freshness",
+                  "fields": [
+                    {
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
+                    {
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{refreshed_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Daily 06:30 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_aged_share",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hc_current",
+                  "fields": [
+                    {
+                      "name": "aged_unit_share_90_now",
+                      "expression": "MEASURE(`aged_unit_share_90_now`)"
+                    },
+                    {
+                      "name": "aged_unit_share_90_now_py",
+                      "expression": "MEASURE(`aged_unit_share_90_now_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "aged_unit_share_90_now",
+                  "displayName": "Aged stock",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "aged_unit_share_90_now_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Aged stock",
+                "showDescription": true,
+                "description": "Units, no sale for over 90 days · latest day"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_aged_value",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hc_current",
+                  "fields": [
+                    {
+                      "name": "aged_value_90_now",
+                      "expression": "MEASURE(`aged_value_90_now`)"
+                    },
+                    {
+                      "name": "aged_value_90_now_py",
+                      "expression": "MEASURE(`aged_value_90_now_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "aged_value_90_now",
+                  "displayName": "Aged stock value",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "aged_value_90_now_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Aged stock value",
+                "showDescription": true,
+                "description": "At cost · needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_overstock_share",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hc_current",
+                  "fields": [
+                    {
+                      "name": "overstock_unit_share_now",
+                      "expression": "MEASURE(`overstock_unit_share_now`)"
+                    },
+                    {
+                      "name": "overstock_unit_share_now_py",
+                      "expression": "MEASURE(`overstock_unit_share_now_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "overstock_unit_share_now",
+                  "displayName": "Overstock",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "overstock_unit_share_now_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Overstock",
+                "showDescription": true,
+                "description": "Units with over 60 days of cover · latest day"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_core_availability",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hc_metrics",
+                  "fields": [
+                    {
+                      "name": "core_availability",
+                      "expression": "MEASURE(`core_availability`)"
+                    },
+                    {
+                      "name": "core_availability_py",
+                      "expression": "MEASURE(`core_availability_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "core_availability",
+                  "displayName": "Core-SKU availability",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "core_availability_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Core-SKU availability",
+                "showDescription": true,
+                "description": "Best sellers in stock · days"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_stock_to_sales",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hc_metrics",
+                  "fields": [
+                    {
+                      "name": "stock_to_sales",
+                      "expression": "MEASURE(`stock_to_sales`)"
+                    },
+                    {
+                      "name": "stock_to_sales_py",
+                      "expression": "MEASURE(`stock_to_sales_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "stock_to_sales",
+                  "displayName": "Stock-to-sales",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "stock_to_sales_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Stock-to-sales",
+                "showDescription": true,
+                "description": "Months of sales in stock · at cost"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_negative_stock",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hc_metrics",
+                  "fields": [
+                    {
+                      "name": "negative_stock_days",
+                      "expression": "MEASURE(`negative_stock_days`)"
+                    },
+                    {
+                      "name": "negative_stock_days_py",
+                      "expression": "MEASURE(`negative_stock_days_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "negative_stock_days",
+                  "displayName": "Negative stock days",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "negative_stock_days_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Negative stock days",
+                "showDescription": true,
+                "description": "Store-product-days below zero"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "aged_share_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hc_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "aged_unit_share_90",
+                      "expression": "MEASURE(`aged_unit_share_90`)"
+                    },
+                    {
+                      "name": "aged_unit_share_90_py",
+                      "expression": "MEASURE(`aged_unit_share_90_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "aged_unit_share_90",
+                      "displayName": "Aged stock share"
+                    },
+                    {
+                      "fieldName": "aged_unit_share_90_py",
+                      "displayName": "Aged stock share LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Aged stock share vs last year",
+                "showDescription": true,
+                "description": "All months · units with no sale for over 90 days · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "stock_to_sales_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hc_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "stock_to_sales",
+                      "expression": "MEASURE(`stock_to_sales`)"
+                    },
+                    {
+                      "name": "stock_to_sales_py",
+                      "expression": "MEASURE(`stock_to_sales_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "stock_to_sales",
+                      "displayName": "Stock-to-sales"
+                    },
+                    {
+                      "fieldName": "stock_to_sales_py",
+                      "displayName": "Stock-to-sales LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Stock-to-sales vs last year",
+                "showDescription": true,
+                "description": "All months · months of sales in stock · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "core_availability_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hc_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "core_availability",
+                      "expression": "MEASURE(`core_availability`)"
+                    },
+                    {
+                      "name": "core_availability_py",
+                      "expression": "MEASURE(`core_availability_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "core_availability",
+                      "displayName": "Core-SKU availability"
+                    },
+                    {
+                      "fieldName": "core_availability_py",
+                      "displayName": "Core availability LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Core-SKU availability vs last year",
+                "showDescription": true,
+                "description": "All months · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "overstock_share_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hc_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "overstock_unit_share",
+                      "expression": "MEASURE(`overstock_unit_share`)"
+                    },
+                    {
+                      "name": "overstock_unit_share_py",
+                      "expression": "MEASURE(`overstock_unit_share_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "overstock_unit_share",
+                      "displayName": "Overstock share"
+                    },
+                    {
+                      "fieldName": "overstock_unit_share_py",
+                      "displayName": "Overstock share LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Overstock share vs last year",
+                "showDescription": true,
+                "description": "All months · units with over 60 days of cover · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "stock_by_age_band",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hc_current",
+                  "fields": [
+                    {
+                      "name": "age_band",
+                      "expression": "`age_band`"
+                    },
+                    {
+                      "name": "stock_units_now",
+                      "expression": "MEASURE(`stock_units_now`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "stock_units_now",
+                  "displayName": "Stock on hand",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "age_band",
+                  "displayName": "Days since last sale",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Stock by days since last sale",
+                "showDescription": true,
+                "description": "Units, latest day · largest first"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "stock_by_purchase_type",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hc_current",
+                  "fields": [
+                    {
+                      "name": "purchase_type",
+                      "expression": "`purchase_type`"
+                    },
+                    {
+                      "name": "stock_value_now",
+                      "expression": "MEASURE(`stock_value_now`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "stock_value_now",
+                  "displayName": "Stock value",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "purchase_type",
+                  "displayName": "Purchase type",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Stock value: outright vs consignment",
+                "showDescription": true,
+                "description": "At cost, latest day · needs cost access · consignment stock belongs to the supplier"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 18,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "aged_by_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hc_current",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "aged_unit_share_90_now",
+                      "expression": "MEASURE(`aged_unit_share_90_now`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "aged_unit_share_90_now",
+                  "displayName": "Aged stock share",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Aged stock share by category",
+                "showDescription": true,
+                "description": "Units with no sale for over 90 days · highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 24,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "aged_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hc_current",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "aged_unit_share_90_now",
+                      "expression": "MEASURE(`aged_unit_share_90_now`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "aged_unit_share_90_now",
+                  "displayName": "Aged stock share",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Aged stock share by store",
+                "showDescription": true,
+                "description": "Units with no sale for over 90 days · highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 24,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "aged_store_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hc_current",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "aged_unit_share_90_now",
+                      "expression": "MEASURE(`aged_unit_share_90_now`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "heatmap",
+              "encodings": {
+                "x": {
+                  "fieldName": "category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "aged_unit_share_90_now",
+                  "displayName": "Aged stock share",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "scale": {
+                    "type": "quantitative",
+                    "colorRamp": {
+                      "mode": "custom-sequential",
+                      "colors": {
+                        "start": "#DBEAFE",
+                        "end": "#1E40AF"
+                      }
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Aged stock share by store × category",
+                "showDescription": true,
+                "description": "Darker = more stock without sales"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 30,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "core_availability_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hc_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "core_availability",
+                      "expression": "MEASURE(`core_availability`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "core_availability",
+                  "displayName": "Core-SKU availability",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Core-SKU availability by store",
+                "showDescription": true,
+                "description": "Highest first · core = best sellers making 80 % of a category's units"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 30,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "negative_stock_by_month",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hc_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "negative_stock_days",
+                      "expression": "MEASURE(`negative_stock_days`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "negative_stock_days",
+                  "displayName": "Negative stock days",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Negative stock days by month",
+                "showDescription": true,
+                "description": "All months · store-product-days below zero (data quality signal)"
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 36,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "overstock_by_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hc_current",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "overstock_unit_share_now",
+                      "expression": "MEASURE(`overstock_unit_share_now`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "overstock_unit_share_now",
+                  "displayName": "Overstock share",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Overstock share by category",
+                "showDescription": true,
+                "description": "Units with over 60 days of cover · highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 36,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "health_product_scorecard",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "scorecard_health_product",
+                  "fields": [
+                    {
+                      "name": "product_name",
+                      "expression": "`product_name`"
+                    },
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "stock_on_hand",
+                      "expression": "`stock_on_hand`"
+                    },
+                    {
+                      "name": "aged_units_90",
+                      "expression": "`aged_units_90`"
+                    },
+                    {
+                      "name": "aged_unit_share_90",
+                      "expression": "`aged_unit_share_90`"
+                    },
+                    {
+                      "name": "aged_unit_share_90_yoy_pts",
+                      "expression": "`aged_unit_share_90_yoy_pts`"
+                    },
+                    {
+                      "name": "overstock_units",
+                      "expression": "`overstock_units`"
+                    },
+                    {
+                      "name": "overstock_unit_share",
+                      "expression": "`overstock_unit_share`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "product_name",
+                    "displayName": "Product"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category"
+                  },
+                  {
+                    "fieldName": "stock_on_hand",
+                    "displayName": "Stock on hand",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "aged_units_90",
+                    "displayName": "Aged units (>90 days)",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "aged_unit_share_90",
+                    "displayName": "Aged share",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "aged_unit_share_90_yoy_pts",
+                    "displayName": "Aged YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "overstock_units",
+                    "displayName": "Overstock units",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "overstock_unit_share",
+                    "displayName": "Overstock share",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Product stock health scorecard",
+                "showDescription": true,
+                "description": "Latest day · most aged units first · region and store filters apply"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 42,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "health_store_scorecard",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "scorecard_health_store",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "stock_on_hand",
+                      "expression": "`stock_on_hand`"
+                    },
+                    {
+                      "name": "aged_units_90",
+                      "expression": "`aged_units_90`"
+                    },
+                    {
+                      "name": "aged_unit_share_90",
+                      "expression": "`aged_unit_share_90`"
+                    },
+                    {
+                      "name": "aged_unit_share_90_yoy_pts",
+                      "expression": "`aged_unit_share_90_yoy_pts`"
+                    },
+                    {
+                      "name": "aged_value_share_90",
+                      "expression": "`aged_value_share_90`"
+                    },
+                    {
+                      "name": "overstock_unit_share",
+                      "expression": "`overstock_unit_share`"
+                    },
+                    {
+                      "name": "core_availability",
+                      "expression": "`core_availability`"
+                    },
+                    {
+                      "name": "core_availability_yoy_pts",
+                      "expression": "`core_availability_yoy_pts`"
+                    },
+                    {
+                      "name": "stock_to_sales",
+                      "expression": "`stock_to_sales`"
+                    },
+                    {
+                      "name": "negative_stock_days",
+                      "expression": "`negative_stock_days`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region"
+                  },
+                  {
+                    "fieldName": "stock_on_hand",
+                    "displayName": "Stock on hand",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "aged_units_90",
+                    "displayName": "Aged units (>90 days)",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "aged_unit_share_90",
+                    "displayName": "Aged share",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "aged_unit_share_90_yoy_pts",
+                    "displayName": "Aged YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "aged_value_share_90",
+                    "displayName": "Aged value share",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "overstock_unit_share",
+                    "displayName": "Overstock share",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "core_availability",
+                    "displayName": "Core availability",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "core_availability_yoy_pts",
+                    "displayName": "Core YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "stock_to_sales",
+                    "displayName": "Stock-to-sales",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "negative_stock_days",
+                    "displayName": "Negative days",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Store stock health scorecard",
+                "showDescription": true,
+                "description": "Aged and overstock = latest day · availability, stock-to-sales and negative days follow the month filter · aged value share needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 48,
+            "width": 12,
+            "height": 5
+          }
+        }
+      ]
+    },
+    {
+      "name": "near_expiry",
+      "displayName": "Near expiry",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "near_expiry_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Near expiry\n",
+                "\n",
+                "Perishable stock that expires within 7 and 30 days, from the weekly Monday check at stores and distribution centres, and how much of what was at risk was thrown away in the following 7 days. The cards show the latest check and ignore the month filter. Value at cost needs cost access.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "near_expiry_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_freshness",
+                  "fields": [
+                    {
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
+                    {
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{refreshed_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Daily 06:30 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_expiring_7d",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "exp_current",
+                  "fields": [
+                    {
+                      "name": "expiring_7d_units_now",
+                      "expression": "MEASURE(`expiring_7d_units_now`)"
+                    },
+                    {
+                      "name": "expiring_7d_units_now_py",
+                      "expression": "MEASURE(`expiring_7d_units_now_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "expiring_7d_units_now",
+                  "displayName": "Expiring in 7 days",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "expiring_7d_units_now_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Expiring in 7 days",
+                "showDescription": true,
+                "description": "Units at stores · latest check"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_expiring_30d",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "exp_current",
+                  "fields": [
+                    {
+                      "name": "expiring_30d_units_now",
+                      "expression": "MEASURE(`expiring_30d_units_now`)"
+                    },
+                    {
+                      "name": "expiring_30d_units_now_py",
+                      "expression": "MEASURE(`expiring_30d_units_now_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "expiring_30d_units_now",
+                  "displayName": "Expiring in 30 days",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "expiring_30d_units_now_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Expiring in 30 days",
+                "showDescription": true,
+                "description": "Units at stores · includes the 7-day units"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_expiring_30d_value",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "exp_current",
+                  "fields": [
+                    {
+                      "name": "expiring_30d_value_now",
+                      "expression": "MEASURE(`expiring_30d_value_now`)"
+                    },
+                    {
+                      "name": "expiring_30d_value_now_py",
+                      "expression": "MEASURE(`expiring_30d_value_now_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "expiring_30d_value_now",
+                  "displayName": "Expiring in 30 days (cost)",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "expiring_30d_value_now_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Expiring in 30 days (cost)",
+                "showDescription": true,
+                "description": "At cost · needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_expiring_30d_share",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "exp_current",
+                  "fields": [
+                    {
+                      "name": "expiring_30d_share_now",
+                      "expression": "MEASURE(`expiring_30d_share_now`)"
+                    },
+                    {
+                      "name": "expiring_30d_share_now_py",
+                      "expression": "MEASURE(`expiring_30d_share_now_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "expiring_30d_share_now",
+                  "displayName": "Share expiring in 30 days",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "expiring_30d_share_now_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Share expiring in 30 days",
+                "showDescription": true,
+                "description": "Of the perishable stock at stores"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_dc_expiring_30d",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dcx_current",
+                  "fields": [
+                    {
+                      "name": "dc_expiring_30d_units_now",
+                      "expression": "MEASURE(`dc_expiring_30d_units_now`)"
+                    },
+                    {
+                      "name": "dc_expiring_30d_units_now_py",
+                      "expression": "MEASURE(`dc_expiring_30d_units_now_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "dc_expiring_30d_units_now",
+                  "displayName": "DC expiring in 30 days",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "dc_expiring_30d_units_now_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "DC expiring in 30 days",
+                "showDescription": true,
+                "description": "Units at distribution centres"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_scrap_vs_at_risk",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "exp_metrics",
+                  "fields": [
+                    {
+                      "name": "scrap_vs_at_risk",
+                      "expression": "MEASURE(`scrap_vs_at_risk`)"
+                    },
+                    {
+                      "name": "scrap_vs_at_risk_py",
+                      "expression": "MEASURE(`scrap_vs_at_risk_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "scrap_vs_at_risk",
+                  "displayName": "Scrapped vs at risk",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "scrap_vs_at_risk_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Scrapped vs at risk",
+                "showDescription": true,
+                "description": "Scrap in the next 7 days ÷ units expiring in 7 days"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "expiring_weekly_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "exp_all",
+                  "fields": [
+                    {
+                      "name": "check_date",
+                      "expression": "`check_date`"
+                    },
+                    {
+                      "name": "expiring_30d_units",
+                      "expression": "MEASURE(`expiring_30d_units`)"
+                    },
+                    {
+                      "name": "expiring_7d_units",
+                      "expression": "MEASURE(`expiring_7d_units`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "check_date",
+                  "displayName": "Week",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "expiring_30d_units",
+                      "displayName": "Within 30 days"
+                    },
+                    {
+                      "fieldName": "expiring_7d_units",
+                      "displayName": "Within 7 days"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Units expiring at stores by week",
+                "showDescription": true,
+                "description": "All weeks · weekly Monday check · blue: within 30 days, amber: within 7 days"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#F2A600"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "expiring_share_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "exp_all",
+                  "fields": [
+                    {
+                      "name": "check_date",
+                      "expression": "`check_date`"
+                    },
+                    {
+                      "name": "expiring_30d_share",
+                      "expression": "MEASURE(`expiring_30d_share`)"
+                    },
+                    {
+                      "name": "expiring_30d_share_py",
+                      "expression": "MEASURE(`expiring_30d_share_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "check_date",
+                  "displayName": "Week",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "expiring_30d_share",
+                      "displayName": "Share expiring in 30 days"
+                    },
+                    {
+                      "fieldName": "expiring_30d_share_py",
+                      "displayName": "Share LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Share expiring in 30 days vs last year",
+                "showDescription": true,
+                "description": "All weeks · of the perishable stock at stores · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "at_risk_vs_scrapped_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "exp_all",
+                  "fields": [
+                    {
+                      "name": "check_date",
+                      "expression": "`check_date`"
+                    },
+                    {
+                      "name": "at_risk_7d_units",
+                      "expression": "MEASURE(`at_risk_7d_units`)"
+                    },
+                    {
+                      "name": "scrapped_next_7d_units",
+                      "expression": "MEASURE(`scrapped_next_7d_units`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "check_date",
+                  "displayName": "Week",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "at_risk_7d_units",
+                      "displayName": "At risk (expiring in 7 days)"
+                    },
+                    {
+                      "fieldName": "scrapped_next_7d_units",
+                      "displayName": "Scrapped in the next 7 days"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "At risk vs scrapped, stores",
+                "showDescription": true,
+                "description": "All complete weeks · amber: expiring within 7 days at the check, blue: scrap in the 7 days from it · indicative"
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600",
+                  "#2563EB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "dc_expiring_weekly_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dcx_all",
+                  "fields": [
+                    {
+                      "name": "check_date",
+                      "expression": "`check_date`"
+                    },
+                    {
+                      "name": "dc_expiring_30d_units",
+                      "expression": "MEASURE(`dc_expiring_30d_units`)"
+                    },
+                    {
+                      "name": "dc_expiring_7d_units",
+                      "expression": "MEASURE(`dc_expiring_7d_units`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "check_date",
+                  "displayName": "Week",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "dc_expiring_30d_units",
+                      "displayName": "Within 30 days"
+                    },
+                    {
+                      "fieldName": "dc_expiring_7d_units",
+                      "displayName": "Within 7 days"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Units expiring at DCs by week",
+                "showDescription": true,
+                "description": "All weeks · weekly Monday check · blue: within 30 days, amber: within 7 days"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#F2A600"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "expiring_by_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "exp_current",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "expiring_30d_share_now",
+                      "expression": "MEASURE(`expiring_30d_share_now`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "expiring_30d_share_now",
+                  "displayName": "Share expiring in 30 days",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Share expiring in 30 days by category",
+                "showDescription": true,
+                "description": "Latest check · highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "expiring_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "exp_current",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "expiring_30d_units_now",
+                      "expression": "MEASURE(`expiring_30d_units_now`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "expiring_30d_units_now",
+                  "displayName": "Units expiring in 30 days",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Units expiring in 30 days by store",
+                "showDescription": true,
+                "description": "Latest check · highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 18,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "expiring_by_product",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "exp_current",
+                  "fields": [
+                    {
+                      "name": "product_name",
+                      "expression": "`product_name`"
+                    },
+                    {
+                      "name": "expiring_30d_units_now",
+                      "expression": "MEASURE(`expiring_30d_units_now`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "expiring_30d_units_now",
+                  "displayName": "Units expiring in 30 days",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "product_name",
+                  "displayName": "Product",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Units expiring in 30 days by product",
+                "showDescription": true,
+                "description": "Latest check · stores · highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 24,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "dc_expiring_by_dc",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dcx_current",
+                  "fields": [
+                    {
+                      "name": "dc_name",
+                      "expression": "`dc_name`"
+                    },
+                    {
+                      "name": "dc_expiring_30d_units_now",
+                      "expression": "MEASURE(`dc_expiring_30d_units_now`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "dc_expiring_30d_units_now",
+                  "displayName": "Units expiring in 30 days",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "dc_name",
+                  "displayName": "DC",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Units expiring in 30 days by DC",
+                "showDescription": true,
+                "description": "Latest check · highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 24,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "expiring_value_by_purchase_type",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "exp_current",
+                  "fields": [
+                    {
+                      "name": "purchase_type",
+                      "expression": "`purchase_type`"
+                    },
+                    {
+                      "name": "expiring_30d_value_now",
+                      "expression": "MEASURE(`expiring_30d_value_now`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "expiring_30d_value_now",
+                  "displayName": "Value expiring in 30 days",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "purchase_type",
+                  "displayName": "Purchase type",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Value expiring: outright vs consignment",
+                "showDescription": true,
+                "description": "At cost, latest check · needs cost access · consignment stock belongs to the supplier"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 31,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "scrap_vs_at_risk_by_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "exp_metrics",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "scrap_vs_at_risk",
+                      "expression": "MEASURE(`scrap_vs_at_risk`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "scrap_vs_at_risk",
+                  "displayName": "Scrapped vs at risk",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Scrapped vs at risk by category",
+                "showDescription": true,
+                "description": "Filtered months · scrap in the 7 days from the check ÷ units expiring in 7 days"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 31,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "expiry_store_scorecard",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "scorecard_expiry_store",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "perishable_units",
+                      "expression": "`perishable_units`"
+                    },
+                    {
+                      "name": "expiring_7d_units",
+                      "expression": "`expiring_7d_units`"
+                    },
+                    {
+                      "name": "expiring_30d_units",
+                      "expression": "`expiring_30d_units`"
+                    },
+                    {
+                      "name": "expiring_30d_share",
+                      "expression": "`expiring_30d_share`"
+                    },
+                    {
+                      "name": "expiring_30d_share_yoy_pts",
+                      "expression": "`expiring_30d_share_yoy_pts`"
+                    },
+                    {
+                      "name": "expiring_30d_value",
+                      "expression": "`expiring_30d_value`"
+                    },
+                    {
+                      "name": "at_risk_7d_units",
+                      "expression": "`at_risk_7d_units`"
+                    },
+                    {
+                      "name": "scrapped_next_7d_units",
+                      "expression": "`scrapped_next_7d_units`"
+                    },
+                    {
+                      "name": "scrap_vs_at_risk",
+                      "expression": "`scrap_vs_at_risk`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region"
+                  },
+                  {
+                    "fieldName": "perishable_units",
+                    "displayName": "Perishable stock",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "expiring_7d_units",
+                    "displayName": "Expiring in 7 days",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "expiring_30d_units",
+                    "displayName": "Expiring in 30 days",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "expiring_30d_share",
+                    "displayName": "Share expiring",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "expiring_30d_share_yoy_pts",
+                    "displayName": "Share YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "expiring_30d_value",
+                    "displayName": "Expiring value (cost)",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "at_risk_7d_units",
+                    "displayName": "At risk (7 days)",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "scrapped_next_7d_units",
+                    "displayName": "Scrapped next 7 days",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "scrap_vs_at_risk",
+                    "displayName": "Scrapped vs at risk",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Store near-expiry scorecard",
+                "showDescription": true,
+                "description": "Stock columns = latest check · at-risk columns follow the month filter · expiring value needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 37,
+            "width": 12,
+            "height": 5
+          }
         }
       ]
     },
@@ -5922,18 +10165,42 @@
         },
         {
           "widget": {
-            "name": "about_lineage",
+            "name": "about_kpis_health",
             "multilineTextboxSpec": {
               "lines": [
-                "### Where the data comes from\n",
+                "### KPI definitions: stock health and near expiry\n",
                 "\n",
-                "Back-office stock movements in Neon (opening, deliveries, sales, returns) → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (closing stock per store, product and day, with the sales project's store and product data) → **metric views** (`inventory_metrics`; `inventory_loss_metrics` from stock counts, lost sales, shrink movements and the sales project's product-day sales) → this dashboard. Every run checks the gold closing stock against the source's stock on hand.\n"
+                "- **Aged stock:** units (or value at cost) in stock with no sale for over 90 days (60 and 180 are also in the data); a product that never sold counts from its first movement. **Share** = aged ÷ stock on hand. Latest day.\n",
+                "- **Overstock:** days of cover above 60 (placeholder): stock ÷ average daily units sold of the last 28 days. Needs 28 days of history and some sales (no sales in 28 days is aged stock). Latest day.\n",
+                "- **Core-SKU availability:** store-product-days with stock for **core** SKUs ÷ all core store-product-days. Core = per store and category the best sellers that make 80 % of the units sold in the last 90 days (today's range is applied to every day).\n",
+                "- **Stock-to-sales:** average stock value ÷ monthly sales at cost (30-day month); 1.0 = one month of sales in stock.\n",
+                "- **Negative stock days:** store-product-days with closing stock below zero (more sold than the ledger holds): a data quality signal, normally 0.\n",
+                "- **Near expiry:** from the weekly Monday check: units expiring within 7 and 30 days (30 includes 7), at cost, and as a share of the perishable stock on the check day. **Scrapped vs at risk:** scrap in the 7 days from the check ÷ units expiring within 7 days (indicative: the ledger has no batches).\n",
+                "- **Outright vs consignment:** the purchase type of the product today (consignment stock belongs to the supplier; its losses are charged back).\n"
               ]
             }
           },
           "position": {
             "x": 0,
             "y": 14,
+            "width": 12,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "about_lineage",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Where the data comes from\n",
+                "\n",
+                "Back-office stock movements in Neon (opening, deliveries, sales, returns) → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (closing stock per store, product and day, with the sales project's store and product data) → **metric views** (`inventory_metrics`; `inventory_loss_metrics` from stock counts, lost sales, shrink movements and the sales project's product-day sales; `inventory_health_metrics` from the stock-day fact; `inventory_expiry_metrics` and `inventory_dc_expiry_metrics` from the weekly expiry checks; `inventory_dc_scrap_metrics`) → this dashboard. Every run checks the gold closing stock against the source's stock on hand.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
             "width": 12,
             "height": 2
           }
@@ -5953,7 +10220,7 @@
           },
           "position": {
             "x": 0,
-            "y": 16,
+            "y": 20,
             "width": 12,
             "height": 2
           }
@@ -5986,6 +10253,58 @@
                 "name": "filter_month_loss_metrics",
                 "query": {
                   "datasetName": "loss_metrics",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_hc_metrics",
+                "query": {
+                  "datasetName": "hc_metrics",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_exp_metrics",
+                "query": {
+                  "datasetName": "exp_metrics",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_dcx_metrics",
+                "query": {
+                  "datasetName": "dcx_metrics",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_dcs_metrics",
+                "query": {
+                  "datasetName": "dcs_metrics",
                   "fields": [
                     {
                       "name": "month",
@@ -6059,6 +10378,32 @@
                   ],
                   "disaggregated": false
                 }
+              },
+              {
+                "name": "filter_month_scorecard_health_store",
+                "query": {
+                  "datasetName": "scorecard_health_store",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_scorecard_expiry_store",
+                "query": {
+                  "datasetName": "scorecard_expiry_store",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
               }
             ],
             "spec": {
@@ -6075,6 +10420,26 @@
                     "fieldName": "month",
                     "displayName": "Month",
                     "queryName": "filter_month_loss_metrics"
+                  },
+                  {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_hc_metrics"
+                  },
+                  {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_exp_metrics"
+                  },
+                  {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_dcx_metrics"
+                  },
+                  {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_dcs_metrics"
                   },
                   {
                     "parameterName": "period",
@@ -6095,6 +10460,14 @@
                   {
                     "parameterName": "period",
                     "queryName": "filter_month_movers_category"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_health_store"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_expiry_store"
                   }
                 ]
               },
@@ -6194,6 +10567,84 @@
                 }
               },
               {
+                "name": "filter_region_hc_metrics",
+                "query": {
+                  "datasetName": "hc_metrics",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_hc_all_months",
+                "query": {
+                  "datasetName": "hc_all_months",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_hc_current",
+                "query": {
+                  "datasetName": "hc_current",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_exp_metrics",
+                "query": {
+                  "datasetName": "exp_metrics",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_exp_all",
+                "query": {
+                  "datasetName": "exp_all",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_exp_current",
+                "query": {
+                  "datasetName": "exp_current",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_region_scorecard_store",
                 "query": {
                   "datasetName": "scorecard_store",
@@ -6257,6 +10708,19 @@
                   ],
                   "disaggregated": false
                 }
+              },
+              {
+                "name": "filter_region_scorecard_health_product",
+                "query": {
+                  "datasetName": "scorecard_health_product",
+                  "parameters": [
+                    {
+                      "name": "region",
+                      "keyword": "region"
+                    }
+                  ],
+                  "disaggregated": false
+                }
               }
             ],
             "spec": {
@@ -6292,6 +10756,36 @@
                   {
                     "fieldName": "region",
                     "displayName": "Region",
+                    "queryName": "filter_region_hc_metrics"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_hc_all_months"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_hc_current"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_exp_metrics"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_exp_all"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_exp_current"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
                     "queryName": "filter_region_scorecard_store"
                   },
                   {
@@ -6311,6 +10805,10 @@
                   {
                     "parameterName": "region",
                     "queryName": "filter_region_movers_category"
+                  },
+                  {
+                    "parameterName": "region",
+                    "queryName": "filter_region_scorecard_health_product"
                   }
                 ]
               },
@@ -6397,6 +10895,84 @@
                 }
               },
               {
+                "name": "filter_store_hc_metrics",
+                "query": {
+                  "datasetName": "hc_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_hc_all_months",
+                "query": {
+                  "datasetName": "hc_all_months",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_hc_current",
+                "query": {
+                  "datasetName": "hc_current",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_exp_metrics",
+                "query": {
+                  "datasetName": "exp_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_exp_all",
+                "query": {
+                  "datasetName": "exp_all",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_exp_current",
+                "query": {
+                  "datasetName": "exp_current",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_store_scorecard_store",
                 "query": {
                   "datasetName": "scorecard_store",
@@ -6460,6 +11036,19 @@
                   ],
                   "disaggregated": false
                 }
+              },
+              {
+                "name": "filter_store_scorecard_health_product",
+                "query": {
+                  "datasetName": "scorecard_health_product",
+                  "parameters": [
+                    {
+                      "name": "store",
+                      "keyword": "store"
+                    }
+                  ],
+                  "disaggregated": false
+                }
               }
             ],
             "spec": {
@@ -6495,6 +11084,36 @@
                   {
                     "fieldName": "store_name",
                     "displayName": "Store",
+                    "queryName": "filter_store_hc_metrics"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_hc_all_months"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_hc_current"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_exp_metrics"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_exp_all"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_exp_current"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
                     "queryName": "filter_store_scorecard_store"
                   },
                   {
@@ -6514,6 +11133,10 @@
                   {
                     "parameterName": "store",
                     "queryName": "filter_store_movers_category"
+                  },
+                  {
+                    "parameterName": "store",
+                    "queryName": "filter_store_scorecard_health_product"
                   }
                 ]
               },
@@ -6600,9 +11223,165 @@
                 }
               },
               {
+                "name": "filter_category_hc_metrics",
+                "query": {
+                  "datasetName": "hc_metrics",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_hc_all_months",
+                "query": {
+                  "datasetName": "hc_all_months",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_hc_current",
+                "query": {
+                  "datasetName": "hc_current",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_exp_metrics",
+                "query": {
+                  "datasetName": "exp_metrics",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_exp_all",
+                "query": {
+                  "datasetName": "exp_all",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_exp_current",
+                "query": {
+                  "datasetName": "exp_current",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_dcx_metrics",
+                "query": {
+                  "datasetName": "dcx_metrics",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_dcx_all",
+                "query": {
+                  "datasetName": "dcx_all",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_dcx_current",
+                "query": {
+                  "datasetName": "dcx_current",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_dcs_metrics",
+                "query": {
+                  "datasetName": "dcs_metrics",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_dcs_all",
+                "query": {
+                  "datasetName": "dcs_all",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_category_scorecard_product",
                 "query": {
                   "datasetName": "scorecard_product",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_scorecard_health_product",
+                "query": {
+                  "datasetName": "scorecard_health_product",
                   "fields": [
                     {
                       "name": "category",
@@ -6663,6 +11442,32 @@
                   ],
                   "disaggregated": false
                 }
+              },
+              {
+                "name": "filter_category_scorecard_health_store",
+                "query": {
+                  "datasetName": "scorecard_health_store",
+                  "parameters": [
+                    {
+                      "name": "category",
+                      "keyword": "category"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_scorecard_expiry_store",
+                "query": {
+                  "datasetName": "scorecard_expiry_store",
+                  "parameters": [
+                    {
+                      "name": "category",
+                      "keyword": "category"
+                    }
+                  ],
+                  "disaggregated": false
+                }
               }
             ],
             "spec": {
@@ -6698,7 +11503,67 @@
                   {
                     "fieldName": "category",
                     "displayName": "Category",
+                    "queryName": "filter_category_hc_metrics"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_hc_all_months"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_hc_current"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_exp_metrics"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_exp_all"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_exp_current"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_dcx_metrics"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_dcx_all"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_dcx_current"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_dcs_metrics"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_dcs_all"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
                     "queryName": "filter_category_scorecard_product"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_scorecard_health_product"
                   },
                   {
                     "fieldName": "category",
@@ -6716,6 +11581,14 @@
                   {
                     "parameterName": "category",
                     "queryName": "filter_category_movers_store"
+                  },
+                  {
+                    "parameterName": "category",
+                    "queryName": "filter_category_scorecard_health_store"
+                  },
+                  {
+                    "parameterName": "category",
+                    "queryName": "filter_category_scorecard_expiry_store"
                   }
                 ]
               },
@@ -6789,6 +11662,110 @@
                 }
               },
               {
+                "name": "filter_month_status_hc_metrics",
+                "query": {
+                  "datasetName": "hc_metrics",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_hc_all_months",
+                "query": {
+                  "datasetName": "hc_all_months",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_exp_metrics",
+                "query": {
+                  "datasetName": "exp_metrics",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_exp_all",
+                "query": {
+                  "datasetName": "exp_all",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_dcx_metrics",
+                "query": {
+                  "datasetName": "dcx_metrics",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_dcx_all",
+                "query": {
+                  "datasetName": "dcx_all",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_dcs_metrics",
+                "query": {
+                  "datasetName": "dcs_metrics",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_dcs_all",
+                "query": {
+                  "datasetName": "dcs_all",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_month_status_scorecard_store",
                 "query": {
                   "datasetName": "scorecard_store",
@@ -6852,6 +11829,32 @@
                   ],
                   "disaggregated": false
                 }
+              },
+              {
+                "name": "filter_month_status_scorecard_health_store",
+                "query": {
+                  "datasetName": "scorecard_health_store",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_scorecard_expiry_store",
+                "query": {
+                  "datasetName": "scorecard_expiry_store",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
               }
             ],
             "spec": {
@@ -6880,6 +11883,46 @@
                     "queryName": "filter_month_status_loss_trend"
                   },
                   {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_hc_metrics"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_hc_all_months"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_exp_metrics"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_exp_all"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_dcx_metrics"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_dcx_all"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_dcs_metrics"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_dcs_all"
+                  },
+                  {
                     "parameterName": "month_status",
                     "queryName": "filter_month_status_scorecard_store"
                   },
@@ -6898,6 +11941,14 @@
                   {
                     "parameterName": "month_status",
                     "queryName": "filter_month_status_movers_category"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_scorecard_health_store"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_scorecard_expiry_store"
                   }
                 ]
               },

@@ -994,6 +994,175 @@ kpis:
   owner_role: Head of Inventory
   status: existing
   views: [inventory_loss_metrics]
+- name: aged_unit_share_90_now
+  domain: inventory
+  label: Aged stock (units)
+  definition: Share of units on hand with no sale for over 90 days, latest day
+  formula: aged units (no sale over 90 days) ÷ stock on hand
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_health_metrics]
+- name: aged_value_90_now
+  domain: inventory
+  label: Aged stock value
+  definition: Stock at cost with no sale for over 90 days, latest day
+  formula: SUM(closing stock × unit cost) where days since last sale > 90
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_health_metrics]
+- name: aged_share_90_now
+  domain: inventory
+  label: Aged stock share (value)
+  definition: Share of the stock value with no sale for over 90 days, latest day
+  formula: aged value ÷ stock value
+  unit: pct
+  better: down
+  compare: yoy_pts
+  confidential: true
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_health_metrics]
+- name: overstock_unit_share_now
+  domain: inventory
+  label: Overstock (units)
+  definition: Share of units on hand in store-products with more than 60 days of cover, latest day
+  formula: overstock units ÷ stock on hand; cover = stock ÷ (units sold in 28 days ÷ 28)
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_health_metrics]
+- name: overstock_value_now
+  domain: inventory
+  label: Overstock value
+  definition: Stock at cost of store-products with more than 60 days of cover, latest day
+  formula: SUM(closing stock × unit cost) where days of cover > 60
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_health_metrics]
+- name: core_availability
+  domain: inventory
+  label: Core-SKU availability
+  definition: Share of store-product-days with stock for core SKUs (best sellers making 80 percent of a category's units)
+  formula: core in-stock store-product-days ÷ core store-product-days
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_health_metrics]
+- name: stock_to_sales
+  domain: inventory
+  label: Stock-to-sales ratio
+  definition: Months of sales held in stock
+  formula: average stock value ÷ monthly sales at cost (30-day month)
+  unit: ratio
+  better: neutral
+  compare: yoy
+  confidential: true
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_health_metrics]
+- name: negative_stock_days
+  domain: inventory
+  label: Negative stock days
+  definition: Store-product-days with closing stock below zero (data quality signal)
+  formula: COUNT of store-product-days with closing stock < 0
+  unit: count
+  better: down
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_health_metrics]
+- name: expiring_7d_units_now
+  domain: inventory
+  label: Units expiring in 7 days
+  definition: Units at stores expiring within 7 days at the latest weekly check
+  formula: SUM(units expiring within 7 days), latest check
+  unit: units
+  better: down
+  compare: yoy
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_expiry_metrics]
+- name: expiring_30d_units_now
+  domain: inventory
+  label: Units expiring in 30 days
+  definition: Units at stores expiring within 30 days at the latest weekly check (includes the 7-day units)
+  formula: SUM(units expiring within 30 days), latest check
+  unit: units
+  better: down
+  compare: yoy
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_expiry_metrics]
+- name: expiring_30d_value_now
+  domain: inventory
+  label: Value expiring in 30 days
+  definition: Stock at cost expiring within 30 days at stores, latest weekly check
+  formula: expiring units × unit cost, latest check
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_expiry_metrics]
+- name: expiring_30d_share_now
+  domain: inventory
+  label: Share expiring in 30 days
+  definition: Share of the perishable stock at stores that expires within 30 days, latest weekly check
+  formula: units expiring in 30 days ÷ perishable stock on the check day
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_expiry_metrics]
+- name: scrap_vs_at_risk
+  domain: inventory
+  label: Scrapped vs at risk
+  definition: Scrap in the 7 days from a weekly check against the units expiring within 7 days at it (indicative)
+  formula: scrap units in 7 days from the check ÷ units expiring within 7 days
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_expiry_metrics]
+- name: dc_expiring_30d_units_now
+  domain: inventory
+  label: DC units expiring in 30 days
+  definition: Units at distribution centres expiring within 30 days at the latest weekly check
+  formula: SUM(units expiring within 30 days), latest check
+  unit: units
+  better: down
+  compare: yoy
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_dc_expiry_metrics]
+- name: dc_scrapped_units
+  domain: inventory
+  label: DC scrap units (inventory)
+  definition: Units of expired goods thrown away at distribution centres, from the DC stock fact
+  formula: SUM(DC scrap units)
+  unit: units
+  better: down
+  compare: yoy
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_dc_scrap_metrics]
 - name: damaged_units
   domain: inventory
   label: Damaged units

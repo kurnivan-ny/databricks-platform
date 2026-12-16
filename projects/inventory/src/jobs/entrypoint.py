@@ -7,7 +7,9 @@ Shared commands (ingest, build-tables, data-quality, publish-metric-views) live 
 that belong to inventory:
 
   quality-checks        reconcile gold closing stock (stores, DCs) with the source's stock on hand,
-                        and shrink, counts and lost sales (gold) with silver
+                        and shrink, counts and lost sales (gold) with silver; stock health (aged,
+                        overstock, core SKUs, negative stock) with the stock-day fact and silver
+                        movements, and the weekly expiry checks (stores, DCs) with silver
 
 The same file runs locally (repo checkout) and in a serverless job, where the bundle
 syncs ``projects/inventory`` and ``shared/python`` under ``${workspace.file_path}``.
@@ -125,6 +127,134 @@ def loss_checks(catalog: str, silver_schema: str, gold_schema: str) -> list:
     ]
 
 
+def health_checks(catalog: str, silver_schema: str, gold_schema: str) -> list:
+    """Phase 13.3: stock health (aged, overstock, core SKUs, negative stock) ties back to the stock
+    day fact and to the silver movements, and the weekly expiry checks to silver."""
+    from platform_common.identifiers import qualified_name
+    from platform_common.quality import Check, expect_positive, expect_zero
+
+    health = qualified_name(catalog, gold_schema, "fct_inventory_health_day")
+    stock = qualified_name(catalog, gold_schema, "fct_inventory_stock_day")
+    products = qualified_name(catalog, gold_schema, "dim_product")
+    stores = qualified_name(catalog, gold_schema, "dim_store")
+    dcs = qualified_name(catalog, gold_schema, "dim_dc")
+    moves = qualified_name(catalog, silver_schema, "inventory_stock_movements")
+    silver_checks = qualified_name(catalog, silver_schema, "inventory_expiry_checks")
+    store_expiry = qualified_name(catalog, gold_schema, "fct_inventory_expiry_week")
+    dc_expiry = qualified_name(catalog, gold_schema, "fct_inventory_dc_expiry_week")
+    dc_stock = qualified_name(catalog, gold_schema, "fct_inventory_dc_stock_day")
+    return [
+        Check("health_fact_not_empty", f"SELECT COUNT(*) FROM {health}", expect_positive()),
+        Check(
+            "health_matches_stock_day",
+            f"SELECT ABS((SELECT COUNT(*) FROM {health}) - (SELECT COUNT(*) FROM {stock})) "
+            f"+ ABS((SELECT COALESCE(SUM(closing_stock), 0) FROM {health} WHERE is_latest) "
+            f"- (SELECT COALESCE(SUM(closing_stock), 0) FROM {stock} WHERE is_latest)) "
+            f"+ ABS((SELECT COUNT(*) FROM {health} WHERE closing_stock < 0) "
+            f"- (SELECT COUNT(*) FROM {stock} WHERE closing_stock < 0))",
+            expect_zero(),
+            "health rows, latest closing stock and negative-stock days = the stock-day fact",
+        ),
+        Check(
+            "aged_stock_matches_silver_movements",
+            # aged over 90 days on the latest day, recomputed from the movements: closing stock > 0
+            # and no SALE for over 90 days (a pair that never sold counts from its first movement)
+            f"SELECT ABS((SELECT COALESCE(SUM(aged_units_90), 0) FROM {health} WHERE is_latest) "
+            "- (SELECT COALESCE(SUM(g.closing_stock), 0) "
+            f"FROM {stock} AS g JOIN (SELECT location_id AS store_id, product_id, "
+            "MAX(CASE WHEN movement_type = 'SALE' AND quantity < 0 THEN business_date END) "
+            "AS last_sale, MIN(business_date) AS first_date "
+            f"FROM {moves} WHERE location_type = 'STORE' GROUP BY location_id, product_id) AS m "
+            "ON m.store_id = g.store_id AND m.product_id = g.product_id "
+            "WHERE g.is_latest AND g.closing_stock > 0 "
+            "AND datediff(g.business_date, COALESCE(m.last_sale, m.first_date)) > 90))",
+            expect_zero(),
+            "aged units (over 90 days) on the latest day = stock-day stock with no SALE movement "
+            "for over 90 days, recomputed from silver",
+        ),
+        Check(
+            "overstock_matches_stock_day",
+            f"SELECT ABS((SELECT COALESCE(SUM(overstock_units), 0) FROM {health}) "
+            "- (SELECT COALESCE(SUM(closing_stock), 0) FROM (SELECT closing_stock, "
+            "SUM(units_sold) OVER (PARTITION BY store_id, product_id ORDER BY business_date "
+            "ROWS BETWEEN 27 PRECEDING AND CURRENT ROW) AS sold_28d, "
+            "COUNT(1) OVER (PARTITION BY store_id, product_id ORDER BY business_date "
+            f"ROWS BETWEEN 27 PRECEDING AND CURRENT ROW) AS window_days FROM {stock}) "
+            "WHERE closing_stock > 0 AND window_days = 28 AND sold_28d > 0 "
+            "AND closing_stock * 28 > 60 * sold_28d))",
+            expect_zero(),
+            "overstock units = stock-day stock where days of cover (28-day sales) exceed 60",
+        ),
+        Check(
+            "core_skus_cover_every_selling_category",
+            "SELECT ABS((SELECT COUNT(*) FROM (SELECT h.store_id, p.category "
+            f"FROM {health} AS h JOIN {products} AS p ON p.product_id = h.product_id "
+            "AND p.is_current WHERE h.is_latest AND h.is_core_sku "
+            "GROUP BY h.store_id, p.category)) "
+            "- (SELECT COUNT(*) FROM (SELECT sd.store_id, p.category "
+            f"FROM {stock} AS sd JOIN {products} AS p ON p.product_id = sd.product_id "
+            "AND p.is_current "
+            f"WHERE sd.business_date > date_sub((SELECT MAX(business_date) FROM {stock}), 90) "
+            "GROUP BY sd.store_id, p.category HAVING SUM(sd.units_sold) > 0)))",
+            expect_zero(),
+            "every store and category that sold in the last 90 days has at least one core SKU",
+        ),
+        Check(
+            "expiry_checks_not_empty",
+            f"SELECT COUNT(*) FROM {store_expiry}",
+            expect_positive(),
+        ),
+        Check(
+            "expiry_matches_silver",
+            f"SELECT ABS((SELECT COUNT(*) FROM {store_expiry}) "
+            f"- (SELECT COUNT(*) FROM {silver_checks} AS c "
+            f"JOIN {stores} AS s ON s.store_id = c.location_id AND s.is_current "
+            f"JOIN {products} AS p ON p.product_id = c.product_id AND p.is_current "
+            "WHERE c.location_type = 'STORE')) "
+            f"+ ABS((SELECT COALESCE(SUM(units_expiring_7d), 0) FROM {store_expiry}) "
+            f"- (SELECT COALESCE(SUM(c.units_expiring_7d), 0) FROM {silver_checks} AS c "
+            f"JOIN {stores} AS s ON s.store_id = c.location_id AND s.is_current "
+            f"JOIN {products} AS p ON p.product_id = c.product_id AND p.is_current "
+            "WHERE c.location_type = 'STORE')) "
+            f"+ ABS((SELECT COALESCE(SUM(units_expiring_30d), 0) FROM {store_expiry}) "
+            f"- (SELECT COALESCE(SUM(c.units_expiring_30d), 0) FROM {silver_checks} AS c "
+            f"JOIN {stores} AS s ON s.store_id = c.location_id AND s.is_current "
+            f"JOIN {products} AS p ON p.product_id = c.product_id AND p.is_current "
+            "WHERE c.location_type = 'STORE'))",
+            expect_zero(),
+            "gold store expiry rows and units (7 and 30 days) = silver checks of stores",
+        ),
+        Check(
+            "dc_expiry_matches_silver",
+            f"SELECT ABS((SELECT COUNT(*) FROM {dc_expiry}) "
+            f"- (SELECT COUNT(*) FROM {silver_checks} AS c "
+            f"JOIN {dcs} AS d ON d.dc_id = c.location_id "
+            f"JOIN {products} AS p ON p.product_id = c.product_id AND p.is_current "
+            "WHERE c.location_type = 'DC')) "
+            f"+ ABS((SELECT COALESCE(SUM(units_expiring_30d), 0) FROM {dc_expiry}) "
+            f"- (SELECT COALESCE(SUM(c.units_expiring_30d), 0) FROM {silver_checks} AS c "
+            f"JOIN {dcs} AS d ON d.dc_id = c.location_id "
+            f"JOIN {products} AS p ON p.product_id = c.product_id AND p.is_current "
+            "WHERE c.location_type = 'DC'))",
+            expect_zero(),
+            "gold DC expiry rows and 30-day units = silver checks of DCs",
+        ),
+        Check(
+            "expiry_stock_matches_stock_day",
+            f"SELECT ABS((SELECT COALESCE(SUM(stock_units), 0) FROM {store_expiry}) "
+            f"- (SELECT COALESCE(SUM(sd.closing_stock), 0) FROM {silver_checks} AS c "
+            f"JOIN {stock} AS sd ON sd.store_id = c.location_id AND sd.product_id = c.product_id "
+            "AND sd.business_date = c.check_date WHERE c.location_type = 'STORE')) "
+            f"+ ABS((SELECT COALESCE(SUM(stock_units), 0) FROM {dc_expiry}) "
+            f"- (SELECT COALESCE(SUM(sd.closing_stock), 0) FROM {silver_checks} AS c "
+            f"JOIN {dc_stock} AS sd ON sd.dc_id = c.location_id AND sd.product_id = c.product_id "
+            "AND sd.business_date = c.check_date WHERE c.location_type = 'DC'))",
+            expect_zero(),
+            "stock on the check day (stores and DCs) = the stock-day facts on the check dates",
+        ),
+    ]
+
+
 def cmd_quality_checks(args, project: Path) -> None:
     from platform_common.identifiers import qualified_name
     from platform_common.job_entrypoint import spark_session
@@ -168,6 +298,7 @@ def cmd_quality_checks(args, project: Path) -> None:
             "gold DC closing stock on the latest day = source stock_on_hand per DC and product",
         ),
         *loss_checks(args.catalog, args.silver_schema, args.gold_schema),
+        *health_checks(args.catalog, args.silver_schema, args.gold_schema),
     ]
     spark = spark_session()
     results = run_checks(checks, lambda sql: [tuple(row) for row in spark.sql(sql).collect()])

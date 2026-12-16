@@ -1,0 +1,252 @@
+# Unity Catalog metric view: stock health by store, product, category and day/month (phase 13.3).
+# Published by publish_metric_views as <catalog>.<semantic_schema>.inventory_health_metrics.
+# Fact: gold.fct_inventory_health_day (store x product x day, the stock-day calendar).
+# Stock is a level: the *_now measures read the latest day (never summed over days); ratios over a
+# period are ratios of sums over the days (the average share of the stock). Values at cost are
+# confidential (masked by ABAC unless the user may see costs); units and rates are not.
+# Aged stock = closing stock with no sale for over 60 / 90 / 180 days. Overstock = days of cover
+# (closing stock / average daily units sold of the last 28 days) above 60 (placeholder threshold).
+# Core SKU = best sellers making 80 % of the units of a store and category in the last 90 days.
+# Stock-to-sales = average stock value / monthly sales at cost (30-day month): 1.0 = one month of
+# sales in stock. Last year: `compare:` generates *_py (same store, product and calendar day one
+# year earlier), *_yoy and *_yoy_pts (platform_common.metric_views).
+version: 1.1
+comment: >-
+  Stock health per store, product and day: aged and dead stock (no sale for over 60, 90, 180
+  days), overstock (days of cover above 60), on-shelf availability of core SKUs, negative stock
+  and the stock-to-sales ratio; the split of stock between outright and consignment products.
+  Values at cost are confidential.
+source: ${catalog}.${gold_schema}.fct_inventory_health_day
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+  - name: product
+    source: ${catalog}.${gold_schema}.dim_product
+    "on": source.product_id = product.product_id AND product.is_current
+
+dimensions:
+  - name: business_date
+    expr: business_date
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+  - name: category
+    expr: product.category
+    display_name: Category
+  - name: product_name
+    expr: product.product_name
+    display_name: Product
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: purchase_type
+    expr: purchase_type
+    display_name: Purchase type
+  - name: core_sku
+    expr: CASE WHEN is_core_sku THEN 'Core' ELSE 'Non-core' END
+    display_name: Core SKU
+  - name: age_band
+    expr: >-
+      CASE WHEN closing_stock <= 0 THEN 'No stock'
+      WHEN days_since_sale <= 60 THEN '0-60 days'
+      WHEN days_since_sale <= 90 THEN '61-90 days'
+      WHEN days_since_sale <= 180 THEN '91-180 days'
+      ELSE 'Over 180 days' END
+    display_name: Days since last sale
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  # ---------------------------------------------------------------- latest day: stock and aged stock
+  - name: stock_units_now
+    expr: COALESCE(SUM(closing_stock) FILTER (WHERE is_latest), 0)
+    compare: yoy
+    py_expr: SUM(closing_stock_py) FILTER (WHERE is_latest)
+    display_name: Stock on hand (units, latest day)
+  - name: stock_value_now
+    expr: COALESCE(SUM(stock_value) FILTER (WHERE is_latest), 0)
+    compare: yoy
+    py_expr: SUM(stock_value_py) FILTER (WHERE is_latest)
+    display_name: Stock value (cost, latest day)
+    comment: Stock on hand at current unit cost on the latest day. Confidential.
+  - name: aged_units_60_now
+    expr: COALESCE(SUM(aged_units_60) FILTER (WHERE is_latest), 0)
+    compare: yoy
+    py_expr: SUM(aged_units_60_py) FILTER (WHERE is_latest)
+    display_name: Aged stock over 60 days (units)
+    comment: Units in stock with no sale for over 60 days, latest day.
+  - name: aged_units_90_now
+    expr: COALESCE(SUM(aged_units_90) FILTER (WHERE is_latest), 0)
+    compare: yoy
+    py_expr: SUM(aged_units_90_py) FILTER (WHERE is_latest)
+    display_name: Aged stock over 90 days (units)
+    comment: Units in stock with no sale for over 90 days, latest day.
+    synonyms: [dead stock units]
+  - name: aged_units_180_now
+    expr: COALESCE(SUM(aged_units_180) FILTER (WHERE is_latest), 0)
+    compare: yoy
+    py_expr: SUM(aged_units_180_py) FILTER (WHERE is_latest)
+    display_name: Aged stock over 180 days (units)
+    comment: Units in stock with no sale for over 180 days, latest day.
+  - name: aged_value_60_now
+    expr: COALESCE(SUM(stock_value_aged_60) FILTER (WHERE is_latest), 0)
+    compare: yoy
+    py_expr: SUM(stock_value_aged_60_py) FILTER (WHERE is_latest)
+    display_name: Aged stock over 60 days (cost)
+    comment: Stock with no sale for over 60 days at current unit cost. Confidential.
+  - name: aged_value_90_now
+    expr: COALESCE(SUM(stock_value_aged_90) FILTER (WHERE is_latest), 0)
+    compare: yoy
+    py_expr: SUM(stock_value_aged_90_py) FILTER (WHERE is_latest)
+    display_name: Aged stock over 90 days (cost)
+    comment: Stock with no sale for over 90 days at current unit cost. Confidential.
+    synonyms: [dead stock value]
+  - name: aged_value_180_now
+    expr: COALESCE(SUM(stock_value_aged_180) FILTER (WHERE is_latest), 0)
+    compare: yoy
+    py_expr: SUM(stock_value_aged_180_py) FILTER (WHERE is_latest)
+    display_name: Aged stock over 180 days (cost)
+    comment: Stock with no sale for over 180 days at current unit cost. Confidential.
+  - name: aged_share_60_now
+    expr: MEASURE(aged_value_60_now) / NULLIF(MEASURE(stock_value_now), 0)
+    compare: yoy_pts
+    display_name: Aged stock share over 60 days
+    comment: Stock value with no sale for over 60 days divided by stock value, latest day.
+  - name: aged_share_90_now
+    expr: MEASURE(aged_value_90_now) / NULLIF(MEASURE(stock_value_now), 0)
+    compare: yoy_pts
+    display_name: Aged stock share over 90 days
+    comment: Stock value with no sale for over 90 days divided by stock value, latest day.
+    synonyms: [dead stock share]
+  - name: aged_share_180_now
+    expr: MEASURE(aged_value_180_now) / NULLIF(MEASURE(stock_value_now), 0)
+    compare: yoy_pts
+    display_name: Aged stock share over 180 days
+    comment: Stock value with no sale for over 180 days divided by stock value, latest day.
+
+  - name: aged_unit_share_90_now
+    expr: MEASURE(aged_units_90_now) / NULLIF(MEASURE(stock_units_now), 0)
+    compare: yoy_pts
+    display_name: Aged stock share over 90 days (units)
+    comment: Units with no sale for over 90 days divided by units on hand, latest day. Units need no cost access.
+
+  # ---------------------------------------------------------------- latest day: overstock
+  - name: overstock_units_now
+    expr: COALESCE(SUM(overstock_units) FILTER (WHERE is_latest), 0)
+    compare: yoy
+    py_expr: SUM(overstock_units_py) FILTER (WHERE is_latest)
+    display_name: Overstock (units)
+    comment: Stock of store-products with more than 60 days of cover, latest day.
+  - name: overstock_value_now
+    expr: COALESCE(SUM(stock_value_overstock) FILTER (WHERE is_latest), 0)
+    compare: yoy
+    py_expr: SUM(stock_value_overstock_py) FILTER (WHERE is_latest)
+    display_name: Overstock (cost)
+    comment: Overstock at current unit cost, latest day. Confidential.
+  - name: overstock_share_now
+    expr: MEASURE(overstock_value_now) / NULLIF(MEASURE(stock_value_now), 0)
+    compare: yoy_pts
+    display_name: Overstock share
+    comment: Overstock value divided by stock value, latest day.
+
+  - name: overstock_unit_share_now
+    expr: MEASURE(overstock_units_now) / NULLIF(MEASURE(stock_units_now), 0)
+    compare: yoy_pts
+    display_name: Overstock share (units)
+    comment: Overstock units divided by units on hand, latest day. Units need no cost access.
+
+  # ---------------------------------------------------------------- over the period: shares and ratios
+  - name: stock_value_days
+    expr: SUM(stock_value)
+    compare: py
+    display_name: Stock value-days (cost)
+    comment: Stock value summed over the days (a base for ratios, not a level). Confidential.
+  - name: aged_value_90_days
+    expr: SUM(stock_value_aged_90)
+    compare: py
+    display_name: Aged stock-days over 90 days (cost)
+    comment: Confidential.
+  - name: overstock_value_days
+    expr: SUM(stock_value_overstock)
+    compare: py
+    display_name: Overstock-days (cost)
+    comment: Confidential.
+  - name: stock_units_days
+    expr: SUM(closing_stock)
+    compare: py
+    display_name: Stock unit-days
+  - name: aged_units_90_days
+    expr: SUM(aged_units_90)
+    compare: py
+    display_name: Aged stock unit-days over 90 days
+  - name: overstock_units_days
+    expr: SUM(overstock_units)
+    compare: py
+    display_name: Overstock unit-days
+  - name: aged_unit_share_90
+    expr: MEASURE(aged_units_90_days) / NULLIF(MEASURE(stock_units_days), 0)
+    compare: yoy_pts
+    display_name: Aged stock share over 90 days (units, period)
+    comment: Average share of the units on hand with no sale for over 90 days over the days of the period.
+  - name: overstock_unit_share
+    expr: MEASURE(overstock_units_days) / NULLIF(MEASURE(stock_units_days), 0)
+    compare: yoy_pts
+    display_name: Overstock share (units, period)
+    comment: Average share of the units on hand with more than 60 days of cover over the days of the period.
+  - name: aged_share_90
+    expr: MEASURE(aged_value_90_days) / NULLIF(MEASURE(stock_value_days), 0)
+    compare: yoy_pts
+    display_name: Aged stock share over 90 days (period)
+    comment: Average share of the stock value with no sale for over 90 days over the days of the period.
+  - name: overstock_share
+    expr: MEASURE(overstock_value_days) / NULLIF(MEASURE(stock_value_days), 0)
+    compare: yoy_pts
+    display_name: Overstock share (period)
+    comment: Average share of the stock value with more than 60 days of cover over the days of the period.
+  - name: sales_cost_total
+    expr: SUM(sales_cost)
+    compare: py
+    display_name: Sales at cost
+    comment: Units sold at current unit cost. Confidential.
+  - name: stock_to_sales
+    expr: MEASURE(stock_value_days) / NULLIF(MEASURE(sales_cost_total), 0) / 30
+    compare: yoy
+    display_name: Stock-to-sales ratio
+    comment: Average stock value divided by monthly sales at cost (30-day month). 1.0 = one month of sales in stock.
+    synonyms: [months of stock]
+
+  # ---------------------------------------------------------------- core SKUs and negative stock
+  - name: core_item_days
+    expr: COUNT(1) FILTER (WHERE is_core_sku)
+    compare: py
+    py_expr: COUNT(1) FILTER (WHERE is_core_sku AND is_in_stock_py IS NOT NULL)
+    display_name: Core store-product-days
+  - name: core_in_stock_days
+    expr: COUNT(1) FILTER (WHERE is_core_sku AND is_in_stock)
+    compare: py
+    py_expr: COUNT(1) FILTER (WHERE is_core_sku AND is_in_stock_py)
+    display_name: Core in-stock store-product-days
+  - name: core_availability
+    expr: MEASURE(core_in_stock_days) / NULLIF(MEASURE(core_item_days), 0)
+    compare: yoy_pts
+    display_name: Core-SKU availability
+    comment: Store-product-days with stock on hand for core SKUs divided by all core store-product-days.
+    synonyms: [core on-shelf availability]
+  - name: negative_stock_days
+    expr: COUNT(1) FILTER (WHERE closing_stock < 0)
+    compare: py
+    py_expr: COUNT(1) FILTER (WHERE closing_stock_py < 0)
+    display_name: Negative stock store-product-days
+    comment: Store-product-days with closing stock below zero (more sold than the ledger holds), a data quality signal.
+  - name: negative_stock_items_now
+    expr: COUNT(1) FILTER (WHERE closing_stock < 0 AND is_latest)
+    display_name: Negative stock store-products (latest day)

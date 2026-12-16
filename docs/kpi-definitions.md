@@ -247,6 +247,24 @@ year's count day.
 Lost units of online orders shipped from a DC are booked to `S900` and are not store stockouts,
 so they are not in this view.
 
+## Stock health and near-expiry KPIs (inventory project, phase 13.3)
+
+Implemented once in the metric views `inventory_health_metrics` (fact `fct_inventory_health_day`, store, product, day: the stock-day calendar), `inventory_expiry_metrics` and `inventory_dc_expiry_metrics` (facts `fct_inventory_expiry_week`, `fct_inventory_dc_expiry_week`: one row per location, perishable product and weekly Monday check) and `inventory_dc_scrap_metrics` (DC scrap from `fct_inventory_dc_stock_day`). Stock is a level: `*_now` measures read the latest day or latest check; shares over a period are ratios of sums over the days or checks. Values at cost are confidential. All thresholds are **placeholders**. Last year = same calendar day (health) or same Monday, 364 days earlier (expiry).
+
+| KPI (measure) | Formula |
+|---|---|
+| Days since last sale | days from the last day with units sold (SALE movements) to the day; a pair that never sold counts from its first movement |
+| Aged stock (`aged_units_90_now`, `aged_value_90_now`, `aged_unit_share_90_now`, `aged_share_90_now`; also 60 and 180 days) | closing stock > 0 with days since last sale over 90 (60, 180); value at current unit cost; share = aged ÷ stock on hand (units or value), latest day. Over a period (`aged_unit_share_90`, `aged_share_90`) = Σ aged ÷ Σ stock over the days |
+| Overstock (`overstock_units_now`, `overstock_value_now`, `overstock_unit_share_now`) | closing stock of store-products whose days of cover exceed 60: closing stock ÷ (units sold in the last 28 days ÷ 28). Needs 28 days of history and sales in them (a pair with no sale in 28 days is aged stock, not overstock). The units are the whole closing stock of such a store-product, not only the part above 60 days |
+| Core SKU (`core_sku`) | per store and category the best sellers (units sold, last 90 days up to the latest day) that together make 80 % of the category's units, the product crossing 80 % included; one flag per store and product, applied to every day |
+| Core-SKU availability (`core_availability`) | core store-product-days with closing stock > 0 ÷ core store-product-days |
+| Negative stock days (`negative_stock_days`) | store-product-days with closing stock < 0 (more sold than the ledger holds). A warn rule on the stock facts and a data quality signal for loss prevention; normally 0 |
+| Stock-to-sales ratio (`stock_to_sales`) | Σ stock value ÷ (Σ sales at cost × 30) over the days = average stock value ÷ monthly sales at cost; sales at cost = units sold × current unit cost. 1.0 = one month of sales in stock |
+| Near expiry (`expiring_7d_units_now`, `expiring_30d_units_now`, `expiring_30d_value_now`, shares) | units expiring within 7 / 30 days (30 includes 7) at the latest weekly check, at current unit cost, ÷ the stock of the checked products on the check day. Per week, `expiring_*_units` sums the checks of the period |
+| Scrapped vs at risk (`scrap_vs_at_risk`) | scrap units from the check day to six days after ÷ units expiring within 7 days at the check, for checks with 7 complete days. Indicative: the ledger has no batches, so the units are not the same ones |
+| DC near expiry and scrap (`dc_expiring_30d_units_now`, `dc_scrapped_units`) | the same for distribution centres; `dc_scrapped_units` equals `dc_scrap_units` of the SCM view |
+| Purchase type (`purchase_type`) | OUTRIGHT or CONSIGNMENT of the product's current terms (`merch.product_terms`); a dimension of the stock health, near-expiry and loss measures, so stock value, shrink and scrap can be split. Unknown = OUTRIGHT |
+
 ## Store operations and HR KPIs (store_ops project)
 
 Implemented once in the metric views `store_ops_shift_metrics`, `store_ops_staffing_metrics`,

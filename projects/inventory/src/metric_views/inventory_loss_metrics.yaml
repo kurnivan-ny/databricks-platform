@@ -5,7 +5,8 @@
 # adjustments are shown separately. Scrap (phase 12) = expired goods thrown away at stores: scrap %
 # of sales = scrap at retail / net sales; scrap rate = scrap units / units received of perishable
 # products; total loss = shrink + damage + scrap. DC scrap is in scm_dc_stock_metrics. Cost values are confidential (masked by ABAC unless the user
-# may see costs); retail values and rates are not.
+# may see costs); retail values and rates are not. purchase_type (phase 13.3) splits every measure
+# between OUTRIGHT (own stock) and CONSIGNMENT products (the supplier's stock; losses are charged back).
 # Last year: `compare:` generates *_py (same store, product and weekday, 364 days earlier),
 # *_yoy = relative change and *_yoy_pts = change of a rate in points
 # (platform_common.metric_views). Targets (placeholders, docs/kpi-definitions.md): shrink % of
@@ -50,6 +51,9 @@ dimensions:
   - name: is_perishable
     expr: is_perishable
     display_name: Perishable
+  - name: purchase_type
+    expr: purchase_type
+    display_name: Purchase type
   - name: month_status
     expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
     display_name: Month status
