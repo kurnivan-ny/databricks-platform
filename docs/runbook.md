@@ -457,7 +457,7 @@ One-time setup, in order:
    `DEV_DATABRICKS_TOKEN` (the `github-ci-dev` token). `DATABRICKS_HOST` and
    `DATABRICKS_TOKEN` stay the PROD workspace.
 7. First DEV build, one project at a time (each needs the previous silver/gold tables):
-   `core → sales → store_ops → inventory → scm → finance → merchandising → crm → forecasting → governance → platform_ops`
+   `core → sales → store_ops → inventory → scm → merchandising → finance → crm → forecasting → governance → platform_ops`
    with `bash scripts/bundle.sh <project> dev deploy && bash scripts/bundle.sh <project> dev run`
    (or **Actions → Deploy DEV** with `all`). The first run clones DEV bronze from `prod_share`
    (Neon only for sources PROD lacks); later runs keep it frozen. Pace the runs: the Free Edition
