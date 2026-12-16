@@ -68,6 +68,11 @@ def build_checks(catalog: str, silver: str, gold: str) -> list:
             "fct_store_ops_shift_day",
             "fct_store_ops_labour_location_day",
             "fct_store_ops_headcount_month",
+            "fct_store_ops_staffing_hour",
+            "fct_store_ops_audit_month",
+            "fct_store_ops_safety_month",
+            "fct_store_ops_safety_type_month",
+            "fct_store_ops_cash_cashier_month",
         )
     ]
     checks += [
@@ -135,7 +140,122 @@ def build_checks(catalog: str, silver: str, gold: str) -> list:
             "gold joiners and leavers = silver employees hired or gone in the covered months",
         ),
     ]
+    checks += _phase_13_7_checks(s, g)
     return checks
+
+
+def _phase_13_7_checks(s, g) -> list:
+    """Staffing by hour, audits, safety and cash control against silver and the sales facts."""
+    from platform_common.quality import Check, expect_at_most
+
+    def stores(table: str, column: str = "store_id") -> str:
+        return f"{g('dim_store')} AS ds ON ds.store_id = {table}.{column} AND ds.is_current"
+
+    audits = s("store_ops_store_audits")
+    incidents = s("store_ops_safety_incidents")
+    cash = s("store_ops_cash_counts")
+    return [
+        Check(
+            "audits_match_silver",
+            f"SELECT ABS((SELECT SUM(audits) FROM {g('fct_store_ops_audit_month')}) "
+            f"- (SELECT COUNT(*) FROM {audits} AS a JOIN {stores('a')})) "
+            f"+ ABS((SELECT SUM(score_points) FROM {g('fct_store_ops_audit_month')}) "
+            f"- (SELECT COALESCE(SUM(a.score), 0) FROM {audits} AS a JOIN {stores('a')})) "
+            f"+ ABS((SELECT SUM(failed_items) FROM {g('fct_store_ops_audit_month')}) "
+            f"- (SELECT COALESCE(SUM(a.failed_items), 0) FROM {audits} AS a JOIN {stores('a')})) "
+            f"+ ABS((SELECT SUM(checklist_items) FROM {g('fct_store_ops_audit_month')}) "
+            f"- (SELECT COALESCE(SUM(a.checklist_items), 0) FROM {audits} AS a "
+            f"JOIN {stores('a')}))",
+            expect_at_most(0),
+            "gold audits, scores and checklist and failed items = silver (no audit lost or "
+            "counted twice)",
+        ),
+        Check(
+            "safety_month_matches_silver",
+            f"SELECT ABS((SELECT SUM(incidents) FROM {g('fct_store_ops_safety_month')}) "
+            f"- (SELECT COUNT(*) FROM {incidents})) "
+            f"+ ABS((SELECT SUM(lost_time_hours) FROM {g('fct_store_ops_safety_month')}) "
+            f"- (SELECT COALESCE(SUM(lost_time_hours), 0) FROM {incidents})) "
+            f"+ ABS((SELECT SUM(severe_incidents) FROM {g('fct_store_ops_safety_month')}) "
+            f"- (SELECT COUNT(*) FROM {incidents} WHERE severity = 'SEVERE')) "
+            f"+ ABS((SELECT SUM(near_misses) FROM {g('fct_store_ops_safety_month')}) "
+            f"- (SELECT COUNT(*) FROM {incidents} WHERE severity = 'NEAR_MISS'))",
+            expect_at_most(0.01),
+            "gold incidents, severities and lost-time hours = silver (stores and DCs)",
+        ),
+        Check(
+            "safety_type_month_matches_silver",
+            f"SELECT ABS((SELECT SUM(incidents) FROM {g('fct_store_ops_safety_type_month')}) "
+            f"- (SELECT COUNT(*) FROM {incidents})) "
+            f"+ ABS((SELECT SUM(lost_time_hours) FROM {g('fct_store_ops_safety_type_month')}) "
+            f"- (SELECT COALESCE(SUM(lost_time_hours), 0) FROM {incidents}))",
+            expect_at_most(0.01),
+            "the type and severity fact carries every incident and lost-time hour of silver",
+        ),
+        Check(
+            "safety_hours_match_shift_fact",
+            f"SELECT ABS((SELECT SUM(hours_worked) FROM {g('fct_store_ops_safety_month')}) "
+            f"- (SELECT SUM(worked_hours) FROM {g('fct_store_ops_shift_day')}))",
+            expect_at_most(0.01),
+            "hours worked next to the incidents = hours worked in the shift fact (the incident "
+            "rate denominator)",
+        ),
+        Check(
+            "cash_counts_match_silver",
+            f"SELECT ABS((SELECT SUM(counts_done) FROM {g('fct_store_ops_cash_cashier_month')}) "
+            f"- (SELECT COUNT(*) FROM {cash} AS c JOIN {stores('c')})) "
+            f"+ ABS((SELECT SUM(cash_difference) FROM {g('fct_store_ops_cash_cashier_month')}) "
+            f"- (SELECT COALESCE(SUM(c.difference), 0) FROM {cash} AS c JOIN {stores('c')})) "
+            f"+ ABS((SELECT SUM(cash_expected) FROM {g('fct_store_ops_cash_cashier_month')}) "
+            f"- (SELECT COALESCE(SUM(c.expected_cash), 0) FROM {cash} AS c JOIN {stores('c')})) "
+            f"+ ABS((SELECT SUM(cash_counted) FROM {g('fct_store_ops_cash_cashier_month')}) "
+            f"- (SELECT COALESCE(SUM(c.counted_cash), 0) FROM {cash} AS c JOIN {stores('c')}))",
+            expect_at_most(0.01),
+            "gold cash counts, expected, counted cash and difference = silver",
+        ),
+        Check(
+            "cash_difference_is_counted_minus_expected",
+            f"SELECT ABS((SELECT SUM(cash_difference) "
+            f"FROM {g('fct_store_ops_cash_cashier_month')}) "
+            f"- (SELECT SUM(cash_counted) - SUM(cash_expected) "
+            f"FROM {g('fct_store_ops_cash_cashier_month')}))",
+            expect_at_most(0.01),
+            "difference = counted - expected in the gold fact, in total",
+        ),
+        Check(
+            "cash_voids_match_sales_fact",
+            f"SELECT ABS((SELECT SUM(voids) FROM {g('fct_store_ops_cash_cashier_month')}) "
+            f"- (SELECT COALESCE(SUM(v.voids), 0) FROM {g('fct_sales_void_cashier_day')} AS v))",
+            expect_at_most(0),
+            "the cashier scorecard carries every till void of the sales fact (cashier voids)",
+        ),
+        Check(
+            "staffing_hour_receipts_match_sales_fact",
+            f"SELECT ABS((SELECT SUM(transactions) FROM {g('fct_store_ops_staffing_hour')}) "
+            f"- (SELECT COALESCE(SUM(h.transactions), 0) FROM {g('fct_sales_store_hour')} AS h "
+            f"WHERE h.store_id IN (SELECT store_id FROM {g('fct_store_ops_shift_day')}) "
+            f"AND h.business_date >= (SELECT MIN(work_date) FROM {g('fct_store_ops_shift_day')}))) "
+            f"+ ABS((SELECT SUM(required_staff_hours) FROM {g('fct_store_ops_staffing_hour')}) "
+            f"- (SELECT SUM(GREATEST(1.0, transactions / 1.5)) "
+            f"FROM {g('fct_store_ops_staffing_hour')})) "
+            f"+ ABS((SELECT SUM(gap_staff_hours) FROM {g('fct_store_ops_staffing_hour')}) "
+            f"- (SELECT SUM(scheduled_staff_hours) - SUM(required_staff_hours) "
+            f"FROM {g('fct_store_ops_staffing_hour')}))",
+            expect_at_most(0.01),
+            "receipts next to the staff hours = the sales hour fact; required staff hours follow "
+            "the standard; gap = scheduled - required",
+        ),
+        Check(
+            "staffing_hours_within_planned_hours",
+            f"SELECT GREATEST(0, (SELECT SUM(scheduled_staff_hours) "
+            f"FROM {g('fct_store_ops_staffing_hour')}) "
+            f"- (SELECT COALESCE(SUM(timestampdiff(SECOND, sh.planned_start, sh.planned_end)), 0) "
+            f"/ 3600.0 FROM {s('store_ops_shifts')} AS sh JOIN {stores('sh', 'location_id')}))",
+            expect_at_most(0.01),
+            "scheduled staff hours in the trading hours never exceed the planned shift hours of "
+            "silver (no shift counted twice)",
+        ),
+    ]
 
 
 def cmd_quality_checks(args, project: Path) -> None:

@@ -16,9 +16,11 @@ from platform_common.bundle import daily_job_resources
 load_resources = daily_job_resources(
     "store_ops",
     description=(
-        "Ingests the Neon hr schema (employees, shifts, trainings) into bronze, builds silver"
+        "Ingests the Neon hr schema (employees, shifts, trainings, audits, safety incidents) and"
+        " pos.cash_counts into bronze, builds silver"
         " (no personal data) and the gold store labour facts (shifts, labour cost, staffing"
-        " against traffic and sales, headcount and turnover), publishes the store operations"
+        " against traffic and sales, headcount and turnover, staffing by hour, audits, safety and"
+        " cash control), publishes the store operations"
         " metric views and reconciles every fact with silver."
     ),
     cron="0 20 6 * * ?",

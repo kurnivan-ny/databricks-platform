@@ -61,6 +61,95 @@ tables:
         criticality: error
         check: {function: is_unique, arguments: {columns: [training_id]}}
 
+  # phase 13.7
+  - table: store_ops_store_audits
+    layer: bronze
+    checks:
+      - name: audit_unique
+        description: One audit per store, month and audit type
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [store_id, audit_month, audit_type]}}
+      - name: audit_type_known
+        description: The audit type is STORE_STANDARDS, SAFETY_COMPLIANCE or CLEANLINESS
+        dimension: validity
+        criticality: warn
+        check:
+          function: is_in_list
+          arguments:
+            column: audit_type
+            allowed: ["'STORE_STANDARDS'", "'SAFETY_COMPLIANCE'", "'CLEANLINESS'"]
+      - name: score_in_range
+        description: The score is between 0 and 100
+        dimension: validity
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: "score BETWEEN 0 AND 100", msg: audit score out of range}}
+      - name: failed_within_checklist
+        description: Failed items do not exceed the checklist items
+        dimension: consistency
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: "checklist_items > 0 AND failed_items >= 0 AND failed_items <= checklist_items", msg: failed items above checklist items}}
+
+  - table: store_ops_safety_incidents
+    layer: bronze
+    checks:
+      - name: incident_id_unique
+        description: Each incident appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [incident_id]}}
+      - name: location_type_known
+        description: The incident is at a STORE or a DC
+        dimension: validity
+        criticality: warn
+        check:
+          function: is_in_list
+          arguments:
+            column: location_type
+            allowed: ["'STORE'", "'DC'"]
+      - name: incident_type_known
+        description: The incident type is one of the six types
+        dimension: validity
+        criticality: warn
+        check:
+          function: is_in_list
+          arguments:
+            column: incident_type
+            allowed: ["'SLIP_TRIP_FALL'", "'LIFTING_INJURY'", "'CUT'", "'FORKLIFT_INCIDENT'", "'FIRE_ALARM'", "'OTHER'"]
+      - name: severity_known
+        description: The severity is NEAR_MISS, MINOR, MODERATE or SEVERE
+        dimension: validity
+        criticality: warn
+        check:
+          function: is_in_list
+          arguments:
+            column: severity
+            allowed: ["'NEAR_MISS'", "'MINOR'", "'MODERATE'", "'SEVERE'"]
+      - name: lost_time_not_negative
+        description: Lost-time hours are zero or more
+        dimension: validity
+        criticality: warn
+        check: {function: is_not_less_than, arguments: {column: lost_time_hours, limit: 0}}
+
+  - table: store_ops_cash_counts
+    layer: bronze
+    checks:
+      - name: store_cashier_day_unique
+        description: One cash count per store, cashier and day
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [store_id, business_date, cashier_id]}}
+      - name: expected_adds_up
+        description: Expected cash = opening float + cash sales - cash refunds
+        dimension: consistency
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: "abs(expected_cash - (opening_float + cash_sales - cash_refunds)) < 0.005", msg: expected cash does not add up}}
+      - name: difference_is_counted_minus_expected
+        description: Difference = counted cash - expected cash
+        dimension: consistency
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: "abs(difference - (counted_cash - expected_cash)) < 0.005", msg: difference is not counted minus expected}}
+
   # ------------------------------------------------------------------ silver: after cleaning
   - table: store_ops_employees
     layer: silver
@@ -107,6 +196,52 @@ tables:
         check:
           function: foreign_key
           arguments: {columns: [employee_id], ref_columns: [employee_id], ref_table: "${catalog}.${silver_schema}.store_ops_employees"}
+
+  - table: store_ops_store_audits
+    layer: silver
+    checks:
+      - name: audit_unique
+        description: One audit per store, month and audit type after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, audit_month, audit_type]}}
+      - name: store_exists
+        description: Every audit is of a known store
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
+
+  - table: store_ops_safety_incidents
+    layer: silver
+    checks:
+      - name: incident_id_unique
+        description: One row per incident after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [incident_id]}}
+
+  - table: store_ops_cash_counts
+    layer: silver
+    checks:
+      - name: store_cashier_day_unique
+        description: One cash count per store, cashier and day after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, business_date, cashier_id]}}
+      - name: store_exists
+        description: Every count is of a known store
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
 
   # ------------------------------------------------------------------ gold: business sanity
   - table: fct_store_ops_shift_day
@@ -165,3 +300,88 @@ tables:
         dimension: consistency
         criticality: warn
         check: {function: sql_expression, arguments: {expression: leavers <= headcount_avg + joiners + 1, msg: more leavers than people employed}}
+
+  - table: fct_store_ops_staffing_hour
+    layer: gold
+    checks:
+      - name: store_day_hour_unique
+        description: One row per store, day and hour
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, work_date, hour]}}
+      - name: staff_hours_not_negative
+        description: Scheduled and present staff hours are zero or more
+        dimension: validity
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "scheduled_staff_hours >= 0 AND present_staff_hours >= 0", msg: negative staff hours}}
+      - name: staff_in_an_hour_at_most_a_crowd
+        description: No store has more than 40 staff hours in one clock hour
+        dimension: consistency
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: "scheduled_staff_hours <= 40", msg: implausible staff hours in one hour}}
+
+  - table: fct_store_ops_audit_month
+    layer: gold
+    checks:
+      - name: store_type_month_unique
+        description: One row per store, audit type and month
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, audit_type, month]}}
+      - name: score_in_range
+        description: The score is between 0 and 100
+        dimension: validity
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "score_points BETWEEN 0 AND 100", msg: audit score out of range}}
+
+  - table: fct_store_ops_safety_month
+    layer: gold
+    checks:
+      - name: location_month_unique
+        description: One row per location and month
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [location_type, location_id, month]}}
+      - name: lost_time_not_negative
+        description: Lost-time hours and hours worked are zero or more
+        dimension: validity
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "lost_time_hours >= 0 AND hours_worked >= 0", msg: negative hours}}
+
+  - table: fct_store_ops_safety_type_month
+    layer: gold
+    checks:
+      - name: location_month_type_severity_unique
+        description: One row per location, month, incident type and severity
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [location_type, location_id, month, incident_type, severity]}}
+
+  - table: fct_store_ops_cash_cashier_month
+    layer: gold
+    checks:
+      - name: store_cashier_month_unique
+        description: One row per store, cashier and month
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, cashier_id, month]}}
+      - name: difference_is_short_plus_over
+        description: Cash difference = short amount + over amount
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "abs(cash_difference - (cash_short_amount + cash_over_amount)) < 0.005", msg: difference is not short plus over}}
+      - name: counted_minus_expected
+        description: Cash difference = counted - expected
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "abs(cash_difference - (cash_counted - cash_expected)) < 0.005", msg: difference is not counted minus expected}}

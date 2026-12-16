@@ -249,8 +249,10 @@ so they are not in this view.
 
 ## Store operations and HR KPIs (store_ops project)
 
-Implemented once in the metric views `store_ops_shift_metrics`, `store_ops_staffing_metrics` and
-`store_ops_headcount_metrics` (`projects/store_ops/src/metric_views/`). Every ratio is a ratio of
+Implemented once in the metric views `store_ops_shift_metrics`, `store_ops_staffing_metrics`,
+`store_ops_headcount_metrics` and (phase 13.7) `store_ops_staffing_hour_metrics`,
+`store_ops_audit_metrics`, `store_ops_safety_metrics`, `store_ops_safety_mix_metrics` and
+`store_ops_cash_metrics` (`projects/store_ops/src/metric_views/`). Every ratio is a ratio of
 sums, and every KPI with `compare` has a last-year (`*_py`) and a change (`*_yoy` or `*_yoy_pts`)
 measure for the same store, role and calendar day (headcount: the same month). Stores only; DC
 labour is in the supply chain KPIs. Labour cost is confidential.
@@ -271,6 +273,20 @@ labour is in the supply chain KPIs. Labour cost is confidential.
 | | Joiners / leavers (`joiners`, `leavers`) | employees whose `hired_at` / `left_at` falls in the month |
 | | Staff turnover (`staff_turnover_pct`) | leavers x 12 ÷ the sum of the monthly average headcounts (annualised) |
 | | Trainings per employee (`trainings_per_employee`) | completed training courses ÷ headcount (the source has no training hours) |
+| Productivity (13.7) | Sales per FTE (`sales_per_fte`) | net sales ÷ (labour hours ÷ 173.33); 173.33 = 40 hours a week × 52 ÷ 12 (placeholder), so the result is the sales of one full-time month and a part month compares with a full one |
+| Staffing by hour (13.7, `store_ops_staffing_hour_metrics`) | Required staff hours | per store, day and trading hour: GREATEST(1, receipts ÷ 1.5). 1.5 receipts per staff hour and the minimum of one person are **placeholder standards**. Receipts come from the sales hour fact (STORE channel); trading hours are the hours that fact has |
+| | Scheduled / present staff hours | the part of each planned shift (every status) / of each worked shift (actual times) that falls inside the clock hour; staff time outside the trading hours is not counted |
+| | Staffing gap (`gap_staff_hours`, `staffing_gap_pct`) | scheduled − required staff hours; ÷ required |
+| | Understaffed / overstaffed hours (`understaffed_pct`, `overstaffed_pct`) | store-hours with scheduled < required / scheduled > 1.5 × required, over all store-hours (placeholder targets 10 % and 20 %) |
+| | Staffing coverage, receipts per staff hour | scheduled ÷ required; receipts ÷ scheduled staff hours |
+| Audits (13.7) | Average audit score (`avg_audit_score`) | Σ scores ÷ audits (every audit counts once; target 80 is a placeholder), by store, audit type (`STORE_STANDARDS`, `SAFETY_COMPLIANCE`, `CLEANLINESS`) and month |
+| | Failed item rate, audits below 80 | Σ failed ÷ Σ checklist items; audits with score < 80 ÷ audits |
+| Safety (13.7) | Incident rate (`incident_rate`) | store incidents × 200,000 ÷ hours worked by store staff (the OSHA basis). DC incidents are counted but have no hours in this project, so the rate covers stores only |
+| | Lost-time hours / cases, near-miss share | Σ lost-time hours; incidents with lost time × 200,000 ÷ hours; near misses ÷ incidents. Severity mix and type mix in `store_ops_safety_mix_metrics` |
+| Cash control (13.7, confidential amounts) | Counts that balance, short counts | count with \|difference\| < 1 ÷ counts; difference ≤ −1 ÷ counts. difference = counted − expected; expected = opening float + cash sales − cash refunds |
+| | Cash over/short, absolute difference | Σ difference (negative = short); Σ \|difference\|, also as a share of expected cash |
+| | Repeated shorts (`repeat_short_cashiers`) | cashiers with 3 or more short counts in a month (placeholder rule), counted once per month |
+| | Voids per cashier day, shorts-voids correlation | till voids (sales `fct_sales_void_cashier_day`) ÷ cash counts; `CORR(short counts, voids)` over cashier-months |
 
 
 ## Forecast KPIs (forecasting project)

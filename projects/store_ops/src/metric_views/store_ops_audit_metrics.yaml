@@ -1,0 +1,78 @@
+# Unity Catalog metric view: store audits by store, audit type and month (phase 13.7).
+# Published by publish_metric_views as <catalog>.<semantic_schema>.store_ops_audit_metrics.
+# Fact: gold.fct_store_ops_audit_month (one row per audit). Average score = sum of scores / audits
+# (every audit weighs the same); failed item rate = failed items / checklist items. Placeholder
+# target score 80. Last year: same store, audit type and month one year earlier.
+version: 1.1
+comment: >-
+  Store audits: average score, failed item rate and audits below the target score of 80, by store,
+  audit type and month, with last year.
+source: ${catalog}.${gold_schema}.fct_store_ops_audit_month
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+  - name: audit_type
+    expr: audit_type
+    display_name: Audit type
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  # ---- base measures (additive)
+  - name: audits_done
+    expr: SUM(audits)
+    compare: py
+    display_name: Audits
+  - name: score_total
+    expr: SUM(score_points)
+    compare: py
+    display_name: Sum of audit scores
+  - name: items_checked
+    expr: SUM(checklist_items)
+    compare: py
+    display_name: Checklist items
+  - name: items_failed
+    expr: SUM(failed_items)
+    compare: py
+    display_name: Failed items
+  - name: audits_below_target
+    expr: COALESCE(SUM(below_target), 0)
+    py_expr: COALESCE(SUM(below_target_py), 0)
+    compare: py
+    display_name: Audits below 80
+  - name: stores_below_target
+    expr: COUNT(DISTINCT CASE WHEN below_target = 1 THEN source.store_id END)
+    display_name: Stores with an audit below 80
+  # ---- KPIs (ratios of sums)
+  - name: avg_audit_score
+    expr: MEASURE(score_total) / NULLIF(MEASURE(audits_done), 0)
+    compare: yoy
+    display_name: Average audit score
+  - name: failed_item_rate
+    expr: MEASURE(items_failed) / NULLIF(MEASURE(items_checked), 0)
+    compare: yoy_pts
+    display_name: Failed item rate
+  - name: below_target_pct
+    expr: MEASURE(audits_below_target) / NULLIF(MEASURE(audits_done), 0)
+    compare: yoy_pts
+    display_name: Audits below 80 (share)
+  - name: audit_score_target
+    expr: MAX(80)
+    display_name: Audit score target
+    comment: Placeholder target score 80.

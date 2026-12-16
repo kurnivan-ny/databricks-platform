@@ -77,6 +77,13 @@ REQUIRED_TAGS = {
         "unclaimed_amount%",
         "outstanding_amount%",
         "short_paid_amount%",
+        # cash control (store_ops): over/short and the cash behind it
+        "cash_expected%",
+        "cash_counted%",
+        "cash_difference%",
+        "cash_abs_difference%",
+        "cash_short_amount%",
+        "cash_over_amount%",
     ),
     ROW_SCOPE_TAG: ("region",),
 }

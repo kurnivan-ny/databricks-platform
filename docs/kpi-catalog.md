@@ -247,6 +247,29 @@ checks that every `existing` KPI is in the views it lists and that its `_py` / `
 | **Headcount** `headcount` | Employees on the payroll, averaged over the days and months selected | – neutral |  |
 | **Staff turnover** `staff_turnover_pct` | Annualised leavers ÷ average headcount | ↓ lower |  |
 | **Trainings per employee** `trainings_per_employee` | Completed training courses per employee (the source has no training hours) | ↑ higher |  |
+| **Sales per FTE** `sales_per_fte` | Net sales per full-time-equivalent month (173.33 worked hours) | ↑ higher |  |
+| **Understaffed hours** `understaffed_pct` | Share of store-hours with fewer scheduled staff hours than the receipts need | ↓ lower | 10 % (placeholder) |
+| **Overstaffed hours** `overstaffed_pct` | Share of store-hours with more than 1.5 times the staff hours the receipts need | ↓ lower | 20 % (placeholder) |
+| **Staffing coverage** `staffing_coverage_pct` | Scheduled staff hours against required staff hours, trading hours only | – neutral | 100 % |
+| **Receipts per staff hour** `receipts_per_staff_hour` | Sale receipts per scheduled staff hour | – neutral | 1.5 (placeholder standard) |
+| **Staff present vs scheduled** `presence_pct` | Hours worked inside the trading hours over hours scheduled | ↑ higher |  |
+| **Average audit score** `avg_audit_score` | Average score (0 to 100) of the store audits | ↑ higher | 80 (placeholder) |
+| **Failed item rate** `failed_item_rate` | Failed checklist items over checked items | ↓ lower |  |
+| **Audits below 80** `below_target_pct` | Share of audits with a score under 80 | ↓ lower |  |
+| **Safety incidents** `incidents_total` | Incidents at stores and DCs, near misses included | ↓ lower |  |
+| **Incident rate** `incident_rate` | Store incidents per 200,000 hours worked | ↓ lower |  |
+| **Lost-time hours** `lost_time_hours_total` | Working hours lost to incidents | ↓ lower |  |
+| **Lost-time case rate** `lost_time_rate` | Incidents with lost time per 200,000 hours worked | ↓ lower |  |
+| **Near-miss share** `near_miss_share` | Near misses over incidents | – neutral |  |
+| **Counts that balance** `balanced_count_pct` | Cash counts within $1 of expected | ↑ higher | 95 % (placeholder) |
+| **Short counts** `short_count_pct` | Cash counts short by $1 or more | ↓ lower | 5 % (placeholder) |
+| **Short count days** `short_count_days` | Cashier days with a short count | ↓ lower |  |
+| **Cash over/short** `net_cash_difference` 🔒 | Counted minus expected cash | – neutral |  |
+| **Cash difference (absolute)** `abs_cash_difference` 🔒 | Sum of the absolute count differences | ↓ lower |  |
+| **Absolute difference share** `abs_difference_pct` 🔒 | Absolute difference over expected cash | ↓ lower | 0.5 % (placeholder) |
+| **Cashiers with repeated shorts** `repeat_short_cashiers` | Cashier-months with 3 or more short counts | ↓ lower | 0 |
+| **Voids per cashier day** `voids_per_count_day` | Till voids over the cashiers' counted days | ↓ lower |  |
+| **Shorts and voids correlation** `short_void_correlation` | Correlation of a cashier's short counts and voids per month | – neutral |  |
 
 ### Finance
 

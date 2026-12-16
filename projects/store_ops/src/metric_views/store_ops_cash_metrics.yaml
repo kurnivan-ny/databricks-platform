@@ -1,0 +1,128 @@
+# Unity Catalog metric view: cash over/short and till voids per cashier, store and month (phase 13.7).
+# Published by publish_metric_views as <catalog>.<semantic_schema>.store_ops_cash_metrics.
+# Fact: gold.fct_store_ops_cash_cashier_month (store x cashier x month). A count balances when
+# |difference| < 1; short = difference <= -1 (counted below expected). A cashier with 3 or more short
+# counts in a month is a repeated-short cashier (placeholder rule). Voids come from the sales fact
+# fct_sales_void_cashier_day. Cash amounts are confidential (ABAC mask without cost access); counts
+# and voids stay visible. The cashier is a pseudonymous employee id.
+version: 1.1
+comment: >-
+  Cash control: counts that balance, short counts, over/short amounts (confidential), cashiers with
+  repeated shorts, and the same cashiers' till voids with the correlation between shorts and voids.
+source: ${catalog}.${gold_schema}.fct_store_ops_cash_cashier_month
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+  - name: cashier_id
+    expr: cashier_id
+    display_name: Cashier ID
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  # ---- base measures (additive)
+  - name: cash_count_days
+    expr: SUM(counts_done)
+    display_name: Cash counts
+    comment: One per cashier and day on duty.
+  - name: balanced_count_days
+    expr: SUM(balanced_counts)
+    display_name: Balanced counts
+    comment: Counts with an absolute difference below 1.
+  - name: short_count_days
+    expr: SUM(short_counts)
+    display_name: Short counts
+    comment: Counts short by 1 or more.
+  - name: over_count_days
+    expr: SUM(over_counts)
+    display_name: Over counts
+  - name: net_cash_difference
+    expr: SUM(cash_difference)
+    display_name: Cash over/short (net)
+    comment: Counted minus expected; negative = short. Confidential.
+  - name: abs_cash_difference
+    expr: SUM(cash_abs_difference)
+    display_name: Cash difference (absolute)
+    comment: Sum of the absolute differences of every count. Confidential.
+  - name: short_cash_amount
+    expr: SUM(cash_short_amount)
+    display_name: Cash short
+    comment: Sum of the negative differences. Confidential.
+  - name: over_cash_amount
+    expr: SUM(cash_over_amount)
+    display_name: Cash over
+    comment: Sum of the positive differences. Confidential.
+  - name: expected_cash
+    expr: SUM(cash_expected)
+    display_name: Expected cash
+  - name: till_voids
+    expr: SUM(voids)
+    display_name: Till voids
+    comment: Voids by the cashier (sales fact).
+  - name: till_void_value
+    expr: SUM(void_amount)
+    display_name: Void value
+  - name: repeat_short_cashiers
+    expr: COALESCE(SUM(repeat_short_cashier), 0)
+    display_name: Cashiers with repeated shorts
+    comment: Cashier-months with 3 or more short counts (a cashier is counted once per month).
+  - name: cashiers
+    expr: COUNT(DISTINCT CASE WHEN counts_done > 0 THEN cashier_id END)
+    display_name: Cashiers counted
+  # ---- KPIs (ratios of sums)
+  - name: balanced_count_pct
+    expr: MEASURE(balanced_count_days) / NULLIF(MEASURE(cash_count_days), 0)
+    display_name: Counts that balance
+  - name: short_count_pct
+    expr: MEASURE(short_count_days) / NULLIF(MEASURE(cash_count_days), 0)
+    display_name: Short counts (share)
+  - name: abs_difference_pct
+    expr: MEASURE(abs_cash_difference) / NULLIF(MEASURE(expected_cash), 0)
+    display_name: Absolute difference (share of expected cash)
+  - name: voids_per_count_day
+    expr: MEASURE(till_voids) / NULLIF(MEASURE(cash_count_days), 0)
+    display_name: Voids per cashier day
+  - name: short_void_correlation
+    expr: CORR(short_counts, voids)
+    display_name: Correlation of short counts and voids
+    comment: Pearson correlation over the cashier-months in the selection (store x cashier x month). NULL with fewer than 2 rows or no variation.
+  - name: balanced_count_target
+    expr: MAX(0.95)
+    display_name: Balanced counts target
+    comment: Placeholder target 95 percent of counts.
+  - name: short_count_target
+    expr: MAX(0.05)
+    display_name: Short counts target
+    comment: Placeholder target 5 percent of counts.
+  - name: cash_difference_target
+    expr: MAX(0)
+    display_name: Cash over/short target
+    comment: Zero is best (counted equals expected).
+  - name: abs_difference_target
+    expr: MAX(0.005)
+    display_name: Absolute difference target
+    comment: Placeholder target 0.5 percent of expected cash.
+  - name: repeat_short_target
+    expr: MAX(0)
+    display_name: Repeated shorts target
+    comment: Target no cashier with repeated shorts.
+  - name: voids_per_day_target
+    expr: MAX(1.0)
+    display_name: Voids per cashier day reference
+    comment: Placeholder reference of one void per cashier day.

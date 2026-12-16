@@ -1,0 +1,129 @@
+# Unity Catalog metric view: store staffing against receipts by hour of the day (phase 13.7).
+# Published by publish_metric_views as <catalog>.<semantic_schema>.store_ops_staffing_hour_metrics.
+# Fact: gold.fct_store_ops_staffing_hour (store x day x trading hour). Required staff hours =
+# GREATEST(1, receipts / 1.5): PLACEHOLDER standards (1.5 receipts per staff hour, at least one staff
+# hour in every trading hour), also in catalog/kpis.yml. An hour is understaffed when scheduled <
+# required, overstaffed when scheduled > 1.5 x required. Staff time outside the trading hours is not
+# in the fact. Ratios are ratios of sums. No last year (hour-level fact).
+version: 1.1
+comment: >-
+  Staffing by hour: scheduled and present staff hours against the staff hours the receipts need, the
+  gap, and the share of store-hours that are under or overstaffed. Placeholder standard: 1.5 receipts
+  per staff hour.
+source: ${catalog}.${gold_schema}.fct_store_ops_staffing_hour
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: work_date
+    expr: work_date
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+  - name: hour
+    expr: hour
+    display_name: Hour of day
+  - name: weekday
+    expr: weekday
+    display_name: Weekday
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  # ---- base measures (additive)
+  - name: store_hours
+    expr: SUM(store_hours)
+    display_name: Store-hours
+    comment: Trading hours of a store-day (one per row).
+  - name: scheduled_staff_hours
+    expr: SUM(scheduled_staff_hours)
+    display_name: Scheduled staff hours
+    comment: Hours of the planned shifts inside the trading hours.
+  - name: present_staff_hours
+    expr: SUM(present_staff_hours)
+    display_name: Staff hours present
+    comment: Hours of the worked shifts (actual times) inside the trading hours.
+  - name: required_staff_hours
+    expr: SUM(required_staff_hours)
+    display_name: Required staff hours
+    comment: GREATEST(1, receipts / 1.5) per store-hour (placeholder standard).
+  - name: gap_staff_hours
+    expr: SUM(gap_staff_hours)
+    display_name: Staffing gap (hours)
+    comment: Scheduled minus required; positive = more staff than needed.
+  - name: under_gap_hours
+    expr: SUM(under_gap_hours)
+    display_name: Missing staff hours
+  - name: over_gap_hours
+    expr: SUM(over_gap_hours)
+    display_name: Surplus staff hours
+  - name: understaffed_hours
+    expr: SUM(understaffed_hours)
+    display_name: Understaffed store-hours
+  - name: overstaffed_hours
+    expr: SUM(overstaffed_hours)
+    display_name: Overstaffed store-hours
+  - name: receipts
+    expr: SUM(transactions)
+    display_name: Receipts
+    comment: Sale receipts in the trading hours (sales fact).
+  # ---- KPIs (ratios of sums)
+  - name: understaffed_pct
+    expr: MEASURE(understaffed_hours) / NULLIF(MEASURE(store_hours), 0)
+    display_name: Understaffed hours (share)
+    comment: Store-hours with fewer scheduled staff hours than required, over all store-hours.
+  - name: overstaffed_pct
+    expr: MEASURE(overstaffed_hours) / NULLIF(MEASURE(store_hours), 0)
+    display_name: Overstaffed hours (share)
+    comment: Store-hours with more than 1.5 times the required staff hours, over all store-hours.
+  - name: staffing_coverage_pct
+    expr: MEASURE(scheduled_staff_hours) / NULLIF(MEASURE(required_staff_hours), 0)
+    display_name: Staffing coverage
+    comment: Scheduled staff hours over required staff hours (100 % = matches the standard).
+  - name: staffing_gap_pct
+    expr: MEASURE(gap_staff_hours) / NULLIF(MEASURE(required_staff_hours), 0)
+    display_name: Staffing gap (share of required)
+  - name: avg_scheduled_staff
+    expr: MEASURE(scheduled_staff_hours) / NULLIF(MEASURE(store_hours), 0)
+    display_name: Scheduled staff per hour
+    comment: Average number of staff on the rota in a trading hour.
+  - name: avg_required_staff
+    expr: MEASURE(required_staff_hours) / NULLIF(MEASURE(store_hours), 0)
+    display_name: Required staff per hour
+  - name: receipts_per_staff_hour
+    expr: MEASURE(receipts) / NULLIF(MEASURE(scheduled_staff_hours), 0)
+    display_name: Receipts per scheduled staff hour
+  - name: presence_pct
+    expr: MEASURE(present_staff_hours) / NULLIF(MEASURE(scheduled_staff_hours), 0)
+    display_name: Staff present vs scheduled
+    comment: Worked hours over scheduled hours inside the trading hours (absence, lateness, overtime).
+  # ---- placeholder standards and targets (constants, shown as card targets)
+  - name: receipts_per_staff_hour_standard
+    expr: MAX(1.5)
+    display_name: Standard receipts per staff hour
+    comment: Placeholder standard used for the required staff hours.
+  - name: understaffed_target
+    expr: MAX(0.10)
+    display_name: Understaffed target
+    comment: Placeholder target 10 percent of store-hours.
+  - name: overstaffed_target
+    expr: MAX(0.20)
+    display_name: Overstaffed target
+    comment: Placeholder target 20 percent of store-hours.
+  - name: coverage_target
+    expr: MAX(1.0)
+    display_name: Coverage standard
+    comment: 100 percent = scheduled staff hours equal the required staff hours.

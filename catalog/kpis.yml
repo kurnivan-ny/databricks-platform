@@ -2459,3 +2459,253 @@ kpis:
   owner_role: Head of Demand Planning
   status: existing
   views: [forecast_accuracy_metrics]
+- name: understaffed_pct
+  domain: store_ops
+  label: Understaffed hours
+  definition: "Share of store-hours with fewer scheduled staff hours than the receipts need (placeholder standard)"
+  formula: "understaffed store-hours ÷ store-hours"
+  unit: pct
+  better: down
+  target: 0.1
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_staffing_hour_metrics]
+- name: overstaffed_pct
+  domain: store_ops
+  label: Overstaffed hours
+  definition: "Share of store-hours with more than 1.5 times the staff hours the receipts need"
+  formula: "overstaffed store-hours ÷ store-hours"
+  unit: pct
+  better: down
+  target: 0.2
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_staffing_hour_metrics]
+- name: staffing_coverage_pct
+  domain: store_ops
+  label: Staffing coverage
+  definition: "Scheduled staff hours against the staff hours the receipts need, trading hours only"
+  formula: "scheduled staff hours ÷ required staff hours"
+  unit: pct
+  better: neutral
+  target: 1.0
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_staffing_hour_metrics]
+- name: receipts_per_staff_hour
+  domain: store_ops
+  label: Receipts per staff hour
+  definition: "Sale receipts per scheduled staff hour; 1.5 is the placeholder standard behind the required staff hours"
+  formula: "receipts ÷ scheduled staff hours"
+  unit: ratio
+  better: neutral
+  target: 1.5
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_staffing_hour_metrics]
+- name: presence_pct
+  domain: store_ops
+  label: Staff present vs scheduled
+  definition: "Hours the staff really worked inside the trading hours over the hours they were scheduled"
+  formula: "present staff hours ÷ scheduled staff hours"
+  unit: pct
+  better: up
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_staffing_hour_metrics]
+- name: sales_per_fte
+  domain: store_ops
+  label: Sales per FTE
+  definition: "Net sales per full-time-equivalent month (173.33 worked hours, 40 hours a week)"
+  formula: "net sales ÷ (labour hours ÷ 173.33)"
+  unit: usd
+  better: up
+  compare: yoy
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_staffing_metrics]
+- name: avg_audit_score
+  domain: store_ops
+  label: Average audit score
+  definition: "Average score (0 to 100) of the store audits: standards, safety compliance and cleanliness"
+  formula: "Σ audit scores ÷ audits"
+  unit: ratio
+  better: up
+  compare: yoy
+  target: 80
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_audit_metrics]
+- name: failed_item_rate
+  domain: store_ops
+  label: Failed item rate
+  definition: "Failed checklist items over checked items in the store audits"
+  formula: "Σ failed items ÷ Σ checklist items"
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_audit_metrics]
+- name: below_target_pct
+  domain: store_ops
+  label: Audits below 80
+  definition: "Share of audits with a score under the placeholder target of 80"
+  formula: "audits with score < 80 ÷ audits"
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_audit_metrics]
+- name: incidents_total
+  domain: store_ops
+  label: Safety incidents
+  definition: "Safety incidents at stores and DCs, near misses included"
+  formula: "COUNT(incidents)"
+  unit: count
+  better: down
+  compare: yoy
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_safety_metrics]
+- name: incident_rate
+  domain: store_ops
+  label: Incident rate
+  definition: "Store incidents per 200,000 hours worked (100 full-time staff for a year); DC hours are not in this project"
+  formula: "store incidents × 200,000 ÷ hours worked by store staff"
+  unit: ratio
+  better: down
+  compare: yoy
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_safety_metrics]
+- name: lost_time_hours_total
+  domain: store_ops
+  label: Lost-time hours
+  definition: "Working hours lost to safety incidents"
+  formula: "Σ lost-time hours"
+  unit: hours
+  better: down
+  compare: yoy
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_safety_metrics]
+- name: lost_time_rate
+  domain: store_ops
+  label: Lost-time case rate
+  definition: "Incidents with lost time per 200,000 hours worked (stores)"
+  formula: "lost-time cases × 200,000 ÷ hours worked"
+  unit: ratio
+  better: down
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_safety_metrics]
+- name: near_miss_share
+  domain: store_ops
+  label: Near-miss share
+  definition: "Share of incidents that were near misses; a high share shows incidents are reported early"
+  formula: "near misses ÷ incidents"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_safety_metrics]
+- name: balanced_count_pct
+  domain: store_ops
+  label: Counts that balance
+  definition: "Share of end-of-day cash counts within 1 dollar of the expected cash"
+  formula: "balanced counts ÷ cash counts"
+  unit: pct
+  better: up
+  target: 0.95
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_cash_metrics]
+- name: short_count_pct
+  domain: store_ops
+  label: Short counts
+  definition: "Share of cash counts short by 1 dollar or more (counted below expected)"
+  formula: "short counts ÷ cash counts"
+  unit: pct
+  better: down
+  target: 0.05
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_cash_metrics]
+- name: short_count_days
+  domain: store_ops
+  label: Short count days
+  definition: "Cash counts (cashier days) short by 1 dollar or more"
+  formula: "COUNT(counts with difference ≤ −1)"
+  unit: count
+  better: down
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_cash_metrics]
+- name: net_cash_difference
+  domain: store_ops
+  label: Cash over/short
+  definition: "Counted cash minus expected cash; negative is short"
+  formula: "Σ (counted − expected)"
+  unit: usd
+  better: neutral
+  confidential: true
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_cash_metrics]
+- name: abs_cash_difference
+  domain: store_ops
+  label: Cash difference (absolute)
+  definition: "Sum of the absolute differences of every cash count"
+  formula: "Σ |counted − expected|"
+  unit: usd
+  better: down
+  confidential: true
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_cash_metrics]
+- name: abs_difference_pct
+  domain: store_ops
+  label: Absolute difference share
+  definition: "Absolute cash difference over the expected cash"
+  formula: "Σ |difference| ÷ Σ expected cash"
+  unit: pct
+  better: down
+  target: 0.005
+  confidential: true
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_cash_metrics]
+- name: repeat_short_cashiers
+  domain: store_ops
+  label: Cashiers with repeated shorts
+  definition: "Cashier-months with 3 or more short counts (placeholder rule)"
+  formula: "Σ cashiers with ≥ 3 short counts in the month"
+  unit: count
+  better: down
+  target: 0
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_cash_metrics]
+- name: voids_per_count_day
+  domain: store_ops
+  label: Voids per cashier day
+  definition: "Till voids of the cashiers over their counted days"
+  formula: "till voids ÷ cash counts"
+  unit: ratio
+  better: down
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_cash_metrics]
+- name: short_void_correlation
+  domain: store_ops
+  label: Shorts and voids correlation
+  definition: "Pearson correlation between a cashier's short counts and voids in a month (+1 = cashiers who run short also void more)"
+  formula: "CORR(short counts, voids) over cashier-months"
+  unit: ratio
+  better: neutral
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_cash_metrics]
