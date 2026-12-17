@@ -78,7 +78,12 @@ def cmd_ingest(
     tables = [t.strip() for t in args.tables.split(",")] if args.tables else None
     if args.snapshot_from:
         copied, missing = snapshot_sources(
-            spark_session(), config_path, values(args), args.snapshot_from, args.refresh_snapshot
+            spark_session(),
+            config_path,
+            values(args),
+            args.snapshot_from,
+            args.refresh_snapshot,
+            ctx=RunContext(job_run_id=args.job_run_id, project=args.project),
         )
         print(f"snapshot: {len(copied)} table(s) cloned from {args.snapshot_from}")
         if not missing:

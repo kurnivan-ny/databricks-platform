@@ -398,6 +398,17 @@ def test_dev_first_build_clones_from_the_share_and_reads_missing_ones_from_the_s
     assert "DEEP CLONE `prod_share`.`bronze`.`pos_stores`" in spark.statements[0]
 
 
+def test_dev_snapshot_clones_are_logged_as_ingestion_runs(config_path):
+    from fakes import FakeSpark
+
+    spark = FakeSpark(existing={"prod_share.bronze.pos_stores"}, default_count=9)
+    ctx = RunContext(job_run_id="42", project="sales")
+    snapshot_sources(spark, config_path, VALUES, "prod_share", log=lambda _: None, ctx=ctx)
+    (insert,) = spark.executed("INSERT INTO `dev`.`ops`.`ingestion_runs`")
+    assert "'snapshot'" in insert and "'prod_share'" in insert and "'SUCCESS'" in insert
+    assert "'stores'" in insert and ", 9, 9, 0," in insert
+
+
 def test_dev_bronze_is_frozen_on_normal_runs_and_reclones_on_refresh(config_path):
     from fakes import FakeSpark
 

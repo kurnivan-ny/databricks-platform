@@ -544,6 +544,7 @@ def snapshot_sources(
     from_catalog: str,
     refresh: bool = False,
     log: Callable[[str], None] = print,
+    ctx: RunContext | None = None,
 ) -> tuple[list[str], list[str]]:
     """DEV: fill bronze from ``from_catalog`` (``prod_share``, PROD bronze via Delta Sharing).
 
@@ -552,6 +553,10 @@ def snapshot_sources(
     lacks (or every table, on refresh) is deep-cloned from ``from_catalog``; if the share
     does not have it either (a source not yet in PROD), it is ingested from the source.
     Returns the tables cloned and the *source* names the caller must ingest.
+
+    With ``ctx``, every clone is recorded in ``ops.ingestion_runs`` (load_type ``snapshot``,
+    rows = the cloned table's row count, watermark_to = its newest change), so the Platform
+    Ops ingestion page shows when DEV bronze was copied and how old its data is.
     """
     config = load_sources(config_path)
     problems = validate_sources(config)
@@ -560,18 +565,53 @@ def snapshot_sources(
     catalog, schema = values[config.catalog_key], values[config.target_schema_key]
     if from_catalog == catalog:
         raise ValueError(f"cannot snapshot {catalog!r} from itself")
+    ops = None
+    if ctx is not None:
+        ops = OpsLog(spark, catalog, values[config.ops_schema_key])
+        ops.ensure_tables()
     copied, missing = [], []
     for spec in config.tables:
         target = qualified_name(catalog, schema, spec.target)
         if not refresh and spark.catalog.tableExists(f"{catalog}.{schema}.{spec.target}"):
             log(f"{target}: frozen, kept")
         elif spark.catalog.tableExists(f"{from_catalog}.{schema}.{spec.target}"):
-            spark.sql(
-                f"CREATE OR REPLACE TABLE {target} DEEP CLONE "
-                f"{qualified_name(from_catalog, schema, spec.target)}"
-            )
+            source = qualified_name(from_catalog, schema, spec.target)
+            started, clock = _now(), time.monotonic()
+            spark.sql(f"CREATE OR REPLACE TABLE {target} DEEP CLONE {source}")
             copied.append(target)
             log(f"{target}: cloned from {from_catalog}")
+            if ops is not None and ctx is not None:
+                rows = spark.sql(f"SELECT COUNT(*) FROM {target}").collect()[0][0]
+                loaded_to = None  # newest source change in the copy: how stale DEV bronze is
+                if spec.watermark:
+                    column = validate_identifier(spec.watermark)
+                    latest = spark.sql(
+                        "SELECT date_format(to_utc_timestamp("
+                        f"MAX(`{column}`), current_timezone()), '{WATERMARK_FORMAT}') FROM {target}"
+                    ).collect()
+                    if latest and latest[0][0]:
+                        loaded_to = check_watermark(str(latest[0][0]))
+                ops.record_run(
+                    RunRecord(
+                        run_id=ctx.run_id,
+                        job_run_id=ctx.job_run_id,
+                        project=ctx.project,
+                        source_system=from_catalog,
+                        source_table=spec.source,
+                        target_table=target,
+                        load_type="snapshot",
+                        status="SUCCESS",
+                        rows_read=int(rows),
+                        rows_inserted=int(rows),
+                        rows_updated=0,
+                        watermark_column=spec.watermark,
+                        watermark_from=None,
+                        watermark_to=loaded_to,
+                        started_at=started,
+                        finished_at=_now(),
+                        duration_seconds=round(time.monotonic() - clock, 3),
+                    )
+                )
         else:
             log(f"{target}: not in {from_catalog} yet, read from the source")
             missing.append(spec.source)
