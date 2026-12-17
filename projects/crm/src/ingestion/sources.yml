@@ -1,7 +1,7 @@
 # JDBC ingestion of the Neon CRM schema `crm` into bronze (platform_common.ingestion).
 # The simulator writes members, loyalty ledger, campaigns and service tickets
 # (simulator/steps/s05_crm.py). Credentials: the read-only lakehouse_ro login in the secret
-# scope passed as --secret-scope (neon-prod); nothing secret here.
+# scope passed as --secret-scope (neon-dev | neon-prod); nothing secret here.
 #
 # Load types: update = merge changed rows by updated_at (soft deletes arrive as updates);
 # append = insert-only ledgers and events by created_at.

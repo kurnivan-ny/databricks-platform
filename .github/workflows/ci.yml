@@ -1,7 +1,7 @@
 # CI for pull requests into main: lint, unit tests, bundle validation, then DEV deploy.
 # Validation and the DEV deploy run for the projects the PR touches (every project when
 # shared/ changes); the DEV job runs only for projects with own changes plus core and sales
-# (manual run with run_all: every job). DEV is shared:
+# (manual run with run_all: every job). DEV is its own Databricks workspace and is shared:
 # the most recent PR deploy wins, and merging to main deploys PROD (deploy-prod.yml).
 name: CI
 
@@ -105,9 +105,6 @@ jobs:
       fail-fast: false
       matrix:
         project: ${{ fromJSON(needs.changes.outputs.projects) }}
-    env:
-      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
-      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -121,8 +118,17 @@ jobs:
           .venv/bin/pip install -r requirements-dev.txt
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       - run: bash scripts/install_databricks_cli.sh
-      - run: bash scripts/bundle.sh "${{ matrix.project }}" dev validate
-      - run: bash scripts/bundle.sh "${{ matrix.project }}" prod validate
+      # DEV and PROD are separate workspaces: each validation uses its own credentials.
+      - name: Validate DEV
+        env:
+          DATABRICKS_HOST: ${{ secrets.DEV_DATABRICKS_HOST }}
+          DATABRICKS_TOKEN: ${{ secrets.DEV_DATABRICKS_TOKEN }}
+        run: bash scripts/bundle.sh "${{ matrix.project }}" dev validate
+      - name: Validate PROD
+        env:
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+        run: bash scripts/bundle.sh "${{ matrix.project }}" prod validate
 
   deploy-dev:
     name: Deploy DEV

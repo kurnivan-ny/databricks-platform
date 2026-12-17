@@ -24,3 +24,18 @@ def test_prod_deploys_only_code_that_is_on_main():
     assert "merge-base --is-ancestor" in text and "origin/main" in text
     # user input reaches the shell through env, never inline in the script
     assert "${{ inputs." not in text.split("run: |", 1)[1]
+
+
+def test_dev_and_prod_jobs_use_their_own_workspace_credentials():
+    deploy = (WORKFLOWS[0].parent / "_deploy.yml").read_text(encoding="utf-8")
+    assert (
+        "inputs.target == 'dev' && secrets.DEV_DATABRICKS_HOST || secrets.DATABRICKS_HOST" in deploy
+    )
+    assert (
+        "inputs.target == 'dev' && secrets.DEV_DATABRICKS_TOKEN || secrets.DATABRICKS_TOKEN"
+        in deploy
+    )
+    ci = (WORKFLOWS[0].parent / "ci.yml").read_text(encoding="utf-8")
+    dev_step, prod_step = ci.split("Validate DEV", 1)[1].split("Validate PROD", 1)
+    assert "DEV_DATABRICKS_HOST" in dev_step and "secrets.DATABRICKS_HOST" not in dev_step
+    assert "secrets.DATABRICKS_HOST" in prod_step and "DEV_DATABRICKS" not in prod_step

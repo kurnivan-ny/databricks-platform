@@ -136,12 +136,14 @@ def test_configs_are_valid(project_dir):
 
 
 @pytest.mark.parametrize("project_dir", DATA_PROJECTS, ids=_ids(DATA_PROJECTS))
-def test_dev_reads_a_frozen_prod_snapshot_and_both_use_the_neon_scope(project_dir):
+def test_dev_clones_bronze_from_the_prod_share_and_each_env_has_its_own_neon_scope(project_dir):
     bundle = _bundle(project_dir)
-    assert bundle["targets"]["dev"]["variables"]["bronze_snapshot_from"] == "prod"
+    assert bundle["targets"]["dev"]["variables"]["bronze_snapshot_from"] == "prod_share"
+    assert "bronze_snapshot_from" not in bundle["targets"]["prod"]["variables"]
+    assert bundle["variables"]["bronze_snapshot_from"]["default"] == ""
     assert bundle["targets"]["dev"]["presets"]["trigger_pause_status"] == "PAUSED"
     for target in ("dev", "prod"):
-        assert bundle["targets"][target]["variables"]["neon_secret_scope"] == "neon-prod"
+        assert bundle["targets"][target]["variables"]["neon_secret_scope"] == f"neon-{target}"
     assert bundle["python"]["venv_path"] == "../../.venv"
     assert bundle["python"]["resources"] == ["resources:load_resources"]
 

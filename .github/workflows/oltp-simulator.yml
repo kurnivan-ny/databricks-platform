@@ -1,8 +1,10 @@
 # Simulated retail operations (stores, DCs, CRM, HR, finance) writing into Neon (the OLTP source the lakehouse ingests).
 #
 #   schedule          tick every 2 h during trading hours (09-21 UTC).
-#                     GitHub runs schedules best-effort from the default branch; if ticks
-#                     stop, check Actions for scheduled runs and re-save this file on main.
+#                     GitHub runs schedules best-effort from the default branch and can start
+#                     them hours late; a scheduled tick that starts in the PROD batch window
+#                     (05:00-08:59 UTC, jobs 05:45-07:10) is skipped, so every PROD job of a day
+#                     reads the same Neon state. If ticks stop, re-save this file on main.
 #   workflow_dispatch migrate | seed | tick | reseed (reseed = wipe every simulator schema,
 #                     then migrate + seed; type the database name in confirm_database)
 
@@ -48,14 +50,28 @@ jobs:
     env:
       NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
     steps:
+      - name: Skip ticks during the PROD batch window
+        id: window
+        run: |
+          hour=$(date -u +%H)
+          if [ "${EVENT}" = "schedule" ] && [ "$hour" -ge 5 ] && [ "$hour" -le 8 ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::tick skipped: ${hour}:xx UTC is inside the PROD batch window (05-08 UTC)"
+          fi
+        env:
+          EVENT: ${{ github.event_name }}
       - uses: actions/checkout@v5
+        if: steps.window.outputs.skip != 'true'
       - uses: actions/setup-python@v6
+        if: steps.window.outputs.skip != 'true'
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: simulator/requirements.txt
       - run: pip install -r simulator/requirements.txt
+        if: steps.window.outputs.skip != 'true'
       - name: Run simulator
+        if: steps.window.outputs.skip != 'true'
         run: |
           if [ "${COMMAND}" = "reseed" ]; then
             # Refuses unless CONFIRM equals the database in the URL; then rebuilds from scratch.

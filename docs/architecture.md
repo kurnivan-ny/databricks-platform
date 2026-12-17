@@ -14,7 +14,8 @@
 * Build a local-first CI/CD on **Databricks Free Edition** and **GitHub Actions**.
 * Deploy each project as its own Databricks Asset Bundle, and deploy only projects that
   changed.
-* Separate DEV and PROD by Unity Catalog catalog inside one workspace.
+* Separate DEV and PROD in two Free Edition workspaces (one metastore each: a metastore
+  holds at most 500 tables and views), one catalog per workspace (`dev`, `prod`).
 * Deploy to DEV automatically; deploy to PROD after manual approval.
 * Allow rollback per project.
 * Keep all logic in scripts, so moving to GitLab CI only means rewriting the pipeline YAML.
@@ -46,7 +47,7 @@ On the GitHub **free plan**, environment secrets and required reviewers work onl
 |---|---|---|
 | Git trigger | pull request into `main` (CI green) | merge into `main` |
 | Workflow | `ci.yml` job *Deploy DEV*, automatic (`deploy-dev.yml` by hand) | `deploy-prod.yml`, after approval |
-| Bronze data | frozen `DEEP CLONE` of PROD bronze, refreshed on request (tables PROD lacks: read from Neon) | ingested from Neon |
+| Bronze data | frozen `DEEP CLONE` of PROD bronze via Delta Sharing, refreshed on request (sources PROD lacks: read from Neon) | ingested from Neon |
 | Bundle target | `dev` (job schedule paused) | `prod` (`mode: production`, schedule active) |
 | Catalog | `dev` | `prod` |
 | Schemas | `bronze`, `silver`, `gold`, `ops`, `governance` | same |
@@ -157,14 +158,14 @@ approval.*
 
 * **DEV does not test ingestion against Neon.** Its bronze is a frozen copy of PROD, so a
   change to the ingestion code first meets Neon in PROD (it is unit-tested before).
-* **One identity.** Both tokens belong to the same user, so DEV and PROD are separated by
-  catalog, folder and process, not by permissions. On a paid workspace, use one service
-  principal per environment (OAuth or GitHub OIDC) and give the DEV identity no access to
-  `prod`.
-* **Shared compute.** DEV and PROD share one workspace, one warehouse and one daily
-  compute quota.
-* **Shared source.** When DEV reads Neon (only for tables PROD does not have yet), it reads
-  the same branch (`main`) as PROD; that is safe because the login is read-only.
+* **One person, two workspaces.** The DEV and PROD tokens belong to the same person but to
+  different workspaces, so DEV CI cannot touch PROD data at all. On a paid workspace, use
+  one service principal per environment (OAuth or GitHub OIDC).
+* **Separate compute.** DEV and PROD each have their own warehouse and daily compute quota.
+* **Shared source.** DEV bronze is a frozen `DEEP CLONE` of PROD bronze through Delta Sharing
+  (catalog `prod_share`, a read-only view of `prod.bronze`). Only sources PROD does not have
+  yet are read from Neon (scope `neon-dev`, same branch `main`; safe because the login is
+  read-only).
 * **Rollback restores code, not data.**
 * **Dashboard UI edits are not saved automatically.** Capture them back into the template
   (see the runbook).

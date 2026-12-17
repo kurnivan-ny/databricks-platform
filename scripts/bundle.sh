@@ -14,14 +14,20 @@
 #   verify                   execute every deployed dashboard widget query, then the
 #                            project's own checks (projects/<project>/verify.py) if any
 #   summary                  `bundle summary`
+#   whoami                   `databricks current-user me`: which workspace this target talks to
 #   capture-dashboard <key>  pull a dashboard edited in the UI back into its template (dev only)
 #   destroy                  `bundle destroy` (refused for prod unless ALLOW_PROD_DESTROY=1)
 #
-# Auth comes from the environment: DATABRICKS_HOST + DATABRICKS_TOKEN (CI) or
-# DATABRICKS_CONFIG_PROFILE (local). Nothing is hard-coded here.
+# Auth: DEV and PROD are separate Databricks workspaces.
+#   CI     DATABRICKS_HOST + DATABRICKS_TOKEN (the workflow passes the DEV_ or the PROD secrets)
+#   local  a CLI profile per target: dev -> $DATABRICKS_DEV_PROFILE (default "dev"),
+#          prod -> $DATABRICKS_PROD_PROFILE (default "free-edition"). A profile exported
+#          as DATABRICKS_CONFIG_PROFILE is ignored: the target decides.
+# Every helper script is started from here, so it inherits the same credentials.
+# Nothing is hard-coded in the repo (hosts and tokens live in ~/.databrickscfg / CI secrets).
 set -euo pipefail
 
-usage() { sed -n '2,20p' "$0" >&2; exit 2; }
+usage() { sed -n '2,27p' "$0" >&2; exit 2; }
 die() { echo "error: $*" >&2; exit 1; }
 
 [[ $# -ge 3 ]] || usage
@@ -39,6 +45,14 @@ command -v databricks >/dev/null || die "Databricks CLI not found (scripts/insta
 
 if [[ "$target" == "prod" && "${CI:-}" != "true" && "${ALLOW_LOCAL_PROD:-}" != "1" ]]; then
   die "prod is deployed by CI only (set ALLOW_LOCAL_PROD=1 to override deliberately)"
+fi
+
+if [[ -z "${DATABRICKS_HOST:-}" ]]; then
+  if [[ "$target" == "dev" ]]; then
+    export DATABRICKS_CONFIG_PROFILE="${DATABRICKS_DEV_PROFILE:-dev}"
+  else
+    export DATABRICKS_CONFIG_PROFILE="${DATABRICKS_PROD_PROFILE:-free-edition}"
+  fi
 fi
 
 render() { "$PY" "$ROOT/scripts/render_dashboards.py" render --project-dir "$project_dir" --target "$target"; }
@@ -82,6 +96,9 @@ case "$command" in
   summary)
     render
     databricks bundle summary -t "$target"
+    ;;
+  whoami)
+    databricks current-user me
     ;;
   capture-dashboard)
     [[ $# -eq 1 ]] || die "usage: capture-dashboard <dashboard resource key>"

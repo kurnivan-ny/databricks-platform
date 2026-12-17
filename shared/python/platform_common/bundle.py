@@ -121,7 +121,7 @@ def daily_job(
         "name": f"${{var.name_prefix}}{project}_daily",
         "description": description,
         "max_concurrent_runs": 1,
-        # DEV only: true re-copies the frozen bronze snapshot from PROD.
+        # DEV only: true re-clones the frozen bronze from PROD (prod_share).
         # full_refresh: true reloads every bronze table from the source (after a re-seed).
         "parameters": [
             {"name": "refresh_bronze_snapshot", "default": "false"},

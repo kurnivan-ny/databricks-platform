@@ -5,7 +5,7 @@
 #
 # <name>: lower-case letters, digits and underscores (e.g. finance). It becomes the bundle
 # name, the job <name>_daily, the folder projects/<name> and the prefix of its tables.
-# The new project already has the platform's shape (shared job entrypoint, DEV snapshot of
+# The new project already has the platform's shape (shared job entrypoint, frozen DEV bronze,
 # PROD bronze, DQ gate, metric views, failure email: the daily job comes from the shared
 # factory platform_common.bundle); every place to fill in is marked TODO(new-project), and
 # the shared test shared/tests/test_projects.py::test_scaffold_is_filled_in lists what is left.

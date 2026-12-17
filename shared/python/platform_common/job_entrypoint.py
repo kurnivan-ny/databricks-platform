@@ -7,8 +7,8 @@ A project's ``src/jobs/entrypoint.py`` only puts ``shared/python`` on ``sys.path
 
 Commands (``python entrypoint.py <command> --catalog dev [options]``)
   ingest                copy the source tables into bronze over JDBC (src/ingestion/sources.yml);
-                        with --snapshot-from, copy that catalog's bronze tables instead (DEV)
-                        and ingest only the tables that catalog does not have yet
+                        with --snapshot-from (DEV: prod_share), deep-clone that catalog's bronze
+                        tables DEV lacks and ingest only what it lacks too; DEV stays frozen
   build-tables          build silver/gold Delta tables from src/tables/tables.yml
   data-quality          measure DQX rules (src/quality/dq_checks.yml) into the ops schema;
                         --layers limits the layers, enforced rules that fail stop the task
@@ -78,12 +78,17 @@ def cmd_ingest(
     tables = [t.strip() for t in args.tables.split(",")] if args.tables else None
     if args.snapshot_from:
         copied, missing = snapshot_sources(
-            spark_session(), config_path, values(args), args.snapshot_from, args.refresh_snapshot
+            spark_session(),
+            config_path,
+            values(args),
+            args.snapshot_from,
+            args.refresh_snapshot,
+            ctx=RunContext(job_run_id=args.job_run_id, project=args.project),
         )
-        print(f"snapshot: {len(copied)} table(s) copied from {args.snapshot_from}")
+        print(f"snapshot: {len(copied)} table(s) cloned from {args.snapshot_from}")
         if not missing:
             return
-        # A new project has no PROD tables yet: load those from the source once.
+        # A new source has no PROD table (nor share table) yet: load it from the source.
         print(f"not in {args.snapshot_from} yet, ingesting from the source: {', '.join(missing)}")
         tables = missing
     if not args.secret_scope:
@@ -220,13 +225,13 @@ def parse_args(
     parser.add_argument(
         "--snapshot-from",
         default="",
-        help="ingest: copy bronze from this catalog instead of the source (DEV: prod)",
+        help="ingest: clone bronze from this catalog instead of the source (DEV: prod_share)",
     )
     parser.add_argument(
         "--refresh-snapshot",
         type=_flag,
         default=False,
-        help="ingest: true = re-copy the snapshot; default keeps the frozen copy",
+        help="ingest: true = re-clone every table; default keeps existing (frozen) tables",
     )
     args = parser.parse_args(argv)
     args.project = project

@@ -198,8 +198,8 @@ variables:
       warehouse: Serverless Starter Warehouse   # name → ID, looked up at deploy time
   semantic_schema: {default: semantic}          # metric views: what users and dashboards read
   ops_schema:    {default: ops}                 # ingestion run log, watermarks
-  neon_secret_scope:                            # neon-prod (read-only) for both targets
-  bronze_snapshot_from: {default: ""}           # dev: prod (frozen bronze copy)
+  neon_secret_scope:                            # neon-dev / neon-prod (read-only login)
+  bronze_snapshot_from: {default: ""}           # dev: prod_share (frozen clone of PROD bronze)
   name_prefix:   {default: ""}                  # dev: "[dev] "
 ```
 

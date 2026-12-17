@@ -6,8 +6,8 @@ Asset Bundles** and **GitHub Actions**.
 * Every project under `projects/` is an independent bundle, deployed separately: `core` (shared dimensions), eight
   business projects (`sales`, `inventory`, `finance`, `scm`, `merchandising`, `store_ops`, `crm`, `forecasting`, one dashboard each), `governance`
   (access control) and `platform_ops` (monitoring).
-* DEV and PROD share one workspace and are separated by Unity Catalog catalogs (`dev`,
-  `prod`).
+* DEV and PROD run in two Databricks Free Edition workspaces (catalogs `dev` and `prod`; the
+  500-table limit of one metastore does not fit both). See the [runbook](docs/runbook.md#dev-workspace).
 * Business users can ask the sales metric views questions in plain language (Genie space).
 * PROD data is protected by attribute-based access control (governed tags, row filter, column
   mask) driven by an access table.

@@ -1,5 +1,5 @@
 # Weekly check that the Databricks personal access tokens used by CI are not about to
-# expire. The run fails 14 days before an expiry; GitHub then emails the owner of this
+# expire (PROD and DEV workspace). The run fails 14 days before an expiry; GitHub then emails the owner of this
 # schedule. Rotation: docs/secrets.md#rotate.
 name: Token expiry check
 
@@ -15,13 +15,20 @@ jobs:
   check:
     name: Databricks tokens
     runs-on: ubuntu-latest
-    env:
-      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
-      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: bash scripts/install_databricks_cli.sh
-      - run: python scripts/check_token_expiry.py --days 14
+      - name: PROD workspace
+        env:
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+        run: python scripts/check_token_expiry.py --days 14
+      - name: DEV workspace
+        if: always()
+        env:
+          DATABRICKS_HOST: ${{ secrets.DEV_DATABRICKS_HOST }}
+          DATABRICKS_TOKEN: ${{ secrets.DEV_DATABRICKS_TOKEN }}
+        run: python scripts/check_token_expiry.py --days 14
