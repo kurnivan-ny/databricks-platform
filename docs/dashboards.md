@@ -21,7 +21,7 @@ In DEV the names start with `[dev] `. Two admin dashboards are for the platform 
 | Dashboard | Question | Pages |
 |---|---|---|
 | **Platform Ops** | Did last night's jobs run, are the loads on time and the data rules passing? | Overview · Ingestion · Jobs & runs · Data quality · About |
-| **Platform Usage & Governance** | What would the platform cost, who may see what, who uses what? | Usage & cost · Access & usage · About |
+| **Platform Usage & Governance** | What would the platform cost, who may see what, who uses what? | Usage & cost · Access & usage · SQL performance · Lineage & impact · Storage & optimization · Security & audit · About |
 
 ## Read a page
 

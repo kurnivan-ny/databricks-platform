@@ -6,7 +6,8 @@ weekly **retention** job:
 * **Platform Ops** (`[dev] Platform Ops` in dev): daily operations: the morning overview, ingestion,
   job runs and data quality.
 * **Platform Usage & Governance** (`[dev] Platform Usage & Governance` in dev): what the
-  platform would cost, who may see what and who uses which dashboard. More pages are planned.
+  platform would cost, who may see what, who uses which dashboard, SQL performance, lineage and
+  impact, Unity Catalog storage and the audit log.
 
 The ops tables are written by every project's ingestion task (`platform_common.ingestion`) and
 data-quality task (`platform_common.dq`); `ops.dashboards` is refreshed by every deploy
@@ -90,9 +91,44 @@ Same filter rules: one filter row per page. Admins only.
   * *Dashboard usage*: published dashboards opened per day and per user, from
     `system.access.audit` joined to `ops.dashboards` (last 90 days).
   * *Using the dashboards*: a short guide for business users and the data team.
+* **SQL performance**: filters day (default last 14 days), source, warehouse, user. From
+  `system.query.history`.
+  * KPI cards: queries, failure rate, median and P95 duration, active users, result cache hits.
+  * *Volume and latency*: queries per day by outcome; P50 and P95 duration per day.
+  * *By source, warehouse and user*: source is dashboard, Genie, alert, job, notebook or SQL
+    editor (from `query_source`), otherwise the client application.
+  * *Failures and slow statements*: top error messages and the 20 slowest statements (text cut
+    at 200 characters).
+* **Lineage & impact**: filters day (default last 30 days), project, reader type. From
+  `system.access.table_lineage` and `column_lineage`.
+  * KPI cards: tables read, read events, readers, table-to-table links, cross-project links,
+    tables idle for 30 days.
+  * *Most-read tables* and reads per day by reader type.
+  * *Impact*: downstream tables per table; reads across projects (to check data contracts);
+    columns that other projects depend on.
+  * *Candidates to drop*: tables with no read in 30 days (frees Unity Catalog quota). The
+    project of a table comes from its name (`dim_*` = core); schemas are layers.
+* **Storage & optimization**: filters day (default last 30 days, predictive optimization only),
+  catalog, object type. From `system.information_schema.tables` and `system.storage`.
+  * KPI cards: objects against the 500 Free Edition limit (objects, left, share used; they
+    ignore the filters), tables, views, objects not altered in 90 days.
+  * Objects over time (running count by creation date), objects per schema and type, latest
+    changes, objects not altered for 90 days, predictive optimization operations per day and
+    per table.
+  * Not available: table size in bytes (not in `information_schema`; `DESCRIBE DETAIL` runs per
+    table). Storage cost is on Usage & cost. Dropped objects leave no history in the trend.
+* **Security & audit**: filters day (default last 14 days), user, service. From
+  `system.access.audit`.
+  * KPI cards: permission changes, denied requests, tokens created, logins, secret reads,
+    admin actions.
+  * Permission changes (grant, revoke), denied requests per day and in detail, token events
+    per day and per user, logins per day and per user, secret scope access (never a secret
+    value), admin actions.
+  * Events are classified by action name, so a new action type may need a rule in the dataset.
 * **About**: purpose, sources (`system.billing.*`, `system.lakeflow.jobs`,
-  `system.compute.warehouses`, `system.access.audit`, `system.query.history`,
-  `governance.user_access`, `ops.dashboards`), how usage and cost and access are computed, owner.
+  `system.compute.warehouses`, `system.access.*`, `system.query.history`,
+  `system.information_schema.tables`, `system.storage.*`, `governance.user_access`,
+  `ops.dashboards`), how each page is computed, owner.
 
 ## Alerts
 
