@@ -482,7 +482,9 @@ def phase_13_2_checks(
             "GROUP BY business_date) "
             "SELECT ABS(SUM(d.completed) - SUM(COALESCE(r.n, 0))) "
             "/ NULLIF(SUM(COALESCE(r.n, 0)), 0) "
-            "FROM days AS d LEFT JOIN receipts AS r USING (business_date)",
+            "FROM days AS d LEFT JOIN receipts AS r USING (business_date) "
+            # DEV mixes a frozen receipt snapshot with a fresh funnel: compare common days.
+            "WHERE d.business_date <= (SELECT MAX(business_date) FROM receipts)",
             expect_at_most(WEB_TOLERANCE),
             "web orders placed minus cancelled = web and app sale receipts of the same days "
             f"(within {WEB_TOLERANCE:.1%}: the funnel is written when the day is over)",
