@@ -5,7 +5,8 @@
 --                                         owned by the supplier until sold)
 --   stock_value_dc                        DC stock at current unit cost (fct_inventory_dc_stock_day)
 --   gift_card_liability                   outstanding gift card and store credit balance, all issuing
---                                         stores (sales gold fct_sales_giftcard_day closing_balance)
+--                                         stores (sales gold fct_sales_giftcard_day closing_balance, at the
+--                                         last gift card day of the month up to the period end)
 -- Flows of the month:
 --   cogs                                  COGS of the company P&L (fct_finance_company_month)
 --   sales_cost_outright / _consignment    units sold at unit cost by purchase type (same basis as the stock)
@@ -57,9 +58,17 @@ dc_stock AS (
   GROUP BY p.month
 ),
 gift AS (
+  -- as-of day = the last day the gift card gold has for the month (not after the period end)
   SELECT p.month, SUM(g.closing_balance) AS gift_card_liability, SUM(g.closing_balance_py) AS gift_card_liability_py
   FROM period AS p
-  JOIN ${catalog}.${gold_schema}.fct_sales_giftcard_day AS g ON g.business_date = p.period_end
+  JOIN (
+    SELECT p2.month, MAX(g2.business_date) AS as_of
+    FROM period AS p2
+    JOIN ${catalog}.${gold_schema}.fct_sales_giftcard_day AS g2
+      ON g2.business_date BETWEEN p2.month AND p2.period_end
+    GROUP BY p2.month
+  ) AS a ON a.month = p.month
+  JOIN ${catalog}.${gold_schema}.fct_sales_giftcard_day AS g ON g.business_date = a.as_of
   GROUP BY p.month
 )
 SELECT

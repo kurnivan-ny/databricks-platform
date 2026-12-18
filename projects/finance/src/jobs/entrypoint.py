@@ -256,9 +256,12 @@ def _phase138_checks(catalog: str, silver_schema: str, gold_schema: str, store_p
         Check(
             "working_capital_gift_cards_equal_sales_gold",
             f"SELECT ABS((SELECT gift_card_liability FROM {wc} WHERE is_current_month)"
-            f" - (SELECT SUM(closing_balance) FROM {gift} WHERE is_latest))",
+            f" - (SELECT SUM(closing_balance) FROM {gift} WHERE business_date = "
+            f"(SELECT MAX(business_date) FROM {gift} WHERE business_date <= "
+            f"(SELECT MAX(business_date) FROM {dc_stock}))))",
             expect_at_most(0.01),
-            "running-month gift card liability = latest balance of sales fct_sales_giftcard_day",
+            "running-month gift card liability = sales fct_sales_giftcard_day balance at the last "
+            "gift card day up to the latest stock day",
         ),
     ]
 
