@@ -128,18 +128,33 @@ checks that every `existing` KPI is in the views it lists and that its `_py` / `
 
 | KPI | Definition | Better | Target |
 |---|---|---|---|
-| **Active members** `active_members` *(planned)* | Members who bought in the last 12 months | ↑ higher |  |
-| **New members** `new_members` *(planned)* | Members who signed up in the period | ↑ higher |  |
-| **Member sales share** `member_sales_share` *(planned)* | Share of net sales made by members | ↑ higher |  |
-| **Repeat rate** `repeat_rate` *(planned)* | Share of buying members who bought more than once | ↑ higher |  |
-| **Churn rate** `churn_rate` *(planned)* | Share of last year's active members who did not return | ↓ lower |  |
-| **Customer lifetime value** `clv` 🔒 *(planned)* | Expected gross margin from a member over 3 years | ↑ higher |  |
-| **Points liability** `points_liability` 🔒 *(planned)* | Value of loyalty points not yet redeemed | – neutral |  |
-| **Campaign response** `campaign_response_rate` *(planned)* | Share of contacted members who bought | ↑ higher |  |
+| **Active members** `active_members` | Members who bought in the last 12 months | ↑ higher |  |
+| **New members** `new_members` | Members who signed up in the period | ↑ higher |  |
+| **Member sales share** `member_sales_share` | Share of net sales made by members | ↑ higher |  |
+| **Repeat rate** `repeat_rate` | Share of buying members who bought more than once | ↑ higher |  |
+| **Churn rate** `churn_rate` | Share of last year's active members who did not return | ↓ lower |  |
+| **Customer lifetime value** `clv` 🔒 | Monthly gross margin of an active member × expected lifetime (1 ÷ monthly churn, max 36 months) | ↑ higher |  |
+| **Points liability** `points_liability` 🔒 | Value of loyalty points not yet redeemed | – neutral |  |
+| **Campaign response** `campaign_response_rate` | Share of contacted members who bought | ↑ higher |  |
 | **Campaign ROI** `campaign_roi` 🔒 *(planned)* | Incremental gross margin per dollar of campaign cost | ↑ higher |  |
-| **Service tickets** `tickets` *(planned)* | Complaints and questions opened | ↓ lower |  |
-| **Resolution time** `avg_resolution_hours` *(planned)* | Average hours to close a ticket | ↓ lower |  |
-| **CSAT** `csat` *(planned)* | Share of satisfied ticket ratings (4–5 of 5) | ↑ higher | 90 % |
+| **Service tickets** `tickets` | Complaints and questions opened | ↓ lower |  |
+| **Resolution time** `avg_resolution_hours` | Average hours to close a ticket | ↓ lower |  |
+| **CSAT** `csat` | Share of satisfied ticket ratings (4–5 of 5) | ↑ higher | 90 % |
+| **Member transaction share** `member_transaction_share` | Share of receipts that carry a loyalty member | ↑ higher |  |
+| **NPS** `nps` | Share of promoters (9–10) minus share of detractors (0–6), in points | ↑ higher |  |
+| **NPS survey answers** `nps_responses` | Survey answers on sales receipts (about 1.5 % of receipts) | – neutral |  |
+| **Promoter share** `promoter_share` | Share of answers scored 9 or 10 | ↑ higher |  |
+| **Detractor share** `detractor_share` | Share of answers scored 0 to 6 | ↓ lower |  |
+| **Points breakage** `points_breakage_rate` | Points that expired unused ÷ points earned | – neutral |  |
+| **Cost per new buyer (CAC)** `cac` 🔒 | Closed campaign cost ÷ members whose first purchase was a campaign response | ↓ lower |  |
+| **Scored members** `scored_members` | Members who have bought, with an RFM score (month-end average) | ↑ higher |  |
+| **Champions share** `champion_share` | Scored members with recency, frequency and monetary score all 4–5 | ↑ higher |  |
+| **Members who bought** `active_buyers` | Members with a sale receipt in the month | ↑ higher |  |
+| **Cohort retention** `retention_rate` | Share of a first-purchase cohort that bought in a given month of age | ↑ higher |  |
+| **Re-activated members** `reactivated_members` | Members who bought after 3 or more months without a purchase | ↑ higher |  |
+| **Re-activation rate** `reactivation_rate` | Re-activated members ÷ members idle for 3 or more months | ↑ higher |  |
+| **Days between purchases** `avg_purchase_interval_days` | Average days between two consecutive purchase days of a member | ↓ lower |  |
+| **Omnichannel buyers** `omnichannel_share` | Buying members who bought both in store and online in the month | ↑ higher |  |
 
 ### Inventory (incl. loss prevention)
 

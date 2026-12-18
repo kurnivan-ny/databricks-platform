@@ -86,7 +86,8 @@ ly_points AS (
     s.customer_id,
     s.month,
     SUM(CASE WHEN l.entry_type = 'EARN' THEN l.points ELSE 0 END) AS points_earned_py,
-    SUM(CASE WHEN l.entry_type = 'REDEEM' THEN -l.points ELSE 0 END) AS points_redeemed_py
+    SUM(CASE WHEN l.entry_type = 'REDEEM' THEN -l.points ELSE 0 END) AS points_redeemed_py,
+    SUM(CASE WHEN l.entry_type = 'EXPIRE' THEN -l.points ELSE 0 END) AS points_expired_py
   FROM spine AS s
   CROSS JOIN bounds AS b
   JOIN ${catalog}.${silver_schema}.crm_loyalty_ledger AS l
@@ -116,6 +117,7 @@ base AS (
     CASE WHEN s.month >= ADD_MONTHS(b.first_month, 12) THEN COALESCE(lr.net_sales_py, 0) END AS net_sales_py,
     CASE WHEN s.month >= ADD_MONTHS(b.first_month, 12) THEN COALESCE(lp.points_earned_py, 0) END AS points_earned_py,
     CASE WHEN s.month >= ADD_MONTHS(b.first_month, 12) THEN COALESCE(lp.points_redeemed_py, 0) END AS points_redeemed_py,
+    CASE WHEN s.month >= ADD_MONTHS(b.first_month, 12) THEN COALESCE(lp.points_expired_py, 0) END AS points_expired_py,
     b.first_month,
     s.month = b.last_month AS is_current_month
   FROM spine AS s
@@ -209,5 +211,6 @@ SELECT
   visits_py,
   net_sales_py,
   points_earned_py,
-  points_redeemed_py
+  points_redeemed_py,
+  points_expired_py
 FROM churn_lag

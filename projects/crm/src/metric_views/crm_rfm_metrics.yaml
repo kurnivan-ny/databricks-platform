@@ -1,0 +1,137 @@
+# Unity Catalog metric view: RFM segments, cohort retention, re-activation, purchase interval,
+# omnichannel use and customer lifetime value, by home store, region, RFM segment and month.
+# Published by publish_metric_views as <catalog>.<semantic_schema>.crm_rfm_metrics.
+# Star schema over fct_crm_member_rfm_month (one row per member who has bought, from the
+# first-purchase month): only aggregates leave the view, never a member list. The home store
+# comes from core's current dim_store (join); region is the ABAC row filter.
+# Counts of members are month-end stocks: the view averages them over the months in the filter
+# (scored_members), as crm_member_metrics does. Buyers, re-activated and omnichannel members are
+# counts of the month and add up over months.
+# Cohort retention: cohort = month of the first purchase, months_since_first = age; retention =
+# members who bought in that month of age / members of the cohort still enrolled.
+# CLV (confidential) = average monthly gross margin of an active member x expected lifetime:
+#   monthly margin   = gross margin of the last 12 months / months in that window (max 12)
+#   gross margin     = net sales of the member x gross margin % of the region (12 months)
+#   lifetime (months)= 1 / monthly churn rate, at most 36 months (3 years)
+# Last year: `compare:` generates *_py (the same members 12 months earlier, the full month),
+# *_yoy = relative change and *_yoy_pts = change of a rate in points; NULL = under a year of data.
+version: 1.1
+comment: >-
+  RFM segments (Champions, Loyal, At risk, Hibernating, New, Potential), cohort retention,
+  re-activation, average purchase interval, omnichannel members and customer lifetime value
+  by home store, region and month. Margin-based figures are confidential. All data is
+  synthetic and pseudonymous.
+source: ${catalog}.${gold_schema}.fct_crm_member_rfm_month
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.home_store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_name
+    expr: store.store_name
+    display_name: Home store
+  - name: rfm_segment
+    expr: rfm_segment
+    display_name: RFM segment
+  - name: cohort_month
+    expr: cohort_month
+    display_name: First-purchase month
+  - name: months_since_first
+    expr: months_since_first
+    display_name: Months since first purchase
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: months
+    expr: COUNT(DISTINCT month)
+    compare: py
+    py_expr: COUNT(DISTINCT month) FILTER (WHERE is_scored_py IS NOT NULL)
+    display_name: Months
+  - name: scored_member_months
+    expr: SUM(is_scored)
+    compare: py
+    display_name: Scored member-months
+  - name: scored_members
+    expr: MEASURE(scored_member_months) / NULLIF(MEASURE(months), 0)
+    compare: yoy
+    display_name: Scored members (month-end average)
+  - name: champion_member_months
+    expr: SUM(is_champion)
+    compare: py
+    display_name: Champion member-months
+  - name: champion_share
+    expr: MEASURE(champion_member_months) / NULLIF(MEASURE(scored_member_months), 0)
+    compare: yoy_pts
+    display_name: Champions share of scored members
+  - name: active_buyers
+    expr: SUM(is_buyer)
+    compare: yoy
+    display_name: Members who bought in the month
+  - name: retention_rate
+    expr: MEASURE(active_buyers) / NULLIF(MEASURE(scored_member_months), 0)
+    display_name: Cohort retention (bought in the month)
+  - name: lapsed_members
+    expr: SUM(is_lapsed_3m)
+    compare: py
+    display_name: Members without a purchase for 3+ months
+  - name: reactivated_members
+    expr: SUM(is_reactivated)
+    compare: yoy
+    display_name: Re-activated members
+  - name: reactivation_rate
+    expr: MEASURE(reactivated_members) / NULLIF(MEASURE(lapsed_members), 0)
+    compare: yoy_pts
+    display_name: Re-activation rate
+  - name: omnichannel_members
+    expr: SUM(is_omnichannel)
+    compare: py
+    display_name: Omnichannel members (store and online)
+  - name: omnichannel_share
+    expr: MEASURE(omnichannel_members) / NULLIF(MEASURE(active_buyers), 0)
+    compare: yoy_pts
+    display_name: Omnichannel share of buyers
+  - name: interval_days_total
+    expr: SUM(interval_days)
+    compare: py
+    display_name: Days between purchases (total)
+  - name: interval_count_total
+    expr: SUM(interval_count)
+    compare: py
+    display_name: Purchase intervals
+  - name: avg_purchase_interval_days
+    expr: MEASURE(interval_days_total) / NULLIF(MEASURE(interval_count_total), 0)
+    compare: yoy
+    display_name: Average purchase interval (days)
+  - name: churned_total
+    expr: SUM(churned)
+    display_name: Members lost
+  - name: churn_base_total
+    expr: SUM(churn_base)
+    display_name: Active members a month earlier
+  - name: expected_lifetime_months
+    expr: COALESCE(LEAST(36, 1 / NULLIF(MEASURE(churned_total) / NULLIF(MEASURE(churn_base_total), 0), 0)), 36)
+    display_name: Expected lifetime (months, max 36)
+  - name: margin_12m_total
+    expr: SUM(gross_margin_12m)
+    display_name: Gross margin of the last 12 months
+  - name: active_window_months
+    expr: COALESCE(SUM(window_months) FILTER (WHERE is_active_12m = 1), 0)
+    display_name: Member-months in the 12-month window
+  - name: monthly_margin_per_member
+    expr: MEASURE(margin_12m_total) / NULLIF(MEASURE(active_window_months), 0)
+    display_name: Monthly gross margin per active member
+  - name: clv
+    expr: MEASURE(monthly_margin_per_member) * MEASURE(expected_lifetime_months)
+    display_name: Customer lifetime value (gross margin)

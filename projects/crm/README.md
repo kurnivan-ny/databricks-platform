@@ -15,10 +15,10 @@ the sales project's member receipts. Dashboard: **Customer & Loyalty**.
 
 | Layer | Tables |
 |---|---|
-| bronze | `crm_customers`, `crm_loyalty_ledger`, `crm_campaigns`, `crm_campaign_responses`, `crm_service_tickets` (loads by `updated_at`; ledger and responses append by `created_at`) |
+| bronze | `crm_customers`, `crm_loyalty_ledger`, `crm_campaigns`, `crm_campaign_responses`, `crm_service_tickets`, `crm_nps_responses` (loads by `updated_at`; ledger and responses append by `created_at`) |
 | silver | the same tables typed, deduped and checked (bad rows go to `ops.quarantine`); `crm_customers_history` (SCD2) |
-| gold | `dim_customer` (SCD2, pseudonymous), `fct_crm_customer_month`, `fct_crm_store_month`, `fct_crm_campaign`, `fct_crm_campaign_month`, `fct_crm_service_month` |
-| semantic | metric views `crm_member_metrics`, `crm_store_metrics`, `crm_campaign_metrics`, `crm_campaign_detail_metrics`, `crm_service_metrics` |
+| gold | `dim_customer` (SCD2, pseudonymous), `fct_crm_customer_month`, `fct_crm_store_month`, `fct_crm_campaign`, `fct_crm_campaign_month`, `fct_crm_service_month`, `fct_crm_nps_month`, `fct_crm_member_rfm_month` (RFM, cohort, re-activation, intervals, omnichannel, CLV margin) |
+| semantic | metric views `crm_member_metrics`, `crm_store_metrics`, `crm_campaign_metrics`, `crm_campaign_detail_metrics`, `crm_service_metrics`, `crm_nps_metrics`, `crm_rfm_metrics` |
 
 The project also adds one table to sales: `gold.fct_sales_member_txn` (one row per member
 receipt), so crm reads sales **gold**, never sales silver.
@@ -34,7 +34,7 @@ costs are `confidential` (masked without cost access).
 
 Members, new members, active members (bought in 12 months), repeat rate, monthly churn,
 member sales share, member vs non-member ATV, points earned / redeemed / outstanding /
-liability, campaign response, return on spend, tickets, resolution time, SLA and CSAT.
+liability, points breakage, campaign response, return on spend, CAC, tickets, resolution time, SLA, CSAT, NPS, RFM segments, cohort retention, re-activation, days between purchases, omnichannel buyers and CLV.
 Definitions: [KPI definitions](../../docs/kpi-definitions.md#crm-and-customer-service).
 
 ## Assumptions to confirm

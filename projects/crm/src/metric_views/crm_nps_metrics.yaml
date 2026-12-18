@@ -1,0 +1,75 @@
+# Unity Catalog metric view: NPS survey results by selling store, region, channel and month.
+# Published by publish_metric_views as <catalog>.<semantic_schema>.crm_nps_metrics.
+# Star schema: the fact carries keys, counts and region (ABAC row filter); store name and
+# city come from core's current dim_store (join).
+# NPS = share of promoters (score 9-10) minus share of detractors (0-6), in points from -100 to
+# +100; a ratio of sums, so a store with few answers weighs little in the total. About 1.5 % of
+# receipts answer, so single stores in a single month rest on few responses: read the response
+# count next to the score.
+# Last year: `compare:` generates *_py (answers on the same calendar days one year earlier),
+# *_yoy = relative change and *_yoy_pts = change of a rate or score in points
+# (platform_common.metric_views).
+version: 1.1
+comment: >-
+  Net Promoter Score (promoters minus detractors, in points), responses, promoter and
+  detractor share by selling store, region, channel and month. All data is synthetic.
+source: ${catalog}.${gold_schema}.fct_crm_nps_month
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: channel
+    expr: channel
+    display_name: Channel
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: nps_responses
+    expr: SUM(responses)
+    compare: yoy
+    display_name: NPS responses
+  - name: promoter_count
+    expr: SUM(promoters)
+    compare: py
+    display_name: Promoters (9-10)
+  - name: passive_count
+    expr: SUM(passives)
+    display_name: Passives (7-8)
+  - name: detractor_count
+    expr: SUM(detractors)
+    compare: py
+    display_name: Detractors (0-6)
+  - name: promoter_share
+    expr: MEASURE(promoter_count) / NULLIF(MEASURE(nps_responses), 0)
+    compare: yoy_pts
+    display_name: Promoter share
+  - name: detractor_share
+    expr: MEASURE(detractor_count) / NULLIF(MEASURE(nps_responses), 0)
+    compare: yoy_pts
+    display_name: Detractor share
+  - name: nps
+    expr: 100 * (MEASURE(promoter_count) - MEASURE(detractor_count)) / NULLIF(MEASURE(nps_responses), 0)
+    compare: yoy_pts
+    display_name: NPS (points)
+  - name: member_response_share
+    expr: SUM(identified_responses) / NULLIF(SUM(responses), 0)
+    display_name: Answers from members

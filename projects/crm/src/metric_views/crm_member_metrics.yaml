@@ -127,7 +127,12 @@ measures:
     display_name: Points redeemed
   - name: points_expired
     expr: SUM(points_expired)
+    compare: yoy
     display_name: Points expired
+  - name: points_breakage_rate
+    expr: MEASURE(points_expired) / NULLIF(MEASURE(points_earned), 0)
+    compare: yoy_pts
+    display_name: Points breakage (expired / earned)
   - name: redemption_rate
     expr: MEASURE(points_redeemed) / NULLIF(MEASURE(points_earned), 0)
     compare: yoy_pts

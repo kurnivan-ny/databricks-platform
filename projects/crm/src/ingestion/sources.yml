@@ -58,3 +58,10 @@ tables:
     keys: [ticket_id]
     watermark: updated_at
     comment: Customer service tickets from Neon (written open, updated when resolved with the CSAT rating; merged by ticket_id).
+
+  - source: nps_responses
+    target: crm_nps_responses
+    load: append
+    keys: [response_id]
+    watermark: created_at
+    comment: NPS survey answers from Neon (0-10 score on about 1.5 % of sales receipts, insert-only, appended by created_at). customer_id is NULL for an anonymous respondent; store_id is the selling store (S900 for online orders not fulfilled by a store).

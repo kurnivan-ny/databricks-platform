@@ -100,7 +100,7 @@ fills `forecast_baseline_units` and the metric view uses it first.
 ## CRM and customer service
 
 Metric views `crm_member_metrics`, `crm_store_metrics`, `crm_campaign_metrics`,
-`crm_service_metrics` (project `crm`). Customers appear only as pseudonymous IDs. Money is USD.
+`crm_service_metrics`, `crm_nps_metrics`, `crm_rfm_metrics` (project `crm`). Customers appear only as pseudonymous IDs. Money is USD.
 
 | KPI | Definition |
 |---|---|
@@ -118,6 +118,16 @@ Metric views `crm_member_metrics`, `crm_store_metrics`, `crm_campaign_metrics`,
 | Tickets, resolution time | tickets opened in the month; hours from opening to resolution, resolved tickets only |
 | Resolved within SLA | resolved tickets closed in 48 hours or less (placeholder SLA) ÷ resolved tickets |
 | CSAT | rated tickets scored 4 or 5 ÷ rated tickets (target 90 %) |
+| NPS | 100 × (promoters − detractors) ÷ answers; promoters score 9-10, detractors 0-6. Per selling store and channel; online orders without a fulfilling store book to S900 |
+| Points breakage | points expired ÷ points earned in the same period (an approximation: expired points were earned earlier) |
+| Member penetration | member net sales ÷ net sales (`member_sales_share`) and member receipts ÷ receipts (`member_transaction_share`), per selling store |
+| CAC | cost of campaigns with a closed response window ÷ members whose first-ever purchase is the purchase that answered the campaign. Attributed, not incremental |
+| RFM score, segment | per month, among members who have bought: recency (days since last purchase), frequency (receipts in 12 months) and monetary value (net sales in 12 months), each 1-5 by position (equal values share a score). **New** = first purchase in the last 3 months, **Champions** R, F, M all 4-5, **Loyal** R and F 3-5, **At risk** R 1-2 and F 3-5, **Hibernating** R and F 1-2, **Potential** R 3-5 and F 1-2 |
+| Cohort retention | cohort = month of the first purchase; share of the cohort that bought in month 0, 1, 2 ... after it |
+| Re-activated members, rate | members who bought after 3 or more full months without a purchase; rate = ÷ members whose previous purchase was 4 or more months back |
+| Days between purchases | days between two consecutive purchase days of a member, booked to the later month; sum of days ÷ number of intervals |
+| Omnichannel buyers | members with a store and an online receipt in the same month ÷ members who bought |
+| CLV | (net sales of the last 12 months × the region's gross margin % of those months ÷ months in the window, max 12) per active member × expected lifetime in months = 1 ÷ monthly churn rate, at most 36. Gross margin from the sales fact (cogs), so it is confidential |
 
 * **Tier in month** is rebuilt from the net points earned in the 12 months before the month
   (SILVER from 1,250, GOLD from 2,900), because the source keeps only today's tier.

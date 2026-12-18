@@ -16,6 +16,8 @@ VIEWS = (
     "crm_campaign_metrics",
     "crm_campaign_detail_metrics",
     "crm_service_metrics",
+    "crm_nps_metrics",
+    "crm_rfm_metrics",
 )
 
 
@@ -74,6 +76,8 @@ def test_gold_facts_carry_region_and_tag_it(project_dir):
         "fct_crm_campaign",
         "fct_crm_campaign_month",
         "fct_crm_service_month",
+        "fct_crm_nps_month",
+        "fct_crm_member_rfm_month",
     }
     for table in gold:
         assert table.column_tags["region"] == {"row_scope": "region"}, table.name
@@ -87,6 +91,7 @@ def test_money_like_columns_are_confidential(project_dir):
         assert tags["fct_crm_campaign_month"][column] == {"sensitivity": "confidential"}
     for column in ("points_balance_end", "points_balance_end_py"):
         assert tags["fct_crm_customer_month"][column] == {"sensitivity": "confidential"}
+    assert tags["fct_crm_member_rfm_month"]["gross_margin_12m"] == {"sensitivity": "confidential"}
 
 
 def test_crm_reads_other_projects_through_gold_only(project_dir):
@@ -100,6 +105,7 @@ def test_crm_reads_other_projects_through_gold_only(project_dir):
                 "fct_sales_store_day",
                 "fct_sales_member_txn",
                 "fct_crm_campaign",
+                "fct_crm_customer_month",
             }, (path.name, ref)
 
 
@@ -140,6 +146,8 @@ def test_dashboard_fields_exist_in_the_metric_views(project_dir):
         "crm_store_metrics",
         "crm_campaign_metrics",
         "crm_service_metrics",
+        "crm_nps_metrics",
+        "crm_rfm_metrics",
     }
     for page in board["pages"]:
         for item in page["layout"]:
@@ -176,10 +184,12 @@ def test_design_matches_the_sales_dashboard(project_dir, repo_root):
         "Members & loyalty",
         "Campaigns",
         "Customer service",
+        "RFM & retention",
+        "Loyalty & NPS",
         "About",
         "Filters",
     ]
-    for page in board["pages"][:4]:
+    for page in board["pages"][:6]:
         kpis = [i for i in page["layout"] if i["widget"]["name"].startswith("kpi_")]
         assert len(kpis) == 6, page["name"]  # a row of six cards, as on Sales
         for item in kpis:
@@ -196,3 +206,38 @@ def test_month_filter_leaves_trends_alone(project_dir):
     }
     bound = {q["query"]["datasetName"] for q in widgets["filter_month"]["queries"]}
     assert not {b for b in bound if b.endswith("_all_months")}
+
+
+def test_new_sources_are_silver_cleaned_and_value_lists_match(project_dir):
+    sources = yaml.safe_load((project_dir / "src" / "ingestion" / "sources.yml").read_text("utf-8"))
+    assert "nps_responses" in {t["source"] for t in sources["tables"]}
+    tables = {t.name: t for t in registry(project_dir).tables}
+    assert tables["crm_nps_responses"].layer == "silver"
+    dq = yaml.safe_load((project_dir / "src" / "quality" / "dq_checks.yml").read_text("utf-8"))
+    bronze = {
+        v.strip("'")
+        for t in dq["tables"]
+        if t["table"] == "crm_nps_responses" and t["layer"] == "bronze"
+        for c in t["checks"]
+        if c["name"] == "channel_known"
+        for v in c["check"]["arguments"]["allowed"]
+    }
+    silver = set(
+        re.findall(r"'([A-Z_]+)'", tables["crm_nps_responses"].expect_or_drop["valid_channel"])
+    )
+    assert bronze == silver == {"STORE", "ONLINE"}
+
+
+def test_rfm_segments_and_nps_classes_follow_the_documented_rules(project_dir):
+    rfm = (project_dir / "src/tables/gold/fct_crm_member_rfm_month.sql").read_text("utf-8")
+    for segment in ("New", "Champions", "Loyal", "At risk", "Hibernating", "Potential"):
+        assert f"'{segment}'" in rfm
+    nps = (project_dir / "src/tables/gold/fct_crm_nps_month.sql").read_text("utf-8")
+    assert "score >= 9" in nps and "BETWEEN 7 AND 8" in nps and "score <= 6" in nps
+    views = metric_views(project_dir)
+    assert "100 * (MEASURE(promoter_count) - MEASURE(detractor_count))" in "".join(
+        m["expr"] for m in views["crm_nps_metrics"]["measures"] if m["name"] == "nps"
+    )
+    clv = {m["name"]: m["expr"] for m in views["crm_rfm_metrics"]["measures"]}
+    assert "LEAST(36" in clv["expected_lifetime_months"]
+    assert clv["clv"] == "MEASURE(monthly_margin_per_member) * MEASURE(expected_lifetime_months)"
