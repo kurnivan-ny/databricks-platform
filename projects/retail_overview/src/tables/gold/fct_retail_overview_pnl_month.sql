@@ -52,7 +52,7 @@ base AS (
     c.is_current_month,
     c.net_sales AS net_sales_store,
     COALESCE(o.net_sales, 0) AS net_sales_online,
-    c.sold_goods AS cogs_store,
+    c.cogs AS cogs_store,
     COALESCE(o.sold_goods, 0) AS cogs_online,
     c.gross_margin AS gross_margin_store,
     c.store_loss_cost,
