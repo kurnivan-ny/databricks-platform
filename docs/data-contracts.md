@@ -21,7 +21,7 @@ are not built yet.
 | **store_ops** | store and DC staff, shifts, attendance, training, sales per labour hour (source schema `hr`) | core, sales |
 | **finance** | P&L per store and DC, budget, working capital | core, sales, inventory, scm, store_ops, merchandising |
 | **forecasting** | weekly demand forecast per store and product, accuracy | core, sales |
-| **retail_overview** | cross-domain KPIs (semantic layer only, no tables) | every domain's gold |
+| **retail_overview** | cross-domain KPIs, store health score, alerts, recommendations, company P&L with online (5 gold tables + metric views) | every domain's gold |
 
 Merged on purpose: loss prevention → inventory, customer service → crm, online orders →
 sales (`channel = 'ONLINE'`) with their fulfillment → scm. No separate `ecom` schema.

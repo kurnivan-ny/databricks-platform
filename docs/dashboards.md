@@ -13,6 +13,7 @@ How to read the business dashboards, and how to change them. Five minutes.
 | **Merchandising & Pricing** (`merchandising`) | Do promotions, prices and range earn their keep? | Promotions · Pricing & range · Rafaksi · Assortment & ABC · Price & competition · Promo ROI · Vendors & back margin · Open-to-buy · About |
 | **Store Operations** (`store_ops`) | Are stores staffed right, and do people show up? | Labour & staffing · Attendance & schedule · People · About |
 | **Customer & Loyalty** (`crm`) | Who are our members, what share of sales do they make, how do campaigns and customer service perform? | Overview · Members & loyalty · Campaigns · Customer service · About |
+| **Retail Overview** (`retail_overview`) | How is the whole business doing against target, which stores need attention, what should we order or mark down? | Overview · Store health · Alerts · Recommendations · P&L · About |
 | **Demand Forecast** (`forecasting`) | How many units will stores sell in the next weeks, and how good was the forecast? | Overview · Next weeks · About |
 
 In DEV the names start with `[dev] `. Two admin dashboards are for the platform team only (the

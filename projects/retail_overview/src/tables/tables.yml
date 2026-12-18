@@ -1,0 +1,97 @@
+# Table registry of the retail_overview project, executed by platform_common.tables (gold only: this
+# project reads the other domains' gold facts, never their bronze or silver). Logic lives in the SQL
+# files (SELECT only); tables build top to bottom. The KPI target table
+# (gold.retail_overview_kpi_target) is not built here: the job task load-targets writes it from
+# src/targets/kpi_targets.yml first, and these tables read it.
+# Gold columns named region or cogs* (and every cost, margin, profit and stock value column) carry ABAC
+# column_tags; the governance job refuses to grant otherwise.
+
+settings:
+  catalog: catalog
+  schemas:
+    bronze: bronze_schema
+    silver: silver_schema
+    gold: gold_schema
+
+tables:
+  - name: fct_retail_overview_store_month
+    layer: gold
+    comment: Store health score and cross-domain KPI building blocks per physical store and month - net sales and budget, gross margin and operating profit after losses (finance), availability and shrink + scrap (inventory), month-end stock value, NPS (crm), audit score, staffing gap and cash counts (store_ops), voids (sales), forecast error (forecasting), like-for-like last year where the source has it, the eight component scores (0-100), the weighted store health score and the target of each KPI from gold.retail_overview_kpi_target. Additive columns only; ratios are made in the metric view.
+    sql: gold/fct_retail_overview_store_month.sql
+    write: replace
+    column_tags:
+      region: {row_scope: region}
+      cogs: {sensitivity: confidential}
+      gross_margin_after_losses: {sensitivity: confidential}
+      gross_margin_after_losses_py: {sensitivity: confidential}
+      operating_profit_after_losses: {sensitivity: confidential}
+      operating_profit_after_losses_py: {sensitivity: confidential}
+      stock_value: {sensitivity: confidential}
+      stock_value_days: {sensitivity: confidential}
+      cash_short_amount: {sensitivity: confidential}
+      cash_expected: {sensitivity: confidential}
+      score_gm_after_losses: {sensitivity: confidential}
+    expect_or_fail:
+      health_score_in_range: health_score IS NULL OR health_score BETWEEN 0 AND 100
+      components_scored_known: components_scored BETWEEN 0 AND 8
+
+  - name: fct_retail_overview_alert
+    layer: gold
+    comment: Business alerts of the last 90 days of data - one row per store, date and rule that breached its warning or critical threshold (sales drop vs last year, availability drop, unusual voids, cash counts short, failed store audit). Thresholds come from the alert columns of gold.retail_overview_kpi_target. No money; region for the row filter.
+    sql: gold/fct_retail_overview_alert.sql
+    write: replace
+    column_tags:
+      region: {row_scope: region}
+    expect_or_fail:
+      severity_known: severity IN ('WARNING', 'CRITICAL')
+      period_type_known: period_type IN ('DAY', 'MONTH')
+
+  - name: fct_retail_overview_recommendation
+    layer: gold
+    comment: Recommendations from the latest data - replenishment suggestions per store and category (the forecast for next week minus stock on hand minus open orders), markdown candidates for dead stock (no sale for over 90 days) and for stock expiring within 7 or 30 days, each with a suggested discount band. Values at cost are confidential.
+    sql: gold/fct_retail_overview_recommendation.sql
+    write: replace
+    column_tags:
+      region: {row_scope: region}
+      stock_value_at_cost: {sensitivity: confidential}
+    expect_or_fail:
+      type_known: recommendation_type IN ('REPLENISH', 'MARKDOWN_DEAD_STOCK', 'MARKDOWN_NEAR_EXPIRY')
+      suggestion_not_negative: suggested_units IS NULL OR suggested_units >= 0
+
+  - name: fct_retail_overview_pnl_month
+    layer: gold
+    comment: Company P&L per month with the online line - the finance company P&L (stores, DC scrap, rafaksi received) plus online net sales, COGS and estimated pick and pack cost from sales and scm gold, the online contribution, company operating profit including online and profit after supply chain including online, with like-for-like last year. Company level (no store or region); all values confidential.
+    sql: gold/fct_retail_overview_pnl_month.sql
+    write: replace
+    column_tags:
+      net_sales_store: {sensitivity: confidential}
+      net_sales_online: {sensitivity: confidential}
+      net_sales_total: {sensitivity: confidential}
+      cogs_store: {sensitivity: confidential}
+      cogs_online: {sensitivity: confidential}
+      gross_margin_store: {sensitivity: confidential}
+      gross_margin_online: {sensitivity: confidential}
+      gross_margin_total: {sensitivity: confidential}
+      store_loss_cost: {sensitivity: confidential}
+      opex: {sensitivity: confidential}
+      store_operating_profit: {sensitivity: confidential}
+      preopening_loss_cost: {sensitivity: confidential}
+      dc_scrap_cost: {sensitivity: confidential}
+      rafaksi_received: {sensitivity: confidential}
+      company_operating_profit: {sensitivity: confidential}
+      pick_pack_cost: {sensitivity: confidential}
+      online_contribution: {sensitivity: confidential}
+      company_operating_profit_incl_online: {sensitivity: confidential}
+      dc_manpower_cost: {sensitivity: confidential}
+      profit_after_supply_chain_incl_online: {sensitivity: confidential}
+      net_sales_store_py: {sensitivity: confidential}
+      net_sales_online_py: {sensitivity: confidential}
+      net_sales_total_py: {sensitivity: confidential}
+      gross_margin_store_py: {sensitivity: confidential}
+      gross_margin_online_py: {sensitivity: confidential}
+      gross_margin_total_py: {sensitivity: confidential}
+      store_operating_profit_py: {sensitivity: confidential}
+      company_operating_profit_py: {sensitivity: confidential}
+    expect_or_fail:
+      total_is_store_plus_online: abs(net_sales_total - (net_sales_store + net_sales_online)) < 0.005
+      profit_incl_online_reconciles: abs(company_operating_profit_incl_online - (company_operating_profit + online_contribution)) < 0.005

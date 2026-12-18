@@ -24,7 +24,7 @@ is in [architecture.md](architecture.md).
 | `store_ops` | staff, shifts, attendance, sales per labour hour | – |
 | `finance` | integrated P&L, working capital | – |
 | `forecasting` | demand forecast (ML) and its accuracy | – |
-| `retail_overview` | cross-domain KPIs (semantic only, no tables) | – |
+| `retail_overview` | cross-domain KPIs, health score, alerts, recommendations, P&L incl. online (phase 10A: 5 gold tables + 4 metric views) | – |
 
 A small domain is merged when it shares data and owner with a bigger one; it stays separate
 when its data, owner or questions differ.

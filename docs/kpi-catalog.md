@@ -426,3 +426,20 @@ checks that every `existing` KPI is in the views it lists and that its `_py` / `
 | **Stockouts after late deliveries** `late_delivery_stockout_rate` *(planned)* | Stockout rate of store-products whose last delivery was late | ↓ lower |  |
 | **Promo margin after markdown** `net_promo_margin` 🔒 *(planned)* | Gross margin of promotions minus promo and markdown cost | ↑ higher |  |
 | **Member ATV index** `member_atv_index` *(planned)* | Member ATV versus non-member ATV | ↑ higher |  |
+| **Store health score** `store_health_score` | Weighted 0-100 score of eight store components (sales growth vs LY, margin after losses, availability, shrink + scrap, NPS, audits, staffing, cash counts) | ↑ higher |  |
+| **Stores below the health target** `stores_below_health_target` | Stores whose health score is under the PLACEHOLDER target | ↓ lower |  |
+| **Store days of inventory** `store_dio_days` 🔒 | Month-end store stock at cost in days of COGS (stores only | ↓ lower |  |
+| **Shrink + scrap % of sales** `shrink_scrap_pct` | Shrink, damage and scrap at retail as a share of net sales | ↓ lower |  |
+| **Understaffing gap** `staffing_gap_pct` | Staff hours short of the required hours | ↓ lower |  |
+| **Store audit score** `audit_score` | Average store audit score 0-100 | ↑ higher |  |
+| **Critical alerts** `critical_alerts` | Business alerts at critical severity in the last 90 days of data | ↓ lower |  |
+| **Alerts, last 7 days** `recent_alerts` | Business alerts (all severities) in the last 7 days of data | ↓ lower |  |
+| **Units to order** `units_to_order` | Replenishment suggestion: forecast for next week minus stock on hand minus open orders (open orders spread over categories by forecast) | – neutral |  |
+| **Markdown candidates** `markdown_candidates` | Store-products with dead stock (unsold over 90 days) or stock expiring within 30 days, with a suggested discount band (PLACEHOLDER bands) | ↓ lower |  |
+| **Dead stock value at cost** `dead_stock_value_at_cost` 🔒 | Cost of stock unsold for over 90 days that is a markdown candidate | ↓ lower |  |
+| **Near-expiry value at cost** `near_expiry_value_at_cost` 🔒 | Cost of stock expiring within 30 days that is a markdown candidate | ↓ lower |  |
+| **Online share of net sales** `online_share_pct` 🔒 | Online net sales as a share of total net sales (stores + online) | ↑ higher |  |
+| **Online contribution** `online_contribution` 🔒 | Online net sales - COGS - estimated pick and pack cost | ↑ higher |  |
+| **Company operating profit incl. online** `company_operating_profit_incl_online` 🔒 | Finance company operating profit plus the online contribution | ↑ higher |  |
+
+Targets, health-score weights and alert thresholds of the overview are placeholders in `projects/retail_overview/src/targets/kpi_targets.yml` until the KPI owners agree them.

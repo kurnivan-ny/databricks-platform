@@ -3819,3 +3819,174 @@ kpis:
   owner_role: Head of Merchandising
   status: existing
   views: [merchandising_vendor_metrics]
+- name: store_health_score
+  domain: retail_overview
+  label: Store health score
+  definition: Weighted 0-100 score of eight store components (sales growth vs LY, margin after losses, availability, shrink + scrap, NPS, audits, staffing, cash counts); weights, floors and targets are PLACEHOLDERS in kpi_targets.yml
+  formula: average of fct_retail_overview_store_month.health_score
+  unit: count
+  better: up
+  compare: none
+  owner_role: CEO
+  status: existing
+  views: [retail_overview_store_metrics]
+- name: stores_below_health_target
+  domain: retail_overview
+  label: Stores below the health target
+  definition: Stores whose health score is under the PLACEHOLDER target
+  formula: distinct stores with health_score < target
+  unit: count
+  better: down
+  compare: none
+  owner_role: CEO
+  status: existing
+  views: [retail_overview_store_metrics]
+- name: store_dio_days
+  domain: retail_overview
+  label: Store days of inventory
+  definition: Month-end store stock at cost in days of COGS (stores only; the finance DIO includes DCs); target is a PLACEHOLDER
+  formula: stock_value_days ÷ cogs
+  unit: days
+  better: down
+  compare: none
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [retail_overview_store_metrics]
+- name: shrink_scrap_pct
+  domain: retail_overview
+  label: Shrink + scrap % of sales
+  definition: Shrink, damage and scrap at retail as a share of net sales; target is a PLACEHOLDER
+  formula: loss_retail ÷ net_sales
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Inventory
+  status: existing
+  views: [retail_overview_store_metrics]
+- name: staffing_gap_pct
+  domain: retail_overview
+  label: Understaffing gap
+  definition: Staff hours short of the required hours; target is a PLACEHOLDER
+  formula: under_gap_hours ÷ required_staff_hours
+  unit: pct
+  better: down
+  compare: none
+  owner_role: Head of Store Operations
+  status: existing
+  views: [retail_overview_store_metrics]
+- name: audit_score
+  domain: retail_overview
+  label: Store audit score
+  definition: Average store audit score 0-100; alert thresholds are PLACEHOLDERS
+  formula: audit_points ÷ audits
+  unit: count
+  better: up
+  compare: none
+  owner_role: Head of Store Operations
+  status: existing
+  views: [retail_overview_store_metrics]
+- name: critical_alerts
+  domain: retail_overview
+  label: Critical alerts
+  definition: Business alerts at critical severity in the last 90 days of data; thresholds are PLACEHOLDERS
+  formula: COUNT(alerts WHERE severity = CRITICAL)
+  unit: count
+  better: down
+  compare: none
+  owner_role: CEO
+  status: existing
+  views: [retail_overview_alert_metrics]
+- name: recent_alerts
+  domain: retail_overview
+  label: Alerts, last 7 days
+  definition: Business alerts (all severities) in the last 7 days of data
+  formula: COUNT(alerts WHERE is_recent)
+  unit: count
+  better: down
+  compare: none
+  owner_role: CEO
+  status: existing
+  views: [retail_overview_alert_metrics]
+- name: units_to_order
+  domain: retail_overview
+  label: Units to order
+  definition: Replenishment suggestion = forecast for next week minus stock on hand minus open orders (open orders spread over categories by forecast)
+  formula: SUM(GREATEST(forecast - stock - open orders, 0))
+  unit: units
+  better: neutral
+  compare: none
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [retail_overview_recommendation_metrics]
+- name: markdown_candidates
+  domain: retail_overview
+  label: Markdown candidates
+  definition: Store-products with dead stock (unsold over 90 days) or stock expiring within 30 days, with a suggested discount band (PLACEHOLDER bands)
+  formula: COUNT(markdown recommendations)
+  unit: count
+  better: down
+  compare: none
+  owner_role: Head of Merchandising
+  status: existing
+  views: [retail_overview_recommendation_metrics]
+- name: dead_stock_value_at_cost
+  domain: retail_overview
+  label: Dead stock value at cost
+  definition: Cost of stock unsold for over 90 days that is a markdown candidate
+  formula: SUM(stock_value_at_cost) WHERE MARKDOWN_DEAD_STOCK
+  unit: usd
+  better: down
+  compare: none
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [retail_overview_recommendation_metrics]
+- name: near_expiry_value_at_cost
+  domain: retail_overview
+  label: Near-expiry value at cost
+  definition: Cost of stock expiring within 30 days that is a markdown candidate
+  formula: SUM(stock_value_at_cost) WHERE MARKDOWN_NEAR_EXPIRY
+  unit: usd
+  better: down
+  compare: none
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [retail_overview_recommendation_metrics]
+- name: online_share_pct
+  domain: retail_overview
+  label: Online share of net sales
+  definition: Online net sales as a share of total net sales (stores + online)
+  formula: net_sales_online ÷ net_sales_total
+  unit: pct
+  better: up
+  compare: yoy_pts
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [retail_overview_pnl_metrics]
+- name: online_contribution
+  domain: retail_overview
+  label: Online contribution
+  definition: Online net sales - COGS - estimated pick and pack cost; before delivery and marketing (no data)
+  formula: net_sales_online - cogs_online - pick_pack_cost
+  unit: usd
+  better: up
+  compare: none
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [retail_overview_pnl_metrics]
+- name: company_operating_profit_incl_online
+  domain: retail_overview
+  label: Company operating profit incl. online
+  definition: Finance company operating profit plus the online contribution
+  formula: company_operating_profit + online_contribution
+  unit: usd
+  better: up
+  compare: none
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [retail_overview_pnl_metrics]
