@@ -2,7 +2,7 @@
 #   python scripts/build_dashboards.py generate   (check: verify the JSON is up to date)
 # Widget types and keys: shared/python/platform_common/dashboards (docs/dashboards.md).
 project: merchandising
-schedule: Daily 06:50 UTC
+schedule: Daily, part of retail_daily from 05:45 UTC
 datasets:
 - {name: mer_metrics, display: Merchandising metrics (metric view), metric_view: merchandising_metrics}
 - {name: mer_trend, display: 'Merchandising metrics, all months (trends)', metric_view: merchandising_metrics}

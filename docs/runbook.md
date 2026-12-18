@@ -12,7 +12,7 @@ repository root in Git Bash (Windows) or any POSIX shell. First install: [setup 
 | Job `forecasting_weekly` | Mondays 08:00, PROD only | [forecasting](../projects/forecasting/README.md) |
 | Job `platform_ops_retention` | Sundays 03:00, PROD only | [platform_ops](../projects/platform_ops/README.md#retention) |
 | SQL alerts, Platform Ops | daily 08:30 | [platform_ops](../projects/platform_ops/README.md#alerts) |
-| SQL alerts, Retail Overview | daily 08:00 and 08:05 | [retail_overview](../projects/retail_overview/README.md#alerts) |
+| SQL alerts, Retail Overview | daily 08:35 and 08:40 (after the batch) | [retail_overview](../projects/retail_overview/README.md#alerts) |
 | Workflow *Token expiry check* | Mondays 07:00 | [secrets](secrets.md#rotate) |
 
 The per-project cron schedules are paused. DEV runs nothing by itself.

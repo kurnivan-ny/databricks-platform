@@ -2,7 +2,7 @@
 #   python scripts/build_dashboards.py generate   (check: verify the JSON is up to date)
 # Widget types and keys: shared/python/platform_common/dashboards (docs/dashboards.md).
 project: store_ops
-schedule: Daily 06:20 UTC
+schedule: Daily, part of retail_daily from 05:45 UTC
 datasets:
 - {name: staff_metrics, display: Staffing metrics (metric view), metric_view: store_ops_staffing_metrics}
 - {name: staff_all_months, display: 'Staffing metrics, all months (trends)', metric_view: store_ops_staffing_metrics}

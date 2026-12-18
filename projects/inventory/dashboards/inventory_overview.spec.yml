@@ -2,7 +2,7 @@
 #   python scripts/build_dashboards.py generate   (check: verify the JSON is up to date)
 # Widget types and keys: shared/python/platform_common/dashboards (docs/dashboards.md).
 project: inventory
-schedule: Daily 06:30 UTC
+schedule: Daily, part of retail_daily from 05:45 UTC
 datasets:
 - {name: inv_metrics, display: Inventory metrics (metric view), metric_view: inventory_metrics}
 - {name: inv_all_months, display: 'Inventory metrics, all months (trends)', metric_view: inventory_metrics}

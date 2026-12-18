@@ -53,7 +53,7 @@ One file: `src/targets/kpi_targets.yml`: one row per KPI, scope and period (`def
 
 ## Alerts
 
-Rules are rows of the target file (`alert_rule`): SALES_DROP_VS_LY, AVAILABILITY_DROP, UNUSUAL_VOIDS, CASH_SHORT, QUALITY_FAILURE. `resources/alerts.yml` adds two Databricks SQL alerts on `fct_retail_overview_alert`, daily 08:00 and 08:05 UTC, e-mailed to the deploying user and paused in DEV:
+Rules are rows of the target file (`alert_rule`): SALES_DROP_VS_LY, AVAILABILITY_DROP, UNUSUAL_VOIDS, CASH_SHORT, QUALITY_FAILURE. `resources/alerts.yml` adds two Databricks SQL alerts on `fct_retail_overview_alert`, daily 08:35 and 08:40 UTC, e-mailed to the deploying user and paused in DEV:
 
 | Alert | Fires when |
 |---|---|

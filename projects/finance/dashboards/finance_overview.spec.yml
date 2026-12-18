@@ -2,7 +2,7 @@
 #   python scripts/build_dashboards.py generate   (check: verify the JSON is up to date)
 # Widget types and keys: shared/python/platform_common/dashboards (docs/dashboards.md).
 project: finance
-schedule: Daily 07:10 UTC
+schedule: Daily, part of retail_daily from 05:45 UTC
 datasets:
 - {name: fin_metrics, display: Finance metrics (metric view), metric_view: finance_metrics}
 - {name: fin_all_months, display: 'Finance metrics, all months (trends)', metric_view: finance_metrics}

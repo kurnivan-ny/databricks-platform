@@ -1,7 +1,7 @@
 # Databricks SQL alerts (bundle resource type `alerts`, Databricks CLI 1.23): two daily checks on
 # the business alerts fact, e-mailed to the deploying user. The rules themselves (thresholds,
 # severities) live in src/targets/kpi_targets.yml and are evaluated by the job into
-# gold.fct_retail_overview_alert; these alerts only watch that table. They run at 08:00 UTC, after the
+# gold.fct_retail_overview_alert; these alerts only watch that table. They run at 08:35 UTC, after the
 # orchestrator has refreshed the fact, and are PAUSED in dev (variable alert_pause_status).
 resources:
   alerts:
@@ -17,7 +17,7 @@ resources:
       custom_summary: "Retail Overview: critical business alerts"
       custom_description: "One or more stores have a critical alert in the last two days. Open the Retail Overview dashboard, page Alerts."
       schedule:
-        quartz_cron_schedule: "0 0 8 * * ?"
+        quartz_cron_schedule: "0 35 8 * * ?"
         timezone_id: UTC
         pause_status: ${var.alert_pause_status}
       evaluation:
@@ -45,7 +45,7 @@ resources:
       custom_summary: "Retail Overview: stores with a critical sales drop"
       custom_description: "Stores whose seven-day net sales are far below last year. Open the Retail Overview dashboard, page Alerts."
       schedule:
-        quartz_cron_schedule: "0 5 8 * * ?"
+        quartz_cron_schedule: "0 40 8 * * ?"
         timezone_id: UTC
         pause_status: ${var.alert_pause_status}
       evaluation:
