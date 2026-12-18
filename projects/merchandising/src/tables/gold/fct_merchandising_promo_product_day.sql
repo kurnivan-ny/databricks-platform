@@ -71,7 +71,7 @@ baseline AS (
    AND h.business_date >= date_sub(k.start_date, 28) AND h.business_date < k.start_date
    AND h.promo_id IS NULL
   GROUP BY k.promo_id, k.store_id, k.product_id
-)
+),
 promo_rows AS (
 SELECT
   p.business_date,
