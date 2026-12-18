@@ -80,7 +80,7 @@ VALUES ('manager@example.com', 'North', false, 'Store manager S012', current_tim
    databricks api post /api/2.1/tag-policies --json '{"tag_key": "sensitivity", "values": [{"name": "public"}, {"name": "internal"}, {"name": "confidential"}]}'
    databricks api post /api/2.1/tag-policies --json '{"tag_key": "row_scope", "values": [{"name": "region"}, {"name": "store_region"}, {"name": "store"}]}'
    ```
-2. Schema `governance` in `dev` and `prod`: `scripts/bootstrap_uc.sql`.
+2. Schema `governance` in `prod` (`scripts/bootstrap_uc.sql`) and in `dev` (`scripts/setup_dev_workspace.sh`).
 3. The policies need serverless compute or Databricks Runtime 16.4+ for every reader;
    Free Edition is serverless only.
 

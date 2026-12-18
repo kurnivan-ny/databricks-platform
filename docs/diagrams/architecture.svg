@@ -1,11 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1064 488" width="1064" height="488" role="img" aria-label="Platform architecture: local development pushes to a public GitHub repository; GitHub Actions, gated by environments and using secrets, deploys and runs each project bundle in a single Databricks Free Edition workspace, where the job writes Unity Catalog tables and metric views that the AI/BI dashboard queries. Local manual deploys go to dev only." font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1064 524" width="1064" height="524" role="img" aria-label="Platform architecture: local development pushes to a public GitHub repository; GitHub Actions, gated by environments and using secrets, deploys each project bundle to a DEV and a PROD Databricks Free Edition workspace. PROD ingests from Neon over JDBC and runs the daily batch; DEV gets a frozen copy of PROD bronze through Delta Sharing. Dashboards query the metric views. Local manual deploys go to dev only." font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
   <title>Platform architecture</title>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
     </marker>
   </defs>
-  <rect width="1064" height="488" rx="16" fill="#ffffff"/>
+  <rect width="1064" height="524" rx="16" fill="#ffffff"/>
   <text x="24" y="40" font-size="18" font-weight="700" fill="#0f172a">Platform architecture</text>
   <text x="24" y="60" font-size="12" fill="#64748b">local-first · two Databricks Free Edition workspaces (DEV, PROD) · catalog dev / prod · source data in Neon PostgreSQL</text>
 
@@ -30,10 +30,6 @@
       <rect x="360" y="200" width="288" height="56" rx="8"/>
       <rect x="360" y="280" width="288" height="56" rx="8"/>
       <rect x="360" y="360" width="288" height="56" rx="8"/>
-      <rect x="752" y="120" width="272" height="56" rx="8"/>
-      <rect x="752" y="200" width="272" height="56" rx="8"/>
-      <rect x="752" y="280" width="272" height="56" rx="8"/>
-      <rect x="752" y="360" width="272" height="56" rx="8"/>
     </g>
     <g font-size="13" font-weight="700" fill="#0f172a">
       <text x="56" y="144">VS Code</text>
@@ -44,44 +40,59 @@
       <text x="376" y="224">Actions</text>
       <text x="376" y="304">Environments</text>
       <text x="376" y="384">Secrets</text>
-      <text x="768" y="144">Bundle files</text>
-      <text x="768" y="224">Job &lt;project&gt;_daily</text>
-      <text x="768" y="304">Unity Catalog</text>
-      <text x="768" y="384">AI/BI dashboard</text>
     </g>
     <text x="56" y="164">Databricks extension</text>
     <text x="56" y="244">pytest · ruff · PyYAML</text>
     <text x="56" y="324">v1.23.0 · PAT profile</text>
-    <text x="56" y="404">bundle.sh · change detection</text>
+    <text x="56" y="404">bundle.sh · manual deploy: dev only</text>
     <text x="376" y="164">main · PR branches · projects/*</text>
-    <text x="376" y="244">ci · deploy-dev · deploy-prod</text>
+    <text x="376" y="244">PR → DEV · merge → PROD</text>
     <text x="376" y="324">dev · prod + required reviewer</text>
-    <text x="376" y="404">DATABRICKS_HOST · DATABRICKS_TOKEN</text>
-    <text x="768" y="164">/databricks-platform/{dev,prod}/&lt;project&gt;</text>
-    <text x="768" y="244">Neon JDBC → tables → metric views</text>
-    <text x="768" y="324">dev, prod · bronze/silver/gold/semantic</text>
-    <text x="768" y="404">Serverless Starter Warehouse</text>
+    <text x="376" y="404">DEV_DATABRICKS_* · DATABRICKS_*</text>
   </g>
+
+
+  <!-- workspaces -->
+  <g fill="#ffffff" stroke="#cbd5e1">
+    <rect x="752" y="120" width="272" height="116" rx="8"/>
+    <rect x="752" y="300" width="272" height="116" rx="8"/>
+  </g>
+  <g font-size="13" font-weight="700" fill="#0f172a">
+    <text x="768" y="144">DEV workspace</text>
+    <text x="768" y="324">PROD workspace</text>
+  </g>
+  <g font-size="12" fill="#475569">
+    <text x="768" y="164">catalog dev · deploy on pull request</text>
+    <text x="768" y="184">bronze = clone of prod_share</text>
+    <text x="768" y="204">per-project jobs, run on demand</text>
+    <text x="768" y="224">dashboards on semantic metric views</text>
+    <text x="768" y="344">catalog prod · deploy after approval</text>
+    <text x="768" y="364">bronze from Neon · scope neon-prod</text>
+    <text x="768" y="384">retail_daily batch · ABAC</text>
+    <text x="768" y="404">dashboards on semantic metric views</text>
+  </g>
+  <!-- Neon -->
+  <rect x="752" y="460" width="272" height="44" rx="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="768" y="478" font-size="13" font-weight="700" fill="#0f172a">Neon PostgreSQL</text>
+  <text x="768" y="496" font-size="12" fill="#475569">simulated retail source · read-only login</text>
 
   <!-- edges -->
   <g stroke="#475569" stroke-width="1.6" fill="none">
     <path d="M272 148 H342" marker-end="url(#arrow)"/>
-    <path d="M664 228 H734" marker-end="url(#arrow)"/>
+    <path d="M664 228 H700 V178 H750" marker-end="url(#arrow)"/>
+    <path d="M700 228 V358 H750" marker-end="url(#arrow)"/>
     <path d="M448 176 V198" marker-end="url(#arrow)"/>
     <path d="M560 280 V258" marker-end="url(#arrow)"/>
-    <path d="M800 176 V198" marker-end="url(#arrow)"/>
-    <path d="M800 256 V278" marker-end="url(#arrow)"/>
-    <path d="M800 336 V358" marker-end="url(#arrow)"/>
-    <path d="M148 432 V460 H888 V434" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+    <path d="M888 300 V238" marker-end="url(#arrow)"/>
+    <path d="M888 460 V418" marker-end="url(#arrow)"/>
   </g>
   <g font-size="11" fill="#475569">
     <text x="307" y="140" text-anchor="middle">git push</text>
-    <text x="699" y="220" text-anchor="middle">deploy, run</text>
+    <text x="706" y="270">deploy, run</text>
     <text x="456" y="192">triggers</text>
     <text x="568" y="272">gates</text>
-    <text x="808" y="192">runs</text>
-    <text x="808" y="272">writes</text>
-    <text x="808" y="352">metric views</text>
-    <text x="518" y="478" text-anchor="middle">manual validate / deploy · dev only</text>
+    <text x="896" y="264">Delta Sharing</text>
+    <text x="896" y="280">prod_bronze → prod_share</text>
+    <text x="896" y="444">JDBC</text>
   </g>
 </svg>

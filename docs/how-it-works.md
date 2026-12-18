@@ -40,13 +40,15 @@ Think of it as a restaurant:
 
 ## 2. DEV and PROD
 
-One Databricks workspace, split into two separate areas:
+Two Databricks Free Edition workspaces, one for each environment (a free metastore holds at
+most 500 objects, too few for both):
 
 | | **DEV** (practice) | **PROD** (real) |
 |---|---|---|
 | Git trigger | a pull request into `main` | a merge into `main` |
+| Workspace and secrets | DEV workspace, `DEV_DATABRICKS_*`, scope `neon-dev` | PROD workspace, `DATABRICKS_*`, scope `neon-prod` |
 | Data goes to catalog | `dev` | `prod` |
-| Bronze data | a frozen copy of PROD bronze | read from Neon every day |
+| Bronze data | a frozen copy of PROD bronze, shared by Delta Sharing (`prod_bronze` to `prod_share`) | read from Neon every day |
 | Code lives in folder | `/Workspace/databricks-platform/dev/sales` | `/Workspace/databricks-platform/prod/sales` |
 | Deploy | automatic when CI passes on a pull request | only after **you click Approve** |
 | Daily schedule | paused | one orchestrator job `retail_daily` every day 05:45 UTC runs the project jobs in data order (core, sales, store_ops / inventory, crm / scm, merchandising, finance, retail_overview, governance); the project schedules are paused; forecasting weekly, Monday 08:00 |
@@ -343,7 +345,7 @@ Design rules that are easy to break when editing:
 
 | Object | Created by | Why |
 |---|---|---|
-| Catalogs `dev`, `prod` and schemas `bronze`, `silver`, `gold`, `ops` | you, once, with `scripts/bootstrap_uc.sql` | Several projects share them, so destroying one project must never delete them. |
+| Catalogs `dev`, `prod` and their schemas | you, once: `scripts/bootstrap_uc.sql` (PROD), `scripts/setup_dev_workspace.sh` (DEV) | Several projects share them, so destroying one project must never delete them. |
 | Tables (bronze, silver, gold) and ops tables (incl. `ops.quarantine`) | the job, every run | They are data, built from the source and the SQL files. |
 | Secret scope `neon-prod` | you, once, with the CLI ([secrets.md](secrets.md)) | Secrets must never be in Git. |
 | Governed tags, ABAC policies, access table | tags: you, once; the rest: the `governance` job | Policies are not a bundle resource type; access rows hold user emails. |

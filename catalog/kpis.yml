@@ -645,9 +645,6 @@ kpis:
   owner_role: Head of Sales
   status: existing
   views: [sales_calendar_metrics]
-- {name: sell_through_pct, domain: merchandising, label: Sell-through %, definition: Share of units available
-    in the period that were sold, formula: units_sold ÷ (opening stock + units_received), unit: pct, better: up,
-  compare: yoy_pts, owner_role: Head of Merchandising}
 - {name: promo_net_sales, domain: merchandising, label: Promo net sales, definition: Net sales of lines
     sold on promotion (store channel and before returns), formula: SUM(gross - discount) of sale lines WHERE promo_id
     IS NOT NULL, unit: usd, better: neutral, compare: yoy, owner_role: Head of Merchandising, status: existing,
@@ -659,9 +656,6 @@ kpis:
     a promotion versus the baseline (average units per day of the 28 days before; the weekly forecast replaces it
     in phase 9), formula: units sold on promo days ÷ baseline units − 1, unit: pct, better: up, owner_role: Head
   of Merchandising, status: existing, views: [merchandising_promo_metrics]}
-- {name: promo_roi, domain: merchandising, label: Promo ROI, definition: Incremental gross margin per
-    dollar of promotion cost, formula: (incremental gross margin − promo cost) ÷ promo cost, unit: ratio,
-  better: up, confidential: true, owner_role: Head of Merchandising}
 - {name: markdown_amount, domain: merchandising, label: Markdowns, definition: Value of permanent price
     reductions, formula: SUM((list price − shelf price) × units sold during a markdown), unit: usd, better: down,
   compare: yoy, confidential: true, owner_role: Head of Merchandising, status: existing, views: [merchandising_metrics]}
@@ -676,7 +670,7 @@ kpis:
   unit: count, better: neutral, compare: yoy, owner_role: Head of Merchandising, status: existing,
   views: [merchandising_range_metrics]}
 - {name: gmroi, domain: merchandising, label: GMROI, definition: Gross margin earned per dollar of average
-    stock at cost, formula: gross margin (net sales − cogs, after returns) ÷ average stock value at cost (selected months and not annualised),
+    stock at cost, formula: 'gross margin (net sales − cogs, after returns) ÷ average stock value at cost (selected months and not annualised)',
   unit: ratio, better: up, compare: yoy, confidential: true, owner_role: Head of Merchandising, status: existing,
   views: [merchandising_metrics]}
 - {name: promo_discount_rate, domain: merchandising, label: Promo discount rate, definition: Discount given on
@@ -707,13 +701,12 @@ kpis:
 - {name: repeat_rate, domain: crm, label: Repeat rate, definition: Share of active members who bought
     at least twice in the last 12 months, formula: members with ≥ 2 receipts in 12 months ÷ active members,
   unit: pct, better: up, compare: yoy_pts, owner_role: Head of CRM, status: existing, views: [crm_member_metrics]}
-- {name: churn_rate, domain: crm, label: Churn rate (monthly), definition: Share of the previous month's
-    active members who dropped out this month (no purchase for 12 months, or erased); a monthly proxy,
-    the yearly rate needs 24 months of history, formula: lost members ÷ active members a month earlier,
+- {name: churn_rate, domain: crm, label: Churn rate (monthly), definition: "Share of the previous month's
+    active members who dropped out this month (no purchase for 12 months or erased); a monthly proxy: the yearly rate needs 24 months of history", formula: lost members ÷ active members a month earlier,
   unit: pct, better: down, compare: yoy_pts, owner_role: Head of CRM, status: existing, views: [crm_member_metrics]}
 - {name: clv, domain: crm, label: Customer lifetime value, definition: Expected gross margin from a member
     (average monthly gross margin of an active member over the last 12 months × expected lifetime in months),
-  formula: monthly gross margin per active member × MIN(36, 1 ÷ monthly churn rate), unit: usd, better: up,
+  formula: 'monthly gross margin per active member × MIN(36, 1 ÷ monthly churn rate)', unit: usd, better: up,
   confidential: true, owner_role: Head of CRM, status: existing, views: [crm_rfm_metrics]}
 - {name: points_liability, domain: crm, label: Points liability, definition: Value of loyalty points not
     yet redeemed (average month-end balance over the period; assumed 1 point = 0.01), formula: SUM(points
@@ -755,8 +748,8 @@ kpis:
     or expired (average month-end balance over the period), formula: SUM(points) of the ledger ÷ months,
   unit: count, better: neutral, compare: yoy, confidential: true, owner_role: Head of CRM, status: existing,
   views: [crm_member_metrics]}
-- {name: campaign_roas, domain: crm, label: Campaign return on spend, definition: Net sales of responders'
-    first purchase inside the window per dollar of campaign cost (attributed, not incremental), formula:
+- {name: campaign_roas, domain: crm, label: Campaign return on spend, definition: "Net sales of responders'
+    first purchase inside the window per dollar of campaign cost (attributed, not incremental)", formula:
     attributed net sales ÷ campaign cost, unit: ratio, better: up, compare: yoy, confidential: true, owner_role: Head
     of CRM, status: existing, views: [crm_campaign_metrics]}
 - name: units_received
@@ -1559,7 +1552,7 @@ kpis:
   views: *id004
 - name: online_orders
   domain: scm
-  label: Online orders
+  label: Online orders placed
   definition: Online orders placed
   formula: COUNT(online orders)
   unit: count
@@ -1980,12 +1973,6 @@ kpis:
   views: [finance_metrics]
 - {name: supply_chain_cost, domain: finance, label: Supply chain cost, definition: DC labour plus transport
     cost, formula: manpower_cost + transport_cost (scm), unit: usd, better: down, compare: yoy, confidential: true,
-  owner_role: CFO}
-- {name: supply_chain_cost_pct, domain: finance, label: Supply chain cost % of sales, definition: Supply
-    chain cost as share of net sales, formula: supply_chain_cost ÷ net_sales, unit: pct, better: down,
-  compare: yoy_pts, confidential: true, owner_role: CFO}
-- {name: dio_days, domain: finance, label: Days inventory outstanding, definition: Days of COGS held as
-    stock, formula: avg stock value ÷ (cogs ÷ days), unit: days, better: down, compare: yoy, confidential: true,
   owner_role: CFO}
 - {name: inventory_value_avg, domain: finance, label: Average inventory value, definition: Working capital
     held in stock, formula: AVG(daily stock value), unit: usd, better: down, compare: yoy, confidential: true,
@@ -3312,7 +3299,7 @@ kpis:
   views: [finance_capex_metrics]
 - name: sales_forecast
   domain: finance
-  label: Forecast net sales
+  label: Run-rate forecast net sales
   definition: "3-month run-rate forecast: the average net sales of the 3 closed months before the month (placeholder method)"
   formula: "AVG(net sales of the 3 closed months before)"
   unit: usd
@@ -3345,7 +3332,7 @@ kpis:
   views: [finance_forecast_metrics]
 - name: forecast_accuracy_pct
   domain: finance
-  label: Forecast accuracy
+  label: Run-rate forecast accuracy
   definition: "One minus the weighted absolute percentage error of the run-rate forecast over closed months"
   formula: "1 − Σ|actual − forecast| ÷ Σ actual"
   unit: pct

@@ -50,11 +50,12 @@ On the GitHub **free plan**, environment secrets and required reviewers work onl
 | Bronze data | frozen `DEEP CLONE` of PROD bronze via Delta Sharing, refreshed on request (sources PROD lacks: read from Neon) | ingested from Neon |
 | Bundle target | `dev` (job schedule paused) | `prod` (`mode: production`; the batch runs from the orchestrator job `retail_daily`) |
 | Catalog | `dev` | `prod` |
-| Schemas | `bronze`, `silver`, `gold`, `ops`, `governance` | same |
+| Workspace | its own Free Edition workspace (own metastore) | the original Free Edition workspace |
+| Schemas | `bronze`, `silver`, `gold`, `semantic`, `ops`, `governance` | same |
 | Workspace folder | `/Workspace/databricks-platform/dev/<project>` | `/Workspace/databricks-platform/prod/<project>` |
 | Folder, job and dashboard permissions | all users: manage | deployer: manage · all users: view |
-| Token | repo secret `DATABRICKS_TOKEN` | `prod` environment secret `DATABRICKS_TOKEN` |
-| Neon source | only for tables PROD lacks: branch `main`, read-only login, scope `neon-prod` | branch `main`, read-only login, scope `neon-prod` |
+| Token and host | repo secrets `DEV_DATABRICKS_HOST`, `DEV_DATABRICKS_TOKEN` | `DATABRICKS_HOST` repo secret, `prod` environment secret `DATABRICKS_TOKEN` |
+| Neon source | only for tables PROD lacks: branch `main`, read-only login, scope `neon-dev` | branch `main`, read-only login, scope `neon-prod` |
 
 ```text
 /Workspace/databricks-platform/
@@ -91,6 +92,9 @@ measures bronze, silver and gold into `ops` (critical silver rules gate gold).*
 | **The job publishes the metric views.** It runs `CREATE OR REPLACE VIEW … WITH METRICS`. | Metric views are not yet a bundle resource type. Redeploying an old release and re-running the job also rolls them back. |
 | **The dashboard reads the metric views directly.** Templates use `__CATALOG__` tokens, rendered per target. | Metric-view datasets need fully qualified names, which bundle variables cannot reach inside the JSON file. |
 | **ABAC with governed tags and catalog policies** (`projects/governance`). Tags are set from `tables.yml`; access lives in a table, not in Git. | One policy per rule covers every current and future tagged table; the repository is public, so user emails stay in the workspace. |
+| **One batch job, `retail_daily` (05:45 UTC)** (`projects/orchestration`) runs every project job in data order with `run_job_task`; project schedules stay paused. The simulator skips ticks 05-08 UTC. | Dependencies between domains are explicit, no cron offsets, one place to repair a failed run. |
+| **Cross-domain KPIs read gold only** (`projects/retail_overview`: health score, alerts, P&L incl. online). | A division never reads another division's silver or bronze. |
+| **`catalog/kpis.yml` is the one list of KPIs**; `docs/kpi-catalog.md` is generated from it (`scripts/build_kpi_docs.py`). | One KPI name, one definition; a test fails when the page is stale. |
 | **Platform Ops is its own bundle** (`projects/platform_ops`, dashboard only, no job), reading the shared `ops` schema by bare table name. | Operational monitoring for every project in one place; it deploys independently and needs no tokens. |
 
 ## CI/CD design
