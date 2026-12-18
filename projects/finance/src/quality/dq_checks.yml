@@ -46,6 +46,80 @@ tables:
         criticality: error
         check: {function: sql_expression, arguments: {expression: budget_net_sales > 0, msg: budget is zero or negative}}
 
+  # ------------------------------------------------------------------ phase 13.8 bronze
+  - table: finance_opex_budget
+    layer: bronze
+    checks:
+      - name: budget_unique
+        description: One budget per store, month and category
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [store_id, budget_month, category]}}
+      - name: valid_category
+        description: Category is RENT, STAFF, UTILITIES or MARKETING
+        dimension: validity
+        criticality: error
+        check:
+          function: is_in_list
+          arguments: {column: category, allowed: ["'RENT'", "'STAFF'", "'UTILITIES'", "'MARKETING'"]}
+      - name: budget_not_negative
+        description: Budget is zero or more
+        dimension: validity
+        criticality: error
+        check: {function: is_not_less_than, arguments: {column: budget_amount, limit: 0}}
+
+  - table: finance_store_capex
+    layer: bronze
+    checks:
+      - name: capex_unique
+        description: One row per capex item
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [capex_id]}}
+      - name: valid_capex_type
+        description: Capex type is OPENING_FITOUT or REFURBISHMENT
+        dimension: validity
+        criticality: error
+        check:
+          function: is_in_list
+          arguments: {column: capex_type, allowed: ["'OPENING_FITOUT'", "'REFURBISHMENT'"]}
+      - name: valid_asset_type
+        description: Asset type is LEASEHOLD_IMPROVEMENT, FIXTURES, EQUIPMENT or IT_POS
+        dimension: validity
+        criticality: error
+        check:
+          function: is_in_list
+          arguments: {column: asset_type, allowed: ["'LEASEHOLD_IMPROVEMENT'", "'FIXTURES'", "'EQUIPMENT'", "'IT_POS'"]}
+      - name: amount_positive
+        description: Capex amount is above zero
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: amount > 0, msg: capex amount is zero or negative}}
+      - name: life_positive
+        description: Useful life is above zero months
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: useful_life_months > 0, msg: useful life is zero or negative}}
+
+  - table: finance_depreciation
+    layer: bronze
+    checks:
+      - name: depreciation_unique
+        description: One charge per capex item and month
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [capex_id, depreciation_month]}}
+      - name: amount_positive
+        description: Depreciation is above zero
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: amount > 0, msg: depreciation is zero or negative}}
+      - name: book_value_not_negative
+        description: Net book value is zero or more
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: net_book_value >= 0, msg: negative net book value}}
+
   # ------------------------------------------------------------------ silver: after cleaning
   - table: finance_store_expenses
     layer: silver
@@ -76,6 +150,61 @@ tables:
         check:
           function: foreign_key
           arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
+
+  # ------------------------------------------------------------------ phase 13.8 silver
+  - table: finance_opex_budget
+    layer: silver
+    checks:
+      - name: budget_unique
+        description: One budget per store, month and category after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, budget_month, category]}}
+      - name: store_exists
+        description: Every budget belongs to a known store
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
+
+  - table: finance_store_capex
+    layer: silver
+    checks:
+      - name: capex_unique
+        description: One row per capex item after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [capex_id]}}
+      - name: store_exists
+        description: Every capex item belongs to a known store
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
+
+  - table: finance_depreciation
+    layer: silver
+    checks:
+      - name: depreciation_unique
+        description: One charge per capex item and month after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [capex_id, depreciation_month]}}
+      - name: capex_exists
+        description: Every charge belongs to a known capex item
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [capex_id], ref_columns: [capex_id], ref_table: "${catalog}.${silver_schema}.finance_store_capex"}
 
   # ------------------------------------------------------------------ gold: business sanity
   - table: fct_finance_store_month
@@ -138,3 +267,67 @@ tables:
         criticality: error
         enforce: true
         check: {function: sql_expression, arguments: {expression: abs(company_operating_profit - (store_operating_profit - preopening_loss_cost - dc_scrap_cost + rafaksi_received)) < 0.005, msg: company profit does not reconcile}}
+
+  # ------------------------------------------------------------------ phase 13.8 gold
+  - table: fct_finance_opex_budget_month
+    layer: gold
+    checks:
+      - name: store_month_category_unique
+        description: One row per store, month and category
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, month, category]}}
+      - name: budget_not_negative
+        description: A budget, where there is one, is zero or more
+        dimension: validity
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: budget_cost IS NULL OR budget_cost >= 0, msg: negative expense budget}}
+
+  - table: fct_finance_store_payback
+    layer: gold
+    checks:
+      - name: store_unique
+        description: One payback row per store
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id]}}
+      - name: capex_positive
+        description: Capex to date is above zero
+        dimension: validity
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: capex_total > 0, msg: capex is zero or negative}}
+
+  - table: fct_finance_forecast_month
+    layer: gold
+    checks:
+      - name: store_month_unique
+        description: One forecast row per store and month
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, month]}}
+      - name: forecast_not_negative
+        description: A forecast is zero or more
+        dimension: validity
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: forecast_net_sales IS NULL OR forecast_net_sales >= 0, msg: negative forecast}}
+
+  - table: fct_finance_working_capital_month
+    layer: gold
+    checks:
+      - name: month_unique
+        description: One working capital row per month
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [month]}}
+      - name: stock_not_negative
+        description: Stock value and gift card liability are zero or more
+        dimension: validity
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: "COALESCE(stock_value_outright, 0) >= 0 AND COALESCE(stock_value_consignment, 0) >= 0 AND COALESCE(stock_value_dc, 0) >= 0 AND COALESCE(gift_card_liability, 0) >= -0.005", msg: negative stock value or gift card liability}}

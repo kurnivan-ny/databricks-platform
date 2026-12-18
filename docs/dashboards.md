@@ -8,7 +8,7 @@ How to read the business dashboards, and how to change them. Five minutes.
 |---|---|---|
 | **Sales & Store Performance** (`sales`) | How much do we sell, and which stores convert visitors? | Sales · Store performance · About |
 | **Inventory** (`inventory`) | Do we have the right stock, or too much or too little? | Stock · Products & replenishment · Loss prevention & availability · Scrap · Stock health · Near expiry · About |
-| **Finance** (`finance`) | Do stores make money, and are we on budget? | Profit & loss · Costs · Company P&L · About |
+| **Finance** (`finance`) | Do stores make money, and are we on budget? | Profit & loss · Costs · Company P&L · Four-wall & EBITDA · Budget variance · Working capital · About |
 | **Supply Chain** (`scm`) | Do suppliers deliver, and do stores and online customers get goods on time? | Overview · Inbound · Outbound & transport · DC stock & productivity · About |
 | **Merchandising & Pricing** (`merchandising`) | Do promotions, prices and range earn their keep? | Promotions · Pricing & range · About |
 | **Store Operations** (`store_ops`) | Are stores staffed right, and do people show up? | Labour & staffing · Attendance & schedule · People · About |

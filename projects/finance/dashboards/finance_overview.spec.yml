@@ -65,7 +65,9 @@ datasets:
         MEASURE(rafaksi_received) AS rafaksi_received,
         MEASURE(company_operating_profit) AS company_operating_profit,
         MEASURE(company_operating_profit_yoy) AS company_operating_profit_yoy,
-        MEASURE(company_operating_margin_pct) AS company_operating_margin_pct
+        MEASURE(company_operating_margin_pct) AS company_operating_margin_pct,
+        MEASURE(dc_manpower_cost) AS dc_manpower_cost,
+        MEASURE(profit_after_supply_chain) AS profit_after_supply_chain
       FROM finance_company_metrics
       WHERE month BETWEEN :period.min AND :period.max
         AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
@@ -79,7 +81,9 @@ datasets:
       rafaksi_received,
       company_operating_profit,
       @yoy(company_operating_profit_yoy),
-      company_operating_margin_pct
+      company_operating_margin_pct,
+      dc_manpower_cost,
+      profit_after_supply_chain
     FROM per_month
     ORDER BY month DESC
 - name: scorecard_costs
@@ -148,6 +152,130 @@ datasets:
     SELECT store_name, region, budget_gap, CASE WHEN budget_gap >= 0 THEN 'Above budget' ELSE 'Below budget' END AS direction
     FROM per_store
     WHERE budget_gap IS NOT NULL
+- {name: fin_budget, display: Expense budget vs actual (metric view), metric_view: finance_budget_metrics}
+- {name: fin_budget_all, display: 'Expense budget vs actual, all months (trends)', metric_view: finance_budget_metrics}
+- {name: fin_forecast_all, display: 'Rolling sales forecast, all months (trends)', metric_view: finance_forecast_metrics}
+- {name: fin_wc, display: Working capital (metric view), metric_view: finance_working_capital_metrics}
+- {name: fin_wc_all, display: 'Working capital, all months (trends)', metric_view: finance_working_capital_metrics}
+- name: four_wall_rank
+  display: Four-wall profit ranking by store
+  parameters: [period, month_status]
+  sql: |-
+    WITH per_store AS (
+      SELECT
+        store_name,
+        region,
+        MEASURE(net_sales) AS net_sales,
+        MEASURE(four_wall_profit) AS four_wall_profit,
+        MEASURE(four_wall_margin_pct) AS four_wall_margin_pct,
+        MEASURE(four_wall_profit_yoy) AS four_wall_profit_yoy,
+        MEASURE(occupancy_cost_pct) AS occupancy_cost_pct,
+        MEASURE(breakeven_sales) AS breakeven_sales,
+        MEASURE(breakeven_cushion_pct) AS breakeven_cushion_pct,
+        MEASURE(depreciation) AS depreciation,
+        MEASURE(ebit) AS ebit
+      FROM finance_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      GROUP BY store_name, region
+    )
+    SELECT
+      RANK() OVER (ORDER BY four_wall_profit DESC) AS profit_rank,
+      store_name,
+      region,
+      net_sales,
+      four_wall_profit,
+      @yoy(four_wall_profit_yoy),
+      four_wall_margin_pct,
+      occupancy_cost_pct,
+      @money(breakeven_sales),
+      breakeven_cushion_pct,
+      depreciation,
+      ebit
+    FROM per_store
+    ORDER BY profit_rank
+- name: capex_scorecard
+  display: Capex payback by store
+  sql: |-
+    -- verify: may be empty
+    SELECT
+      store_name,
+      region,
+      MEASURE(capex_invested) AS capex_invested,
+      MEASURE(ebitda_last_12m) AS ebitda_last_12m,
+      MEASURE(payback_years) AS payback_years,
+      payback_status
+    FROM finance_capex_metrics
+    GROUP BY store_name, region, payback_status
+    ORDER BY payback_years ASC NULLS LAST, capex_invested DESC
+- name: budget_scorecard
+  display: Expense budget variance by store and category
+  parameters: [period, month_status]
+  sql: |-
+    -- verify: may be empty
+    SELECT
+      store_name,
+      region,
+      category,
+      MEASURE(opex_actual_budgeted) AS opex_actual_budgeted,
+      MEASURE(opex_budget) AS opex_budget,
+      MEASURE(opex_variance) AS opex_variance,
+      MEASURE(opex_variance_pct) AS opex_variance_pct
+    FROM finance_budget_metrics
+    WHERE month BETWEEN :period.min AND :period.max
+      AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+    GROUP BY store_name, region, category
+    HAVING MEASURE(opex_budget) IS NOT NULL
+    ORDER BY opex_variance DESC
+- name: forecast_scorecard
+  display: Sales forecast against budget by store (open months)
+  sql: |-
+    -- verify: may be empty
+    WITH next_months AS (
+      SELECT
+        store_name,
+        region,
+        MEASURE(sales_forecast) AS sales_forecast,
+        MEASURE(sales_budget) AS sales_budget,
+        MEASURE(forecast_vs_budget_pct) AS forecast_vs_budget_pct
+      FROM finance_forecast_metrics
+      WHERE month_phase = 'Open (forecast)'
+      GROUP BY store_name, region
+    ),
+    history AS (
+      SELECT store_name, region, MEASURE(forecast_accuracy_pct) AS forecast_accuracy_pct
+      FROM finance_forecast_metrics
+      WHERE month_phase = 'Closed'
+      GROUP BY store_name, region
+    )
+    SELECT
+      n.store_name,
+      n.region,
+      n.sales_forecast,
+      n.sales_budget,
+      n.forecast_vs_budget_pct,
+      h.forecast_accuracy_pct
+    FROM next_months AS n
+    LEFT JOIN history AS h ON h.store_name = n.store_name AND h.region = n.region
+    ORDER BY n.sales_forecast DESC
+- name: wc_scorecard
+  display: Working capital by month
+  parameters: [period, month_status]
+  sql: |-
+    SELECT
+      date_format(month, 'yyyy-MM') AS month_label,
+      MEASURE(inventory_value) AS inventory_value,
+      MEASURE(consignment_share_pct) AS consignment_share_pct,
+      MEASURE(cost_of_goods_sold) AS cost_of_goods_sold,
+      MEASURE(dio_days) AS dio_days,
+      MEASURE(dio_owned_days) AS dio_owned_days,
+      MEASURE(ccc_days_placeholder) AS ccc_days_placeholder,
+      MEASURE(gift_card_liability_balance) AS gift_card_liability_balance
+    FROM finance_working_capital_metrics
+    WHERE month BETWEEN :period.min AND :period.max
+      AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+    GROUP BY month
+    ORDER BY month DESC
 - data_status: finance
   extra: |
     SELECT sort_order, item, detail FROM __CATALOG__.__SEMANTIC_SCHEMA__.finance_data_coverage
@@ -615,8 +743,459 @@ pages:
     - [company_operating_profit, Company operating profit, usd]
     - [company_operating_profit_yoy, Profit YoY, null, yoy]
     - [company_operating_margin_pct, Margin %, pct]
+    - [dc_manpower_cost, − DC labour (supply chain), usd]
+    - [profit_after_supply_chain, Profit after supply chain, usd]
     title: From store profit to company profit
-    description: Filtered months · company profit = store profit − pre-opening losses − DC scrap + rafaksi received · needs cost access
+    description: Filtered months · company profit = store profit − pre-opening losses − DC scrap + rafaksi received · DC labour is shown after it · needs cost access
+  - type: trend
+    name: supply_chain_trend
+    at: [0, 24, 12, 6]
+    dataset: fin_company_all
+    series:
+    - [profit_after_supply_chain, Profit after supply chain]
+    - [profit_after_supply_chain_py, Profit after supply chain LY]
+    - [dc_manpower_cost, DC labour cost]
+    title: Profit after supply chain vs last year
+    description: 'All months · blue: this year, grey: last year, orange: DC labour cost (transport has no cost data) · needs cost access'
+    format: usd
+    colours: [blue, grey, orange]
+- name: fourwall
+  title: Four-wall & EBITDA
+  widgets:
+  - type: text
+    name: fourwall_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Four-wall profit & EBITDA
+
+      What each store earns inside its own four walls, before head-office costs and depreciation, how much of its sales goes on occupancy, where it breaks even and how fast its capex pays back. Costs need cost access; filters follow the filter panel.
+  - type: freshness
+    name: fourwall_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_ebitda
+    at: [0, 2, 2, 4]
+    dataset: fin_metrics
+    measure: ebitda
+    target: ebitda_py
+    title: EBITDA
+    description: = four-wall profit, after losses
+    format: usd
+  - type: kpi
+    name: kpi_ebitda_margin
+    at: [2, 2, 2, 4]
+    dataset: fin_metrics
+    measure: ebitda_margin_pct
+    target: ebitda_margin_pct_py
+    title: EBITDA margin %
+    description: EBITDA ÷ net sales
+    format: pct
+  - type: kpi
+    name: kpi_depreciation
+    at: [4, 2, 2, 4]
+    dataset: fin_metrics
+    measure: depreciation
+    target: depreciation_py
+    title: Depreciation
+    description: Straight line · lower is better
+    format: usd
+    better: down
+  - type: kpi
+    name: kpi_ebit
+    at: [6, 2, 2, 4]
+    dataset: fin_metrics
+    measure: ebit
+    target: ebit_py
+    title: EBIT
+    description: EBITDA − depreciation
+    format: usd
+  - type: kpi
+    name: kpi_occupancy_pct
+    at: [8, 2, 2, 4]
+    dataset: fin_metrics
+    measure: occupancy_cost_pct
+    target: occupancy_cost_pct_py
+    title: Occupancy cost %
+    description: Rent + utilities ÷ net sales · lower is better
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_breakeven_cushion
+    at: [10, 2, 2, 4]
+    dataset: fin_metrics
+    measure: breakeven_cushion_pct
+    target: breakeven_cushion_pct_py
+    title: Sales above breakeven
+    description: 1 − breakeven sales ÷ net sales
+    format: pct
+  - type: trend
+    name: ebitda_trend
+    at: [0, 6, 8, 6]
+    dataset: fin_all_months
+    series:
+    - [ebitda, EBITDA]
+    - [ebitda_py, EBITDA LY]
+    - [depreciation, Depreciation]
+    title: EBITDA vs last year
+    description: 'All months · blue: this year, grey: last year, orange: depreciation'
+    format: usd
+    colours: [blue, grey, orange]
+  - type: month_bars
+    name: occupancy_trend
+    at: [8, 6, 4, 6]
+    dataset: fin_all_months
+    measure: [occupancy_cost_pct, Occupancy cost %]
+    title: Occupancy cost % by month
+    description: All months · rent + utilities ÷ net sales
+    format: pct
+    colour: amber
+  - type: bars
+    name: four_wall_by_store
+    at: [0, 12, 6, 6]
+    dataset: fin_metrics
+    category: [store_name, Store]
+    measure: [four_wall_profit, Four-wall profit]
+    title: Four-wall profit by store
+    description: Highest first · needs cost access
+    format: usd
+  - type: bars
+    name: cushion_by_store
+    at: [6, 12, 6, 6]
+    dataset: fin_metrics
+    category: [store_name, Store]
+    measure: [breakeven_cushion_pct, Sales above breakeven]
+    title: Sales above breakeven by store
+    description: Highest first · negative = below breakeven
+    format: pct
+    colour: green
+  - type: scorecard
+    name: four_wall_ranking
+    at: [0, 18, 12, 6]
+    dataset: four_wall_rank
+    columns:
+    - [profit_rank, '#']
+    - [store_name, Store]
+    - [region, Region]
+    - [net_sales, Net sales, usd]
+    - [four_wall_profit, Four-wall profit, usd]
+    - [four_wall_profit_yoy, Profit YoY, null, yoy]
+    - [four_wall_margin_pct, Margin %, pct]
+    - [occupancy_cost_pct, Occupancy %, pct]
+    - [breakeven_sales, Breakeven sales]
+    - [breakeven_cushion_pct, Above breakeven, pct]
+    - [depreciation, Depreciation, usd]
+    - [ebit, EBIT, usd]
+    title: Store ranking by four-wall profit
+    description: Filtered months · four-wall profit = gross margin − losses − rent, staff, utilities, marketing (no head-office allocation) · needs cost access
+  - type: scorecard
+    name: capex_payback_table
+    at: [0, 24, 12, 5]
+    dataset: capex_scorecard
+    columns:
+    - [store_name, Store]
+    - [region, Region]
+    - [capex_invested, Capex to date, usd]
+    - [ebitda_last_12m, EBITDA last 12 months, usd]
+    - [payback_years, Payback (years), num]
+    - [payback_status, Status]
+    title: Capex payback by store
+    description: Not month-filtered · capex ÷ EBITDA of the last 12 closed months · stores with under 12 months of history show a placeholder status, no number
+- name: budget
+  title: Budget variance
+  widgets:
+  - type: text
+    name: budget_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Budget variance & forecast
+
+      Operating expenses against budget by category and store (variance = actual − budget, so positive means overspend), and the rolling sales forecast against budget. The budget starts with the second year of data; costs need cost access. The forecast of a month is the 3-month run rate (average net sales of the 3 closed months before it; the running month and the next two reuse the last 3 closed months), a placeholder method: the demand forecast project works in units per week.
+  - type: freshness
+    name: budget_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_opex_vs_budget
+    at: [0, 2, 2, 4]
+    dataset: fin_budget
+    measure: opex_actual_budgeted
+    target: opex_budget
+    target_label: Budget
+    title: Operating expenses
+    description: Budgeted store-months · lower is better
+    format: usd
+    better: down
+  - type: kpi
+    name: kpi_rent_budget
+    at: [2, 2, 2, 4]
+    dataset: fin_budget
+    measure: rent_actual
+    target: rent_budget
+    target_label: Budget
+    title: Rent
+    description: Actual vs budget · lower is better
+    format: usd
+    better: down
+  - type: kpi
+    name: kpi_staff_budget
+    at: [4, 2, 2, 4]
+    dataset: fin_budget
+    measure: staff_actual
+    target: staff_budget
+    target_label: Budget
+    title: Staff cost
+    description: Actual vs budget · lower is better
+    format: usd
+    better: down
+  - type: kpi
+    name: kpi_utilities_budget
+    at: [6, 2, 2, 4]
+    dataset: fin_budget
+    measure: utilities_actual
+    target: utilities_budget
+    target_label: Budget
+    title: Utilities
+    description: Actual vs budget · lower is better
+    format: usd
+    better: down
+  - type: kpi
+    name: kpi_marketing_budget
+    at: [8, 2, 2, 4]
+    dataset: fin_budget
+    measure: marketing_actual
+    target: marketing_budget
+    target_label: Budget
+    title: Marketing
+    description: Actual vs budget · lower is better
+    format: usd
+    better: down
+  - type: kpi
+    name: kpi_opex_variance
+    at: [10, 2, 2, 4]
+    dataset: fin_budget
+    measure: opex_variance
+    target: opex_budget
+    target_label: Budget
+    title: Expense variance
+    description: Actual − budget · positive = overspend
+    format: usd
+    better: down
+  - type: trend
+    name: opex_budget_trend
+    at: [0, 6, 8, 6]
+    dataset: fin_budget_all
+    series:
+    - [opex_actual_budgeted, Actual]
+    - [opex_budget, Budget]
+    title: Operating expenses vs budget
+    description: 'All months · budgeted store-months · blue: actual, orange: budget'
+    format: usd
+    colours: [blue, orange]
+  - type: month_bars
+    name: opex_variance_trend
+    at: [8, 6, 4, 6]
+    dataset: fin_budget_all
+    measure: [opex_variance_pct, Variance %]
+    title: Expense variance % by month
+    description: All months · positive = overspend
+    format: pct
+    colour: amber
+  - type: bars
+    name: variance_by_category
+    at: [0, 12, 6, 6]
+    dataset: fin_budget
+    category: [category, Expense category]
+    measure: [opex_variance, Variance]
+    title: Variance by expense category
+    description: Filtered months · actual − budget
+    format: usd
+    colour: amber
+  - type: bars
+    name: variance_pct_by_store
+    at: [6, 12, 6, 6]
+    dataset: fin_budget
+    category: [store_name, Store]
+    measure: [opex_variance_pct, Variance %]
+    title: Expense variance % by store
+    description: Filtered months · highest overspend first
+    format: pct
+    colour: amber
+  - type: trend
+    name: forecast_trend
+    at: [0, 18, 8, 6]
+    dataset: fin_forecast_all
+    series:
+    - [sales_actual, Net sales]
+    - [sales_forecast, Forecast]
+    - [sales_budget, Budget]
+    title: Net sales, rolling forecast and budget
+    description: 'All months · blue: actual (closed months), grey: 3-month run-rate forecast, orange: budget · needs cost access'
+    format: usd
+    colours: [blue, grey, orange]
+  - type: month_bars
+    name: forecast_accuracy_trend
+    at: [8, 18, 4, 6]
+    dataset: fin_forecast_all
+    measure: [forecast_accuracy_pct, Forecast accuracy %]
+    title: Forecast accuracy by month
+    description: 1 − absolute error ÷ net sales
+    format: pct
+    colour: green
+  - type: scorecard
+    name: budget_variance_table
+    at: [0, 24, 12, 6]
+    dataset: budget_scorecard
+    columns:
+    - [store_name, Store]
+    - [region, Region]
+    - [category, Category]
+    - [opex_actual_budgeted, Actual, usd]
+    - [opex_budget, Budget, usd]
+    - [opex_variance, Variance, usd]
+    - [opex_variance_pct, Variance %, pct]
+    title: Expense budget variance by store and category
+    description: Filtered months · largest overspend first · needs cost access
+  - type: scorecard
+    name: forecast_table
+    at: [0, 30, 12, 5]
+    dataset: forecast_scorecard
+    columns:
+    - [store_name, Store]
+    - [region, Region]
+    - [sales_forecast, Forecast (open months), usd]
+    - [sales_budget, Budget, usd]
+    - [forecast_vs_budget_pct, Forecast vs budget, pct]
+    - [forecast_accuracy_pct, Past accuracy, pct]
+    title: Sales forecast against budget by store
+    description: Running month and the next two · past accuracy over all closed months · needs cost access
+- name: workingcap
+  title: Working capital
+  widgets:
+  - type: text
+    name: workingcap_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Working capital
+
+      How long cash sits in stock, and what the company owes customers in gift cards. Company level: the region and store filters do not apply. All values need cost access. Days payable is a placeholder (no supplier invoices in the data).
+  - type: freshness
+    name: workingcap_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_dio
+    at: [0, 2, 2, 4]
+    dataset: fin_wc
+    measure: dio_days
+    target: dio_days_py
+    title: DIO
+    description: Stock at cost ÷ COGS per day · lower is better
+    format: one
+    better: down
+  - type: kpi
+    name: kpi_dio_owned
+    at: [2, 2, 2, 4]
+    dataset: fin_wc
+    measure: dio_owned_days
+    target: dio_owned_days_py
+    title: DIO, owned stock
+    description: Outright store stock only · lower is better
+    format: one
+    better: down
+  - type: kpi
+    name: kpi_inventory_value
+    at: [4, 2, 2, 4]
+    dataset: fin_wc
+    measure: inventory_value
+    target: inventory_value_py
+    title: Inventory value
+    description: Average month-end, stores + DCs, at cost
+    format: usd
+    better: neutral
+  - type: kpi
+    name: kpi_consignment_share
+    at: [6, 2, 2, 4]
+    dataset: fin_wc
+    measure: consignment_share_pct
+    target: consignment_share_pct_py
+    title: Consignment share
+    description: Of store stock · supplier-owned until sold
+    format: pct
+    better: neutral
+  - type: kpi
+    name: kpi_ccc
+    at: [8, 2, 2, 4]
+    dataset: fin_wc
+    measure: ccc_days_placeholder
+    target: ccc_days_placeholder_py
+    title: Cash conversion cycle
+    description: DIO − 30 payable days (placeholder) · lower is better
+    format: one
+    better: down
+  - type: kpi
+    name: kpi_gift_card_liability
+    at: [10, 2, 2, 4]
+    dataset: fin_wc
+    measure: gift_card_liability_balance
+    target: gift_card_liability_balance_py
+    title: Gift card liability
+    description: Outstanding at month end
+    format: usd
+    better: neutral
+  - type: month_bars
+    name: dio_trend
+    at: [0, 6, 6, 6]
+    dataset: fin_wc_all
+    measure: [dio_days, DIO]
+    title: Days inventory outstanding by month
+    description: All months · current month is month to date
+    format: one
+    colour: blue
+  - type: trend
+    name: ccc_trend
+    at: [6, 6, 6, 6]
+    dataset: fin_wc_all
+    series:
+    - [dio_days, DIO]
+    - [dio_owned_days, DIO of owned stock]
+    - [ccc_days_placeholder, Cash conversion cycle (placeholder DPO)]
+    title: DIO and cash conversion cycle
+    description: 'All months · days · blue: all stock, green: owned (outright) stock, orange: cycle with 30 payable days (placeholder)'
+    format: one
+    colours: [blue, green, orange]
+  - type: stacked_month_bars
+    name: inventory_value_trend
+    at: [0, 12, 6, 6]
+    dataset: fin_wc_all
+    series:
+    - [inventory_value_outright, Store stock (outright)]
+    - [inventory_value_consignment, Store stock (consignment)]
+    - [inventory_value_dc, DC stock]
+    title: Inventory value by month
+    description: All months · month-end at cost · stacked, top edge = total · needs cost access
+    format: usd
+  - type: month_bars
+    name: gift_card_trend
+    at: [6, 12, 6, 6]
+    dataset: fin_wc_all
+    measure: [gift_card_liability_balance, Gift card liability]
+    title: Gift card liability by month
+    description: All months · outstanding balance at month end (gift cards and store credit)
+    format: usd
+    colour: amber
+  - type: scorecard
+    name: working_capital_table
+    at: [0, 18, 12, 6]
+    dataset: wc_scorecard
+    columns:
+    - [month_label, Month]
+    - [inventory_value, Inventory value, usd]
+    - [consignment_share_pct, Consignment share, pct]
+    - [cost_of_goods_sold, COGS, usd]
+    - [dio_days, DIO, one]
+    - [dio_owned_days, DIO owned stock, one]
+    - [ccc_days_placeholder, Cash cycle (placeholder), one]
+    - [gift_card_liability_balance, Gift card liability, usd]
+    title: Working capital by month
+    description: Filtered months · stock is the month-end value at current unit cost · DIO owned excludes consignment stock · cash cycle uses 30 payable days (placeholder)
 - name: about
   title: About
   widgets:
@@ -677,15 +1256,27 @@ pages:
       - **DC scrap:** expired goods thrown away at distribution centres, at cost. **Rafaksi received:** what suppliers paid for promotion and markdown price adjustments, in the month it was settled.
       - **Company operating profit:** store operating profit − pre-opening losses (stock that expired before a store opened) − DC scrap + rafaksi received. Company level, so the region and store filters do not apply; budget stays per store.
   - type: text
+    name: about_kpis_phase138
+    at: [0, 15, 12, 5]
+    markdown: |
+      ### KPI definitions: four-wall, budget and working capital
+
+      - **Four-wall profit = EBITDA:** gross margin − inventory losses − rent, staff, utilities and marketing. No head-office cost is allocated, and the P&L carries no depreciation, so EBIT = EBITDA − depreciation (straight line from the capex items).
+      - **Occupancy cost %:** (rent + utilities) ÷ net sales. **Breakeven sales:** operating expenses ÷ gross margin after losses % (all store costs treated as fixed). **Sales above breakeven:** 1 − breakeven ÷ net sales.
+      - **Payback (years):** capex to date ÷ EBITDA of the last 12 closed months; only stores with 12 months of history and positive EBITDA, the others show a placeholder status.
+      - **Budget variance:** actual − budget per expense category (positive = overspend), budgeted store-months only. **Rolling forecast:** 3-month run rate of net sales (placeholder method).
+      - **DIO:** average month-end stock at cost (stores + DCs) ÷ COGS per day; the owned version leaves out consignment stock. **Cash conversion cycle:** DIO − 30 payable days (placeholder, no supplier invoices). **Gift card liability:** outstanding balance at month end.
+      - **Supply-chain cost:** DC labour cost from the supply chain project (transport has no cost data); profit after supply chain = company operating profit − DC labour cost.
+  - type: text
     name: about_lineage
-    at: [0, 15, 12, 2]
+    at: [0, 20, 12, 2]
     markdown: |
       ### Where the data comes from
 
       Back-office expenses and budgets in Neon (rent, utilities, marketing) plus the staff cost from the store_ops project's labour fact → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (P&L per store and month, with net sales and COGS from the sales project and inventory losses from the inventory project; company P&L per month with DC scrap and the rafaksi received from the merchandising project) → **metric views** (`finance_metrics`, `finance_company_metrics`) → this dashboard. Every run checks that finance revenue equals sales revenue, that operating expenses equal the booked expenses plus staff cost, that store_ops labour cost equals the booked staff expense, and that losses, DC scrap and rafaksi received equal their source facts.
   - type: owner
     name: about_owner
-    at: [0, 17, 12, 2]
+    at: [0, 22, 12, 2]
 - name: filters
   title: Filters
   type: filters
@@ -696,8 +1287,8 @@ pages:
     title: Month
     widget: date_range
     field: month
-    fields_on: [fin_metrics, fin_company]
-    params_on: [scorecard_pnl, scorecard_costs, movers_store, budget_by_store, company_bridge]
+    fields_on: [fin_metrics, fin_company, fin_budget, fin_wc]
+    params_on: [scorecard_pnl, scorecard_costs, movers_store, budget_by_store, company_bridge, four_wall_rank, budget_scorecard, wc_scorecard]
     param: period
     default: last_3_complete_months
   - type: filter
@@ -706,21 +1297,21 @@ pages:
     title: Region
     widget: multi_select
     field: region
-    fields_on: [fin_metrics, fin_all_months, scorecard_pnl, scorecard_costs, movers_store, budget_by_store]
+    fields_on: [fin_metrics, fin_all_months, scorecard_pnl, scorecard_costs, movers_store, budget_by_store, fin_budget, fin_budget_all, fin_forecast_all, four_wall_rank, capex_scorecard, budget_scorecard, forecast_scorecard]
   - type: filter
     name: filter_store
     at: [6, 0, 3, 2]
     title: Store
     widget: multi_select
     field: store_name
-    fields_on: [fin_metrics, fin_all_months, scorecard_pnl, scorecard_costs, movers_store, budget_by_store]
+    fields_on: [fin_metrics, fin_all_months, scorecard_pnl, scorecard_costs, movers_store, budget_by_store, fin_budget, fin_budget_all, fin_forecast_all, four_wall_rank, capex_scorecard, budget_scorecard, forecast_scorecard]
   - type: filter
     name: filter_month_status
     at: [9, 0, 3, 2]
     title: Month status
     widget: multi_select
     field: month_status
-    fields_on: [fin_metrics, fin_all_months, fin_company, fin_company_all]
-    params_on: [scorecard_pnl, scorecard_costs, movers_store, budget_by_store, company_bridge]
+    fields_on: [fin_metrics, fin_all_months, fin_company, fin_company_all, fin_budget, fin_budget_all, fin_wc, fin_wc_all]
+    params_on: [scorecard_pnl, scorecard_costs, movers_store, budget_by_store, company_bridge, four_wall_rank, budget_scorecard, wc_scorecard]
     param: month_status
     default: closed_month

@@ -316,6 +316,30 @@ labour is in the supply chain KPIs. Labour cost is confidential.
 | | Repeated shorts (`repeat_short_cashiers`) | cashiers with 3 or more short counts in a month (placeholder rule), counted once per month |
 | | Voids per cashier day, shorts-voids correlation | till voids (sales `fct_sales_void_cashier_day`) ÷ cash counts; `CORR(short counts, voids)` over cashier-months |
 
+## Finance KPIs (finance project, phase 13.8)
+
+Metric views `finance_metrics` (extended), `finance_company_metrics` (extended), `finance_budget_metrics`,
+`finance_capex_metrics`, `finance_forecast_metrics` and `finance_working_capital_metrics`
+(`projects/finance/src/metric_views/`). New Neon sources: `finance.opex_budget`, `finance.store_capex`,
+`finance.depreciation` (insert-only).
+
+| Group | KPI | Definition |
+|---|---|---|
+| Four-wall and EBITDA | Four-wall profit = EBITDA (`four_wall_profit`, `ebitda`) | `operating_profit_after_losses`: net sales − COGS − inventory losses − rent, staff, utilities, marketing. No head-office cost is allocated to stores and the P&L carries **no depreciation**, so this is the profit before depreciation. Margins ÷ net sales |
+| | Depreciation, EBIT | straight-line charge from the capex items (starts the month after the spend); EBIT = EBITDA − depreciation, so EBITDA = EBIT + depreciation |
+| | Occupancy cost % (`occupancy_cost_pct`) | (rent + utilities) ÷ net sales |
+| | Breakeven sales (`breakeven_sales`), sales above breakeven | operating expenses ÷ gross margin after losses % (all four expense lines are treated as fixed, an approximation: marketing is 2 % of sales); cushion = 1 − breakeven ÷ net sales |
+| | Store ranking | dashboard scorecard: `RANK()` of the four-wall profit of the filtered months |
+| Payback (`fct_finance_store_payback`) | Payback period (`payback_years`) | capex to date ÷ EBITDA of the last 12 closed months. Only with 12 months of history and positive EBITDA: otherwise **placeholder** status (no number) |
+| Budget (`fct_finance_opex_budget_month`) | Expense variance, variance % | actual − budget per store, month and category over rows that have a budget; positive = overspend |
+| Forecast (`fct_finance_forecast_month`) | Forecast net sales | **placeholder method**: 3-month run rate (average net sales of the 3 closed months before the month; the running month and the next two reuse the last 3 closed months). The forecasting project is not used: its forecast is weekly units per category, not a store money total |
+| | Forecast accuracy | 1 − Σ\|actual − forecast\| ÷ Σ actual over closed months with a forecast; forecast vs budget over months with a budget |
+| Working capital (`fct_finance_working_capital_month`) | DIO (`dio_days`) | average month-end stock value at current unit cost (stores + DCs) ÷ (COGS ÷ days in the period); month-end snapshots are averaged, never summed |
+| | DIO of owned stock | outright store stock ÷ outright cost of sales per day; consignment stock is the supplier's until sold. The split by purchase type is available for stock and cost of sales only: the sales and merchandising gold carry no purchase type, so a **margin split by purchase type could not be built** |
+| | Cash conversion cycle (placeholder) | DIO − DPO; DPO is a **placeholder of 30 days** (no supplier invoice or payment-term data in any gold table); sales are paid at the till, so receivable days are 0 |
+| | Gift card liability | outstanding gift card and store credit balance at month end (sales `fct_sales_giftcard_day`), averaged over the period |
+| Supply chain (company P&L) | DC labour cost, profit after supply chain | scm `fct_scm_productivity_day` manpower cost; profit after supply chain = company operating profit − DC labour cost. Transport has no cost source and DC rent (`finance.dc_expenses`) is not ingested, so those are not included |
+
 
 ## Forecast KPIs (forecasting project)
 

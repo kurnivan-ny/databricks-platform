@@ -22,6 +22,12 @@
 -- rate, from hr.shifts). The STAFF rows of finance.store_expenses are NOT used here (that
 -- would count staff twice); they are only reconciled against store_ops in quality_checks.
 -- RENT, UTILITIES and MARKETING stay the booked back-office expenses.
+-- Phase 13.8: depreciation (straight line, from the capex items of the back office) and capex spend of
+-- the month. The P&L above carries no depreciation, so operating_profit_after_losses already is the
+-- profit BEFORE depreciation: EBITDA = operating_profit_after_losses, and EBIT = EBITDA - depreciation
+-- (so EBITDA = EBIT + depreciation holds). Four-wall profit = the same figure: every store cost line
+-- (rent, staff, utilities, marketing, losses) is a store-level cost and no head-office cost is
+-- allocated to stores. Both are measures of finance_metrics, not extra columns.
 -- *_py: last year. Net sales and COGS are the sales project's like-for-like values (the
 -- same calendar days one year earlier); expenses are last year's booked month.
 WITH expenses AS (
@@ -53,6 +59,16 @@ losses AS (
     SUM(scrap_cost_py) AS scrap_cost_py
   FROM ${catalog}.${gold_schema}.fct_inventory_loss_day
   GROUP BY store_id, month
+),
+depreciation AS (
+  SELECT store_id, depreciation_month AS month, SUM(amount) AS depreciation
+  FROM ${catalog}.${silver_schema}.finance_depreciation
+  GROUP BY store_id, depreciation_month
+),
+capex AS (
+  SELECT store_id, CAST(date_trunc('MONTH', capex_date) AS DATE) AS month, SUM(amount) AS capex_spend
+  FROM ${catalog}.${silver_schema}.finance_store_capex
+  GROUP BY store_id, CAST(date_trunc('MONTH', capex_date) AS DATE)
 ),
 costs AS (
   SELECT
@@ -127,10 +143,17 @@ SELECT
       - (x.shrink_cost_py + x.damage_cost_py + x.scrap_cost_py)
     AS DECIMAL(16, 2)
   ) AS operating_profit_after_losses_py,
+  CAST(COALESCE(dp.depreciation, 0) AS DECIMAL(16, 2)) AS depreciation,
+  CAST(CASE WHEN s.net_sales_py IS NOT NULL THEN COALESCE(dpy.depreciation, 0) END AS DECIMAL(16, 2))
+    AS depreciation_py,
+  CAST(COALESCE(cx.capex_spend, 0) AS DECIMAL(16, 2)) AS capex_spend,
   s.month = MAX(s.month) OVER () AS is_current_month
 FROM ${catalog}.${gold_schema}.fct_sales_store_month AS s
 LEFT JOIN costs AS e ON e.store_id = s.store_id AND e.month = s.month
 LEFT JOIN costs AS ly ON ly.store_id = s.store_id AND ly.month = add_months(s.month, -12)
 LEFT JOIN losses AS x ON x.store_id = s.store_id AND x.month = s.month
+LEFT JOIN depreciation AS dp ON dp.store_id = s.store_id AND dp.month = s.month
+LEFT JOIN depreciation AS dpy ON dpy.store_id = s.store_id AND dpy.month = add_months(s.month, -12)
+LEFT JOIN capex AS cx ON cx.store_id = s.store_id AND cx.month = s.month
 LEFT JOIN ${catalog}.${silver_schema}.finance_sales_budget AS b
   ON b.store_id = s.store_id AND b.budget_month = s.month

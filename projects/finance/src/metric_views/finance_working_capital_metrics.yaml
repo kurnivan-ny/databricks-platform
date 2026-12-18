@@ -1,0 +1,85 @@
+# Unity Catalog metric view: working capital by month (phase 13.8), company level. Published as
+# <catalog>.<semantic_schema>.finance_working_capital_metrics. Source fct_finance_working_capital_month.
+# Stock and gift card liability are month-end snapshots: over several months the measures AVERAGE
+# the month-end values (never a sum). Flows (COGS, cost of sales, days) are summed.
+#   DIO = average stock value (stores + DCs) / (COGS / days in the period); stock at current unit cost.
+#   DIO owned = store stock of outright products / (outright cost of sales per day). Consignment
+#               stock belongs to the supplier until sold, so it is not part of this one.
+#   DPO and the cash conversion cycle use a PLACEHOLDER of 30 payable days: no supplier payable or
+#   payment term exists in the data. Cash conversion cycle = DIO - DPO (sales are paid at the till, DSO = 0).
+# All values are confidential.
+version: 1.1
+comment: >-
+  Working capital per month: inventory value, days inventory outstanding, payable days
+  (placeholder), cash conversion cycle and gift card liability. Company level, confidential.
+source: ${catalog}.${gold_schema}.fct_finance_working_capital_month
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: inventory_value_outright
+    expr: AVG(stock_value_outright)
+    compare: yoy
+    display_name: Store stock, outright (average month-end)
+  - name: inventory_value_consignment
+    expr: AVG(stock_value_consignment)
+    compare: yoy
+    display_name: Store stock, consignment (average month-end)
+  - name: inventory_value_dc
+    expr: AVG(stock_value_dc)
+    compare: yoy
+    display_name: DC stock (average month-end)
+  - name: inventory_value
+    expr: MEASURE(inventory_value_outright) + MEASURE(inventory_value_consignment) + MEASURE(inventory_value_dc)
+    compare: yoy
+    display_name: Inventory value (average month-end)
+  - name: consignment_share_pct
+    expr: MEASURE(inventory_value_consignment) / NULLIF(MEASURE(inventory_value_outright) + MEASURE(inventory_value_consignment), 0)
+    compare: yoy_pts
+    display_name: Consignment share of store stock %
+  - name: cost_of_goods_sold
+    expr: SUM(cogs)
+    compare: py
+    display_name: Cost of goods sold
+  - name: period_days
+    expr: SUM(days_in_period)
+    compare: py
+    display_name: Days in the period
+  - name: cogs_per_day
+    expr: MEASURE(cost_of_goods_sold) / NULLIF(MEASURE(period_days), 0)
+    compare: py
+    display_name: COGS per day
+  - name: dio_days
+    expr: MEASURE(inventory_value) / NULLIF(MEASURE(cogs_per_day), 0)
+    compare: yoy
+    display_name: Days inventory outstanding (DIO)
+  - name: outright_sales_cost
+    expr: SUM(sales_cost_outright)
+    compare: py
+    display_name: Cost of sales, outright stores
+  - name: dio_owned_days
+    expr: MEASURE(inventory_value_outright) / NULLIF(MEASURE(outright_sales_cost) / NULLIF(MEASURE(period_days), 0), 0)
+    compare: yoy
+    display_name: DIO of owned (outright) store stock
+  - name: dpo_days_placeholder
+    expr: AVG(payable_days_placeholder)
+    compare: py
+    py_expr: AVG(payable_days_placeholder)
+    display_name: Days payable outstanding (placeholder)
+  - name: ccc_days_placeholder
+    expr: MEASURE(dio_days) - MEASURE(dpo_days_placeholder)
+    compare: yoy
+    display_name: Cash conversion cycle (placeholder DPO)
+  - name: gift_card_liability_balance
+    expr: AVG(gift_card_liability)
+    compare: yoy
+    display_name: Gift card liability (average month-end)

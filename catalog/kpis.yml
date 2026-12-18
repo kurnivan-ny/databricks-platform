@@ -3044,3 +3044,385 @@ kpis:
   owner_role: Head of CRM
   status: existing
   views: [crm_rfm_metrics]
+- name: four_wall_profit
+  domain: finance
+  label: Four-wall profit
+  definition: "Store profit inside its own four walls: gross margin after losses minus rent, staff, utilities and marketing, before head office costs and depreciation"
+  formula: "operating_profit_after_losses"
+  unit: usd
+  better: up
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: four_wall_margin_pct
+  domain: finance
+  label: Four-wall margin %
+  definition: "Four-wall profit as a share of net sales"
+  formula: "four_wall_profit ÷ net_sales"
+  unit: pct
+  better: up
+  compare: yoy_pts
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: ebitda
+  domain: finance
+  label: EBITDA
+  definition: "Profit before depreciation; the store P&L carries no depreciation, so EBITDA equals the four-wall profit"
+  formula: "operating_profit_after_losses"
+  unit: usd
+  better: up
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: ebitda_margin_pct
+  domain: finance
+  label: EBITDA margin %
+  definition: "EBITDA as a share of net sales"
+  formula: "ebitda ÷ net_sales"
+  unit: pct
+  better: up
+  compare: yoy_pts
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: depreciation
+  domain: finance
+  label: Depreciation
+  definition: "Straight-line depreciation of the store capex, starting the month after the spend"
+  formula: "SUM(depreciation)"
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: ebit
+  domain: finance
+  label: EBIT
+  definition: "EBITDA minus depreciation"
+  formula: "ebitda − depreciation"
+  unit: usd
+  better: up
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: capex_spend
+  domain: finance
+  label: Capex spend
+  definition: "Capital expenditure of the month (opening fit-outs and refurbishments)"
+  formula: "SUM(capex_spend)"
+  unit: usd
+  better: neutral
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: occupancy_cost
+  domain: finance
+  label: Occupancy cost
+  definition: "Rent plus utilities"
+  formula: "rent + utilities"
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: occupancy_cost_pct
+  domain: finance
+  label: Occupancy cost %
+  definition: "Occupancy cost as a share of net sales"
+  formula: "occupancy_cost ÷ net_sales"
+  unit: pct
+  better: down
+  compare: yoy_pts
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: breakeven_sales
+  domain: finance
+  label: Breakeven sales
+  definition: "Net sales at which the store covers its operating expenses (all treated as fixed) at the gross margin after losses %"
+  formula: "opex ÷ gross_margin_after_losses_pct"
+  unit: usd
+  better: neutral
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: breakeven_cushion_pct
+  domain: finance
+  label: Sales above breakeven
+  definition: "Share of net sales above the breakeven sales; negative means below breakeven"
+  formula: "1 − breakeven_sales ÷ net_sales"
+  unit: pct
+  better: up
+  compare: yoy_pts
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: dc_manpower_cost
+  domain: finance
+  label: DC labour cost (supply chain)
+  definition: "DC inbound and outbound labour cost, the supply-chain cost with a source (transport has no cost data)"
+  formula: "SUM(dc_manpower_cost) of scm fct_scm_productivity_day"
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_company_metrics]
+- name: supply_chain_cost_pct
+  domain: finance
+  label: Supply-chain cost % of sales
+  definition: "DC labour cost as a share of store net sales"
+  formula: "dc_manpower_cost ÷ company_net_sales"
+  unit: pct
+  better: down
+  compare: yoy_pts
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_company_metrics]
+- name: profit_after_supply_chain
+  domain: finance
+  label: Profit after supply chain
+  definition: "Company operating profit minus the DC labour cost"
+  formula: "company_operating_profit − dc_manpower_cost"
+  unit: usd
+  better: up
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_company_metrics]
+- name: profit_after_supply_chain_pct
+  domain: finance
+  label: Profit after supply chain %
+  definition: "Profit after supply chain as a share of store net sales"
+  formula: "profit_after_supply_chain ÷ company_net_sales"
+  unit: pct
+  better: up
+  compare: yoy_pts
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_company_metrics]
+- name: opex_actual
+  domain: finance
+  label: Actual expense
+  definition: "Operating expenses booked (rent, staff, utilities, marketing)"
+  formula: "SUM(actual_cost)"
+  unit: usd
+  better: neutral
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_budget_metrics]
+- name: opex_budget
+  domain: finance
+  label: Budget expense
+  definition: "Operating expense budget per store, month and category"
+  formula: "SUM(budget_cost)"
+  unit: usd
+  better: neutral
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_budget_metrics]
+- name: opex_variance
+  domain: finance
+  label: Expense variance to budget
+  definition: "Actual minus budget over the budgeted rows; positive is overspend"
+  formula: "actual of budgeted rows − budget"
+  unit: usd
+  better: down
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_budget_metrics]
+- name: opex_variance_pct
+  domain: finance
+  label: Expense variance %
+  definition: "Expense variance as a share of the budget"
+  formula: "opex_variance ÷ opex_budget"
+  unit: pct
+  better: down
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_budget_metrics]
+- name: capex_invested
+  domain: finance
+  label: Capex to date
+  definition: "Capital expenditure of the store up to the latest closed month"
+  formula: "SUM(capex_total)"
+  unit: usd
+  better: neutral
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_capex_metrics]
+- name: ebitda_last_12m
+  domain: finance
+  label: EBITDA, last 12 months
+  definition: "EBITDA of the 12 months up to the latest closed month"
+  formula: "SUM(ebitda_ttm)"
+  unit: usd
+  better: up
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_capex_metrics]
+- name: payback_years
+  domain: finance
+  label: Payback period
+  definition: "Years for the EBITDA to repay the capex: capex to date ÷ EBITDA of the last 12 months; only stores with 12 months of history and positive EBITDA, others are placeholders"
+  formula: "capex ÷ EBITDA of the last 12 months"
+  unit: ratio
+  better: down
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_capex_metrics]
+- name: placeholder_stores
+  domain: finance
+  label: Stores under 12 months
+  definition: "Stores with capex but under 12 months of history: no payback yet (placeholder)"
+  formula: "stores with months in window < 12"
+  unit: count
+  better: neutral
+  owner_role: CFO
+  status: existing
+  views: [finance_capex_metrics]
+- name: sales_forecast
+  domain: finance
+  label: Forecast net sales
+  definition: "3-month run-rate forecast: the average net sales of the 3 closed months before the month (placeholder method)"
+  formula: "AVG(net sales of the 3 closed months before)"
+  unit: usd
+  better: neutral
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_forecast_metrics]
+- name: forecast_vs_budget
+  domain: finance
+  label: Forecast vs budget
+  definition: "Forecast minus budget over the budgeted months"
+  formula: "forecast of budgeted months − budget"
+  unit: usd
+  better: up
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_forecast_metrics]
+- name: forecast_vs_budget_pct
+  domain: finance
+  label: Forecast vs budget %
+  definition: "Forecast vs budget as a share of the budget"
+  formula: "forecast_vs_budget ÷ sales_budget"
+  unit: pct
+  better: up
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_forecast_metrics]
+- name: forecast_accuracy_pct
+  domain: finance
+  label: Forecast accuracy
+  definition: "One minus the weighted absolute percentage error of the run-rate forecast over closed months"
+  formula: "1 − Σ|actual − forecast| ÷ Σ actual"
+  unit: pct
+  better: up
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_forecast_metrics]
+- name: dio_days
+  domain: finance
+  label: Days inventory outstanding
+  definition: "Average month-end stock at cost (stores and DCs) over the COGS per day"
+  formula: "average stock value ÷ (COGS ÷ days in the period)"
+  unit: days
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_working_capital_metrics]
+- name: dio_owned_days
+  domain: finance
+  label: DIO of owned stock
+  definition: "Days inventory outstanding of the outright store stock only (consignment stock belongs to the supplier until sold)"
+  formula: "outright store stock ÷ (outright cost of sales ÷ days)"
+  unit: days
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_working_capital_metrics]
+- name: inventory_value
+  domain: finance
+  label: Inventory value
+  definition: "Average month-end stock value at current unit cost, stores and DCs"
+  formula: "AVG(store outright + store consignment + DC stock value)"
+  unit: usd
+  better: neutral
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_working_capital_metrics]
+- name: consignment_share_pct
+  domain: finance
+  label: Consignment share of store stock
+  definition: "Share of the store stock value on consignment terms"
+  formula: "consignment ÷ (outright + consignment) store stock"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_working_capital_metrics]
+- name: ccc_days_placeholder
+  domain: finance
+  label: Cash conversion cycle (placeholder DPO)
+  definition: "DIO minus days payable; DPO is a placeholder of 30 days because the data has no supplier payables, and sales are paid at the till (no receivables)"
+  formula: "dio_days − 30 payable days (placeholder)"
+  unit: days
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_working_capital_metrics]
+- name: gift_card_liability_balance
+  domain: finance
+  label: Gift card liability
+  definition: "Outstanding balance of gift cards and store credit at month end, averaged over the period"
+  formula: "AVG(month-end closing_balance of the card ledger)"
+  unit: usd
+  better: neutral
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_working_capital_metrics]

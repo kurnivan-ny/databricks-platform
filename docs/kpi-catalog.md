@@ -332,11 +332,38 @@ checks that every `existing` KPI is in the views it lists and that its `_py` / `
 | **Company operating margin %** `company_operating_margin_pct` 🔒 | Company operating profit ÷ store net sales | ↑ higher |  |
 | **Rafaksi received % of sales** `rafaksi_pct_of_sales` 🔒 | Rafaksi received ÷ store net sales | ↑ higher |  |
 | **Rent per m²** `rent_per_m2` 🔒 | Monthly rent per m² of selling area | ↓ lower |  |
-| **Supply chain cost** `supply_chain_cost` 🔒 *(planned)* | DC labour plus transport cost | ↓ lower |  |
-| **Supply chain cost % of sales** `supply_chain_cost_pct` 🔒 *(planned)* | Supply chain cost as share of net sales | ↓ lower |  |
-| **Days inventory outstanding** `dio_days` 🔒 *(planned)* | Days of COGS held as stock | ↓ lower |  |
-| **Average inventory value** `inventory_value_avg` 🔒 *(planned)* | Working capital held in stock | ↓ lower |  |
-| **Contribution after supply chain** `net_profit_after_sc` 🔒 *(planned)* | Operating profit after supply chain, shrinkage and markdown costs | ↑ higher |  |
+| **Four-wall profit** `four_wall_profit` 🔒 | Store profit inside its four walls: gross margin after losses minus rent, staff, utilities and marketing, before head office costs and depreciation | ↑ higher |  |
+| **Four-wall margin %** `four_wall_margin_pct` 🔒 | Four-wall profit ÷ net sales | ↑ higher |  |
+| **EBITDA** `ebitda` 🔒 | Profit before depreciation (equals the four-wall profit: the P&L carries no depreciation) | ↑ higher |  |
+| **EBITDA margin %** `ebitda_margin_pct` 🔒 | EBITDA ÷ net sales | ↑ higher |  |
+| **Depreciation** `depreciation` 🔒 | Straight-line depreciation of the store capex | ↓ lower |  |
+| **EBIT** `ebit` 🔒 | EBITDA − depreciation | ↑ higher |  |
+| **Capex spend** `capex_spend` 🔒 | Capex of the month (opening fit-outs, refurbishments) | – neutral |  |
+| **Occupancy cost** `occupancy_cost` 🔒 | Rent + utilities | ↓ lower |  |
+| **Occupancy cost %** `occupancy_cost_pct` 🔒 | Occupancy cost ÷ net sales | ↓ lower |  |
+| **Breakeven sales** `breakeven_sales` 🔒 | Operating expenses ÷ gross margin after losses % | – neutral |  |
+| **Sales above breakeven** `breakeven_cushion_pct` 🔒 | 1 − breakeven sales ÷ net sales | ↑ higher |  |
+| **Capex to date** `capex_invested` 🔒 | Capex of the store up to the latest closed month | – neutral |  |
+| **EBITDA, last 12 months** `ebitda_last_12m` 🔒 | EBITDA of the 12 months up to the latest closed month | ↑ higher |  |
+| **Payback period** `payback_years` 🔒 | Capex to date ÷ EBITDA of the last 12 months, in years; stores under 12 months of history have a placeholder status, no number | ↓ lower |  |
+| **Stores under 12 months** `placeholder_stores` | Stores with capex but too little history for a payback | – neutral |  |
+| **Actual expense** `opex_actual` 🔒 / **Budget expense** `opex_budget` 🔒 | Booked operating expenses and their budget, per store, month and category | – neutral |  |
+| **Expense variance to budget** `opex_variance` 🔒 | Actual − budget over budgeted rows; positive = overspend | ↓ lower |  |
+| **Expense variance %** `opex_variance_pct` 🔒 | Variance ÷ budget | ↓ lower |  |
+| **Forecast net sales** `sales_forecast` 🔒 | 3-month run rate: average net sales of the 3 closed months before (placeholder method) | – neutral |  |
+| **Forecast vs budget** `forecast_vs_budget` 🔒 | Forecast − budget over budgeted months | ↑ higher |  |
+| **Forecast vs budget %** `forecast_vs_budget_pct` 🔒 | ÷ budget | ↑ higher |  |
+| **Forecast accuracy** `forecast_accuracy_pct` 🔒 | 1 − Σ\|actual − forecast\| ÷ Σ actual, closed months | ↑ higher |  |
+| **DC labour cost (supply chain)** `dc_manpower_cost` 🔒 | DC inbound and outbound labour cost (transport has no cost data) | ↓ lower |  |
+| **Supply-chain cost % of sales** `supply_chain_cost_pct` 🔒 | DC labour cost ÷ store net sales | ↓ lower |  |
+| **Profit after supply chain** `profit_after_supply_chain` 🔒 | Company operating profit − DC labour cost | ↑ higher |  |
+| **Profit after supply chain %** `profit_after_supply_chain_pct` 🔒 | ÷ store net sales | ↑ higher |  |
+| **Days inventory outstanding** `dio_days` 🔒 | Average month-end stock at cost (stores + DCs) ÷ COGS per day | ↓ lower |  |
+| **DIO of owned stock** `dio_owned_days` 🔒 | Outright store stock only (consignment is the supplier's until sold) | ↓ lower |  |
+| **Inventory value** `inventory_value` 🔒 | Average month-end stock value at current unit cost | – neutral |  |
+| **Consignment share** `consignment_share_pct` 🔒 | Consignment share of the store stock value | – neutral |  |
+| **Cash conversion cycle** `ccc_days_placeholder` 🔒 | DIO − 30 payable days (**placeholder** DPO: no supplier payables in the data) | ↓ lower |  |
+| **Gift card liability** `gift_card_liability_balance` 🔒 | Outstanding gift card and store credit balance at month end | – neutral |  |
 
 ### Forecasting
 
