@@ -1,63 +1,73 @@
-# retail_overview
+# retail_overview project
 
-Cross-domain Retail Overview (phase 10, part A): KPIs of every division against targets, the store health
-score, business alerts, recommendations and the company P&L with an online line. It reads other domains'
-**gold only**; it has no bronze or silver layer and no ingestion.
+**How is the whole business doing against target, which stores need attention, and what should we order or
+mark down?** KPIs of every division against targets, a store health score, business alerts, recommendations
+and the company P&L with an online line. It reads other domains' **gold only**: no bronze, silver or
+ingestion. Dashboard: **Retail Overview**.
 
-## What it builds
+## Quick start
 
-| Object | Kind | Content |
-|---|---|---|
-| `gold.retail_overview_kpi_target` | gold (seed table) | KPI targets, health-score weights and alert thresholds, loaded from `src/targets/kpi_targets.yml` |
-| `gold.fct_retail_overview_store_month` | gold | one row per store and month: additive KPI columns, 8 component scores, `health_score` 0-100, targets |
-| `gold.fct_retail_overview_alert` | gold | store x date x rule, last 90 days: value, threshold, severity |
-| `gold.fct_retail_overview_recommendation` | gold | REPLENISH, MARKDOWN_DEAD_STOCK, MARKDOWN_NEAR_EXPIRY lines (latest data) |
-| `gold.fct_retail_overview_pnl_month` | gold | company P&L per month with the online channel |
-| `semantic.retail_overview_{store,pnl,alert,recommendation}_metrics` | metric views | dashboard and Genie |
-| `semantic.retail_overview_data_coverage` | plain view | About page rows |
+```bash
+bash scripts/bundle.sh retail_overview dev deploy
+bash scripts/bundle.sh retail_overview dev run      # retail_overview_daily
+bash scripts/bundle.sh retail_overview dev verify
+.venv/Scripts/python -m pytest projects/retail_overview
+```
 
-New Unity Catalog objects: 5 gold tables + 4 metric views + 1 plain view = 10 (budget was 5 + 5).
+Needs every other data project first (sales, inventory, finance, crm, store_ops, scm, merchandising; forecasting gold is the latest weekly run).
 
-## Job `retail_overview_daily`
+## Gold tables and metric views
 
-`load_targets` -> `build_gold` -> `data_quality` and `publish_metric_views` -> `quality_checks`.
-No schedule of its own: the orchestrator `retail_daily` starts it. It reads the gold of sales, inventory,
-finance, crm, store_ops, scm, merchandising and forecasting, so those jobs must finish first:
-core -> sales -> inventory / store_ops / crm / scm -> merchandising -> forecasting -> finance -> retail_overview_daily.
-Deploy order: after finance and forecasting (`scripts/changed_projects.py`).
+| Object | Content |
+|---|---|
+| `gold.retail_overview_kpi_target` | seed table: KPI targets, health-score weights, alert thresholds, loaded from `src/targets/kpi_targets.yml` |
+| `gold.fct_retail_overview_store_month` | store, month: additive KPI columns, 8 component scores, `health_score` 0-100, targets |
+| `gold.fct_retail_overview_alert` | store x date x rule, last 90 days: value, threshold, severity |
+| `gold.fct_retail_overview_recommendation` | REPLENISH, MARKDOWN_DEAD_STOCK, MARKDOWN_NEAR_EXPIRY lines (latest data) |
+| `gold.fct_retail_overview_pnl_month` | company P&L per month with the online channel |
+| `semantic.retail_overview_{store,pnl,alert,recommendation}_metrics` | metric views for the dashboard and Genie |
+| `semantic.retail_overview_data_coverage` | plain view for the About page |
 
-## Targets and health-score weights (one place)
+## Dashboard *Retail Overview*
 
-`src/targets/kpi_targets.yml`: one row per KPI, scope and period (`default`, a year or a month; the latest
-period that starts on or before the month wins). Columns: target value, direction, `status`
-(`placeholder` | `agreed`), `health_weight` and `health_floor` (0 points at the floor, 100 at the target;
-weights per scope and period add up to 1), and an optional alert rule with warning and critical thresholds.
-**Everything is a placeholder** until the KPI owners agree it: change the value, set `status: agreed`, merge.
-The job validates the file (`retail_overview/targets.py`) and replaces the table on every run.
-Not replaced: targets that live in other projects (finance budget, scm and store_ops thresholds); they are
-documented there and out of scope here.
+| Page | Shows |
+|---|---|
+| Overview | net sales vs budget, margin after losses %, availability, shrink + scrap %, NPS, health score; KPIs against their targets |
+| Store health | health score by store and month, stores below target, points per component (margin, NPS, audits, staffing), scorecard |
+| Alerts | alerts and critical alerts (7 and 90 days), by signal, store and day, latest alerts |
+| Recommendations | units to order, stores to replenish, markdown candidates, dead stock and near-expiry at cost, suggestions |
+| P&L | total and online net sales, gross margin, store and company operating profit, company P&L table |
+| About | freshness, how to read, formulas, lineage, owner |
+
+Filters: month, region, store, month status.
+
+## How it runs
+
+Job `retail_overview_daily` has no schedule of its own: `retail_daily` starts it after `finance` and `crm`
+([orchestration](../orchestration/README.md)). Tasks: `load_targets` → `build_gold` → `data_quality` +
+`publish_metric_views` → `quality_checks`.
+
+## Targets and health-score weights
+
+One file: `src/targets/kpi_targets.yml`: one row per KPI, scope and period (`default`, a year or a month; the latest period starting on or before the month wins). Columns: target value, direction, `status` (`placeholder` or `agreed`), `health_weight` and `health_floor` (0 points at the floor, 100 at the target; weights per scope and period add up to 1) and an optional alert rule with warning and critical thresholds. **Every target is a placeholder** until the KPI owner agrees it: change the value, set `status: agreed`, merge. The job validates the file and replaces the table on every run. Targets that live in other projects (finance budget, scm and store_ops thresholds) are documented there.
 
 ## Alerts
 
-Rules are rows of the target file (`alert_rule`): SALES_DROP_VS_LY, AVAILABILITY_DROP, UNUSUAL_VOIDS,
-CASH_SHORT, QUALITY_FAILURE. `resources/alerts.yml` adds two Databricks SQL alerts (bundle resource
-`alerts`, e-mail to the deployer, paused in DEV via `alert_pause_status`). They were written against the
-CLI schema but not deployed here: validate them on the first DEV deploy.
+Rules are rows of the target file (`alert_rule`): SALES_DROP_VS_LY, AVAILABILITY_DROP, UNUSUAL_VOIDS, CASH_SHORT, QUALITY_FAILURE. `resources/alerts.yml` adds two Databricks SQL alerts on `fct_retail_overview_alert`, daily 08:00 and 08:05 UTC, e-mailed to the deploying user and paused in DEV:
 
-## Daily flash report (manual)
+| Alert | Fires when |
+|---|---|
+| Critical business alerts | any store has a critical alert in the last two days |
+| Stores with a critical sales drop | any store has a critical `SALES_DROP_VS_LY` alert in the last two days |
 
-The bundle `dashboards` resource has no schedule or subscription fields (CLI 1.23), so this is manual:
-open the deployed dashboard -> Overview page -> Schedule -> Add schedule: daily 08:30 UTC, subscriber = the
-dashboard owner, then Save. Run once after `retail_daily` is expected to have finished.
+## Daily flash report
 
-## Access (ABAC)
+The bundle `dashboards` resource has no schedule or subscription field, so the flash report is a **manual dashboard subscription**: open the deployed dashboard, Overview page, **Schedule → Add schedule**: daily, subscriber = the dashboard owner, Save. Set the time after `retail_daily` is expected to have finished (it starts at 05:45 UTC; the PROD alerts run at 08:00 to 08:30 UTC).
 
-Money columns are tagged `sensitivity=confidential` (cost, margin, profit, stock value, cash amounts,
-all P&L lines); `region` columns carry `row_scope=region`. The health score and alerts hold no money. Only
-`score_gm_after_losses` is cost-derived and tagged. Store-level scope comes from the governance project.
+## Access (PROD)
+
+Money columns (cost, margin, profit, stock value, cash amounts, all P&L lines) are `confidential`. The health score and alerts hold no money, except `score_gm_after_losses`, which is cost-derived and tagged. Store-level facts use the store row scope (`store_region` + `store`, see [governance](../governance/README.md)). Grants: [runbook](../../docs/runbook.md#grant-or-revoke-data-access).
 
 ## Approximations
 
-Open orders by category do not exist in gold: the store's outstanding quantity is spread over its categories
-in proportion to the forecast. Online contribution only deducts the estimated pick and pack cost (no courier,
-packaging or marketing data) and has no last year.
+Open orders by category do not exist in gold: a store's outstanding quantity is spread over its categories in proportion to the forecast. Online contribution only deducts the estimated pick and pack cost (no courier, packaging or marketing data) and has no last year.

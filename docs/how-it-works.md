@@ -1,9 +1,8 @@
-# How it works (beginner guide)
+# How it works
 
-A plain-language tour of the platform: where the code goes, what happens in Databricks, and
-how `databricks.yml` and the bundle resources fit together. For the detailed design
-decisions, see [architecture.md](architecture.md); to install everything, the
-[setup guide](setup.md).
+For: a new team member. A plain tour of the platform: where the code goes, what happens in
+Databricks, and what the bundle files do. Read it in 15 minutes. Design decisions are in
+[architecture.md](architecture.md); installation is in the [setup guide](setup.md).
 
 1. [The big picture](#1-the-big-picture)
 2. [DEV and PROD](#2-dev-and-prod)
@@ -12,31 +11,19 @@ decisions, see [architecture.md](architecture.md); to install everything, the
 5. [What a bundle is](#5-what-a-bundle-is)
 6. [`databricks.yml`, section by section](#6-databricksyml-section-by-section)
 7. [The resource files](#7-the-resource-files)
-8. [What else a bundle can deploy](#8-what-else-a-bundle-can-deploy)
-9. [What `bundle deploy` actually does](#9-what-bundle-deploy-actually-does)
-10. [Commands you will use](#10-commands-you-will-use)
-11. [Safety features](#11-safety-features)
-12. [Glossary](#12-glossary)
+8. [What `bundle deploy` does](#8-what-bundle-deploy-does)
+9. [Commands you will use](#9-commands-you-will-use)
+10. [Safety features](#10-safety-features)
+11. [Glossary](#11-glossary)
 
 ## 1. The big picture
 
 There are three places, and your code moves through them in order:
 
-```text
- 1. YOUR LAPTOP            2. GITHUB                       3. DATABRICKS
- ───────────────           ─────────────────────           ──────────────────────────
- write SQL / YAML   push   store the code           deploy  run the job, build tables,
- run tests locally  ────►  check it automatically   ─────►  show the dashboard
-                           ask for approval (PROD)
-```
+![How one change travels](diagrams/change-path.svg)
 
-Think of it as a restaurant:
+*Code moves from your laptop to GitHub, then is deployed to Databricks.*
 
-| Place | Role in the restaurant |
-|---|---|
-| Laptop | The test kitchen, where you try a new recipe |
-| GitHub | The head chef, who checks the recipe before it reaches customers |
-| Databricks | The real kitchen, where the food is cooked and served |
 
 ## 2. DEV and PROD
 
@@ -51,7 +38,7 @@ most 500 objects, too few for both):
 | Bronze data | a frozen copy of PROD bronze, shared by Delta Sharing (`prod_bronze` to `prod_share`) | read from Neon every day |
 | Code lives in folder | `/Workspace/databricks-platform/dev/sales` | `/Workspace/databricks-platform/prod/sales` |
 | Deploy | automatic when CI passes on a pull request | only after **you click Approve** |
-| Daily schedule | paused | one orchestrator job `retail_daily` every day 05:45 UTC runs the project jobs in data order (core, sales, store_ops / inventory, crm / scm, merchandising, finance, retail_overview, governance); the project schedules are paused; forecasting weekly, Monday 08:00 |
+| Daily schedule | paused | job `retail_daily` at 05:45 UTC runs every project job in order ([orchestration](../projects/orchestration/README.md)); `forecasting_weekly` runs Mondays 08:00 UTC |
 
 DEV is where mistakes are allowed. PROD is what people trust.
 
@@ -77,26 +64,22 @@ Example: you change the formula for **net sales**.
 
 ## 4. What happens inside Databricks
 
-Every data project job (`sales_daily`, `inventory_daily`, `finance_daily`, `scm_daily`, ...) runs the same steps;
-data quality runs beside the metric views:
+Every data project job (`sales_daily`, `inventory_daily`, ...) runs the same steps:
 
-```text
-Neon       ─JDBC─▶ BRONZE → SILVER → DQ GATE → GOLD → METRIC VIEWS → QUALITY CHECKS
-                                 (silver rules)   └──▶ DATA QUALITY (gold rules)
-                                              │
-                                              ▼
-                                          DASHBOARD
-```
+![Project job task flow](diagrams/project-job-flow.svg)
 
-| Step | What it is | In restaurant terms |
-|---|---|---|
-| **Ingest (bronze)** | copies the shop's till database (Neon) into bronze over JDBC: only new or changed rows, logged in `ops` | the delivery truck arrives, and the delivery note is filed |
-| **Silver** | cleaned data; bad rows go to the one `ops.quarantine` table (not one per table: the free metastore allows 500 objects) | washed and cut; rotten pieces set aside |
-| **Gold** | totals per store per day and month | cooked dishes |
-| **Metric views** | every KPI formula, written once (net sales, SSSG, ATV, UPT, YoY, …) | the official recipe book |
-| **Data quality (DQX)** | measures rules on bronze, silver and gold; results on the Platform Ops dashboard | the hygiene inspector's report |
-| **Quality checks** | automatic tests on the results (for example metric views against the Python reference) | taste test before serving |
-| **Dashboard** | one per project: *Sales & Store Performance*, *Inventory*, *Finance*, *Supply Chain*, *Merchandising & Pricing*, *Store Operations* (same layout, see the [dashboard guide](dashboards.md)); *Platform Ops* shows ingestion and data quality | the plate the customer sees |
+*The tasks of every project job, in order.*
+
+| Step | What it is |
+|---|---|
+| **Ingest (bronze)** | copies the Neon tables over JDBC: only new or changed rows, every load logged in `ops` |
+| **Silver** | cleaned and typed; bad rows go to the one `ops.quarantine` table (one per catalog: the free metastore allows 500 objects) |
+| **DQ gate** | DQX rules on bronze and silver; a failing enforced rule stops the job before gold |
+| **Gold** | facts and dimensions: additive measures per store, product, day or month |
+| **Metric views** | every KPI formula, written once (net sales, SSSG, ATV, YoY, ...) |
+| **Data quality (DQX)** | rules on gold; results on the Platform Ops dashboard |
+| **Quality checks** | tests on the results, e.g. metric views against the Python reference, gold against silver |
+| **Dashboard** | one per business project, same layout ([dashboard guide](dashboards.md)) |
 
 * **Why metric views?** A KPI such as *conversion rate* is defined in one place only. The
   dashboard, SQL and Genie all use that same formula, so the numbers always agree.
@@ -126,6 +109,12 @@ is all in Git, every change is reviewed, versioned and can be rolled back.
 
 Each project (`sales`, `inventory`, `finance`, …) is its **own bundle**, so it deploys on
 its own without touching the others.
+
+The bundles in this repository deploy four resource types: **jobs**, **dashboards**, **SQL alerts**
+(`platform_ops`, `retail_overview`) and one **Genie space** (`sales`). Free Edition has serverless
+compute and one SQL warehouse only, so there are no clusters or extra warehouses. The full list of
+resource types is in the
+[Databricks docs](https://docs.databricks.com/dev-tools/bundles/resources.html).
 
 ## 6. `databricks.yml`, section by section
 
@@ -276,10 +265,9 @@ load_resources = daily_job_resources(
 The factory ([`shared/python/platform_common/bundle.py`](../shared/python/platform_common/bundle.py))
 builds the same job for every project:
 
-```text
-ingest_neon → build_silver → dq_silver (gate) → build_gold → data_quality
-                                                           → publish_metric_views → quality_checks
-```
+The same tasks as in [section 4](#4-what-happens-inside-databricks):
+
+![Project job task flow](diagrams/project-job-flow.svg)
 
 * Every task runs **the same Python file**, `src/jobs/entrypoint.py`. The first parameter
   says which step to do (`ingest`, `build-tables`, `data-quality`, `publish-metric-views`,
@@ -312,34 +300,7 @@ dashboards:
 * The placeholders are needed because metric-view datasets require full names, and bundle
   variables cannot reach inside the JSON file.
 
-### How the dashboard is built
-
-| Page | What it shows |
-|---|---|
-| **Sales** | KPI cards, net sales and SSSG trends, net sales by region, growth heatmap (store × category), biggest movers, category mix, store sales scorecard |
-| **Store performance** | KPI cards, traffic and conversion trends, footfall vs conversion, store rankings, store performance scorecard |
-| **About** | Data freshness and status, how to read the dashboard, KPI definitions, lineage, owner |
-| **Filters** | Month, region, store, store type; they apply to every page |
-
-Design rules that are easy to break when editing:
-
-* **KPI card = CY, LY and change %.** The change is coloured by direction; for return rate and
-  discount rate, where lower is better, the colours are inverted.
-* **The month filter defaults to the last 3 complete months** (`now-3M/M` to `now-1M/M`). A
-  period without last-year data inflates growth (history starts Jan 2025), so the default
-  always has LY.
-* **Trend charts ignore the month filter.** They read `store_trend`, a second dataset on the
-  same metric view that the month filter is not bound to, so they always show every month.
-* **Scorecards and movers use small SQL datasets over the metric views.** Lakeview tables
-  cannot restyle NULL and charts cannot colour by sign, so these datasets format YoY as text
-  (`+6.6 %`, `+0.3 pts`, `—` when there is no LY) or add a `direction` column. Because they
-  aggregate per store or category, the month and store-type filters reach them through
-  dataset parameters (`:period`, `:store_type`, `:region`, `:store`). No KPI formula lives
-  here; they only call `MEASURE()` on the metric views.
-* **Freshness** comes from `information_schema.tables.last_altered` of the gold tables, using
-  bare names so each target reads its own catalog.
-* **`scripts/verify_dashboards.py`** runs every widget query after each deploy, binding
-  parameters to their widest values, so a broken chart fails the deploy.
+The dashboard design, its filters and how to change it: [dashboard guide](dashboards.md).
 
 ### What the bundle does *not* create
 
@@ -351,76 +312,13 @@ Design rules that are easy to break when editing:
 | Governed tags, ABAC policies, access table | tags: you, once; the rest: the `governance` job | Policies are not a bundle resource type; access rows hold user emails. |
 | Metric views | the job's `publish_metric_views` step | Metric views are not yet a bundle resource type. |
 
-## 8. What else a bundle can deploy
-
-The `sales` bundle uses `jobs`, `dashboards` and `genie_spaces`; `platform_ops` adds `alerts`.
-The bundle schema of Databricks CLI 1.23.0 (`databricks bundle schema`) lists **39**. In
-this CLI version, bundles are also called *Declarative Automation Bundles*.
-
-### Resource types by purpose
-
-✅ marks the types this repository already uses.
-
-| Purpose | Resource keys | Example use |
-|---|---|---|
-| **Orchestration and ETL** | `jobs` ✅, `pipelines`, `job_runs` | Scheduled jobs; Lakeflow pipelines (streaming tables, materialized views) |
-| **Unity Catalog** | `catalogs`, `schemas`, `volumes`, `external_locations` | Catalogs, schemas, file volumes, links to cloud storage |
-| **BI and analytics** | `dashboards` ✅, `alerts` ✅, `genie_spaces` ✅, `sql_warehouses` | AI/BI dashboards, SQL alerts, Genie spaces for questions in plain language |
-| **Data quality** | `quality_monitors` | Quality and drift monitoring on a table |
-| **Machine learning** | `experiments`, `models`, `registered_models`, `features` | MLflow experiments, models registered in Unity Catalog, features |
-| **Model serving and AI** | `model_serving_endpoints`, `model_services`, `model_provider_services`, `mcp_services` | Endpoints that serve a model or LLM; MCP services |
-| **Vector search (RAG)** | `vector_search_endpoints`, `vector_search_indexes` | Vector indexes for document-based AI apps |
-| **Apps** | `apps` | Databricks Apps (Streamlit, Dash, Flask, …) |
-| **OLTP database (Lakebase / Postgres)** | `postgres_projects`, `postgres_branches`, `postgres_databases`, `postgres_endpoints`, `postgres_roles`, `postgres_catalogs`, `postgres_synced_tables`, `postgres_snapshot_schedules`, `database_instances`, `database_catalogs`, `synced_database_tables` | Managed Postgres databases and Delta-to-Postgres table sync |
-| **Compute** | `clusters`, `cluster_policies`, `instance_pools` | Classic clusters and their policies |
-| **Security** | `secret_scopes`, `secrets` | Storage for passwords and API keys |
-
-**There is no `metric_views` type.** That is why the job's `publish_metric_views` task
-creates the metric views.
-
-### Other bundle features
-
-| Feature | Command or setting |
-|---|---|
-| Upload code to the workspace | `sync` ✅ |
-| Build a Python wheel or JAR and upload it | `artifacts` |
-| Run a job or pipeline | `bundle run` ✅ |
-| One definition for many environments | `targets` ✅ + `variables` ✅ |
-| Set access rights and the job identity | `permissions` ✅, `run_as` ✅ |
-| Turn something made in the UI into YAML | `bundle generate` ✅ (used by `capture-dashboard`) |
-| Link an existing resource to the bundle | `bundle deployment bind` |
-| Delete everything the bundle created | `bundle destroy` ✅ |
-
-### What works on Free Edition
-
-The list above is what bundles support. Free Edition allows less:
-
-| Status | Resource types | Reason |
-|---|---|---|
-| ❌ Not available | `clusters`, `instance_pools`, extra `sql_warehouses` | Serverless compute only, and exactly one SQL warehouse |
-| ⚠️ Needs admin rights | `catalogs`, `external_locations`, `cluster_policies` | Usually requires metastore or workspace admin privileges |
-| ⚠️ Limited by quota, test first | `model_serving_endpoints`, `vector_search_*`, `apps`, Lakebase / `postgres_*` | Free Edition has small fair-use limits |
-| ✅ Usable for next steps | `pipelines` (one active per type), `schemas`, `alerts`, `genie_spaces`, `quality_monitors`, `experiments`, `registered_models` | Within Free Edition limits |
-
-Both former ideas are now in use: `platform_ops` has SQL **`alerts`** on the ops tables,
-and `sales` has a **`genie_spaces`** resource (*Sales Assistant*) so users can ask the
-metric views questions in plain language.
-
-The full reference for every type is in the Databricks docs:
-<https://docs.databricks.com/dev-tools/bundles/resources.html>.
-
-## 9. What `bundle deploy` actually does
+## 8. What `bundle deploy` does
 
 When you run `bash scripts/bundle.sh sales dev deploy`:
 
-```text
-1. render      fill in the dashboard template          → .build/dashboards/*.json
-2. read        databricks.yml + resources/*.yml + resources/__init__.py, pick target "dev", fill in ${...}
-3. upload      sync.paths files                         → <root_path>/files/
-4. compare     what is in Git  vs  what was deployed last time (<root_path>/state/)
-5. apply       create / update / delete the job and dashboard to match
-6. save        write the new state                      → <root_path>/state/
-```
+![What bundle deploy does](diagrams/bundle-deploy-steps.svg)
+
+*The six steps of `bundle deploy`.*
 
 After a DEV deploy, the workspace looks like this:
 
@@ -435,7 +333,7 @@ The **state** is how the bundle remembers what it created. If you delete a dashb
 change would delete or recreate something, the deploy **stops and asks** instead of doing
 it silently.
 
-## 10. Commands you will use
+## 9. Commands you will use
 
 `scripts/bundle.sh <project> <dev|prod> <command>` wraps the Databricks CLI. GitHub
 Actions uses the same script, so local and CI behave the same.
@@ -459,7 +357,7 @@ bash scripts/bundle.sh sales dev run
 bash scripts/bundle.sh sales dev verify
 ```
 
-## 11. Safety features
+## 10. Safety features
 
 * **No passwords in the code.** Secrets live only in GitHub Secrets and a Databricks secret
   scope ([secrets.md](secrets.md)).
@@ -475,7 +373,7 @@ bash scripts/bundle.sh sales dev verify
 * **Portable.** All logic is in `scripts/`, so moving to GitLab only means rewriting the
   pipeline YAML.
 
-## 12. Glossary
+## 11. Glossary
 
 | Word | Meaning |
 |---|---|

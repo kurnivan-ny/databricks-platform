@@ -1,13 +1,23 @@
-# Sales KPI definitions
+# KPI definitions
 
-Business definitions agreed for the `sales` project. They are implemented **once**, in the
-Unity Catalog metric views under `projects/sales/src/metric_views/`. The dashboard and any
-SQL or Genie user get the same numbers from there. `projects/sales/src/sales/kpis.py`
-restates the formulas in Python. Unit tests pin them, and the job's quality checks compare
-the metric views against them on every run.
+For: anyone who needs the exact formula of a KPI. The [KPI catalog](kpi-catalog.md) lists every KPI with
+its owner, direction and target; this page explains the formulas and rules behind them. Every KPI is
+implemented **once**, in a Unity Catalog metric view (`projects/<project>/src/metric_views/`), so dashboards,
+SQL and Genie return the same numbers. Sales KPIs are also restated in Python
+(`projects/sales/src/sales/kpis.py`); unit tests pin them and the job's quality checks compare them with the
+metric views on every run. All data is synthetic.
 
-> All data is synthetic: the OLTP simulator writes it into Neon and the job ingests it. No
-> real or production data is used.
+| Section | Project |
+|---|---|
+| [Sales](#base-measures-gold-tables-additive) (base measures, comparable-store rule, prior year) | sales |
+| [Merchandising](#merchandising-kpis-metric-views-merchandising_) | merchandising |
+| [CRM](#crm-and-customer-service) | crm |
+| [Supply chain](#supply-chain-kpis-scm-project) | scm |
+| [Online and omnichannel](#online--omnichannel-kpis-sales-project-phase-8), [hours, baskets, payments, calendar](#hours-baskets-payments-voids-omnichannel-and-calendar-kpis-sales-project-phase-132) | sales |
+| [Loss prevention](#loss-prevention-and-availability-kpis-inventory-project-phase-8), [stock health](#stock-health-and-near-expiry-kpis-inventory-project-phase-133) | inventory |
+| [Store operations and HR](#store-operations-and-hr-kpis-store_ops-project) | store_ops |
+| [Finance](#finance-kpis-finance-project-phase-138) | finance |
+| [Forecast](#forecast-kpis-forecasting-project) | forecasting |
 
 ## Base measures (gold tables, additive)
 
@@ -159,11 +169,8 @@ Metric views `crm_member_metrics`, `crm_store_metrics`, `crm_campaign_metrics`,
 
 ## Changing a definition
 
-1. Change the measure in the metric view YAML.
-2. Change the matching function in `src/sales/kpis.py` and its unit test.
-3. Update this page.
-
-The quality checks fail the job if the metric view and the Python reference disagree.
+Steps: [runbook](runbook.md#change-tables-kpis-or-the-dashboard). For sales, also update `src/sales/kpis.py` and
+its unit test; the quality checks fail the job if the metric view and the Python reference disagree.
 
 ## Supply chain KPIs (scm project)
 

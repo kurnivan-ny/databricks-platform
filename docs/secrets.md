@@ -1,7 +1,7 @@
 # Secrets
 
-Every credential the platform uses, how to check it, rotate it, and what to do if one leaks.
-To **create** them the first time, follow the [setup guide](setup.md).
+For: whoever owns the platform credentials. Every credential, how to check it, how to rotate it and
+what to do if one leaks. To **create** them the first time, use the [setup guide](setup.md).
 
 ![Setup map](diagrams/setup-map.svg)
 
@@ -14,7 +14,7 @@ To **create** them the first time, follow the [setup guide](setup.md).
 | `DATABRICKS_HOST` | GitHub repository secret | CI (PROD validate), Deploy PROD, Token expiry check | nothing alone (the PROD workspace URL) |
 | `DATABRICKS_TOKEN` | GitHub environment `prod` (or repository secret) | Deploy PROD, Token expiry check | act in the PROD workspace as the token owner |
 | `NEON_DATABASE_URL` | GitHub environment `neon-prod` | OLTP simulator | read/write Neon database `sales` (`app_writer`) |
-| `host`, `database`, `user`, `password` | Databricks secret scope `neon-prod` (PROD workspace) and `neon-dev` (DEV workspace) | job task `ingest_neon` | **read only** the schemas `pos`, `inventory`, `finance` (`lakehouse_ro`) |
+| `host`, `database`, `user`, `password` | Databricks secret scope `neon-prod` (PROD workspace) and `neon-dev` (DEV workspace) | job task `ingest_neon` | **read only** every simulator schema (`lakehouse_ro`) |
 | profiles `free-edition` (PROD) and `dev` (DEV) | `~/.databrickscfg` on your laptop | `scripts/bundle.sh`, `databricks` CLI | act in that workspace as you |
 
 Why two Databricks tokens? DEV and PROD are different workspaces. Free Edition has no
@@ -44,10 +44,10 @@ token expires, and GitHub emails you. Run it any time from **Actions**.
 
 | Secret | When | Steps |
 |---|---|---|
-| Databricks CI token | before 90 days | 1. Generate a new token. 2. Replace `DATABRICKS_TOKEN` (repository secret = dev, environment `prod` = prod). 3. Run **Deploy DEV** (or approve a PROD run). 4. Revoke the old token. |
-| `lakehouse_ro` password | yearly or when exposed | 1. Neon SQL Editor: `ALTER ROLE lakehouse_ro WITH PASSWORD '<new>';` 2. `databricks secrets put-secret neon-prod password`. 3. Run a job, check `ops.ingestion_runs`. |
+| Databricks CI token | before 90 days | 1. Generate a new token in that workspace. 2. Replace the secret: `DEV_DATABRICKS_TOKEN` (repository secret) for DEV, `DATABRICKS_TOKEN` (environment `prod`) for PROD. 3. Run **Deploy DEV** (or approve a PROD run). 4. Revoke the old token. |
+| `lakehouse_ro` password | yearly or when exposed | 1. Neon SQL Editor: `ALTER ROLE lakehouse_ro WITH PASSWORD '<new>';` 2. `databricks secrets put-secret neon-prod password` in the PROD workspace, and `neon-dev` in the DEV workspace (`--profile dev`). 3. Run a job, check `ops.ingestion_runs`. |
 | `app_writer` password | yearly or when exposed | 1. Neon **Roles → app_writer → Reset password**. 2. Put the new connection string in `neon-prod` → `NEON_DATABASE_URL`. 3. Run **OLTP simulator** with `tick`. |
-| Neon host | new Neon branch or project | Update `neon-prod` → `host` and `NEON_DATABASE_URL`. |
+| Neon host | new Neon branch or project | Update `host` in `neon-prod` and `neon-dev`, and `NEON_DATABASE_URL`. |
 
 Do steps 1 and 2 of a password change together: in between, jobs fail with
 `password authentication failed`.

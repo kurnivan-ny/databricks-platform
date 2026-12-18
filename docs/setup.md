@@ -1,7 +1,7 @@
 # Setup guide
 
-Set up the platform from zero, in order. About one hour, all in web UIs plus a few
-commands. Every secret goes into one of the boxes below and **never into Git**.
+For: someone installing the platform from zero. It takes about one hour, in web UIs plus a few
+commands. Every secret goes into one of the boxes below and **never into Git**. Day-to-day work is in the [runbook](runbook.md).
 
 ![Setup map](diagrams/setup-map.svg)
 
