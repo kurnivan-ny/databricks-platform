@@ -98,11 +98,11 @@ checks that every `existing` KPI is in the views it lists and that its `_py` / `
 
 | KPI | Definition | Better | Target |
 |---|---|---|---|
-| **Sell-through %** `sell_through_pct` *(planned)* | Share of units available in the period that were sold | ↑ higher |  |
+| **Sell-through %** `sell_through_pct` | Units sold ÷ (opening stock + units received), from the stock ledger | ↑ higher |  |
 | **Promo net sales** `promo_net_sales` | Net sales of lines sold on promotion | – neutral |  |
 | **Promo share** `promo_share` | Share of net sales sold on promotion | – neutral |  |
 | **Promo uplift** `promo_uplift_pct` | Extra units sold during a promotion versus the baseline (28-day average before it; the weekly forecast replaces it in phase 9) | ↑ higher |  |
-| **Promo ROI** `promo_roi` 🔒 *(planned)* | Incremental gross margin per dollar of promotion cost | ↑ higher |  |
+| **Promo ROI** `promo_roi` 🔒 | Incremental margin ÷ promo cost (discount net of supplier funding) | ↑ higher | 1.0 = break-even (placeholder) |
 | **Markdowns** `markdown_amount` 🔒 | Value of seasonal price reductions (list price − shelf price) × units | ↓ lower |  |
 | **Markdown %** `markdown_pct` 🔒 | Markdowns as a share of gross sales at list price | ↓ lower |  |
 | **Price changes** `price_change_count` | Number of list-price changes | – neutral |  |
@@ -123,6 +123,38 @@ checks that every `existing` KPI is in the views it lists and that its `_py` / `
 | **Supplier funding** `promo_funding` 🔒 | Supplier share of the promotion discount | – neutral |  |
 | **Active SKU rate** `active_sku_rate` | Listed SKUs that sold in the month | ↑ higher |  |
 | **Range depth** `assortment_depth` | Average stock units per listed SKU | – neutral |  |
+| **Class A share of sales** `class_a_sales_share` | Net sales share of class A products (ABC: first 80 % of net sales) | – neutral |  |
+| **Class A products** `class_a_skus` | Products in ABC class A | – neutral |  |
+| **Own-brand share of sales** `own_brand_share` | Own-brand net sales ÷ net sales | – neutral |  |
+| **Own-brand gross margin %** `own_brand_margin_pct` 🔒 | Gross margin of own brands ÷ their net sales | – neutral |  |
+| **Own-brand share of margin** `own_brand_margin_share` 🔒 | Own-brand gross margin ÷ gross margin | – neutral |  |
+| **Consignment share of sales** `consignment_share` | Consignment net sales ÷ net sales | – neutral |  |
+| **Consignment share of margin** `consignment_margin_share` 🔒 | Consignment gross margin ÷ gross margin | – neutral |  |
+| **GMROI consignment / outright** `consignment_gmroi`, `outright_gmroi` 🔒 | Gross margin per dollar of average stock at cost, by purchase type (consignment is indicative) | ↑ higher |  |
+| **New-product success index** `new_product_index` | Net sales per product first sold in the last 90 days ÷ per established product | ↑ higher | 1.0 = on par (placeholder) |
+| **Price index** `price_index` | Our list price ÷ competitor price, average of weekly checks (100 % = same) | – neutral |  |
+| **Price index (sales-weighted)** `weighted_price_index` | The same weighted by the product's net sales that week | – neutral |  |
+| **KVI price index** `kvi_price_index` | Sales-weighted index of key-value items (ABC class A) | – neutral | 100 % (placeholder) |
+| **Checks where we are dearer** `dearer_share` | Share of competitor checks with our price above theirs | ↓ lower |  |
+| **Price elasticity (median)** `price_elasticity` | Change in units per day ÷ price change, 28 days after vs before, changes of 2 % or more (indicative) | – neutral |  |
+| **Markdown sell-through** `markdown_sell_through` | Units sold during a markdown ÷ chain stock at its start | ↑ higher |  |
+| **Margin after markdown** `markdown_margin_pct` 🔒 | Gross margin % of sales made during markdowns | ↑ higher |  |
+| **Promo incremental margin** `promo_inc_margin` 🔒 | Margin on units above the baseline on promotion days | ↑ higher |  |
+| **Promo cost** `promo_cost` 🔒 | Promo discounts − supplier funding | ↓ lower |  |
+| **Halo / cannibalisation** `promo_halo_index` | Non-promoted units in the category on promotion days vs usual − 1 (below 0 = cannibalisation) | – neutral |  |
+| **OTB budget** `otb_budget` 🔒 | Open-to-buy budget at cost per category and month | – neutral |  |
+| **Purchases committed** `otb_committed` 🔒 | Purchase orders placed at cost (consignment excluded) | – neutral |  |
+| **OTB remaining** `otb_remaining` 🔒 | Budget − committed | ↑ higher |  |
+| **Budget used** `otb_used_pct` 🔒 | Committed ÷ budget | – neutral | 100 % (placeholder) |
+| **Committed purchases received** `otb_received_pct` 🔒 | Received ÷ committed, at cost | ↑ higher |  |
+| **Vendor fill rate** `vendor_fill_rate` | Quantity received ÷ ordered on goods-received PO lines | ↑ higher |  |
+| **Vendor on-time delivery** `vendor_on_time_pct` | PO lines received by the promised date | ↑ higher |  |
+| **Vendor on time and in full** `vendor_otif_pct` | Lines on time and in full | ↑ higher |  |
+| **Supplier income** `vendor_income` 🔒 | Listing fees, display fees and volume rebates invoiced (never rafaksi) | ↑ higher |  |
+| **Back margin** `vendor_back_margin` 🔒 | Supplier income + settled rafaksi | ↑ higher |  |
+| **Back margin %** `vendor_back_margin_pct` 🔒 | Back margin ÷ net sales | ↑ higher |  |
+| **Margin % incl. back margin** `vendor_total_margin_pct` 🔒 | (Gross margin + back margin) ÷ net sales | ↑ higher |  |
+| **Vendor rafaksi recovery** `vendor_rafaksi_recovery` 🔒 | Rafaksi settled ÷ entitlement due, per supplier | ↑ higher |  |
 
 ### CRM & customer service
 

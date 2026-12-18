@@ -1,0 +1,87 @@
+# Unity Catalog metric view: competitor price index per week, product and competitor, with last
+# year. Published as <catalog>.<semantic_schema>.merchandising_competitor_metrics.
+# Price list level (no store, so no region filter). Price index = our list price / the competitor's
+# price: above 100 % we are dearer, below 100 % cheaper. The weighted index weights each check by
+# the product's net sales in the week; the KVI index only counts key-value items (ABC class A).
+version: 1.1
+comment: >-
+  Price position against three competitors: average price index, sales-weighted index, the index
+  of key-value items (class A products) and the share of checks where we are dearer.
+source: ${catalog}.${gold_schema}.fct_merchandising_competitor_week
+joins:
+  - name: product
+    source: ${catalog}.${gold_schema}.dim_product
+    "on": source.product_id = product.product_id AND product.is_current
+
+dimensions:
+  - name: price_week
+    expr: price_week
+    display_name: Week
+  - name: month
+    expr: month
+    display_name: Month
+  - name: category
+    expr: product.category
+    display_name: Category
+  - name: product_name
+    expr: product.product_name
+    display_name: Product
+  - name: competitor
+    expr: competitor
+    display_name: Competitor
+  - name: item_type
+    expr: CASE WHEN is_kvi THEN 'Key-value item' ELSE 'Other item' END
+    display_name: Item type
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: price_checks
+    expr: COUNT(1) FILTER (WHERE price_ratio IS NOT NULL)
+    compare: py
+    py_expr: COUNT(1) FILTER (WHERE price_ratio_py IS NOT NULL)
+    display_name: Price checks
+  - name: price_index
+    expr: AVG(price_ratio)
+    compare: yoy_pts
+    display_name: Price index
+    comment: Average of our list price / competitor price over the checks (100 % = same price).
+  - name: weighted_ratio_sum
+    expr: COALESCE(SUM(weighted_ratio) FILTER (WHERE price_ratio IS NOT NULL), 0)
+    compare: py
+    py_expr: COALESCE(SUM(weighted_ratio_py) FILTER (WHERE price_ratio_py IS NOT NULL), 0)
+    display_name: Weighted price ratio (sum)
+  - name: weight_sum
+    expr: COALESCE(SUM(weight_sales) FILTER (WHERE price_ratio IS NOT NULL), 0)
+    compare: py
+    py_expr: COALESCE(SUM(weight_sales_py) FILTER (WHERE price_ratio_py IS NOT NULL), 0)
+    display_name: Sales weight (sum)
+  - name: weighted_price_index
+    expr: MEASURE(weighted_ratio_sum) / NULLIF(MEASURE(weight_sum), 0)
+    compare: yoy_pts
+    display_name: Sales-weighted price index
+  - name: kvi_weighted_ratio_sum
+    expr: COALESCE(SUM(weighted_ratio) FILTER (WHERE price_ratio IS NOT NULL AND is_kvi), 0)
+    compare: py
+    py_expr: COALESCE(SUM(weighted_ratio_py) FILTER (WHERE price_ratio_py IS NOT NULL AND is_kvi), 0)
+    display_name: KVI weighted price ratio (sum)
+  - name: kvi_weight_sum
+    expr: COALESCE(SUM(weight_sales) FILTER (WHERE price_ratio IS NOT NULL AND is_kvi), 0)
+    compare: py
+    py_expr: COALESCE(SUM(weight_sales_py) FILTER (WHERE price_ratio_py IS NOT NULL AND is_kvi), 0)
+    display_name: KVI sales weight (sum)
+  - name: kvi_price_index
+    expr: MEASURE(kvi_weighted_ratio_sum) / NULLIF(MEASURE(kvi_weight_sum), 0)
+    compare: yoy_pts
+    display_name: KVI price index
+    comment: Sales-weighted price index of key-value items (ABC class A of the month).
+  - name: dearer_checks
+    expr: COUNT(1) FILTER (WHERE price_ratio > 1)
+    compare: py
+    py_expr: COUNT(1) FILTER (WHERE price_ratio_py > 1)
+    display_name: Checks where we are dearer
+  - name: dearer_share
+    expr: MEASURE(dearer_checks) / NULLIF(MEASURE(price_checks), 0)
+    compare: yoy_pts
+    display_name: Share of checks where we are dearer

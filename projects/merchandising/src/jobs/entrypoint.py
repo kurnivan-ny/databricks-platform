@@ -6,8 +6,9 @@ Shared commands (ingest, build-tables, data-quality, publish-metric-views) live 
 ``platform_common.job_entrypoint``. This file only finds the code and adds the commands
 that belong to merchandising:
 
-  quality-checks        fail on empty facts; reconcile with sales gold (gross, net, cogs, promo)
-                        and with the silver rafaksi claims
+  quality-checks        fail on empty facts; reconcile with sales gold (gross, net, cogs, promo),
+                        with the silver rafaksi claims, and (phase 13.4) the product, vendor, OTB
+                        and competitor facts with their sources
 
 The same file runs locally (repo checkout) and in a serverless job, where the bundle
 syncs ``projects/merchandising`` and ``shared/python`` under ``${workspace.file_path}``.
@@ -63,6 +64,14 @@ def merchandising_checks(catalog: str, silver: str, gold: str) -> list:
     rafaksi_month = qualified_name(catalog, gold, "fct_merchandising_rafaksi_month")
     claim_fact = qualified_name(catalog, gold, "fct_merchandising_supplier_claim")
     claims = qualified_name(catalog, silver, "merchandising_supplier_claims")
+    product_month = qualified_name(catalog, gold, "fct_merchandising_product_month")
+    category_month = qualified_name(catalog, gold, "fct_merchandising_category_month")
+    competitor_week = qualified_name(catalog, gold, "fct_merchandising_competitor_week")
+    vendor_month = qualified_name(catalog, gold, "fct_merchandising_vendor_month")
+    competitor_prices = qualified_name(catalog, silver, "merchandising_competitor_prices")
+    otb_plan = qualified_name(catalog, silver, "merchandising_otb_plan")
+    income = qualified_name(catalog, silver, "merchandising_supplier_income")
+    inbound = qualified_name(catalog, gold, "fct_scm_inbound_day")
     return [
         Check("sales_day_not_empty", f"SELECT COUNT(*) FROM {sales_day}", expect_positive()),
         Check("promo_days_not_empty", f"SELECT COUNT(*) FROM {promo_day}", expect_positive()),
@@ -148,6 +157,74 @@ def merchandising_checks(catalog: str, silver: str, gold: str) -> list:
             f" - (SELECT SUM(promo_discounts) FROM {sales_fact}))",
             expect_at_most(0.01),
             "promotion discounts here = promo_discounts in fct_sales_product_day (all channels)",
+        ),
+        Check(
+            "product_months_not_empty", f"SELECT COUNT(*) FROM {product_month}", expect_positive()
+        ),
+        Check("vendor_months_not_empty", f"SELECT COUNT(*) FROM {vendor_month}", expect_positive()),
+        Check(
+            "category_months_not_empty", f"SELECT COUNT(*) FROM {category_month}", expect_positive()
+        ),
+        Check(
+            "competitor_weeks_not_empty",
+            f"SELECT COUNT(*) FROM {competitor_week}",
+            expect_positive(),
+        ),
+        Check(
+            "product_month_equals_sales_day",
+            # the product-month fact is a roll-up of the sales-day fact: units, net sales, cogs
+            f"SELECT ABS((SELECT SUM(units_sold) FROM {product_month})"
+            f" - (SELECT SUM(units_sold) FROM {sales_day}))"
+            f" + ABS((SELECT SUM(net_sales) FROM {product_month})"
+            f" - (SELECT SUM(net_sales) FROM {sales_day}))"
+            f" + ABS((SELECT SUM(cogs) FROM {product_month})"
+            f" - (SELECT SUM(cogs) FROM {sales_day}))",
+            expect_at_most(0.01),
+            "units, net sales and cogs per product and month = the sales-day fact",
+        ),
+        Check(
+            "vendor_sales_equal_product_month",
+            f"SELECT ABS((SELECT SUM(net_sales) FROM {vendor_month})"
+            f" - (SELECT SUM(net_sales) FROM {product_month} WHERE supplier_id IS NOT NULL))"
+            f" + ABS((SELECT SUM(cogs) FROM {vendor_month})"
+            f" - (SELECT SUM(cogs) FROM {product_month} WHERE supplier_id IS NOT NULL))",
+            expect_at_most(0.01),
+            "vendor sales and cogs = the product-month fact (products with a supplier)",
+        ),
+        Check(
+            "vendor_delivery_equals_scm_gold",
+            f"SELECT ABS((SELECT SUM(received_qty) FROM {vendor_month})"
+            f" - (SELECT SUM(received_qty) FROM {inbound}))"
+            f" + ABS((SELECT SUM(closed_lines) FROM {vendor_month})"
+            f" - (SELECT SUM(closed_lines) FROM {inbound}))",
+            expect_at_most(0.01),
+            "received quantity and closed PO lines per vendor = fct_scm_inbound_day",
+        ),
+        Check(
+            "vendor_back_margin_equals_income_plus_rafaksi",
+            # no double counting: back margin = supplier income (silver, never rafaksi) + the
+            # settled rafaksi of the rafaksi fact, each read once
+            f"SELECT ABS((SELECT SUM(back_margin_amount) FROM {vendor_month})"
+            f" - (SELECT SUM(amount) FROM {income})"
+            f" - (SELECT SUM(settled_amount) FROM {rafaksi_month}))"
+            f" + ABS((SELECT SUM(income_amount) FROM {vendor_month})"
+            f" - (SELECT SUM(amount) FROM {income}))",
+            expect_at_most(0.01),
+            "back margin = silver supplier income + settled rafaksi (rafaksi fact)",
+        ),
+        Check(
+            "otb_budget_equals_plan",
+            f"SELECT ABS((SELECT SUM(otb_budget_cost) FROM {category_month})"
+            f" - (SELECT SUM(otb_budget_cost) FROM {otb_plan}))",
+            expect_at_most(0.01),
+            "open-to-buy budget per category and month = the silver plan",
+        ),
+        Check(
+            "competitor_rows_equal_silver",
+            f"SELECT (SELECT COUNT(*) FROM {competitor_week})"
+            f" - (SELECT COUNT(*) FROM {competitor_prices})",
+            expect_zero(),
+            "one row per silver price check",
         ),
     ]
 

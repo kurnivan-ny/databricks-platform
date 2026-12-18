@@ -9,6 +9,8 @@
 #                                           net sales, cogs and the promoted part (promo_*)
 #   gold.fct_inventory_stock_day            closing stock and stock value per store, product, day
 #   gold.dim_brand                          brand -> supplier (rafaksi is settled per supplier)
+#   gold.fct_scm_inbound_day                supplier purchase-order lines per PO day (phase 13.4: OTB commitments,
+#                                           vendor fill rate and on-time delivery)
 # The job runs after core, sales_daily (06:00) and inventory_daily (06:30), at 06:50 UTC.
 
 settings:
@@ -99,6 +101,52 @@ tables:
       claimed_not_negative: claimed_amount >= 0
       period_in_order: period_end >= period_start
 
+  - name: merchandising_competitor_prices
+    layer: silver
+    comment: One row per weekly competitor price check (Monday, product, competitor).
+    sql: silver/merchandising_competitor_prices.sql
+    write: merge
+    keys: [price_week, product_id, competitor]
+    expect_or_drop:
+      key_present: price_week IS NOT NULL AND product_id IS NOT NULL AND competitor IS NOT NULL
+      known_competitor: competitor IN ('Competitor A', 'Competitor B', 'Competitor C')
+      positive_price: competitor_price > 0
+
+  - name: merchandising_otb_plan
+    layer: silver
+    comment: Open-to-buy budget at cost per category and month (the plan).
+    sql: silver/merchandising_otb_plan.sql
+    write: merge
+    keys: [category, plan_month]
+    expect_or_drop:
+      key_present: category IS NOT NULL AND plan_month IS NOT NULL
+      budget_not_negative: otb_budget_cost >= 0
+
+  - name: merchandising_supplier_terms
+    layer: silver
+    comment: Agreed back-margin rates per supplier and year (listing fee per SKU, display fee per promotion, quarterly rebate threshold and rebate percent).
+    sql: silver/merchandising_supplier_terms.sql
+    write: merge
+    keys: [supplier_id, year]
+    expect_or_drop:
+      key_present: supplier_id IS NOT NULL AND year IS NOT NULL
+      rates_not_negative: listing_fee_per_sku >= 0 AND display_fee_per_promo >= 0 AND rebate_threshold >= 0
+      rebate_in_range: rebate_pct BETWEEN 0 AND 100
+
+  - name: merchandising_supplier_income
+    layer: silver
+    comment: One row per supplier back-margin invoice in its latest state (LISTING_FEE, DISPLAY_FEE or VOLUME_REBATE; INVOICED, then SETTLED). Never rafaksi.
+    sql: silver/merchandising_supplier_income.sql
+    write: merge
+    keys: [income_id]
+    expect_or_drop:
+      income_id_present: income_id IS NOT NULL
+      known_income_type: income_type IN ('LISTING_FEE', 'DISPLAY_FEE', 'VOLUME_REBATE')
+      known_status: status IN ('INVOICED', 'SETTLED')
+      known_settlement_method: settlement_method IS NULL OR settlement_method IN ('INVOICE_DEDUCTION', 'CREDIT_NOTE')
+      amount_not_negative: amount >= 0
+      period_in_order: period_end >= period_start
+
   # ------------------------------------------------------------------ gold (measures)
   # Additive measures only; KPI ratios live in the metric views (src/metric_views).
   # Stock (closing_stock, stock_value) is a level: the metric view averages it over days.
@@ -141,22 +189,27 @@ tables:
 
   - name: fct_merchandising_promo_product_day
     layer: gold
-    comment: Promotion performance per store, product and promotion day - units and promo sales from gold.fct_sales_product_day attributed to the promotion calendar, units sold against a baseline (the average units per day of the product in the store over the 28 days before the promotion). forecast_baseline_units is reserved for the weekly forecast of phase 9.
+    comment: Promotion performance per store, product and promotion day - units and promo sales from gold.fct_sales_product_day attributed to the promotion calendar, units sold against a baseline (the average units per day of the product in the store over the 28 days before the promotion). forecast_baseline_units is reserved for the weekly forecast of phase 9. incremental_margin and baselined_promo_cost give the promo ROI (units above the baseline times the daily margin per unit, against the discount net of supplier funding).
     sql: gold/fct_merchandising_promo_product_day.sql
     write: replace
     column_tags:
       region: {row_scope: region}
       promo_funding: {sensitivity: confidential}
       funding_pct: {sensitivity: confidential}
+      cogs: {sensitivity: confidential}
+      incremental_margin: {sensitivity: confidential}
+      baselined_promo_cost: {sensitivity: confidential}
     expect_or_fail:
       promo_within_total: promo_units <= units_sold
       baseline_not_negative: baseline_units IS NULL OR baseline_units >= 0
 
   - name: fct_merchandising_price_change
     layer: gold
-    comment: One row per shelf price change of a product (list price changes, markdown starts and ends), with the previous price, change percent and markdown depth. Price list level, so no store or region.
+    comment: One row per shelf price change of a product (list price changes, markdown starts and ends), with the previous price, change percent and markdown depth, the price elasticity (units per day 28 days after against 28 days before, chain-wide, for changes of 2 percent or more) and, for markdown starts, the sales in the markdown window against the stock at its start (markdown sell-through and margin). Price list level, so no store or region.
     sql: gold/fct_merchandising_price_change.sql
     write: replace
+    column_tags:
+      markdown_cogs: {sensitivity: confidential}
     expect_or_fail:
       product_present: product_id IS NOT NULL
 
@@ -256,3 +309,97 @@ tables:
       short_paid_amount: {sensitivity: confidential}
     expect_or_fail:
       claim_present: claim_id IS NOT NULL
+
+  # ------------------------------------------------------------------ phase 13.4 (chain-level facts)
+  - name: fct_merchandising_product_month
+    layer: gold
+    comment: Merchandising view per product and month (chain-wide, store channel) - sales and margin from fct_merchandising_sales_day, the stock ledger for sell-through (opening and received units against units sold), ABC class (Pareto 80/15/5 of net sales over three months), new-product flag (first sale within 90 days), own brand, supplier and purchase type - with last year (_py, same product and month). Chain level, so no store and no region. Margin, markdown and stock value are confidential.
+    sql: gold/fct_merchandising_product_month.sql
+    write: replace
+    prior_year:
+      keys: [product_id]
+      date: month
+      offset: 12 months
+      columns: [units_sold, net_sales, cogs, markdown_amount, list_gross_sales, ledger_units_sold, received_units, opening_units, stock_value_avg]
+    column_tags:
+      cogs: {sensitivity: confidential}
+      cogs_py: {sensitivity: confidential}
+      markdown_amount: {sensitivity: confidential}
+      markdown_amount_py: {sensitivity: confidential}
+      stock_value_avg: {sensitivity: confidential}
+      stock_value_avg_py: {sensitivity: confidential}
+    expect_or_fail:
+      abc_class_known: abc_class IN ('A', 'B', 'C')
+      units_not_negative: received_units >= 0 AND opening_units >= 0
+
+  - name: fct_merchandising_category_month
+    layer: gold
+    comment: Open-to-buy and promotion halo per category and month - budget, purchase orders placed (committed) and received at cost (consignment excluded), units of non-promoted products on promotion days against their usual level (halo or cannibalisation) - with last year (_py). Chain level. Budget and purchase values are confidential.
+    sql: gold/fct_merchandising_category_month.sql
+    write: replace
+    prior_year:
+      keys: [category]
+      date: month
+      offset: 12 months
+      columns: [otb_budget_cost, committed_cost, received_cost, other_units_promo, other_units_baseline]
+    column_tags:
+      otb_budget_cost: {sensitivity: confidential}
+      otb_budget_cost_py: {sensitivity: confidential}
+      committed_cost: {sensitivity: confidential}
+      committed_cost_py: {sensitivity: confidential}
+      received_cost: {sensitivity: confidential}
+      received_cost_py: {sensitivity: confidential}
+    expect_or_fail:
+      category_present: category IS NOT NULL
+      amounts_not_negative: otb_budget_cost >= 0 AND committed_cost >= 0 AND received_cost >= 0
+
+  - name: fct_merchandising_competitor_week
+    layer: gold
+    comment: Competitor price checks per Monday, product and competitor - our list price in force, the competitor price, the price ratio (above 1 = we are dearer), the net sales of the product in that week as weight and the key-value-item flag (ABC class A) - with last year (_py, the Monday 364 days earlier). Price list level, so no store and no region.
+    sql: gold/fct_merchandising_competitor_week.sql
+    write: replace
+    prior_year:
+      keys: [product_id, competitor]
+      date: price_week
+      offset: 364 days
+      columns: [own_price, competitor_price, price_ratio, weight_sales, weighted_ratio]
+    expect_or_fail:
+      competitor_price_positive: competitor_price > 0
+
+  - name: fct_merchandising_vendor_month
+    layer: gold
+    comment: Vendor scorecard per supplier and month - sales and margin of its brands, delivery (lines on time, in full, fill rate) from the supply chain gold, rafaksi entitlement, claimed and settled from fct_merchandising_rafaksi_month, supplier income (listing fees, display fees, volume rebates; never rafaksi) and total back margin = income + settled rafaksi, with the agreed rebate terms - with last year (_py). Chain level. Costs, margins, income and rafaksi amounts are confidential.
+    sql: gold/fct_merchandising_vendor_month.sql
+    write: replace
+    prior_year:
+      keys: [supplier_id]
+      date: month
+      offset: 12 months
+      columns: [units_sold, net_sales, cogs, stock_value_avg, closed_lines, on_time_lines, in_full_lines, otif_lines, po_qty_closed, received_qty, due_entitlement_amount, claimed_amount, settled_amount, listing_fee_amount, display_fee_amount, volume_rebate_amount, income_amount, income_settled_amount, back_margin_amount]
+    column_tags:
+      cogs: {sensitivity: confidential}
+      cogs_py: {sensitivity: confidential}
+      stock_value_avg: {sensitivity: confidential}
+      stock_value_avg_py: {sensitivity: confidential}
+      due_entitlement_amount: {sensitivity: confidential}
+      due_entitlement_amount_py: {sensitivity: confidential}
+      claimed_amount: {sensitivity: confidential}
+      claimed_amount_py: {sensitivity: confidential}
+      settled_amount: {sensitivity: confidential}
+      settled_amount_py: {sensitivity: confidential}
+      listing_fee_amount: {sensitivity: confidential}
+      listing_fee_amount_py: {sensitivity: confidential}
+      display_fee_amount: {sensitivity: confidential}
+      display_fee_amount_py: {sensitivity: confidential}
+      volume_rebate_amount: {sensitivity: confidential}
+      volume_rebate_amount_py: {sensitivity: confidential}
+      income_amount: {sensitivity: confidential}
+      income_amount_py: {sensitivity: confidential}
+      income_settled_amount: {sensitivity: confidential}
+      income_settled_amount_py: {sensitivity: confidential}
+      back_margin_amount: {sensitivity: confidential}
+      back_margin_amount_py: {sensitivity: confidential}
+      rebate_threshold: {sensitivity: confidential}
+    expect_or_fail:
+      supplier_present: supplier_id IS NOT NULL
+      back_margin_adds_up: abs(back_margin_amount - (income_amount + settled_amount)) < 0.005

@@ -1,0 +1,195 @@
+# Unity Catalog metric view: products per month, chain-wide (store channel): sell-through, ABC
+# class, own brand, consignment against outright and new-product success, with last year.
+# Published as <catalog>.<semantic_schema>.merchandising_product_metrics.
+# The fact is chain level (no store, so no region filter). Net sales, cogs and gross margin are the
+# sales project's definitions (via fct_merchandising_sales_day). Cogs, margin and stock value are
+# confidential (masked by ABAC unless the user may see costs); sell-through and counts stay visible.
+# Sell-through = units sold / (opening stock + units received) from the stock ledger; over several
+# months it is the ratio of the sums, so stock carried from one month to the next is available in
+# each month. ABC class is set per month on net sales of the month and the two before (A = first 80 %
+# of the chain's net sales, B = to 95 %, C = the rest): filter or group by abc_class.
+version: 1.1
+comment: >-
+  Product KPIs per month: sell-through %, ABC (Pareto) class mix, own-brand share of sales and
+  margin, consignment against outright sales, margin and GMROI, and new-product success against
+  established products. Cogs, margin and stock value are confidential.
+source: ${catalog}.${gold_schema}.fct_merchandising_product_month
+joins:
+  - name: product
+    source: ${catalog}.${gold_schema}.dim_product
+    "on": source.product_id = product.product_id AND product.is_current
+  - name: supplier
+    source: ${catalog}.${gold_schema}.dim_supplier
+    "on": source.supplier_id = supplier.supplier_id
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+  - name: category
+    expr: product.category
+    display_name: Category
+  - name: subcategory
+    expr: product.subcategory
+    display_name: Subcategory
+  - name: product_name
+    expr: product.product_name
+    display_name: Product
+  - name: supplier_name
+    expr: supplier.supplier_name
+    display_name: Supplier
+  - name: abc_class
+    expr: abc_class
+    display_name: ABC class
+  - name: brand_type
+    expr: CASE WHEN is_own_brand THEN 'Own brand' ELSE 'Other brands' END
+    display_name: Brand type
+  - name: purchase_model
+    expr: CASE purchase_type WHEN 'CONSIGNMENT' THEN 'Consignment' ELSE 'Outright' END
+    display_name: Purchase type
+  - name: product_age
+    expr: CASE WHEN is_new_product THEN 'New (90 days)' ELSE 'Established' END
+    display_name: Product age
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: product_units_sold
+    expr: SUM(units_sold)
+    compare: yoy
+    display_name: Units sold
+  - name: product_net_sales
+    expr: SUM(net_sales)
+    compare: yoy
+    display_name: Net sales
+  - name: product_cogs
+    expr: SUM(cogs)
+    compare: yoy
+    display_name: Cost of goods sold
+  - name: product_gross_margin
+    expr: MEASURE(product_net_sales) - MEASURE(product_cogs)
+    compare: yoy
+    display_name: Gross margin
+  - name: product_gross_margin_pct
+    expr: MEASURE(product_gross_margin) / NULLIF(MEASURE(product_net_sales), 0)
+    compare: yoy_pts
+    display_name: Gross margin %
+  - name: ledger_units_sold
+    expr: SUM(ledger_units_sold)
+    compare: yoy
+    display_name: Units sold (stock ledger)
+  - name: received_units
+    expr: SUM(received_units)
+    compare: yoy
+    display_name: Units received
+    comment: Receipts and opening stock of the stock ledger.
+  - name: opening_units
+    expr: SUM(opening_units)
+    compare: yoy
+    display_name: Opening stock units
+    comment: Closing stock of the previous month, summed over the months.
+  - name: available_units
+    expr: MEASURE(opening_units) + MEASURE(received_units)
+    compare: yoy
+    display_name: Units available
+  - name: sell_through_pct
+    expr: MEASURE(ledger_units_sold) / NULLIF(MEASURE(available_units), 0)
+    compare: yoy_pts
+    display_name: Sell-through %
+    comment: Units sold / (opening stock + units received).
+  - name: active_skus
+    expr: COUNT(DISTINCT product_id) FILTER (WHERE net_sales > 0)
+    compare: py
+    py_expr: COUNT(DISTINCT product_id) FILTER (WHERE net_sales_py > 0)
+    display_name: Products sold
+  - name: sales_per_sku
+    expr: MEASURE(product_net_sales) / NULLIF(MEASURE(active_skus), 0)
+    compare: yoy
+    display_name: Net sales per product
+  - name: class_a_skus
+    expr: COUNT(DISTINCT product_id) FILTER (WHERE abc_class = 'A')
+    display_name: Class A products
+  - name: class_a_net_sales
+    expr: COALESCE(SUM(net_sales) FILTER (WHERE abc_class = 'A'), 0)
+    display_name: Class A net sales
+  - name: class_a_sales_share
+    expr: MEASURE(class_a_net_sales) / NULLIF(MEASURE(product_net_sales), 0)
+    display_name: Class A share of net sales
+  - name: own_brand_net_sales
+    expr: COALESCE(SUM(net_sales) FILTER (WHERE is_own_brand), 0)
+    compare: yoy
+    py_expr: COALESCE(SUM(net_sales_py) FILTER (WHERE is_own_brand), 0)
+    display_name: Own-brand net sales
+  - name: own_brand_share
+    expr: MEASURE(own_brand_net_sales) / NULLIF(MEASURE(product_net_sales), 0)
+    compare: yoy_pts
+    display_name: Own-brand share of sales
+  - name: own_brand_gross_margin
+    expr: COALESCE(SUM(net_sales - cogs) FILTER (WHERE is_own_brand), 0)
+    compare: yoy
+    py_expr: COALESCE(SUM(net_sales_py - cogs_py) FILTER (WHERE is_own_brand), 0)
+    display_name: Own-brand gross margin
+  - name: own_brand_margin_pct
+    expr: MEASURE(own_brand_gross_margin) / NULLIF(MEASURE(own_brand_net_sales), 0)
+    compare: yoy_pts
+    display_name: Own-brand gross margin %
+  - name: own_brand_margin_share
+    expr: MEASURE(own_brand_gross_margin) / NULLIF(MEASURE(product_gross_margin), 0)
+    compare: yoy_pts
+    display_name: Own-brand share of margin
+  - name: consignment_net_sales
+    expr: COALESCE(SUM(net_sales) FILTER (WHERE purchase_type = 'CONSIGNMENT'), 0)
+    compare: yoy
+    py_expr: COALESCE(SUM(net_sales_py) FILTER (WHERE purchase_type = 'CONSIGNMENT'), 0)
+    display_name: Consignment net sales
+  - name: consignment_share
+    expr: MEASURE(consignment_net_sales) / NULLIF(MEASURE(product_net_sales), 0)
+    compare: yoy_pts
+    display_name: Consignment share of sales
+  - name: consignment_gross_margin
+    expr: COALESCE(SUM(net_sales - cogs) FILTER (WHERE purchase_type = 'CONSIGNMENT'), 0)
+    compare: yoy
+    py_expr: COALESCE(SUM(net_sales_py - cogs_py) FILTER (WHERE purchase_type = 'CONSIGNMENT'), 0)
+    display_name: Consignment gross margin
+  - name: consignment_margin_share
+    expr: MEASURE(consignment_gross_margin) / NULLIF(MEASURE(product_gross_margin), 0)
+    compare: yoy_pts
+    display_name: Consignment share of margin
+  - name: product_months
+    expr: COUNT(DISTINCT month)
+    compare: py
+    py_expr: COUNT(DISTINCT month) FILTER (WHERE stock_value_avg_py IS NOT NULL)
+    display_name: Months
+  - name: product_avg_stock_value
+    expr: SUM(stock_value_avg) / NULLIF(MEASURE(product_months), 0)
+    compare: yoy
+    py_expr: SUM(stock_value_avg_py) / NULLIF(MEASURE(product_months_py), 0)
+    display_name: Average stock value (cost)
+  - name: product_gmroi
+    expr: MEASURE(product_gross_margin) / NULLIF(MEASURE(product_avg_stock_value), 0)
+    compare: yoy
+    display_name: GMROI
+    comment: Gross margin / average stock value at cost, for the selected months (not annualised). Split by purchase type with the dimension; consignment stock is owned by the supplier, so its GMROI is indicative.
+  - name: consignment_gmroi
+    expr: COALESCE(SUM(net_sales - cogs) FILTER (WHERE purchase_type = 'CONSIGNMENT'), 0) / NULLIF(SUM(stock_value_avg) FILTER (WHERE purchase_type = 'CONSIGNMENT') / NULLIF(MEASURE(product_months), 0), 0)
+    display_name: GMROI consignment
+  - name: outright_gmroi
+    expr: COALESCE(SUM(net_sales - cogs) FILTER (WHERE purchase_type <> 'CONSIGNMENT'), 0) / NULLIF(SUM(stock_value_avg) FILTER (WHERE purchase_type <> 'CONSIGNMENT') / NULLIF(MEASURE(product_months), 0), 0)
+    display_name: GMROI outright
+  - name: new_skus_selling
+    expr: COUNT(DISTINCT product_id) FILTER (WHERE is_new_product AND net_sales > 0)
+    display_name: New products selling
+  - name: new_product_net_sales
+    expr: COALESCE(SUM(net_sales) FILTER (WHERE is_new_product), 0)
+    display_name: New-product net sales
+  - name: new_sales_per_sku
+    expr: MEASURE(new_product_net_sales) / NULLIF(MEASURE(new_skus_selling), 0)
+    display_name: Net sales per new product
+  - name: established_sales_per_sku
+    expr: (MEASURE(product_net_sales) - MEASURE(new_product_net_sales)) / NULLIF(MEASURE(active_skus) - MEASURE(new_skus_selling), 0)
+    display_name: Net sales per established product
+  - name: new_product_index
+    expr: MEASURE(new_sales_per_sku) / NULLIF(MEASURE(established_sales_per_sku), 0)
+    display_name: New-product success index
+    comment: Net sales per new product (first sale in the last 90 days) / net sales per established product in the same selection. 1.0 = on par.

@@ -89,6 +89,16 @@ REQUIRED_TAGS = {
         "cash_abs_difference%",
         "cash_short_amount%",
         "cash_over_amount%",
+        # back margin and open-to-buy (merchandising): supplier income, agreed rebate threshold,
+        # budgets (committed / received cost and incremental margin are caught by %cost% / %margin%)
+        "income_amount%",
+        "income_settled_amount%",
+        "listing_fee_amount%",
+        "display_fee_amount%",
+        "volume_rebate_amount%",
+        "rebate_threshold%",
+        "otb_budget%",
+        "markdown_cogs%",
     ),
     ROW_SCOPE_TAG: ("region",),
 }

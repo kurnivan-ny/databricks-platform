@@ -10,7 +10,7 @@ How to read the business dashboards, and how to change them. Five minutes.
 | **Inventory** (`inventory`) | Do we have the right stock, or too much or too little? | Stock · Products & replenishment · Loss prevention & availability · Scrap · Stock health · Near expiry · About |
 | **Finance** (`finance`) | Do stores make money, and are we on budget? | Profit & loss · Costs · Company P&L · Four-wall & EBITDA · Budget variance · Working capital · About |
 | **Supply Chain** (`scm`) | Do suppliers deliver, and do stores and online customers get goods on time? | Overview · Inbound · Outbound & transport · DC stock & productivity · About |
-| **Merchandising & Pricing** (`merchandising`) | Do promotions, prices and range earn their keep? | Promotions · Pricing & range · About |
+| **Merchandising & Pricing** (`merchandising`) | Do promotions, prices and range earn their keep? | Promotions · Pricing & range · Rafaksi · Assortment & ABC · Price & competition · Promo ROI · Vendors & back margin · Open-to-buy · About |
 | **Store Operations** (`store_ops`) | Are stores staffed right, and do people show up? | Labour & staffing · Attendance & schedule · People · About |
 | **Customer & Loyalty** (`crm`) | Who are our members, what share of sales do they make, how do campaigns and customer service perform? | Overview · Members & loyalty · Campaigns · Customer service · About |
 | **Demand Forecast** (`forecasting`) | How many units will stores sell in the next weeks, and how good was the forecast? | Overview · Next weeks · About |

@@ -18,6 +18,10 @@ VIEWS = (
     "merchandising_rafaksi_metrics",
     "merchandising_rafaksi_item_metrics",
     "merchandising_claim_metrics",
+    "merchandising_product_metrics",
+    "merchandising_category_metrics",
+    "merchandising_competitor_metrics",
+    "merchandising_vendor_metrics",
 )
 
 
@@ -41,7 +45,7 @@ def entrypoint(project_dir):
     return module
 
 
-def test_seven_metric_views_are_published(project_dir):
+def test_eleven_metric_views_are_published(project_dir):
     assert set(metric_views(project_dir)) == set(VIEWS)
     assert (project_dir / "src" / "metric_views" / "merchandising_data_coverage.sql").is_file()
 
@@ -67,6 +71,14 @@ def test_dashboard_fields_exist_in_the_metric_views(project_dir):
         "mer_rafaksi_trend",
         "mer_claim",
         "mer_claim_open",
+        "mpd_metrics",
+        "mpd_trend",
+        "mcat_metrics",
+        "mcat_trend",
+        "mcmp_metrics",
+        "mcmp_trend",
+        "mven_metrics",
+        "mven_trend",
     }
     for page in board["pages"]:
         for item in page["layout"]:
@@ -141,6 +153,10 @@ def test_gold_tags_and_prior_year(project_dir):
         "fct_merchandising_rafaksi_item",
         "fct_merchandising_rafaksi_month",
         "fct_merchandising_supplier_claim",
+        "fct_merchandising_product_month",
+        "fct_merchandising_category_month",
+        "fct_merchandising_competitor_week",
+        "fct_merchandising_vendor_month",
     }
     (r_key, r_value) = next(k for k in REQUIRED_TAGS if k[0] == "row_scope")
     for name in (
@@ -149,8 +165,10 @@ def test_gold_tags_and_prior_year(project_dir):
         "fct_merchandising_assortment_month",
     ):
         assert gold[name].column_tags["region"] == {r_key: r_value}
-    # the price list has no store, so no region to filter on
-    assert not gold["fct_merchandising_price_change"].column_tags
+    # the price list has no store, so no region to filter on; only markdown cogs is masked
+    assert gold["fct_merchandising_price_change"].column_tags == {
+        "markdown_cogs": {"sensitivity": "confidential"}
+    }
     sales = gold["fct_merchandising_sales_day"]
     py = set(sales.prior_year.columns)
     for column in ("cogs", "stock_value", "markdown_amount", "promo_funding"):
@@ -168,6 +186,8 @@ def test_promo_fact_keeps_the_forecast_baseline_slot(project_dir):
         "utf-8"
     )
     assert "AS forecast_baseline_units" in sql
+    # the promo ROI uses the same baseline as the uplift
+    assert "COALESCE(r.forecast_baseline_units, r.baseline_units)" in sql
     view = (project_dir / "src/metric_views/merchandising_promo_metrics.yaml").read_text("utf-8")
     assert "COALESCE(forecast_baseline_units, baseline_units)" in view
 
@@ -182,6 +202,8 @@ def test_reads_only_its_own_tables_and_declared_gold_neighbours(project_dir):
         ("gold_schema", "dim_supplier"),
         ("gold_schema", "fct_inventory_stock_day"),
         ("gold_schema", "fct_sales_product_day"),
+        # phase 13.4: purchase-order lines (open-to-buy commitments, vendor delivery)
+        ("gold_schema", "fct_scm_inbound_day"),
     }
     for sql_file in (project_dir / "src" / "tables").rglob("*.sql"):
         refs = set(
@@ -377,3 +399,187 @@ def test_rafaksi_page_has_six_cards_and_reads_declared_datasets(project_dir):
     for item in page["layout"]:
         for query in item["widget"].get("queries", []):
             assert query["query"]["datasetName"] in datasets
+
+
+# ---------------------------------------------------------- phase 13.4: planning, ABC, back margin
+
+NEW_FACTS = (
+    "fct_merchandising_product_month",
+    "fct_merchandising_category_month",
+    "fct_merchandising_competitor_week",
+    "fct_merchandising_vendor_month",
+)
+NEW_MONEY = {
+    "fct_merchandising_product_month": ("cogs", "markdown_amount", "stock_value_avg"),
+    "fct_merchandising_category_month": ("otb_budget_cost", "committed_cost", "received_cost"),
+    "fct_merchandising_vendor_month": (
+        "cogs",
+        "stock_value_avg",
+        "due_entitlement_amount",
+        "claimed_amount",
+        "settled_amount",
+        "listing_fee_amount",
+        "display_fee_amount",
+        "volume_rebate_amount",
+        "income_amount",
+        "income_settled_amount",
+        "back_margin_amount",
+        "rebate_threshold",
+    ),
+}
+
+
+def test_new_sources_are_ingested_and_built_before_the_facts(project_dir):
+    from platform_common.ingestion import load_sources
+
+    sources = load_sources(project_dir / "src" / "ingestion" / "sources.yml")
+    by_source = {t.source: t for t in sources.tables}
+    assert by_source["competitor_prices"].load == "append"
+    assert by_source["competitor_prices"].keys == ("price_week", "product_id", "competitor")
+    assert by_source["otb_plan"].keys == ("category", "plan_month")
+    assert by_source["supplier_terms"].keys == ("supplier_id", "year")
+    assert by_source["supplier_income"].keys == ("income_id",)
+    registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
+    names = [t.name for t in registry.tables]
+    for silver in (
+        "merchandising_competitor_prices",
+        "merchandising_otb_plan",
+        "merchandising_supplier_terms",
+        "merchandising_supplier_income",
+    ):
+        assert any(t.target == silver for t in sources.tables)
+        for fact in NEW_FACTS:
+            assert names.index(silver) < names.index(fact)
+    # the facts read each other, so their order matters
+    assert names.index("fct_merchandising_sales_day") < names.index(NEW_FACTS[0])
+    assert names.index(NEW_FACTS[0]) < names.index("fct_merchandising_competitor_week")
+    assert names.index("fct_merchandising_rafaksi_month") < names.index(
+        "fct_merchandising_vendor_month"
+    )
+    assert names.index(NEW_FACTS[0]) < names.index("fct_merchandising_vendor_month")
+
+
+def test_new_silver_drop_rules_match_the_bronze_quality_lists(project_dir):
+    tables = yaml.safe_load((project_dir / "src/tables/tables.yml").read_text("utf-8"))["tables"]
+    dq = yaml.safe_load((project_dir / "src/quality/dq_checks.yml").read_text("utf-8"))["tables"]
+    quoted = lambda text: set(re.findall(r"'([A-Za-z_ ]+)'", text))  # noqa: E731
+    pairs = [
+        ("merchandising_competitor_prices", "known_competitor", "valid_competitor"),
+        ("merchandising_supplier_income", "known_income_type", "valid_income_type"),
+        ("merchandising_supplier_income", "known_status", "valid_status"),
+        ("merchandising_supplier_income", "known_settlement_method", "valid_settlement_method"),
+    ]
+    for table, drop_rule, dq_name in pairs:
+        kept = quoted(next(t for t in tables if t["name"] == table)["expect_or_drop"][drop_rule])
+        accepted = quoted(
+            next(
+                c["check"]["arguments"]["expression"]
+                for t in dq
+                if t["table"] == table and t["layer"] == "bronze"
+                for c in t["checks"]
+                if c["name"] == dq_name
+            )
+        )
+        assert kept and kept == accepted, (table, drop_rule)
+
+
+def test_new_money_columns_are_confidential_also_last_year(project_dir):
+    registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
+    gold = {t.name: t for t in registry.tables if t.layer == "gold"}
+    confidential = {"sensitivity": "confidential"}
+    for name, columns in NEW_MONEY.items():
+        for column in columns:
+            assert gold[name].column_tags[column] == confidential, (name, column)
+            if gold[name].prior_year and column in gold[name].prior_year.columns:
+                assert gold[name].column_tags[f"{column}_py"] == confidential, (name, column)
+    promo = gold["fct_merchandising_promo_product_day"].column_tags
+    for column in ("cogs", "incremental_margin", "baselined_promo_cost"):
+        assert promo[column] == confidential
+    # chain-level facts have no store, so no region row filter; ratios and counts stay visible
+    for name in NEW_FACTS:
+        assert "region" not in gold[name].column_tags
+    assert "agreed_rebate_pct" not in gold["fct_merchandising_vendor_month"].column_tags
+    assert "ledger_units_sold" not in gold["fct_merchandising_product_month"].column_tags
+
+
+def test_new_money_names_are_covered_by_the_required_tag_patterns():
+    patterns = [p.strip("%") for p in REQUIRED_TAGS[("sensitivity", "confidential")]]
+    for columns in NEW_MONEY.values():
+        for column in columns:
+            assert any(p and p in column for p in patterns), column
+    for column in ("incremental_margin", "baselined_promo_cost", "markdown_cogs"):
+        assert any(p and p in column for p in patterns), column
+
+
+def test_back_margin_is_income_plus_settled_rafaksi_without_overlap(project_dir):
+    sql = (project_dir / "src/tables/gold/fct_merchandising_vendor_month.sql").read_text("utf-8")
+    assert "COALESCE(i.income_amount, 0) + COALESCE(r.settled_amount, 0)" in sql
+    assert "fct_merchandising_rafaksi_month" in sql  # rafaksi is read, never re-derived
+    # supplier income carries only its own three types, never claims
+    assert "merchandising_supplier_claims" not in sql
+    views = metric_views(project_dir)
+    measures = {m["name"]: m["expr"] for m in views["merchandising_vendor_metrics"]["measures"]}
+    assert measures["vendor_back_margin"] == "SUM(back_margin_amount)"
+
+
+def test_abc_uses_the_80_95_pareto_cut_offs(project_dir):
+    sql = (project_dir / "src/tables/gold/fct_merchandising_product_month.sql").read_text("utf-8")
+    assert "* 100 < 80 * r.sales_total THEN 'A'" in sql
+    assert "* 100 < 95 * r.sales_total THEN 'B'" in sql
+    # the KVI flag of the competitor index is ABC class A
+    kvi = (project_dir / "src/tables/gold/fct_merchandising_competitor_week.sql").read_text("utf-8")
+    assert "pm.abc_class = 'A'" in kvi
+
+
+def test_new_checks_reconcile_with_their_sources(project_dir):
+    checks = {
+        c.name: c for c in entrypoint(project_dir).merchandising_checks("dev", "silver", "gold")
+    }
+    for name in (
+        "product_months_not_empty",
+        "vendor_months_not_empty",
+        "category_months_not_empty",
+        "competitor_weeks_not_empty",
+    ):
+        assert checks[name].evaluate([(0,)])[0] is False
+        assert checks[name].evaluate([(7,)])[0] is True
+    assert (
+        "`dev`.`gold`.`fct_merchandising_sales_day`" in checks["product_month_equals_sales_day"].sql
+    )
+    assert "`dev`.`gold`.`fct_scm_inbound_day`" in checks["vendor_delivery_equals_scm_gold"].sql
+    back = checks["vendor_back_margin_equals_income_plus_rafaksi"]
+    assert "`dev`.`silver`.`merchandising_supplier_income`" in back.sql
+    assert "`dev`.`gold`.`fct_merchandising_rafaksi_month`" in back.sql
+    assert "`dev`.`silver`.`merchandising_otb_plan`" in checks["otb_budget_equals_plan"].sql
+    for name in (
+        "product_month_equals_sales_day",
+        "vendor_sales_equal_product_month",
+        "vendor_delivery_equals_scm_gold",
+        "vendor_back_margin_equals_income_plus_rafaksi",
+        "otb_budget_equals_plan",
+    ):
+        assert checks[name].evaluate([(0.0,)])[0] is True
+        assert checks[name].evaluate([(4.2,)])[0] is False
+    assert checks["competitor_rows_equal_silver"].evaluate([(0,)])[0] is True
+    assert checks["competitor_rows_equal_silver"].evaluate([(3,)])[0] is False
+
+
+def test_promo_roi_and_elasticity_measures_exist_in_the_extended_views(project_dir):
+    views = metric_views(project_dir)
+    promo = measure_names(views["merchandising_promo_metrics"])
+    assert {"promo_inc_margin", "promo_cost", "promo_roi", "promo_roi_before_funding"} <= promo
+    price = measure_names(views["merchandising_price_metrics"])
+    assert {"price_elasticity", "markdown_sell_through", "markdown_margin_pct"} <= price
+
+
+def test_new_pages_read_declared_datasets_and_come_before_about(project_dir):
+    board = dashboard(project_dir)
+    names = [p["name"] for p in board["pages"]]
+    assert names[-2:] == ["about", "filters"]
+    for page in ("assortment", "price_competition", "promo_roi", "vendors", "otb"):
+        assert page in names and names.index(page) < names.index("about")
+    datasets = {d["name"] for d in board["datasets"]}
+    for page in board["pages"]:
+        for item in page["layout"]:
+            for query in item["widget"].get("queries", []):
+                assert query["query"]["datasetName"] in datasets

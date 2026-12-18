@@ -97,6 +97,27 @@ days before the promotion started, leaving out days under any promotion; empty w
 than 14 days exist. It ignores season, weekday and stockouts. The weekly forecast of phase 9
 fills `forecast_baseline_units` and the metric view uses it first.
 
+### Phase 13.4: assortment, price, promo ROI, vendors and open-to-buy
+
+Metric views `merchandising_product_metrics` (fact `fct_merchandising_product_month`: product and month, chain-wide, STORE channel), `merchandising_competitor_metrics` (`fct_merchandising_competitor_week`: Monday, product, competitor), `merchandising_vendor_metrics` (`fct_merchandising_vendor_month`: supplier and month) and `merchandising_category_metrics` (`fct_merchandising_category_month`: category and month); promo ROI extends `merchandising_promo_metrics`, elasticity and markdown effectiveness extend `merchandising_price_metrics`. These facts are chain-level (no store, so no region filter). Cogs, margins, stock value, budgets and supplier income are **confidential**. Thresholds marked *placeholder* are not agreed targets.
+
+| KPI | Measure | Formula |
+|---|---|---|
+| Sell-through | `sell_through_pct` | units sold ÷ (opening stock + units received), stock ledger of `fct_inventory_stock_day` (SALE movements; OPENING and RECEIPT as received; opening = closing stock of the previous month). Over several months the ratio of the sums |
+| ABC class | dimension `abc_class` | products ranked by net sales of the month and the two before; A = the products making the first 80 % of net sales (the product crossing 80 % included), B = to 95 %, C = the rest and products without sales (80 / 15 / 5, the usual Pareto cut-offs; a product can change class) |
+| Class A share | `class_a_sales_share`, `class_a_skus` | net sales of class A ÷ net sales; products in class A |
+| New-product index | `new_product_index` | (net sales ÷ products selling, products first sold in the last 90 days) ÷ (the same for established products), in the same selection. The original range (first sale on the first sales day) is not new |
+| Own brand | `own_brand_share`, `own_brand_margin_pct`, `own_brand_margin_share` | own-brand net sales ÷ net sales; own-brand (net sales − cogs) ÷ own-brand net sales; own-brand ÷ total gross margin. Own brand = current brand flag of core |
+| Consignment vs outright | `consignment_share`, `consignment_margin_share`, `consignment_gmroi`, `outright_gmroi`, dimension `purchase_model` | purchase type from the product terms in force at month end; GMROI = gross margin ÷ average stock value at cost (consignment stock belongs to the supplier, so its GMROI is indicative) |
+| Price index | `price_index`, `weighted_price_index`, `kvi_price_index`, `dearer_share` | our list price in force on the check Monday ÷ competitor price (100 % = same price); weighted by the product's net sales that week; KVI = ABC class A of the month; dearer share = checks with ratio above 1 ÷ checks |
+| Price elasticity | `price_elasticity` | median over price changes of at least 2 % of ((units per day in the 28 days after ÷ units per day in the 28 days before) − 1) ÷ price change %, chain-wide, at least 14 days on each side; empty for products without such a change. Indicative: seasonality, promotions and range changes are not removed |
+| Markdown effectiveness | `markdown_sell_through`, `markdown_margin_pct` | for markdown starts: units sold from the start to the day before the next price change ÷ chain closing stock the day before the start; (net sales − cogs) ÷ net sales of the same window |
+| Promo ROI | `promo_roi`, `promo_inc_margin`, `promo_cost`, `promo_roi_before_funding` | incremental margin = (units − baseline) × the day's margin per unit ((net sales − cogs) ÷ units), on promotion days with a baseline and sales; promo cost = promo discounts − supplier funding; ROI = incremental margin ÷ promo cost (above 1 = earned back). The baseline is the 28-day average before the promotion; `forecast_baseline_units` stays reserved: the forecast is per store, channel, category and week, too coarse for a product baseline |
+| Halo / cannibalisation | `promo_halo_index`, `halo_units` | units of non-promoted products on days when the category has a promoted product in the store ÷ the same number of days at the store's usual units of non-promoted products on plain days (month and its neighbours) − 1; below 0 = cannibalisation |
+| Open-to-buy | `otb_budget`, `otb_committed`, `otb_remaining`, `otb_used_pct`, `otb_received`, `otb_received_pct` | budget = `merch.otb_plan` at cost; committed = PO lines placed in the month (po_qty × current unit cost, `fct_scm_inbound_day`), consignment excluded; remaining = budget − committed; received = quantity received on those lines × unit cost |
+| Vendor delivery | `vendor_fill_rate`, `vendor_on_time_pct`, `vendor_otif_pct` | goods-received PO lines of `fct_scm_inbound_day` by PO month and supplier: received ÷ ordered quantity; lines on time ÷ lines; lines on time and in full ÷ lines |
+| Back margin | `vendor_income`, `vendor_back_margin`, `vendor_back_margin_pct`, `vendor_total_margin_pct` | supplier income = listing fee + display fee + volume rebate invoices (`merch.supplier_income`, by the month the period ends; never rafaksi) ; back margin = supplier income + settled rafaksi (`fct_merchandising_rafaksi_month`, read once, so nothing is counted twice); % = ÷ net sales; total margin % = (gross margin + back margin) ÷ net sales |
+
 ## CRM and customer service
 
 Metric views `crm_member_metrics`, `crm_store_metrics`, `crm_campaign_metrics`,

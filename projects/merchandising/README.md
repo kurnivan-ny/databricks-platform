@@ -22,7 +22,7 @@ Needs `core`, `sales_daily` and `inventory_daily` first: the job reads gold only
 
 ## What runs
 
-**Job `merchandising_daily`**: 06:50 UTC (after `sales_daily` 06:00 and `inventory_daily` 06:30;
+**Job `merchandising_daily`**: 06:50 UTC (after `sales_daily` 06:00, `inventory_daily` 06:30 and `scm_daily` 06:40;
 paused in DEV). Failures email the deploying user.
 
 `ingest_neon` → `build_silver` → `dq_silver` (gate) → `build_gold` → `data_quality` +
@@ -36,7 +36,9 @@ Tables are prefixed with the project name: `merchandising_` / `fct_merchandising
 | bronze | `merchandising_promotion_items` | append by `created_at` (item_id) |
 | bronze | `merchandising_promotions`, `merchandising_assortment` | update by `updated_at` |
 | bronze | `merchandising_supplier_claims`, `merchandising_rafaksi_terms`, `merchandising_product_terms` | update by `updated_at` (claim_id; supplier, claim type, valid_from; product, valid_from) |
-| silver | the same seven | merge on keys, rejected rows to `ops.quarantine` |
+| bronze | `merchandising_competitor_prices` | append by `created_at` (Monday, product, competitor) |
+| bronze | `merchandising_otb_plan`, `merchandising_supplier_terms`, `merchandising_supplier_income` | update by `updated_at` (category, month; supplier, year; income_id) |
+| silver | the same eleven | merge on keys, rejected rows to `ops.quarantine` |
 | gold | `fct_merchandising_sales_day` | replace: the STORE sales of `fct_sales_product_day` per store, product and day plus list price, markdown, promo funding and closing stock, with last year (`*_py`) |
 | gold | `fct_merchandising_promo_product_day` | replace: promotion days per store and product, units vs baseline |
 | gold | `fct_merchandising_price_change` | replace: one row per shelf price change |
@@ -44,11 +46,15 @@ Tables are prefixed with the project name: `merchandising_` / `fct_merchandising
 | gold | `fct_merchandising_rafaksi_item` | replace: rafaksi per month, supplier and promotion or markdown product: entitlement, claimed, approved, rejected, settled, unclaimed (leakage), outstanding |
 | gold | `fct_merchandising_rafaksi_month` | replace: the same per month, supplier and claim type, with last year (`*_py`) |
 | gold | `fct_merchandising_supplier_claim` | replace: one row per claim with status, dates, days to settle and the ageing bucket of open claims; `settled_month` + `settled_amount` = rafaksi received per month (finance P&L) |
-| semantic | `merchandising_metrics`, `_promo_metrics`, `_range_metrics`, `_price_metrics`, `_rafaksi_metrics`, `_rafaksi_item_metrics`, `_claim_metrics` | all KPI formulas |
+| gold | `fct_merchandising_product_month` | replace: product per month, chain-wide: sales and margin, stock ledger (opening, received, sold), ABC class, own brand, purchase type, new-product flag, with last year |
+| gold | `fct_merchandising_category_month` | replace: category per month: open-to-buy budget, committed and received purchases at cost, halo units, with last year |
+| gold | `fct_merchandising_competitor_week` | replace: weekly competitor price checks with our list price, price ratio, sales weight and KVI flag, with last year |
+| gold | `fct_merchandising_vendor_month` | replace: supplier per month: sales, delivery (fill rate, on time), rafaksi, supplier income, back margin, agreed rebate terms, with last year |
+| semantic | `merchandising_metrics`, `_promo_metrics`, `_range_metrics`, `_price_metrics`, `_rafaksi_metrics`, `_rafaksi_item_metrics`, `_claim_metrics`, `_product_metrics`, `_category_metrics`, `_competitor_metrics`, `_vendor_metrics` | all KPI formulas |
 
 **Checks that stop the job:** every fact has rows; gross sales, net sales and cogs = the STORE
 rows of `fct_sales_product_day`; promo net sales (sales-day and promotion facts) = the promoted
-part of `fct_sales_product_day`; one price-change row per price history row; rafaksi claimed, approved and settled amounts and claim counts = the silver claims; the store part of the promotion entitlement = `promo_funding` of the promotion fact; promotion discounts in the rafaksi fact = `promo_discounts` of `fct_sales_product_day`.
+part of `fct_sales_product_day`; one price-change row per price history row; rafaksi claimed, approved and settled amounts and claim counts = the silver claims; the store part of the promotion entitlement = `promo_funding` of the promotion fact; promotion discounts in the rafaksi fact = `promo_discounts` of `fct_sales_product_day`; the product-month fact = the sales-day fact (units, net sales, cogs); vendor sales = the product-month fact and vendor delivery = `fct_scm_inbound_day`; back margin = silver supplier income + settled rafaksi; the open-to-buy budget = the silver plan; one competitor row per silver price check.
 
 **Sales definitions.** Net sales, COGS and gross margin are the sales project's (after returns).
 Promo share divides by sales before returns (gross − discounts, measure `sales_before_returns`).
@@ -76,7 +82,9 @@ approximation. Promotions are attributed from the calendar (deepest discount whe
 not from the till. The markdown entitlement uses the price history drop (exact) while *Markdowns*
 in the metric views approximates it from sales, so the two differ slightly. Gross margin after rafaksi
 is not in this project: a claim belongs to a supplier and month, not to a store, so the P&L
-(finance) takes the settled rafaksi. Promo ROI and sell-through are not built yet.
+(finance) takes the settled rafaksi. 
+
+**Phase 13.4 (assortment, price, promo ROI, vendors, open-to-buy).** Definitions: [KPI definitions](../../docs/kpi-definitions.md#phase-134-assortment-price-promo-roi-vendors-and-open-to-buy). The new facts are chain-level (no store), so the region and store filters do not apply to their pages. Promo ROI uses the 28-day baseline (the forecast is per category and week, too coarse for a product baseline; `forecast_baseline_units` stays the slot). Elasticity is indicative (seasonality and promotions are not removed). Competitor prices are fictional checks at three competitors. Purchase values use the current unit cost.
 
 ## Dashboard *Merchandising & Pricing*
 
@@ -88,9 +96,14 @@ Same layout as *Sales & Store Performance* (global Filters page); see the
 | Promotions | 6 KPI cards vs last year, promo sales and share trends, uplift by month, uplift heatmap, movers, uplift by product and mechanism, store and product scorecards |
 | Pricing & range | 6 KPI cards (markdowns, margin, GMROI, listed SKUs), markdown and range trends, list price changes, markdowns by category, GMROI heatmap, store range scorecard |
 | Rafaksi | 6 KPI cards (entitlement, settled, recovery, leakage, approval rate, days to settle), entitlement to cash table, unclaimed by supplier, recovery rate vs last year, leakage by month, open claims by age, claims by status, supplier scorecard, largest unclaimed items |
+| Assortment & ABC | 6 KPI cards (net sales, sell-through, margin, own-brand share and margin, consignment share), sell-through and own-brand trends, net sales and products by ABC class, new-product index, GMROI by purchase type, category scorecard, top products |
+| Price & competition | 6 KPI cards (KVI, weighted and simple price index, checks where we are dearer, price checks, markdown %), KVI index trend, index by competitor and category, elasticity, markdown sell-through and margin, price position and markdown scorecards |
+| Promo ROI | 6 KPI cards (ROI, incremental margin, promo cost, halo, promo sales, funding), ROI by category and mechanism, incremental margin trend, halo by category, weakest promotions |
+| Vendors & back margin | 6 KPI cards (back margin, back margin %, supplier income, fill rate, on-time, margin incl. back margin), income by type, back margin trend, back margin, fill rate and on-time by supplier, vendor scorecard |
+| Open-to-buy | 6 KPI cards (budget, committed, remaining, used, received, received share), budget vs purchases, budget used trend, used and remaining by category, category scorecard |
 | About | freshness, how to read, KPI formulas, lineage, owner |
 
-Filters: month (last 3 complete months), region, store, category, month status (*Closed
+Filters: month (last 3 complete months), region, store, category, supplier, month status (*Closed
 month*). List price changes and rafaksi are chain-wide: region and store do not filter them (category does not filter rafaksi either).
 
 ## KPIs
@@ -101,7 +114,7 @@ Every KPI except promo uplift and price changes also has last year (`*_py`) and 
 ## Access (PROD)
 
 `region` limits rows to your regions. Markdown amount and %, supplier funding, COGS, margin,
-GMROI and stock value (also their `_py` columns) are **confidential**: empty without cost
+GMROI, stock value, promo incremental margin and cost, supplier income, back margin and open-to-buy budgets and purchases (also their `_py` columns) are **confidential**: empty without cost
 access. Every rafaksi amount (entitlement, claimed, approved, settled, unclaimed, outstanding) is
 confidential too; claim counts, approval rate and days to settle stay visible. Promo sales,
 share and uplift stay visible.

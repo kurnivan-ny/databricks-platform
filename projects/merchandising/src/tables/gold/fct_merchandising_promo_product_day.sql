@@ -13,6 +13,12 @@
 --     before the promotion started, leaving out days with promotion sales; NULL when fewer
 --     than 14 such days exist (new store or product). It is a plain average: it knows
 --     nothing about season, weekday or stockouts.
+--   * Promo ROI (phase 13.4), for rows with a baseline and sales: incremental_margin = (units_sold -
+--     baseline) x the day's average margin per unit ((net sales - cogs) / units sold, sales gold,
+--     after returns); baselined_promo_cost = promo discounts - supplier funding, the retailer's net
+--     cost of the promotion on those rows. ROI = SUM(incremental_margin) / SUM(baselined_promo_cost).
+--     A day below its baseline counts as negative incremental margin. cogs is the day's cogs of the
+--     product (sales gold). The ROI uses COALESCE(forecast_baseline_units, baseline_units).
 --   * forecast_baseline_units is reserved for the weekly forecast of phase 9 (NULL until
 --     then). When it is filled, the metric view switches its baseline to
 --     COALESCE(forecast_baseline_units, baseline_units); nothing else changes.
@@ -66,6 +72,7 @@ baseline AS (
    AND h.promo_id IS NULL
   GROUP BY k.promo_id, k.store_id, k.product_id
 )
+promo_rows AS (
 SELECT
   p.business_date,
   CAST(DATE_TRUNC('MONTH', p.business_date) AS DATE) AS month,
@@ -82,6 +89,7 @@ SELECT
   datediff(p.business_date, p.start_date) + 1 AS day_of_promo,
   CAST(COALESCE(g.units_sold, 0) AS BIGINT) AS units_sold,
   CAST(COALESCE(g.net_sales, 0) AS DECIMAL(18, 2)) AS net_sales,
+  CAST(COALESCE(g.cogs, 0) AS DECIMAL(18, 2)) AS cogs,
   CAST(COALESCE(g.promo_units, 0) AS BIGINT) AS promo_units,
   CAST(COALESCE(g.promo_gross_sales, 0) AS DECIMAL(18, 2)) AS promo_gross_sales,
   CAST(COALESCE(g.promo_discounts, 0) AS DECIMAL(18, 2)) AS promo_discounts,
@@ -100,3 +108,17 @@ LEFT JOIN ${catalog}.${gold_schema}.fct_sales_product_day AS g
  AND g.business_date = p.business_date AND g.channel = 'STORE'
 LEFT JOIN baseline AS b
   ON b.promo_id = p.promo_id AND b.store_id = p.store_id AND b.product_id = p.product_id
+)
+SELECT
+  r.*,
+  CAST(CASE
+    WHEN COALESCE(r.forecast_baseline_units, r.baseline_units) IS NOT NULL AND r.units_sold > 0
+    THEN (r.units_sold - COALESCE(r.forecast_baseline_units, r.baseline_units))
+         * (r.net_sales - r.cogs) / r.units_sold
+  END AS DECIMAL(18, 2)) AS incremental_margin,
+  CAST(CASE
+    WHEN COALESCE(r.forecast_baseline_units, r.baseline_units) IS NOT NULL AND r.units_sold > 0
+    THEN r.promo_discounts - r.promo_funding
+    ELSE 0
+  END AS DECIMAL(18, 2)) AS baselined_promo_cost
+FROM promo_rows AS r
