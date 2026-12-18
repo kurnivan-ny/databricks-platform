@@ -20,7 +20,8 @@ tables:
     sql: gold/fct_retail_overview_store_month.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       cogs: {sensitivity: confidential}
       gross_margin_after_losses: {sensitivity: confidential}
       gross_margin_after_losses_py: {sensitivity: confidential}
@@ -41,7 +42,8 @@ tables:
     sql: gold/fct_retail_overview_alert.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
     expect_or_fail:
       severity_known: severity IN ('WARNING', 'CRITICAL')
       period_type_known: period_type IN ('DAY', 'MONTH')
@@ -52,7 +54,8 @@ tables:
     sql: gold/fct_retail_overview_recommendation.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       stock_value_at_cost: {sensitivity: confidential}
     expect_or_fail:
       type_known: recommendation_type IN ('REPLENISH', 'MARKDOWN_DEAD_STOCK', 'MARKDOWN_NEAR_EXPIRY')
