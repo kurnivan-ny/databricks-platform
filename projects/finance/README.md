@@ -18,7 +18,7 @@ Needs the `core`, `sales`, `store_ops`, `inventory` and `merchandising` jobs fir
 
 ## What runs
 
-**Job `finance_daily`**: 07:10 UTC (after `core`, `sales_daily`, `store_ops_daily`, `inventory_daily` and `merchandising_daily`, the last at 06:50; paused in DEV). Failures email the
+**Job `finance_daily`**: run by `retail_daily` after `merchandising_daily` and `store_ops_daily` (own 07:10 schedule paused). Failures email the
 deploying user.
 
 `ingest_neon` → `build_silver` → `dq_silver` (gate) → `build_gold` → `data_quality` +

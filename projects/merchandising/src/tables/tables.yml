@@ -174,7 +174,8 @@ tables:
         - promo_funding
         - stock_value
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       cogs: {sensitivity: confidential}
       cogs_py: {sensitivity: confidential}
       markdown_amount: {sensitivity: confidential}
@@ -193,7 +194,8 @@ tables:
     sql: gold/fct_merchandising_promo_product_day.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       promo_funding: {sensitivity: confidential}
       funding_pct: {sensitivity: confidential}
       cogs: {sensitivity: confidential}
@@ -224,7 +226,8 @@ tables:
       offset: 12 months
       columns: [listed_skus, sold_skus, avg_stock_units]
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
     expect_or_fail:
       listed_flag_binary: listed_skus IN (0, 1)
 

@@ -22,7 +22,7 @@ Run `core` and `inventory` first: scm reads core's dimensions (`dim_store`, `dim
 
 ## What runs
 
-**Job `scm_daily`**: 06:40 UTC (after `core`, `sales_daily` and `inventory`; paused in DEV).
+**Job `scm_daily`**: run by `retail_daily` after `inventory_daily` (own 06:40 schedule paused).
 Failures email the deploying user.
 
 `ingest_neon` → `build_silver` → `dq_silver` (gate) → `build_gold` → `data_quality` +

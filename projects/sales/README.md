@@ -6,7 +6,7 @@ PostgreSQL), ingested over JDBC.
 * **Bundle:** `sales`, with targets `dev` (catalog `dev`, folder
   `/Workspace/databricks-platform/dev/sales`) and `prod` (catalog `prod`, folder
   `/Workspace/databricks-platform/prod/sales`).
-* **Job `sales_daily`** (`[dev] sales_daily` in dev): serverless, daily at 06:00 UTC, paused in dev. It runs
+* **Job `sales_daily`** (`[dev] sales_daily` in dev): serverless, run by `retail_daily` after `core_daily` (own 06:00 schedule paused). It runs
   these tasks in order:
   1. `ingest_neon`: JDBC copy of the Neon `pos` tables into bronze (DEV: frozen copy of
      PROD bronze)

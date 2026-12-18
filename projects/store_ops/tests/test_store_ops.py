@@ -145,7 +145,9 @@ def test_region_and_cost_columns_carry_abac_tags(project_dir):
     tables = {t.name: t for t in registry.tables}
     (r_key, r_value) = next(k for k in REQUIRED_TAGS if k[0] == "row_scope")
     for fact in VIEWS.values():
-        assert tables[fact].column_tags["region"] == {r_key: r_value}, fact
+        assert tables[fact].column_tags["region"] in ({r_key: r_value}, {r_key: "store_region"}), (
+            fact
+        )
     for fact in ("fct_store_ops_shift_day", "fct_store_ops_labour_location_day"):
         tags = tables[fact].column_tags
         assert tags["labour_cost"] == {"sensitivity": "confidential"}

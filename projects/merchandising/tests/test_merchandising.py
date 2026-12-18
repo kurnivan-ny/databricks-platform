@@ -164,7 +164,7 @@ def test_gold_tags_and_prior_year(project_dir):
         "fct_merchandising_promo_product_day",
         "fct_merchandising_assortment_month",
     ):
-        assert gold[name].column_tags["region"] == {r_key: r_value}
+        assert gold[name].column_tags["region"] in ({r_key: r_value}, {r_key: "store_region"})
     # the price list has no store, so no region to filter on; only markdown cogs is masked
     assert gold["fct_merchandising_price_change"].column_tags == {
         "markdown_cogs": {"sensitivity": "confidential"}

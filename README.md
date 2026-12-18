@@ -5,7 +5,7 @@ Asset Bundles** and **GitHub Actions**.
 
 * Every project under `projects/` is an independent bundle, deployed separately: `core` (shared dimensions), eight
   business projects (`sales`, `inventory`, `finance`, `scm`, `merchandising`, `store_ops`, `crm`, `forecasting`, one dashboard each), `governance`
-  (access control) and `platform_ops` (monitoring).
+  (access control), `platform_ops` (monitoring) and `orchestration` (the daily batch job `retail_daily`).
 * DEV and PROD run in two Databricks Free Edition workspaces (catalogs `dev` and `prod`; the
   500-table limit of one metastore does not fit both). See the [runbook](docs/runbook.md#dev-workspace).
 * Business users can ask the sales metric views questions in plain language (Genie space).
@@ -49,7 +49,8 @@ New here? Read **[How it works](docs/how-it-works.md)** to understand the platfo
 | [SCM project](projects/scm/README.md) | Supply chain: inbound, outbound and transport, online fulfilment, DC labour and DC stock |
 | [Store Operations project](projects/store_ops/README.md) | Store labour, attendance, headcount and the P&L staff cost from the Neon `hr` schema |
 | [Forecasting project](projects/forecasting/README.md) | Weekly demand forecast per store (MLflow, Unity Catalog model) and its accuracy |
-| [Governance project](projects/governance/README.md) | ABAC on `prod`: region row filter, cost mask, access table |
+| [Governance project](projects/governance/README.md) | ABAC on `prod`: region and store row filters, cost mask, access table |
+| [Orchestration project](projects/orchestration/README.md) | The daily PROD batch: job `retail_daily` runs every project job in dependency order |
 | [Platform Ops project](projects/platform_ops/README.md) | The Platform Ops dashboard (ingestion, data quality, access & usage), SQL alerts, retention |
 
 ## Repository layout

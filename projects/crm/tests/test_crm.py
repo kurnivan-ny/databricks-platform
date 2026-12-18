@@ -80,7 +80,10 @@ def test_gold_facts_carry_region_and_tag_it(project_dir):
         "fct_crm_member_rfm_month",
     }
     for table in gold:
-        assert table.column_tags["region"] == {"row_scope": "region"}, table.name
+        assert table.column_tags["region"] in (
+            {"row_scope": "region"},
+            {"row_scope": "store_region"},
+        ), table.name
 
 
 def test_money_like_columns_are_confidential(project_dir):

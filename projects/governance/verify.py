@@ -15,8 +15,7 @@ from typing import Any
 
 from platform_common.governance import (
     ACCESS_TABLE,
-    FILTER_POLICY,
-    MASK_POLICY,
+    POLICIES,
     SEMANTIC_PRIVILEGES,
     SEMANTIC_SCHEMA,
     VIEWERS,
@@ -32,7 +31,7 @@ def checks(settings: Settings, enforce: bool, query: Query) -> list[tuple[bool, 
     policies = {
         row[0] for row in query(f"SHOW POLICIES ON CATALOG {qualified_name(settings.catalog)}")
     }
-    ours = {MASK_POLICY, FILTER_POLICY}
+    ours = set(POLICIES)
     if not enforce:
         left = sorted(ours & policies)
         return [(not left, f"no ABAC policies on {settings.catalog} (found: {left or 'none'})")]

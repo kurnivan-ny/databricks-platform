@@ -6,7 +6,7 @@ the sales project's member receipts. Dashboard: **Customer & Loyalty**.
 
 * **Bundle:** `crm`, targets `dev` (catalog `dev`, bronze = frozen copy of PROD) and
   `prod` (catalog `prod`, ingests from the source).
-* **Job `crm_daily`** at 07:00 UTC, after `core_daily` and `sales_daily`:
+* **Job `crm_daily`**, run by `retail_daily` after `store_ops_daily` (it reads `sales` gold; own 07:00 schedule paused):
   `ingest_neon` → `build_silver` → `dq_silver` (gate) → `build_gold` → `data_quality` +
   `publish_metric_views` → `quality_checks`. Failures email the deploying user.
 * **Data flow:** [diagram](../../docs/diagrams/crm-data-flow.svg).

@@ -133,7 +133,8 @@ tables:
     sql: gold/dim_store.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
     expect_or_fail:
       store_id_present: store_id IS NOT NULL
       selling_area_positive: is_virtual OR selling_area_m2 > 0

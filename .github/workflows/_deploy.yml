@@ -1,7 +1,9 @@
 # Reusable deployment workflow, called by deploy-dev.yml and deploy-prod.yml.
 # Per project: validate -> deploy -> run job (integration test) -> verify
 # -> tag the commit as deployed (PROD only: DEV deploys come from unmerged PR commits). Projects deploy one at a time: Free Edition allows only
-# 5 concurrent job tasks per account.
+# 5 concurrent job tasks per account. The orchestration project (job retail_daily, which runs
+# the project jobs in order) deploys last, because it looks the project jobs up by name; its
+# bundle has no <project>_daily job, so the run step skips it (the batch is not run by CI).
 name: _deploy
 
 on:

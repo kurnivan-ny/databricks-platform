@@ -19,7 +19,7 @@ Needs the `core` job first: inventory reads stores and products (with unit cost)
 
 ## What runs
 
-**Job `inventory_daily`**: 06:30 UTC (after `core` and `sales_daily`; paused in DEV). Failures email the
+**Job `inventory_daily`**: run by `retail_daily` after `sales_daily` (own 06:30 schedule paused). Failures email the
 deploying user.
 
 `ingest_neon` → `build_silver` → `dq_silver` (gate) → `build_gold` → `data_quality` +

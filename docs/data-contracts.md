@@ -127,7 +127,7 @@ Lakehouse (phase 12.4): no new source table. The store P&L adds shrink, damage a
 inventory `fct_inventory_loss_day` (write-offs, not in sales COGS; `gross_margin` and `operating_profit`
 keep their meaning, `*_after_losses` subtract the losses). `fct_finance_company_month` adds DC scrap
 (`fct_inventory_dc_stock_day`) and rafaksi received (`fct_merchandising_supplier_claim`, settled amount by
-`settled_month`). Finance runs at 07:10 UTC, after inventory (06:30) and merchandising (06:50).
+`settled_month`). Finance runs after inventory, scm, merchandising and store_ops in the daily PROD batch `retail_daily` (see the runbook).
 
 ### Phase 12 sources (migrations V010-V020)
 
@@ -455,7 +455,8 @@ today, otherwise it stops with a clear message instead of building on stale data
 
 | Tag | Columns | Effect |
 |---|---|---|
-| `row_scope = region` | `region` on every `dim_store`, every fact and `dim_customer` (home store's region) | users see only their regions |
+| `row_scope = region` | `region` of the tables without a `store_id` column (customer level, location-keyed facts) | users see only their regions |
+| `row_scope = store_region` + `row_scope = store` | `region` and `store_id` of `dim_store` and every store-level fact (40 tables) | region users see their regions; a store manager sees only their store(s) |
 | `sensitivity = confidential` | costs and profit: `cogs`, `unit_cost`, `gross_margin`, `opex`, `operating_profit`, `stock_value`, `transport_cost`, `manpower_cost`, `labour_cost`, `hourly_rate`, `markdown_cost`, `promo_funding`, `campaign_cost`, and every `*_py` of them | empty without `can_see_cost` |
 
 Personal data (`full_name`, `email`, `phone`, `birth_date` of customers and employees) stays

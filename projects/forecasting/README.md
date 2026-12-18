@@ -22,7 +22,7 @@ run it by hand as above. `full_refresh=true` forces a training run.
 
 ## What runs
 
-**Job `forecasting_weekly`**: Mondays 08:00 UTC, after the 06:00 daily jobs have loaded Sunday
+**Job `forecasting_weekly`**: Mondays 08:00 UTC, after the `retail_daily` batch has loaded Sunday
 (paused in DEV). Failures email the deploying user.
 
 `build_features` → `train` (only when due) → `score` → `evaluate` → `data_quality` +

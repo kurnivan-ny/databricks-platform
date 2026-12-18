@@ -22,8 +22,8 @@ Run `store_ops` before `finance`.
 
 ## What runs
 
-**Job `store_ops_daily`**: 06:20 UTC (after `core` and `sales_daily`, before `finance` at 07:10;
-paused in DEV). Failures email the deploying user.
+**Job `store_ops_daily`**: run by `retail_daily` after `sales_daily`, before `finance_daily` (own 06:20
+schedule paused). Failures email the deploying user.
 
 `ingest_neon` → `build_silver` → `dq_silver` (gate) → `build_gold` → `data_quality` +
 `publish_metric_views` → `quality_checks`

@@ -132,7 +132,7 @@ Same filter rules: one filter row per page. Admins only.
 
 ## Alerts
 
-Defined in `resources/alerts.yml`; daily 07:30 UTC (after the 06:00 jobs), PROD only (DEV
+Defined in `resources/alerts.yml`; daily 08:30 UTC (after the `retail_daily` batch), PROD only (DEV
 is deployed paused). Each emails the deploying user when its number is above 0, and again
 when it is back to OK.
 
@@ -166,7 +166,7 @@ Measured = written by the jobs or read from system tables. Derived = computed by
 | Rows loaded | derived | rows inserted + updated in bronze |
 | Avg load time | derived | average `duration_seconds` per table load, including Neon wake-up |
 | Fresh / Stale / Failed | derived | latest load failed = Failed; last success within 26 h = Fresh; else Stale |
-| Due by | derived | last success + 26 h: when the table turns stale (job runs daily 06:00 UTC) |
+| Due by | derived | last success + 26 h: when the table turns stale (`retail_daily` runs daily from 05:45 UTC) |
 | Fails in a row | derived | failed loads since the table's last success |
 | Attempt | derived | run number within one Databricks job run (> 1 = the task was retried) |
 | Data lag | derived | hours from now (or a load) to the newest source change loaded (watermark); grows when the source has no changes, so it is informational |
@@ -210,7 +210,7 @@ Times are UTC everywhere.
 * **Thresholds are fixed in the dashboard SQL**: 26 h freshness, 3× / ⅓ volume, 2× + 10 s
   duration. Change them in the dataset SQL of `dashboards/platform_ops.lvdash.json` and the
   About text together.
-* **Ingestion "due by" assumes the daily 06:00 UTC run.** Dev's schedules are paused, so dev
+* **Ingestion "due by" assumes the daily `retail_daily` run (from 05:45 UTC).** Dev's schedules are paused, so dev
   tables go stale (and show on the Overview) unless someone runs the job, and dev jobs are
   never flagged *Late*. Job *next due* and *Late* on the Overview do read each job's cron.
 * **The Overview mixes two scopes.** Job runs and cost follow the environment filter (job

@@ -143,7 +143,8 @@ tables:
     sql: gold/fct_crm_store_month.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
     expect_or_fail:
       key_present: store_id IS NOT NULL AND month IS NOT NULL AND channel IS NOT NULL
 
@@ -180,7 +181,8 @@ tables:
     sql: gold/fct_crm_service_month.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
     expect_or_fail:
       key_present: store_id IS NOT NULL AND month IS NOT NULL
       resolved_within_tickets: resolved_tickets <= tickets
@@ -192,7 +194,8 @@ tables:
     sql: gold/fct_crm_nps_month.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
     expect_or_fail:
       key_present: store_id IS NOT NULL AND month IS NOT NULL AND channel IS NOT NULL
       classes_add_up: promoters + passives + detractors = responses

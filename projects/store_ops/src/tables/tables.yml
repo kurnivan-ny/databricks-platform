@@ -122,7 +122,8 @@ tables:
       offset: 12 months
       columns: [scheduled_shifts, worked_shifts, absent_shifts, sick_shifts, late_shifts, late_minutes, overtime_shifts, scheduled_hours, worked_hours, on_plan_hours, overtime_hours, paid_hours, labour_cost]
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       labour_cost: {sensitivity: confidential}
       labour_cost_py: {sensitivity: confidential}
     expect_or_fail:
@@ -140,7 +141,8 @@ tables:
       offset: 12 months
       columns: [scheduled_hours, worked_hours, paid_hours, labour_cost, net_sales, transactions, units_sold, traffic]
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       labour_cost: {sensitivity: confidential}
       labour_cost_py: {sensitivity: confidential}
     expect_or_fail:
@@ -157,7 +159,8 @@ tables:
       offset: 12 months
       columns: [headcount_avg, headcount_end, joiners, leavers, trainings_completed]
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
     expect_or_fail:
       headcount_present: headcount_avg IS NOT NULL
 
@@ -168,7 +171,8 @@ tables:
     sql: gold/fct_store_ops_staffing_hour.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
     expect_or_fail:
       scheduled_present: scheduled_staff_hours IS NOT NULL AND present_staff_hours IS NOT NULL
       gap_is_scheduled_minus_required: abs(gap_staff_hours - (scheduled_staff_hours - required_staff_hours)) < 0.000001
@@ -185,7 +189,8 @@ tables:
       offset: 12 months
       columns: [audits, score_points, checklist_items, failed_items, below_target]
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
     expect_or_fail:
       score_and_items_valid: score_points BETWEEN 0 AND 100 AND failed_items <= checklist_items
 
@@ -220,7 +225,8 @@ tables:
     sql: gold/fct_store_ops_cash_cashier_month.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       cash_expected: {sensitivity: confidential}
       cash_counted: {sensitivity: confidential}
       cash_difference: {sensitivity: confidential}

@@ -63,8 +63,12 @@ databricks current-user me                     # prints your user: it works
 
 ```bash
 databricks api post /api/2.1/tag-policies --json '{"tag_key": "sensitivity", "values": [{"name": "public"}, {"name": "internal"}, {"name": "confidential"}]}'
-databricks api post /api/2.1/tag-policies --json '{"tag_key": "row_scope", "values": [{"name": "region"}]}'
+databricks api post /api/2.1/tag-policies --json '{"tag_key": "row_scope", "values": [{"name": "region"}, {"name": "store_region"}, {"name": "store"}]}'
 ```
+
+An account that already has `row_scope` with only `region` (created before store scope) needs the
+two new values: edit the tag in **Catalog -> Governed tags** (or `databricks api patch
+/api/2.1/tag-policies/row_scope` with the full `values` list) before deploying the projects.
 
 ## 3. Neon
 

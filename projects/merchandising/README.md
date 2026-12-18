@@ -22,8 +22,8 @@ Needs `core`, `sales_daily` and `inventory_daily` first: the job reads gold only
 
 ## What runs
 
-**Job `merchandising_daily`**: 06:50 UTC (after `sales_daily` 06:00, `inventory_daily` 06:30 and `scm_daily` 06:40;
-paused in DEV). Failures email the deploying user.
+**Job `merchandising_daily`**: run by `retail_daily` after `scm_daily` (which follows `inventory_daily` and
+`sales_daily`; own 06:50 schedule paused). Failures email the deploying user.
 
 `ingest_neon` → `build_silver` → `dq_silver` (gate) → `build_gold` → `data_quality` +
 `publish_metric_views` → `quality_checks`

@@ -118,7 +118,7 @@ def test_gold_region_and_cost_columns_carry_abac_tags(project_dir):
     registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
     gold = next(t for t in registry.tables if t.name == "fct_inventory_stock_day")
     (r_key, r_value) = next(k for k in REQUIRED_TAGS if k[0] == "row_scope")
-    assert gold.column_tags["region"] == {r_key: r_value}
+    assert gold.column_tags["region"] in ({r_key: r_value}, {r_key: "store_region"})
     assert gold.column_tags["stock_value"] == {"sensitivity": "confidential"}
 
 
@@ -184,7 +184,7 @@ def test_loss_fact_has_abac_tags_and_last_year_columns(project_dir):
     registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
     fact = next(t for t in registry.tables if t.name == "fct_inventory_loss_day")
     (r_key, r_value) = next(k for k in REQUIRED_TAGS if k[0] == "row_scope")
-    assert fact.column_tags["region"] == {r_key: r_value}
+    assert fact.column_tags["region"] in ({r_key: r_value}, {r_key: "store_region"})
     costs = {c for c in fact.column_tags if c.endswith("_cost") or c.endswith("_cost_py")}
     assert costs == {
         "shrink_cost",
@@ -362,7 +362,7 @@ def test_health_and_expiry_facts_tag_every_value_column(project_dir):
             if column in prior:
                 assert fact.column_tags[f"{column}_py"] == {"sensitivity": "confidential"}
         if has_region:
-            assert fact.column_tags["region"] == {r_key: r_value}
+            assert fact.column_tags["region"] in ({r_key: r_value}, {r_key: "store_region"})
         else:
             assert "region" not in selected  # network level: no ABAC row scope
     assert patterns  # the platform-wide patterns still cover stock_value% and %cost%

@@ -138,7 +138,9 @@ def test_region_and_cost_columns_carry_abac_tags(project_dir):
         "fct_scm_order_cycle",
         "fct_scm_replenishment_week",
     ):
-        assert gold[table].column_tags["region"] == {r_key: r_value}, table
+        assert gold[table].column_tags["region"] in ({r_key: r_value}, {r_key: "store_region"}), (
+            table
+        )
     for table, column in (
         ("fct_scm_outbound_day", "transport_cost"),
         ("fct_scm_productivity_day", "manpower_cost"),

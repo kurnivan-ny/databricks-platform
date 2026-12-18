@@ -15,7 +15,7 @@ bash scripts/bundle.sh core dev run      # run core_daily once (before sales)
 
 ## What runs
 
-**Job `core_daily`**: 05:45 UTC, before every domain job (paused in DEV).
+**Job `core_daily`**: the first task of the daily batch `retail_daily` (see [orchestration](../orchestration/README.md); its own 05:45 schedule is paused).
 `ingest_neon` → `build_silver` → `dq_silver` (gate) → `build_gold` → `data_quality` →
 `quality_checks` (dimensions not empty, one current row per key, full calendar).
 

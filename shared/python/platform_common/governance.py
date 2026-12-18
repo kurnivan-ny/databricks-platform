@@ -5,12 +5,17 @@ Attributes are Unity Catalog **governed tags** on columns (set by the table buil
 
     sensitivity = confidential   value masked (NULL) unless the user may see costs
     row_scope   = region         rows filtered to the regions the user may see
+                                 (tables with a region but no store column)
+    row_scope   = store_region   the region column of a table that also has store_id, and
+    row_scope   = store          its store_id column: rows filtered to the user's regions or,
+                                 for a store manager, to their stores
 
-Who may see what lives in ``<catalog>.<schema>.user_access`` (one row per user and region,
-``region = '*'`` for all regions). It is edited with SQL by the owner; user emails never go
+Who may see what lives in ``<catalog>.<schema>.user_access`` (one row per user and region
+or store: ``region = '*'`` for all regions, ``store_id`` empty or ``*`` for the whole region,
+a store id for a store manager). It is edited with SQL by the owner; user emails never go
 into Git. Users missing from the table see **no rows** (deny by default).
 
-Two catalog-level policies apply the functions to every table whose columns carry the tags,
+Three catalog-level policies apply the functions to every table whose columns carry the tags,
 for everyone in ``account users`` except the identity that runs this code (the deployer,
 which builds the tables and must see everything). The order is fixed: tag audit, access
 table, functions, policies, and only then the read grants, so data is never readable
@@ -34,10 +39,17 @@ SEMANTIC_SCHEMA = "semantic"  # metric views only; what business users query
 SEMANTIC_PRIVILEGES = ("USE SCHEMA", "SELECT")
 SENSITIVITY_TAG = ("sensitivity", "confidential")
 ROW_SCOPE_TAG = ("row_scope", "region")
+# A table with a store_id column carries BOTH tags below instead of ROW_SCOPE_TAG on its
+# region column: one table can have only one row filter, so the region policy must not match it.
+STORE_REGION_TAG = ("row_scope", "store_region")
+STORE_TAG = ("row_scope", "store")
 MASK_POLICY = "mask_confidential"
 FILTER_POLICY = "filter_by_region"
+STORE_FILTER_POLICY = "filter_by_store"
 MASK_FUNCTION = "cost_mask"
 FILTER_FUNCTION = "region_filter"
+STORE_FILTER_FUNCTION = "store_filter"
+POLICIES = (MASK_POLICY, FILTER_POLICY, STORE_FILTER_POLICY)
 
 # Columns that must carry a tag before anything is granted (lower-case name patterns, SQL LIKE;
 # `_` matches one character, so `rent_py` also covers `rent_py` itself). Money and cost
@@ -101,7 +113,10 @@ REQUIRED_TAGS = {
         "markdown_cogs%",
     ),
     ROW_SCOPE_TAG: ("region",),
+    STORE_TAG: ("store_id",),
 }
+# A `region` column may carry either region tag value (store_region on tables with store_id).
+ALTERNATIVE_TAGS = {ROW_SCOPE_TAG: (STORE_REGION_TAG,)}
 
 
 @dataclass(frozen=True)
@@ -144,20 +159,44 @@ def access_table_sql(settings: Settings) -> str:
         "region STRING NOT NULL COMMENT 'Region the user may see, or * for every region', "
         "can_see_cost BOOLEAN NOT NULL COMMENT 'true = COGS and gross margin are visible', "
         "note STRING COMMENT 'Why the access was given (ticket, role)', "
-        "granted_at TIMESTAMP COMMENT 'When the row was added') "
-        "COMMENT 'ABAC: who may see which regions and costs. Missing user = no rows. "
+        "granted_at TIMESTAMP COMMENT 'When the row was added', "
+        "store_id STRING COMMENT 'Store the user may see (store manager); empty or * = "
+        "every store of the region') "
+        "COMMENT 'ABAC: who may see which regions, stores and costs. Missing user = no rows. "
         "Edit with SQL; see docs/runbook.md.'"
+    )
+
+
+def store_column_sql(settings: Settings) -> str:
+    """Adds the store scope to an access table created before it existed (nullable: an empty
+    store_id means the whole region, so existing rows keep their meaning)."""
+    return (
+        f"ALTER TABLE {settings.name(ACCESS_TABLE)} ADD COLUMNS ("
+        "store_id STRING COMMENT 'Store the user may see (store manager); empty or * = "
+        "every store of the region')"
     )
 
 
 def function_sql(settings: Settings) -> list[str]:
     # The parameter is called row_region, not region: inside the subquery an unqualified
     # `region` would resolve to the access table's column and match every row.
+    # A row with a store_id grants one store only; region grants (store_id empty or '*') and
+    # the all-regions row ('*') keep covering every store.
+    whole_region = "(a.store_id IS NULL OR a.store_id = '*')"
     return [
         f"CREATE OR REPLACE FUNCTION {settings.name(FILTER_FUNCTION)}(row_region STRING) "
         "RETURNS BOOLEAN "
         "COMMENT 'ABAC row filter: rows of the regions granted in user_access' "
-        f"RETURN EXISTS ({_user_rows(settings)} AND (a.region = '*' OR a.region = row_region))",
+        f"RETURN EXISTS ({_user_rows(settings)} AND {whole_region} "
+        "AND (a.region = '*' OR a.region = row_region))",
+        f"CREATE OR REPLACE FUNCTION {settings.name(STORE_FILTER_FUNCTION)}"
+        "(row_region STRING, row_store_id STRING) "
+        "RETURNS BOOLEAN "
+        "COMMENT 'ABAC row filter: rows of the regions or stores granted in user_access' "
+        f"RETURN EXISTS ({_user_rows(settings)} AND ("
+        "a.region = '*' "
+        f"OR ({whole_region} AND a.region = row_region) "
+        "OR a.store_id = row_store_id))",
         f"CREATE OR REPLACE FUNCTION {settings.name(MASK_FUNCTION)}(value DECIMAL(38, 2)) "
         "RETURNS DECIMAL(38, 2) "
         "COMMENT 'ABAC column mask: value only for users with can_see_cost' "
@@ -169,6 +208,7 @@ def policy_sql(settings: Settings, exempt: str) -> list[str]:
     target = f"TO {_quoted_principal(VIEWERS)} EXCEPT {_quoted_principal(exempt)}"
     catalog = qualified_name(settings.catalog)
     (s_key, s_value), (r_key, r_value) = SENSITIVITY_TAG, ROW_SCOPE_TAG
+    (sr_key, sr_value), (st_key, st_value) = STORE_REGION_TAG, STORE_TAG
     return [
         f"CREATE OR REPLACE POLICY {MASK_POLICY} ON CATALOG {catalog} "
         "COMMENT 'Mask confidential columns (costs) unless user_access allows them' "
@@ -178,6 +218,11 @@ def policy_sql(settings: Settings, exempt: str) -> list[str]:
         "COMMENT 'Only rows of the regions granted in user_access (none if not listed)' "
         f"ROW FILTER {settings.name(FILTER_FUNCTION)} {target} FOR TABLES "
         f"MATCH COLUMNS has_tag_value('{r_key}', '{r_value}') AS r USING COLUMNS (r)",
+        f"CREATE OR REPLACE POLICY {STORE_FILTER_POLICY} ON CATALOG {catalog} "
+        "COMMENT 'Only rows of the regions or stores granted in user_access (none if not listed)' "
+        f"ROW FILTER {settings.name(STORE_FILTER_FUNCTION)} {target} FOR TABLES "
+        f"MATCH COLUMNS has_tag_value('{sr_key}', '{sr_value}') AS r, "
+        f"has_tag_value('{st_key}', '{st_value}') AS s USING COLUMNS (r, s)",
     ]
 
 
@@ -185,11 +230,7 @@ def drop_policy_sql(settings: Settings, existing: Iterable[str]) -> list[str]:
     """DROP for this module's policies that exist (DROP POLICY has no IF EXISTS)."""
     catalog = qualified_name(settings.catalog)
     present = set(existing)
-    return [
-        f"DROP POLICY {p} ON CATALOG {catalog}"
-        for p in (MASK_POLICY, FILTER_POLICY)
-        if p in present
-    ]
+    return [f"DROP POLICY {p} ON CATALOG {catalog}" for p in POLICIES if p in present]
 
 
 def grant_sql(settings: Settings) -> list[str]:
@@ -219,6 +260,10 @@ def untagged_columns_sql(settings: Settings) -> str:
     checks = []
     for (key, value), patterns in REQUIRED_TAGS.items():
         like = " OR ".join(f"lower(c.column_name) LIKE '{p}'" for p in patterns)
+        accepted = " OR ".join(
+            f"(g.tag_name = '{k}' AND g.tag_value = '{v}')"
+            for k, v in ((key, value), *ALTERNATIVE_TAGS.get((key, value), ()))
+        )
         checks.append(
             f"SELECT c.table_schema, c.table_name, c.column_name, '{key}={value}' AS missing "
             f"FROM {qualified_name(settings.catalog)}.information_schema.columns c "
@@ -228,8 +273,7 @@ def untagged_columns_sql(settings: Settings) -> str:
             f"AND ({like}) AND NOT EXISTS ("
             f"SELECT 1 FROM {qualified_name(settings.catalog)}.information_schema.column_tags g "
             "WHERE g.schema_name = c.table_schema AND g.table_name = c.table_name "
-            f"AND g.column_name = c.column_name AND g.tag_name = '{key}' "
-            f"AND g.tag_value = '{value}')"
+            f"AND g.column_name = c.column_name AND ({accepted}))"
         )
     return " UNION ALL ".join(checks) + " ORDER BY 1, 2, 3"
 
@@ -267,6 +311,10 @@ def apply(
 
     exempt = str(spark.sql("SELECT current_user()").collect()[0][0])
     execute([access_table_sql(settings)])
+    described = spark.sql(f"DESCRIBE TABLE {settings.name(ACCESS_TABLE)}").collect()
+    columns = {str(row[0]).lower() for row in described}
+    if "store_id" not in columns:
+        execute([store_column_sql(settings)])
     execute(schema_sql(settings))
     execute(function_sql(settings))
     execute(policy_sql(settings, exempt))

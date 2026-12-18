@@ -475,7 +475,10 @@ def test_channel_month_fact_covers_both_channels_and_store_month_stays_store_onl
 def test_product_day_fact_is_tagged_and_keyed_by_channel(project_dir):
     registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
     fact = next(t for t in registry.tables if t.name == "fct_sales_product_day")
-    assert fact.column_tags["region"] == {"row_scope": "region"}
+    assert fact.column_tags["region"] in (
+        {"row_scope": "region"},
+        {"row_scope": "store_region"},
+    )
     assert fact.column_tags["cogs"] == {"sensitivity": "confidential"}
     sql = (registry.base_dir / fact.sql).read_text(encoding="utf-8")
     assert "GROUP BY l.business_date, l.store_id, s.region, l.product_id, l.channel" in sql
@@ -525,7 +528,10 @@ def test_phase_13_2_facts_carry_the_region_row_scope(project_dir):
         "fct_sales_giftcard_day",
         "fct_sales_calendar_day",
     ):
-        assert new[name].column_tags["region"] == {"row_scope": "region"}, name
+        assert new[name].column_tags["region"] in (
+            {"row_scope": "region"},
+            {"row_scope": "store_region"},
+        ), name
 
 
 def test_ext_kpis_have_a_measure_in_a_sales_view(metric_views):

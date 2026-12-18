@@ -92,7 +92,7 @@ def test_gold_holds_exactly_the_contracted_dimensions(project_dir):
 def test_abac_tags_on_region_and_cost(project_dir):
     registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
     tags = {t.name: t.column_tags for t in registry.tables if t.layer == "gold"}
-    assert tags["dim_store"]["region"] == {"row_scope": "region"}
+    assert tags["dim_store"]["region"] == {"row_scope": "store_region"}
     assert tags["dim_product"]["unit_cost"] == {"sensitivity": "confidential"}
 
 

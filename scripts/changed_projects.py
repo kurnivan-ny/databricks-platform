@@ -47,8 +47,9 @@ DEPLOY_FIRST = ("core", "sales")
 DEPLOY_AFTER_DOMAINS = ("finance", "forecasting")
 # Projects that read what the others produce deploy last, in this order: governance checks
 # the column tags the project jobs set before it grants access, and platform_ops reads the
-# ops tables the project jobs write.
-DEPLOY_LAST = ("governance", "platform_ops")
+# ops tables the project jobs write; orchestration looks up every project job by name, so it
+# deploys after all of them (it runs them in dependency order, retail_daily).
+DEPLOY_LAST = ("governance", "platform_ops", "orchestration")
 
 
 def git(*args: str, cwd: Path | None = None) -> str:

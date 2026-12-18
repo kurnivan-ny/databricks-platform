@@ -178,7 +178,7 @@ def test_costs_and_profit_are_confidential_and_region_is_filtered(project_dir):
     registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
     gold = next(t for t in registry.tables if t.name == "fct_finance_store_month")
     (r_key, r_value) = next(k for k in REQUIRED_TAGS if k[0] == "row_scope")
-    assert gold.column_tags["region"] == {r_key: r_value}
+    assert gold.column_tags["region"] in ({r_key: r_value}, {r_key: "store_region"})
     confidential = {c for c, tags in gold.column_tags.items() if tags.get("sensitivity")}
     assert confidential == CONFIDENTIAL
     # revenue and budget stay visible to every user with access to the region
@@ -359,7 +359,7 @@ def test_phase_13_8_facts_are_confidential_and_row_scoped_where_they_have_a_stor
         ("fct_finance_forecast_month", FORECAST_CONFIDENTIAL),
     ):
         gold = _gold(project_dir, name)
-        assert gold.column_tags["region"] == {r_key: r_value}, name
+        assert gold.column_tags["region"] in ({r_key: r_value}, {r_key: "store_region"}), name
         sensitive = {c for c, tags in gold.column_tags.items() if tags.get("sensitivity")}
         assert sensitive == expected, name
     wc = _gold(project_dir, "fct_finance_working_capital_month")  # company level: no region

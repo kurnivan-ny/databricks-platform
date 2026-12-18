@@ -95,7 +95,8 @@ tables:
     sql: gold/fct_finance_store_month.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       cogs: {sensitivity: confidential}
       gross_margin: {sensitivity: confidential}
       rent: {sensitivity: confidential}
@@ -177,7 +178,8 @@ tables:
     sql: gold/fct_finance_opex_budget_month.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       budget_cost: {sensitivity: confidential}
       actual_cost: {sensitivity: confidential}
     expect_or_fail:
@@ -189,7 +191,8 @@ tables:
     sql: gold/fct_finance_store_payback.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       capex_total: {sensitivity: confidential}
       ebitda_ttm: {sensitivity: confidential}
     expect_or_fail:
@@ -202,7 +205,8 @@ tables:
     sql: gold/fct_finance_forecast_month.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       net_sales_actual: {sensitivity: confidential}
       forecast_net_sales: {sensitivity: confidential}
       budget_net_sales: {sensitivity: confidential}

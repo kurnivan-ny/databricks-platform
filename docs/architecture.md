@@ -48,7 +48,7 @@ On the GitHub **free plan**, environment secrets and required reviewers work onl
 | Git trigger | pull request into `main` (CI green) | merge into `main` |
 | Workflow | `ci.yml` job *Deploy DEV*, automatic (`deploy-dev.yml` by hand) | `deploy-prod.yml`, after approval |
 | Bronze data | frozen `DEEP CLONE` of PROD bronze via Delta Sharing, refreshed on request (sources PROD lacks: read from Neon) | ingested from Neon |
-| Bundle target | `dev` (job schedule paused) | `prod` (`mode: production`, schedule active) |
+| Bundle target | `dev` (job schedule paused) | `prod` (`mode: production`; the batch runs from the orchestrator job `retail_daily`) |
 | Catalog | `dev` | `prod` |
 | Schemas | `bronze`, `silver`, `gold`, `ops`, `governance` | same |
 | Workspace folder | `/Workspace/databricks-platform/dev/<project>` | `/Workspace/databricks-platform/prod/<project>` |

@@ -12,7 +12,9 @@ resources:
       schedule:
         quartz_cron_expression: "0 30 5 * * ?"
         timezone_id: UTC
-        # dev: paused via presets; prod: active (before the sales job at 06:00).
+        # PAUSED: PROD runs it as the last task of the orchestrator job retail_daily
+        # (projects/orchestration). The cron is its old standalone time.
+        pause_status: PAUSED
 
       environments:
         - environment_key: default

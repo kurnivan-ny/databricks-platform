@@ -1,0 +1,141 @@
+# Databricks Asset Bundle for "orchestration": the PROD batch is ONE job, `retail_daily`,
+# that runs every project's job in dependency order (run_job_task) instead of separate cron
+# schedules a few minutes apart. Deployed independently: scripts/bundle.sh orchestration <dev|prod> <command>
+#
+# The project bundles define their own jobs; a bundle cannot reference another bundle's
+# resources, so each job id is looked up BY NAME at deploy time (lookup: job). Consequence:
+# deploy this bundle after the project bundles (changed_projects.py deploys it last), and
+# redeploy it when a project job is deleted and recreated (new id).
+bundle:
+  name: orchestration
+
+include:
+  - resources/*.yml
+
+sync:
+  paths:
+    - .
+  exclude:
+    - tests/**
+
+variables:
+  catalog:
+    description: Unity Catalog catalog for this environment (dev or prod). Not read by the job; kept for the platform conventions.
+  name_prefix:
+    description: >-
+      Prefix for job names. Empty in prod (the environment is carried by the
+      `environment` tag and the workspace folder).
+    default: ""
+  core_job:
+    description: Job id of core_daily (looked up by name).
+    lookup:
+      job: core_daily
+  sales_job:
+    description: Job id of sales_daily (looked up by name).
+    lookup:
+      job: sales_daily
+  store_ops_job:
+    description: Job id of store_ops_daily (looked up by name).
+    lookup:
+      job: store_ops_daily
+  inventory_job:
+    description: Job id of inventory_daily (looked up by name).
+    lookup:
+      job: inventory_daily
+  crm_job:
+    description: Job id of crm_daily (looked up by name).
+    lookup:
+      job: crm_daily
+  scm_job:
+    description: Job id of scm_daily (looked up by name).
+    lookup:
+      job: scm_daily
+  merchandising_job:
+    description: Job id of merchandising_daily (looked up by name).
+    lookup:
+      job: merchandising_daily
+  finance_job:
+    description: Job id of finance_daily (looked up by name).
+    lookup:
+      job: finance_daily
+  retail_overview_job:
+    description: Job id of retail_overview_daily (looked up by name).
+    lookup:
+      job: retail_overview_daily
+  governance_job:
+    description: Job id of governance_daily (looked up by name).
+    lookup:
+      job: governance_daily
+
+targets:
+  dev:
+    default: true
+    workspace:
+      root_path: /Workspace/databricks-platform/dev/${bundle.name}
+    permissions:
+      - level: CAN_MANAGE
+        group_name: users
+    presets:
+      # dev: no schedule runs (the job is run by hand).
+      trigger_pause_status: PAUSED
+      tags:
+        project: orchestration
+        environment: dev
+    variables:
+      catalog: dev
+      name_prefix: "[dev] "
+      core_job:
+        lookup:
+          job: "[dev] core_daily"
+      sales_job:
+        lookup:
+          job: "[dev] sales_daily"
+      store_ops_job:
+        lookup:
+          job: "[dev] store_ops_daily"
+      inventory_job:
+        lookup:
+          job: "[dev] inventory_daily"
+      crm_job:
+        lookup:
+          job: "[dev] crm_daily"
+      scm_job:
+        lookup:
+          job: "[dev] scm_daily"
+      merchandising_job:
+        lookup:
+          job: "[dev] merchandising_daily"
+      finance_job:
+        lookup:
+          job: "[dev] finance_daily"
+      retail_overview_job:
+        lookup:
+          job: "[dev] retail_overview_daily"
+      governance_job:
+        lookup:
+          job: "[dev] governance_daily"
+
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/databricks-platform/prod/${bundle.name}
+    presets:
+      tags:
+        project: orchestration
+        environment: prod
+    variables:
+      catalog: prod
+    run_as:
+      user_name: ${workspace.current_user.userName}
+    # Failures email the deploying user (no address in the public repository).
+    resources:
+      jobs:
+        retail_daily:
+          email_notifications:
+            on_failure:
+              - ${workspace.current_user.userName}
+    permissions:
+      - level: CAN_MANAGE
+        user_name: ${workspace.current_user.userName}
+      - level: CAN_VIEW
+        group_name: users

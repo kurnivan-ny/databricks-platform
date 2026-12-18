@@ -126,7 +126,8 @@ tables:
     sql: gold/fct_sales_store_day.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       cogs: {sensitivity: confidential}
     expect_or_fail:
       net_sales_reconciles: abs(net_sales - (gross_sales - discounts - returns)) < 0.005
@@ -139,7 +140,8 @@ tables:
     sql: gold/fct_sales_product_day.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       cogs: {sensitivity: confidential}
     expect_or_fail:
       net_sales_reconciles: abs(net_sales - (gross_sales - discounts - returns)) < 0.005
@@ -151,7 +153,8 @@ tables:
     sql: gold/fct_sales_channel_month.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
     expect_or_fail:
       channel_present: channel IN ('STORE', 'ONLINE')
 
@@ -161,7 +164,8 @@ tables:
     sql: gold/fct_sales_store_month.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       cogs: {sensitivity: confidential}
       cogs_py: {sensitivity: confidential}
     expect_or_fail:
@@ -174,7 +178,8 @@ tables:
     sql: gold/fct_sales_category_month.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       cogs: {sensitivity: confidential}
       cogs_py: {sensitivity: confidential}
 
@@ -184,7 +189,8 @@ tables:
     sql: gold/fct_sales_member_txn.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
     expect_or_fail:
       txn_id_present: txn_id IS NOT NULL AND customer_id IS NOT NULL
       net_sales_reconciles: abs(net_sales - (gross_sales - discounts - returns)) < 0.005
@@ -199,7 +205,8 @@ tables:
     sql: gold/fct_sales_calendar_day.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
     expect_or_fail:
       ly_basis_known: ly_basis IN ('LEBARAN_ALIGNED', 'SAME_WEEKDAY')
 
@@ -209,7 +216,8 @@ tables:
     sql: gold/fct_sales_store_hour.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
     expect_or_fail:
       net_sales_reconciles: abs(net_sales - (gross_sales - discounts - returns)) < 0.005
       hour_valid: hour BETWEEN 0 AND 23
@@ -220,7 +228,8 @@ tables:
     sql: gold/fct_sales_basket_month.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
 
   - name: fct_sales_basket_category_month
     layer: gold
@@ -228,7 +237,8 @@ tables:
     sql: gold/fct_sales_basket_category_month.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
     expect_or_fail:
       penetration_at_most_100pct: receipts_with_category <= receipts_total
 
@@ -249,7 +259,8 @@ tables:
     sql: gold/fct_sales_payment_day.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
     expect_or_fail:
       net_amount_reconciles: abs(net_amount - (sale_amount - refund_amount)) < 0.005
 
@@ -259,7 +270,8 @@ tables:
     sql: gold/fct_sales_void_day.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
     expect_or_fail:
       void_kinds_add_up: voids = line_voids + receipt_cancels + no_sales + refunds_no_receipt
 
@@ -269,7 +281,8 @@ tables:
     sql: gold/fct_sales_void_cashier_day.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
 
   - name: fct_sales_web_day
     layer: gold
@@ -285,7 +298,8 @@ tables:
     sql: gold/fct_sales_online_day.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
     expect_or_fail:
       cancel_reasons_add_up: cancelled_orders = cancelled_customer + cancelled_out_of_stock + cancelled_payment_failed
 
@@ -295,7 +309,8 @@ tables:
     sql: gold/fct_sales_o2o_day.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
     expect_or_fail:
       fulfilment_adds_up: online_orders = store_fulfilled_orders + dc_fulfilled_orders
       click_collect_within_orders: click_collect_orders <= online_orders
@@ -306,7 +321,8 @@ tables:
     sql: gold/fct_sales_giftcard_day.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
     expect_or_fail:
       redeemed_and_expired_not_negative: redeemed_value >= 0 AND expired_value >= 0
       balance_not_negative: closing_balance >= -0.005

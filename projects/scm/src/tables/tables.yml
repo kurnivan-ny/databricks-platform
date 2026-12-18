@@ -213,7 +213,8 @@ tables:
       offset: 12 months
       columns: [do_count, ordered_qty_issued, shipped_qty, received_qty, issued_dos, outbound_hours_sum, outbound_on_time_dos, arrived_dos, on_time_dos, gr_dos, otif_dos, perfect_dos, feedback_dos, transit_hours_sum, transport_cost, pod_due_dos, pod_complete_dos]
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       transport_cost: {sensitivity: confidential}
       transport_cost_py: {sensitivity: confidential}
     expect_or_fail:
@@ -279,7 +280,8 @@ tables:
     sql: gold/fct_scm_order_cycle.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
     expect_or_fail:
       order_present: order_id IS NOT NULL
 
@@ -305,7 +307,8 @@ tables:
     sql: gold/fct_scm_replenishment_week.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
     expect_or_fail:
       shipped_present: shipped_units IS NOT NULL
 

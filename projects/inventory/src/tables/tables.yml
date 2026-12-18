@@ -102,7 +102,8 @@ tables:
     sql: gold/fct_inventory_stock_day.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       stock_value: {sensitivity: confidential}
       stock_value_py: {sensitivity: confidential}
     expect_or_fail:
@@ -140,7 +141,8 @@ tables:
       offset: 364 days
       columns: [is_in_stock, shrink_units, damage_units, scrap_units, count_adj_units, received_units, shrink_cost, damage_cost, scrap_cost, count_adj_cost, shrink_retail, damage_retail, scrap_retail, count_adj_retail, count_lines, count_matched_lines, count_abs_diff_units, lost_units, lost_value, sold_units, net_sales]
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       shrink_cost: {sensitivity: confidential}
       damage_cost: {sensitivity: confidential}
       scrap_cost: {sensitivity: confidential}
@@ -165,7 +167,8 @@ tables:
       offset: 12 months
       columns: [is_in_stock, closing_stock, stock_value, sales_cost, aged_units_60, aged_units_90, aged_units_180, stock_value_aged_60, stock_value_aged_90, stock_value_aged_180, overstock_units, stock_value_overstock]
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       stock_value: {sensitivity: confidential}
       sales_cost: {sensitivity: confidential}
       stock_value_aged_60: {sensitivity: confidential}
@@ -194,7 +197,8 @@ tables:
       offset: 364 days
       columns: [units_expiring_7d, units_expiring_30d, stock_units, stock_value_expiring_7d, stock_value_expiring_30d, stock_value_perishable, scrap_units_next_7d]
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       stock_value_expiring_7d: {sensitivity: confidential}
       stock_value_expiring_30d: {sensitivity: confidential}
       stock_value_perishable: {sensitivity: confidential}

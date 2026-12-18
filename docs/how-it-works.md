@@ -49,7 +49,7 @@ One Databricks workspace, split into two separate areas:
 | Bronze data | a frozen copy of PROD bronze | read from Neon every day |
 | Code lives in folder | `/Workspace/databricks-platform/dev/sales` | `/Workspace/databricks-platform/prod/sales` |
 | Deploy | automatic when CI passes on a pull request | only after **you click Approve** |
-| Daily schedule | paused | every day (UTC), in data order: core 05:45, sales 06:00, store_ops 06:20, inventory 06:30, scm 06:40, merchandising 06:50, crm 07:00, finance 07:10; forecasting weekly, Monday 08:00 |
+| Daily schedule | paused | one orchestrator job `retail_daily` every day 05:45 UTC runs the project jobs in data order (core, sales, store_ops / inventory, crm / scm, merchandising, finance, retail_overview, governance); the project schedules are paused; forecasting weekly, Monday 08:00 |
 
 DEV is where mistakes are allowed. PROD is what people trust.
 
@@ -267,7 +267,7 @@ These are the **artefacts** the bundle creates in Databricks.
 load_resources = daily_job_resources(
     "sales",  # job sales_daily ("[dev] sales_daily" in dev)
     description="Ingests the Neon POS database into bronze ...",
-    cron="0 0 6 * * ?",  # 06:00 UTC every day (paused in dev)
+    cron="0 0 6 * * ?",  # standalone time (PAUSED: PROD runs through retail_daily)
 )
 ```
 

@@ -127,7 +127,8 @@ project at once.
    factory (`resources/__init__.py` → `platform_common.bundle`), the shared entrypoint
    (`platform_common.job_entrypoint`), frozen DEV bronze, failure email.
 2. Fill in every `TODO(new-project)` marker the script lists: source tables, SQL, quality
-   rules, metric view, job description and schedule, README. The shared platform tests
+   rules, metric view, job description and (standalone, paused) cron, README. Add the job to the
+   orchestrator (`projects/orchestration`), after the jobs it reads. The shared platform tests
    (`pytest shared/tests/test_projects.py`) cover every project and fail until none is left.
 3. New source data needs a migration and read grants for the read-only login (see *Neon OLTP
    source*); another database needs its own secret scope ([secrets.md](secrets.md)). Gold
@@ -136,6 +137,61 @@ project at once.
    `resources/dashboard.yml`) or a Genie space, as in `projects/sales`.
 5. Open a pull request. CI detects the new project automatically, deploys it to DEV (tables
    PROD does not have yet are read from the source), and merging deploys it to PROD.
+
+## Daily PROD batch (orchestration)
+
+PROD runs **one** scheduled job, `retail_daily` (05:45 UTC, bundle `projects/orchestration`).
+It starts each project's own job as a `run_job_task`, in dependency order, so a project never
+starts before the gold tables it reads are fresh. The per-project cron schedules still exist
+but are **PAUSED**: do not unpause them (the job would run twice). `forecasting_weekly` (Monday
+08:00) and `platform_ops_retention` (Sunday 03:00) keep their own schedules.
+
+![Orchestrator job flow](diagrams/orchestration-flow.svg)
+
+| Task (job it runs) | Waits for | Why |
+|---|---|---|
+| `core` | - | shared dimensions every project joins |
+| `sales` | core | |
+| `store_ops` | sales | reads the sales store/hour/void facts |
+| `inventory` | sales | reads the sales product-day fact |
+| `crm` | store_ops | reads sales (member receipts); waits for `store_ops` only to keep two lanes |
+| `scm` | inventory | reads sales and the inventory DC stock fact |
+| `merchandising` | scm | reads sales, inventory and scm facts |
+| `finance` | merchandising, store_ops | reads sales, inventory, scm, merchandising and store_ops |
+| `retail_overview` | finance, crm | reads every domain's gold |
+| `governance` | retail_overview | `run_if: ALL_DONE`: runs even after a failure, to re-assert the policies |
+
+At most two project jobs run at once (a project job has up to two parallel tasks; Free Edition
+allows five concurrent tasks per account). The SQL alerts moved to 08:30 UTC so
+they read the finished batch; the simulator skips its ticks 05-08 UTC.
+
+**Run it by hand** (PROD runs are normally scheduled; manual runs cost the daily quota):
+
+```bash
+cd projects/orchestration
+databricks --profile free-edition bundle run -t prod retail_daily
+databricks --profile free-edition bundle run -t prod retail_daily --params full_refresh=true  # after a Neon reseed
+```
+
+In DEV the job is unscheduled; run it the same way with `--profile dev -t dev` (it runs the
+`[dev] <project>_daily` jobs, i.e. every project). To test one project use its own job.
+
+**Rerun from a failed step.** Open the failed `retail_daily` run in **Workflows -> Runs** and
+choose **Repair run**: select the failed task (its downstream tasks are listed, and stay
+skipped until it passes) and run. Tasks that succeeded are not repeated. The repaired task
+reruns the whole project job (ingestion is incremental, so this is safe). To rerun only one
+project, run its own job (`databricks bundle run -t prod <project>_daily`), then repair or
+rerun the orchestrator tasks below it.
+
+**Backfill.** The jobs have no date parameter: silver and gold are rebuilt from bronze on every
+run. To reload bronze from the source (after a Neon reseed or a data fix), run with
+`full_refresh=true` as above. For one project only, run its job with
+`--params full_refresh=true`, then repair the orchestrator run from the next task.
+
+**When a job changes.** The orchestrator finds each job id by name at deploy time. If a project
+job is deleted and recreated (rename, destructive deploy), redeploy the orchestration bundle
+(**Deploy PROD**, project `orchestration`). A new project: add its `<name>_daily` as a variable
+and a `run_job_task` in `projects/orchestration`, after the jobs it reads.
 
 ## Weekly forecast (forecasting)
 
@@ -322,9 +378,9 @@ SELECT table_name, rule, message, row_json FROM dev.ops.dq_failures ORDER BY che
 ## Grant or revoke data access
 
 PROD gold data is protected by ABAC ([governance project](../projects/governance/README.md)).
-Access is one row per user and region in `prod.governance.user_access`; a user with no row
-sees nothing. Run these in the SQL editor as the owner. Changes apply on the next query; no
-deploy is needed. Emails never go into Git.
+Access is one row per user and region (or store) in `prod.governance.user_access`; a user
+with no row sees nothing. Run these in the SQL editor as the owner. Changes apply on the next
+query; no deploy is needed. Emails never go into Git.
 
 ### Add a dashboard viewer (consumer)
 
@@ -355,43 +411,70 @@ editor is not available.
 
 ### Access rows
 
+Columns: `user_email, region, can_see_cost, note, granted_at, store_id`. Name the columns in
+every INSERT (`store_id` was added last).
+
 ```sql
 -- See who has access
-SELECT * FROM prod.governance.user_access ORDER BY user_email, region;
+SELECT * FROM prod.governance.user_access ORDER BY user_email, region, store_id;
 
 -- Region manager: North and East, no costs
-INSERT INTO prod.governance.user_access VALUES
+INSERT INTO prod.governance.user_access (user_email, region, can_see_cost, note, granted_at) VALUES
   ('someone@example.com', 'North', false, 'Region manager', current_timestamp()),
   ('someone@example.com', 'East',  false, 'Region manager', current_timestamp());
 
--- Full access (no filter): every region, with costs
+-- Store manager: one store (a second row per extra store), no costs
 INSERT INTO prod.governance.user_access
+  (user_email, region, can_see_cost, note, granted_at, store_id)
+VALUES ('manager@example.com', 'North', false, 'Store manager', current_timestamp(), 'S012');
+
+-- Full access (no filter): every region and store, with costs
+INSERT INTO prod.governance.user_access (user_email, region, can_see_cost, note, granted_at)
 VALUES ('finance@example.com', '*', true, 'Finance', current_timestamp());
 
 -- Every region, no costs
-INSERT INTO prod.governance.user_access
+INSERT INTO prod.governance.user_access (user_email, region, can_see_cost, note, granted_at)
 VALUES ('someone@example.com', '*', false, 'Head office', current_timestamp());
 
 -- Allow costs for an existing user
 UPDATE prod.governance.user_access SET can_see_cost = true
 WHERE lower(user_email) = lower('someone@example.com');
 
--- Remove one region / remove the user completely
+-- Remove one region or store / remove the user completely
 DELETE FROM prod.governance.user_access
 WHERE lower(user_email) = lower('someone@example.com') AND region = 'East';
+DELETE FROM prod.governance.user_access
+WHERE lower(user_email) = lower('manager@example.com') AND store_id = 'S012';
 DELETE FROM prod.governance.user_access WHERE lower(user_email) = lower('someone@example.com');
 
 -- Audit: who changed what, and when
 DESCRIBE HISTORY prod.governance.user_access;
 ```
 
+Who sees what:
+
+| Row for the user | Tables with `store_id` (store facts, `dim_store`) | Tables with a region only (region/customer level) |
+|---|---|---|
+| `region = '*'` | every store | every region |
+| `region = 'North'`, `store_id` empty or `*` | every store of North | North |
+| `region = 'North'`, `store_id = 'S012'` | store S012 only | nothing (store managers get store facts only) |
+| no row | nothing | nothing |
+
 * `region` must match the store region exactly (`North`, `East`, `South`, `West`) or be `*`.
+  For a store manager it is informational (the store's region); only `store_id` filters.
+* A row with a `store_id` never widens to the region: it does not match region-wide rows,
+  and it does not add the whole region. Tables without a `store_id` column (customer level,
+  DC and location-keyed facts such as `fct_scm_fulfillment_day`, safety) are region-scoped only,
+  so a store manager sees none of their rows.
 * `can_see_cost` counts if any of the user's rows has it; costs are `cogs`, `cogs_py` and
-  the gross-margin measures.
+  the gross-margin measures (all confidential columns).
 * Removing a user from the workspace also removes their access; delete their rows too so
   the table stays accurate.
 * The `dev` target gives `CAN_MANAGE` to group `users`, so consumers also see the `[dev]`
   dashboards. Move it to the authors group if that is not wanted.
+* One-time per account (DEV and PROD): the governed tag `row_scope` needs the values
+  `store_region` and `store` (see [setup](setup.md), step 2d) before the projects
+  that tag store tables are deployed.
 
 ## Rotate tokens and passwords
 
