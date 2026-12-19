@@ -128,7 +128,21 @@ jobs:
         env:
           DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
           DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
-        run: bash scripts/bundle.sh "${{ matrix.project }}" prod validate
+        # orchestration looks up each project job by name; a job added in the same PR does not
+        # exist in PROD until Deploy PROD creates it (orchestration is deployed last there), so
+        # its PROD validation waits until every looked-up job exists.
+        run: |
+          if [ "${{ matrix.project }}" = orchestration ]; then
+            missing=""
+            for job in $(grep -oE '^ {6}job: [a-z_]+$' projects/orchestration/databricks.yml | awk '{print $2}'); do
+              [ "$(databricks jobs list --name "$job" -o json | python -c 'import json,sys; print(len(json.load(sys.stdin) or []))')" = 0 ] && missing="$missing $job"
+            done
+            if [ -n "$missing" ]; then
+              echo "::warning::PROD validate of orchestration skipped: not in PROD yet:$missing (created by Deploy PROD before orchestration)"
+              exit 0
+            fi
+          fi
+          bash scripts/bundle.sh "${{ matrix.project }}" prod validate
 
   deploy-dev:
     name: Deploy DEV
