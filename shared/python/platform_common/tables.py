@@ -35,8 +35,16 @@ Write modes
 
 Expectations (SQL boolean expressions; NULL counts as a violation)
   expect            count and report violations, keep the rows
-  expect_or_drop    exclude violating rows; ``<table>_quarantine`` holds the latest build's
-                    rejects with the names of the failed rules
+  expect_or_drop    exclude violating rows. They go to ONE table per catalog,
+                    ``<catalog>.ops.quarantine`` (project, table_name, failed_rules,
+                    row_json = the whole row as JSON, _quarantined_at). Each build replaces
+                    that table's previous rows, so it holds the latest build's rejects.
+                    Why one table: the Free Edition metastore allows 500 tables, views and
+                    metric views, and a quarantine table per silver table used ~77 of them.
+                    The table is confidential (rows can hold cost or cash columns) and sits
+                    in ``ops``, which only admins can read. Projects build one after another
+                    (the daily jobs run in sequence), so the delete and insert per table
+                    never race with another project.
   expect_or_fail    abort the build if any row violates the rule
 
 Column tags (``column_tags``) are Unity Catalog governed tags set after every build; ABAC
@@ -84,7 +92,12 @@ from platform_common.templating import placeholders, render
 WRITE_MODES = frozenset({"replace", "merge", "scd2"})
 SCD2_COLUMNS = ("valid_from", "valid_to", "is_current", "row_hash")
 EXPECTATION_KEYS = ("expect", "expect_or_drop", "expect_or_fail")
-FAILED_RULES_COLUMN = "_failed_rules"
+QUARANTINE_SCHEMA = "ops"
+QUARANTINE_TABLE = "quarantine"
+QUARANTINE_COMMENT = (
+    "Rows dropped by silver expect_or_drop rules, latest build per table. "
+    "row_json holds the whole row, so the table is confidential."
+)
 _LINE_COMMENT = re.compile(r"--[^\n]*")
 _TAG_TEXT = re.compile(r"[A-Za-z0-9_.-]+")
 _OFFSET = re.compile(r"^\s*(\d+)\s+(month|months|day|days)\s*$")
@@ -406,8 +419,45 @@ def _scalar(spark: Any, sql: str) -> int:
     return int(spark.sql(sql).collect()[0][0])
 
 
+def sql_string(value: str) -> str:
+    return "'" + value.replace("\\", "\\\\").replace("'", "''") + "'"
+
+
+def quarantine_table(catalog: str) -> str:
+    return qualified_name(catalog, QUARANTINE_SCHEMA, QUARANTINE_TABLE)
+
+
+def ensure_quarantine_table(spark: Any, quarantine: str) -> None:
+    """Create ``<catalog>.ops.quarantine`` once; the table is tagged confidential (idempotent)."""
+    spark.sql(
+        f"CREATE TABLE IF NOT EXISTS {quarantine} (project STRING, table_name STRING, "
+        "failed_rules ARRAY<STRING>, row_json STRING, _quarantined_at TIMESTAMP) "
+        f"COMMENT {sql_string(QUARANTINE_COMMENT)}"
+    )
+    # A table tag, not a column tag: the mask policy matches DECIMAL columns by tag, and
+    # row_json is text. Viewers cannot read ``ops`` at all.
+    spark.sql(f"ALTER TABLE {quarantine} SET TAGS ('sensitivity' = 'confidential')")
+
+
+def drop_legacy_quarantine_table(spark: Any, target: str) -> None:
+    """Self-cleaning migration: drop the old ``<table>_quarantine`` table of ``target``.
+
+    Quarantine used to be one table per silver table; that used ~77 of the 500 objects the
+    Free Edition metastore allows. The first build of each table after the change frees its
+    slot. Idempotent: a no-op once the table is gone (and for tables that never had one).
+    """
+    spark.sql(f"DROP TABLE IF EXISTS {target[:-1]}_quarantine`")
+
+
 def _apply_expectations(
-    spark: Any, spec: TableSpec, target: str, stage_view: str, log: Callable[[str], None]
+    spark: Any,
+    spec: TableSpec,
+    target: str,
+    stage_view: str,
+    log: Callable[[str], None],
+    catalog_key: str,
+    values: Mapping[str, str],
+    project: str,
 ) -> tuple[str, int, dict[str, int]]:
     """Enforce expectations on ``stage_view``; returns (view to write, quarantined, warnings)."""
     for rule, constraint in spec.expect_or_fail.items():
@@ -426,16 +476,21 @@ def _apply_expectations(
         return stage_view, 0, warnings
 
     rules = spec.expect_or_drop
-    quarantine = target[:-1] + "_quarantine`"
+    quarantine = quarantine_table(values[catalog_key])
+    table = target.replace("`", "")
     rejected = (
-        f"SELECT *, {failed_rules_expr(rules)} AS {FAILED_RULES_COLUMN}, "
-        f"current_timestamp() AS _quarantined_at "
+        f"SELECT {sql_string(project)}, {sql_string(table)}, "
+        f"{failed_rules_expr(rules)}, to_json(struct(*)), current_timestamp() "
         f"FROM {stage_view} WHERE NOT ({passing_predicate(rules)})"
     )
-    # Tables are recomputed in full each build, so the quarantine table holds the
-    # rejects of the *latest* build (replaced, not appended — no duplicates over time).
-    spark.sql(f"CREATE OR REPLACE TABLE {quarantine} AS {rejected}")
-    quarantined = _scalar(spark, f"SELECT COUNT(*) FROM {quarantine}")
+    # Tables are recomputed in full each build, so ops.quarantine keeps the rejects of the
+    # *latest* build of each table: delete its old rows, then append (no duplicates over time).
+    ensure_quarantine_table(spark, quarantine)
+    spark.sql(f"DELETE FROM {quarantine} WHERE table_name = {sql_string(table)}")
+    spark.sql(f"INSERT INTO {quarantine} {rejected}")
+    quarantined = _scalar(
+        spark, f"SELECT COUNT(*) FROM {quarantine} WHERE table_name = {sql_string(table)}"
+    )
     if quarantined:
         log(f"{target}: {quarantined} row(s) rejected -> {quarantine}")
     valid_view = f"{stage_view}_valid"
@@ -465,6 +520,7 @@ def build_table(
     spec: TableSpec,
     values: Mapping[str, str],
     log: Callable[[str], None] = print,
+    project: str = "",
 ) -> BuildResult:
     target = table_name(registry, spec, values)
     stage_view = f"_stage_{spec.name}"
@@ -473,7 +529,11 @@ def build_table(
         f"CREATE OR REPLACE TEMP VIEW {stage_view} AS {render_select(registry, spec, values)}"
     )
 
-    write_view, quarantined, warnings = _apply_expectations(spark, spec, target, stage_view, log)
+    if spec.layer == "silver" or spec.expect_or_drop:
+        drop_legacy_quarantine_table(spark, target)
+    write_view, quarantined, warnings = _apply_expectations(
+        spark, spec, target, stage_view, log, registry.catalog_key, values, project
+    )
     rows = _scalar(spark, f"SELECT COUNT(*) FROM {write_view}")
     exists = spark.catalog.tableExists(target.replace("`", ""))
 
@@ -504,6 +564,7 @@ def build_tables(
     values: Mapping[str, str],
     layers: Iterable[str] | None = None,
     log: Callable[[str], None] = print,
+    project: str = "",
 ) -> list[BuildResult]:
     """Validate the registry, then build its tables (optionally only some layers) in order."""
     registry = load_registry(registry_path)
@@ -518,7 +579,7 @@ def build_tables(
     if unknown:
         raise ValueError(f"unknown layer(s) {sorted(unknown)}")
     results = [
-        build_table(spark, registry, spec, values, log)
+        build_table(spark, registry, spec, values, log, project)
         for spec in registry.tables
         if spec.layer in wanted
     ]

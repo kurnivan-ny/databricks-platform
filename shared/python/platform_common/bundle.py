@@ -1,7 +1,7 @@
 """The daily job of every domain bundle, defined once (Databricks Asset Bundles in Python).
 
 A project's ``resources/__init__.py`` calls :func:`daily_job_resources` with what differs
-per project (name, description, schedule); everything else is shared:
+per project (name, description, standalone cron); everything else is shared:
 
     ingest_neon -> build_silver -> dq_silver (gate) -> build_gold
                 -> data_quality + publish_metric_views -> quality_checks (optional)
@@ -127,8 +127,15 @@ def daily_job(
             {"name": "refresh_bronze_snapshot", "default": "false"},
             {"name": "full_refresh", "default": "false"},
         ],
-        # dev: paused by the target preset; prod: active.
-        "schedule": {"quartz_cron_expression": cron, "timezone_id": "UTC"},
+        # PROD runs through the orchestrator job retail_daily (projects/orchestration), which
+        # runs the project jobs in dependency order. The standalone cron stays as the time
+        # the job used to run (and as a fallback) but is PAUSED in every environment:
+        # unpausing it in the UI would run the job twice.
+        "schedule": {
+            "quartz_cron_expression": cron,
+            "timezone_id": "UTC",
+            "pause_status": "PAUSED",
+        },
         "environments": [
             {"environment_key": "default", "spec": {"environment_version": "4"}},
             # Only the DQ tasks need DQX; the others start without the install.

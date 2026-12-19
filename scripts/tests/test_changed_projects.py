@@ -127,6 +127,14 @@ def test_consumers_deploy_after_producers():
         "governance",
         "platform_ops",
     ]
+    # orchestration looks up the project jobs by name: it deploys after every one of them
+    assert deploy_order(["orchestration", "platform_ops", "governance", "sales", "crm"]) == [
+        "sales",
+        "crm",
+        "governance",
+        "platform_ops",
+        "orchestration",
+    ]
     assert deploy_order(["sales"]) == ["sales"]
 
 

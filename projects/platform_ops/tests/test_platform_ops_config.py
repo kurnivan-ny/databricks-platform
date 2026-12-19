@@ -115,6 +115,10 @@ OTHER_SOURCES = {
     "system.lakeflow.job_run_timeline",
     "system.lakeflow.job_task_run_timeline",
     "system.compute.warehouses",
+    "system.information_schema.tables",
+    "system.access.table_lineage",
+    "system.access.column_lineage",
+    "system.storage.predictive_optimization_operations_history",
 }
 
 
@@ -148,7 +152,15 @@ def test_pages_match_the_sales_design(both):
     pages = [(p["name"], p["pageType"]) for p in dashboard["pages"]]
     expected = {
         "platform_ops": ["overview", "ingestion", "jobs", "quality", "about"],
-        "platform_usage": ["usage_cost", "access", "about"],
+        "platform_usage": [
+            "usage_cost",
+            "access",
+            "sql_perf",
+            "lineage",
+            "storage",
+            "audit",
+            "about",
+        ],
     }[name]
     assert pages == [(page, "PAGE_TYPE_CANVAS") for page in expected]
     for page in dashboard["pages"]:
@@ -187,7 +199,17 @@ def test_about_page_names_owner_and_repo(both):
     assert "github.com/kurnivan-ny/databricks-platform" in text
 
 
-FILTER_VALUE_DATASETS = {"cost_filter_values", "ov_filter_values", "jobs_filter_values"}
+FILTER_VALUE_DATASETS = {
+    "cost_filter_values",
+    "ov_filter_values",
+    "jobs_filter_values",
+    "perf_filter_values",
+    "lin_filter_values",
+    "sto_filter_values",
+    "sto_days",
+    "aud_filter_values",
+}
+LONG_RANGE_PAGES = {"usage_cost", "lineage", "storage"}  # default day filter: 30 days
 
 
 def test_filters_are_per_page_and_bound_to_that_pages_datasets(both):
@@ -201,6 +223,10 @@ def test_filters_are_per_page_and_bound_to_that_pages_datasets(both):
         "quality": {"run_date", "project", "layer", "dimension"},
         "access": {"view_date", "dashboard"},
         "usage_cost": {"usage_date", "environment", "product"},
+        "sql_perf": {"query_date", "source", "warehouse", "user_email"},
+        "lineage": {"event_date", "project", "reader"},
+        "storage": {"op_date", "catalog_name", "table_type"},
+        "audit": {"event_date", "user_email", "service"},
         "about": set(),
     }
     assert not [p for p in dashboard["pages"] if p["name"] not in expected]
@@ -236,7 +262,7 @@ def test_filters_are_per_page_and_bound_to_that_pages_datasets(both):
                 assert re.search(rf"\b{field}\b", datasets[dataset])
         assert fields == expected[page["name"]], page["name"]
         days = [w for w in filters if w["spec"]["widgetType"] == "filter-date-range-picker"]
-        default = "now-29d/d" if page["name"] == "usage_cost" else "now-13d/d"
+        default = "now-29d/d" if page["name"] in LONG_RANGE_PAGES else "now-13d/d"
         for day in days:
             assert day["spec"]["selection"]["defaultSelection"]["range"]["min"]["value"] == default
 
@@ -280,7 +306,29 @@ def test_only_naturally_empty_datasets_may_be_empty_and_none_fake_rows(both):
                 "ov_attention",
                 "jobs_failed",
             },
-            "platform_usage": {"access_list", "access_changes", "usage_daily", "usage_by_user"},
+            "platform_usage": {
+                "access_list",
+                "access_changes",
+                "usage_daily",
+                "usage_by_user",
+                "perf_errors",
+                "lin_downstream",
+                "lin_cross",
+                "lin_columns",
+                "lin_unused",
+                "sto_stale",
+                "sto_po_daily",
+                "sto_po_tables",
+                "aud_perm",
+                "aud_denied_daily",
+                "aud_denied",
+                "aud_tokens_daily",
+                "aud_tokens_user",
+                "aud_logins_daily",
+                "aud_logins_user",
+                "aud_secrets",
+                "aud_admin",
+            },
         }[name]
     )
     assert not [name for name, sql in datasets.items() if "NOT EXISTS" in sql]

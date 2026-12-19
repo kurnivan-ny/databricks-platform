@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1230 400" width="1230" height="400" role="img" aria-label="Orchestrator job retail_daily. One scheduled job runs each project job in dependency order: core, then sales, then two lanes (inventory, scm, merchandising and store_ops, crm), then finance after merchandising and store_ops, then retail_overview after finance and crm, and finally governance, which runs even if an earlier task failed." font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+  <title>Orchestrator job retail_daily</title>
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+  <rect width="1230" height="400" fill="#ffffff"/>
+  <text x="30" y="36" font-size="18" font-weight="bold" fill="#0f172a">Daily PROD batch: job retail_daily</text>
+  <text x="30" y="58" font-size="12" fill="#475569">One scheduled job runs each project job (run_job_task) in dependency order. A task starts when everything it points back to has succeeded.</text>
+  <rect x="304" y="100" width="444" height="210" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="312" y="118" font-size="11" fill="#64748b">two lanes: at most two project jobs run at once</text>
+  <line x1="154" y1="212.0" x2="176" y2="212.0" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M300,212.0 H311.0 V152.0 H322" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M300,212.0 H311.0 V272.0 H322" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="446" y1="152.0" x2="468" y2="152.0" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="592" y1="152.0" x2="614" y2="152.0" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="446" y1="272.0" x2="468" y2="272.0" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M738,152.0 H749.0 V212.0 H760" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M384.0,294 V340 H822.0 V234" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M530.0,294 V324 H968.0 V234" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="884" y1="212.0" x2="906" y2="212.0" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="1030" y1="212.0" x2="1052" y2="212.0" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="30" y="190" width="124" height="44" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="92.0" y="209" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">core</text>
+  <text x="92.0" y="225" font-size="11" fill="#64748b" text-anchor="middle">shared dimensions</text>
+  <rect x="176" y="190" width="124" height="44" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="238.0" y="217" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">sales</text>
+  <rect x="322" y="130" width="124" height="44" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="384.0" y="157" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">inventory</text>
+  <rect x="322" y="250" width="124" height="44" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="384.0" y="277" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">store_ops</text>
+  <rect x="468" y="130" width="124" height="44" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="530.0" y="157" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">scm</text>
+  <rect x="468" y="250" width="124" height="44" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="530.0" y="277" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">crm</text>
+  <rect x="614" y="130" width="124" height="44" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="676.0" y="157" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">merchandising</text>
+  <rect x="760" y="190" width="124" height="44" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="822.0" y="209" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">finance</text>
+  <text x="822.0" y="225" font-size="11" fill="#64748b" text-anchor="middle">company P&L</text>
+  <rect x="906" y="190" width="124" height="44" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="968.0" y="209" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">retail_overview</text>
+  <text x="968.0" y="225" font-size="11" fill="#64748b" text-anchor="middle">reads every domain</text>
+  <rect x="1052" y="190" width="124" height="44" rx="8" fill="#fff7f3" stroke="#e0a084"/>
+  <text x="1114.0" y="209" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">governance</text>
+  <text x="1114.0" y="225" font-size="11" fill="#64748b" text-anchor="middle">runs after any outcome</text>
+  <text x="30" y="372" font-size="11" fill="#64748b">Repair run restarts a failed task and the tasks below it. The project jobs keep their own definitions; their own schedules are paused. forecasting_weekly keeps its weekly schedule.</text>
+</svg>

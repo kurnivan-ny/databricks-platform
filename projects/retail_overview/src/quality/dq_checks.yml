@@ -1,0 +1,108 @@
+# DQX rules of the retail_overview project (platform_common.dq): data_quality runs the gold layer after
+# build_gold. enforce: true (error rules) stops the job when the rule fails.
+
+settings:
+  catalog: catalog
+  schemas:
+    bronze: bronze_schema
+    silver: silver_schema
+    gold: gold_schema
+
+tables:
+  - table: retail_overview_kpi_target
+    layer: gold
+    checks:
+      - name: kpi_scope_period_unique
+        description: One target row per KPI, scope and period
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [kpi_name, scope, period]}}
+      - name: status_known
+        description: Status is placeholder or agreed
+        dimension: validity
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "status IN ('placeholder', 'agreed')", msg: unknown target status}}
+
+  - table: fct_retail_overview_store_month
+    layer: gold
+    checks:
+      - name: store_month_unique
+        description: One row per store and month
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, month]}}
+      - name: score_in_range
+        description: The health score is between 0 and 100
+        dimension: validity
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "health_score IS NULL OR health_score BETWEEN 0 AND 100", msg: health score out of range}}
+      - name: scored_when_components
+        description: A store-month with component scores has a health score
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "components_scored = 0 OR health_score IS NOT NULL", msg: components without a score}}
+      - name: availability_days_valid
+        description: In-stock days never exceed store-product days
+        dimension: validity
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "in_stock_days IS NULL OR in_stock_days <= item_days", msg: more days in stock than days}}
+
+  - table: fct_retail_overview_alert
+    layer: gold
+    checks:
+      - name: alert_unique
+        description: One alert per store, date and rule
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, alert_date, rule_id]}}
+      - name: severity_known
+        description: Severity is WARNING or CRITICAL
+        dimension: validity
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "severity IN ('WARNING', 'CRITICAL')", msg: unknown severity}}
+
+  - table: fct_retail_overview_recommendation
+    layer: gold
+    checks:
+      - name: recommendation_unique
+        description: One row per recommendation key
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [recommendation_key]}}
+      - name: units_not_negative
+        description: Suggested units and discount are zero or more
+        dimension: validity
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "(suggested_units IS NULL OR suggested_units >= 0) AND (discount_pct IS NULL OR discount_pct BETWEEN 0 AND 1)", msg: negative suggestion or bad discount}}
+
+  - table: fct_retail_overview_pnl_month
+    layer: gold
+    checks:
+      - name: month_unique
+        description: One company P&L row per month
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [month]}}
+      - name: total_is_store_plus_online
+        description: Total net sales = stores + online
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "abs(net_sales_total - (net_sales_store + net_sales_online)) < 0.005", msg: total net sales does not reconcile}}
+      - name: online_contribution_reconciles
+        description: Online contribution = online net sales - online COGS - pick and pack cost
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: "abs(online_contribution - (net_sales_online - cogs_online - pick_pack_cost)) < 0.005", msg: online contribution does not reconcile}}

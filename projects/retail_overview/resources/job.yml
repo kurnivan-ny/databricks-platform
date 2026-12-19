@@ -1,0 +1,98 @@
+# The daily Retail Overview job. Defined in YAML like the forecasting job: the shared daily job
+# (platform_common.bundle) starts with a Neon ingestion and a silver layer this project does not
+# have, because it reads gold only. No schedule: the orchestrator job retail_daily runs it after
+# finance and forecasting; CI and `bash scripts/bundle.sh retail_overview <env> run` start it by hand.
+#
+#   load_targets -> build_gold -> data_quality + publish_metric_views -> quality_checks
+#
+# Run these first (the facts it reads): core, sales, inventory, store_ops, crm, scm, merchandising
+# (through finance), finance and forecasting. Dependency order: see projects/retail_overview/README.md.
+resources:
+  jobs:
+    retail_overview_daily:
+      name: "${var.name_prefix}retail_overview_daily"
+      description: >-
+        Cross-domain Retail Overview: loads the versioned KPI targets, alert rules and health-score
+        weights, builds the store health score per store and month, the business alerts, the
+        replenishment and markdown recommendations and the company P&L with its online line from the
+        other domains' gold facts, then publishes the Retail Overview metric views.
+      max_concurrent_runs: 1
+      parameters:
+        - name: full_refresh
+          default: "false"
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "4"
+        - environment_key: dqx
+          spec:
+            environment_version: "4"
+            dependencies:
+              - databricks-labs-dqx==0.17.0
+      tasks:
+        - task_key: load_targets
+          environment_key: default
+          spark_python_task:
+            python_file: ../src/jobs/entrypoint.py
+            parameters:
+              - load-targets
+              - --catalog=${var.catalog}
+              - --gold-schema=${var.gold_schema}
+              - --files-root=${workspace.file_path}
+        - task_key: build_gold
+          depends_on:
+            - task_key: load_targets
+          environment_key: default
+          spark_python_task:
+            python_file: ../src/jobs/entrypoint.py
+            parameters:
+              - build-tables
+              - --layers=gold
+              - --catalog=${var.catalog}
+              - --bronze-schema=${var.bronze_schema}
+              - --silver-schema=${var.silver_schema}
+              - --gold-schema=${var.gold_schema}
+              - --files-root=${workspace.file_path}
+        - task_key: data_quality
+          depends_on:
+            - task_key: build_gold
+          environment_key: dqx
+          spark_python_task:
+            python_file: ../src/jobs/entrypoint.py
+            parameters:
+              - data-quality
+              - --layers=gold
+              - --catalog=${var.catalog}
+              - --bronze-schema=${var.bronze_schema}
+              - --silver-schema=${var.silver_schema}
+              - --gold-schema=${var.gold_schema}
+              - --ops-schema=${var.ops_schema}
+              - --job-run-id={{job.run_id}}
+              - --files-root=${workspace.file_path}
+        - task_key: publish_metric_views
+          depends_on:
+            - task_key: build_gold
+          environment_key: default
+          spark_python_task:
+            python_file: ../src/jobs/entrypoint.py
+            parameters:
+              - publish-metric-views
+              - --catalog=${var.catalog}
+              - --gold-schema=${var.gold_schema}
+              - --semantic-schema=${var.semantic_schema}
+              - --ops-schema=${var.ops_schema}
+              - --files-root=${workspace.file_path}
+        - task_key: quality_checks
+          depends_on:
+            - task_key: data_quality
+            - task_key: publish_metric_views
+          environment_key: default
+          spark_python_task:
+            python_file: ../src/jobs/entrypoint.py
+            parameters:
+              - quality-checks
+              - --catalog=${var.catalog}
+              - --silver-schema=${var.silver_schema}
+              - --gold-schema=${var.gold_schema}
+              - --semantic-schema=${var.semantic_schema}
+              - --files-root=${workspace.file_path}

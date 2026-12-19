@@ -1,0 +1,105 @@
+# The PROD batch: every project job, in dependency order, one scheduled job.
+#
+# Dependencies (what each job reads from other projects' GOLD):
+#   core            -                                   (dim_store, dim_product, dim_date, ...)
+#   sales           core
+#   store_ops       sales
+#   inventory       sales
+#   crm             sales                               (runs after store_ops: lane B)
+#   scm             sales, inventory
+#   merchandising   sales, inventory, scm
+#   finance         sales, store_ops, inventory, scm, merchandising
+#   retail_overview every domain
+#   governance      last, runs even if something failed (re-asserts the policies, audits tags)
+# The edges below are the transitive reduction, drawn so at most two project jobs run at
+# once (Free Edition: 5 concurrent tasks per account; a project job has at most 2 at a time):
+#   lane A: inventory -> scm -> merchandising      lane B: store_ops -> crm
+#
+# The project jobs keep their own definitions but have no active schedule any more.
+# Rerun from a failed step: "Repair run" on the failed retail_daily run (docs/runbook.md).
+resources:
+  jobs:
+    retail_daily:
+      name: "${var.name_prefix}retail_daily"
+      description: >-
+        Daily PROD batch: core, sales, store_ops, inventory, crm, scm, merchandising, finance,
+        retail_overview, then governance, each as a run_job_task in dependency order.
+      max_concurrent_runs: 1
+      timeout_seconds: 14400
+      schedule:
+        # Starts where core's own schedule did. dev: paused by the target preset.
+        quartz_cron_expression: "0 45 5 * * ?"
+        timezone_id: UTC
+      parameters:
+        # full_refresh: true reloads every bronze table from the source (after a re-seed or a
+        # backfill). Passed to every project job that ingests.
+        - name: full_refresh
+          default: "false"
+      tasks:
+        - task_key: core
+          run_job_task:
+            job_id: ${var.core_job}
+            job_parameters:
+              full_refresh: "{{job.parameters.full_refresh}}"
+        - task_key: sales
+          depends_on:
+            - task_key: core
+          run_job_task:
+            job_id: ${var.sales_job}
+            job_parameters:
+              full_refresh: "{{job.parameters.full_refresh}}"
+        - task_key: store_ops
+          depends_on:
+            - task_key: sales
+          run_job_task:
+            job_id: ${var.store_ops_job}
+            job_parameters:
+              full_refresh: "{{job.parameters.full_refresh}}"
+        - task_key: inventory
+          depends_on:
+            - task_key: sales
+          run_job_task:
+            job_id: ${var.inventory_job}
+            job_parameters:
+              full_refresh: "{{job.parameters.full_refresh}}"
+        - task_key: crm
+          depends_on:
+            - task_key: store_ops
+          run_job_task:
+            job_id: ${var.crm_job}
+            job_parameters:
+              full_refresh: "{{job.parameters.full_refresh}}"
+        - task_key: scm
+          depends_on:
+            - task_key: inventory
+          run_job_task:
+            job_id: ${var.scm_job}
+            job_parameters:
+              full_refresh: "{{job.parameters.full_refresh}}"
+        - task_key: merchandising
+          depends_on:
+            - task_key: scm
+          run_job_task:
+            job_id: ${var.merchandising_job}
+            job_parameters:
+              full_refresh: "{{job.parameters.full_refresh}}"
+        - task_key: finance
+          depends_on:
+            - task_key: merchandising
+            - task_key: store_ops
+          run_job_task:
+            job_id: ${var.finance_job}
+            job_parameters:
+              full_refresh: "{{job.parameters.full_refresh}}"
+        - task_key: retail_overview
+          depends_on:
+            - task_key: finance
+            - task_key: crm
+          run_job_task:
+            job_id: ${var.retail_overview_job}
+        - task_key: governance
+          depends_on:
+            - task_key: retail_overview
+          run_if: ALL_DONE
+          run_job_task:
+            job_id: ${var.governance_job}

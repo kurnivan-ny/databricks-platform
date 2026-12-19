@@ -1,0 +1,1079 @@
+# Dashboard spec: projects/retail_overview/dashboards/retail_overview.lvdash.json is generated from this file.
+#   python scripts/build_dashboards.py generate   (check: verify the JSON is up to date)
+# Widget types and keys: shared/python/platform_common/dashboards (docs/dashboards.md).
+# Same design as the Sales dashboard (theme, KPI cards, filters page). KPI cards compare with the target
+# (a placeholder from src/targets/kpi_targets.yml), the budget or last year, as each card says.
+project: retail_overview
+schedule: Daily, after finance and forecasting (orchestrator retail_daily)
+datasets:
+- name: rs
+  display: Retail Overview (metric view)
+  metric_view: retail_overview_store_metrics
+- name: rs_all
+  display: Retail Overview, all months (trends)
+  metric_view: retail_overview_store_metrics
+- name: pnl
+  display: Company P&L (metric view)
+  metric_view: retail_overview_pnl_metrics
+- name: pnl_all
+  display: Company P&L, all months (trends)
+  metric_view: retail_overview_pnl_metrics
+- name: al
+  display: Business alerts (metric view)
+  metric_view: retail_overview_alert_metrics
+- name: rec
+  display: Recommendations (metric view)
+  metric_view: retail_overview_recommendation_metrics
+- name: kpi_vs_target
+  display: KPIs against their targets
+  parameters:
+  - period
+  - region
+  - store
+  - month_status
+  sql: |
+    WITH m AS (
+      SELECT
+        MEASURE(net_sales_budgeted) AS a1, MEASURE(budget_net_sales) AS t1,
+        MEASURE(gross_margin_after_losses_pct) AS a2, MEASURE(gross_margin_after_losses_pct_target) AS t2,
+        MEASURE(availability_rate) AS a3, MEASURE(availability_rate_target) AS t3,
+        MEASURE(shrink_scrap_pct) AS a4, MEASURE(shrink_scrap_pct_target) AS t4,
+        MEASURE(nps) AS a5, MEASURE(nps_target) AS t5,
+        MEASURE(audit_score) AS a6, MEASURE(audit_score_target) AS t6,
+        MEASURE(staffing_gap_pct) AS a7, MEASURE(staffing_gap_pct_target) AS t7,
+        MEASURE(short_count_pct) AS a8, MEASURE(short_count_pct_target) AS t8,
+        MEASURE(void_rate) AS a9, MEASURE(void_rate_target) AS t9,
+        MEASURE(store_dio_days) AS a10, MEASURE(store_dio_days_target) AS t10,
+        MEASURE(forecast_accuracy) AS a11, MEASURE(forecast_accuracy_target) AS t11,
+        MEASURE(store_health_score) AS a12, MEASURE(store_health_score_target) AS t12
+      FROM retail_overview_store_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:region) = 0 OR array_contains(:region, region))
+        AND (size(:store) = 0 OR array_contains(:store, store_name))
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+    )
+    SELECT
+      kpi,
+      CASE kind
+        WHEN 'usd' THEN CASE WHEN actual IS NULL THEN '—' ELSE concat('$', format_number(actual / 1000000, 1), 'M') END
+        WHEN 'pct' THEN CASE WHEN actual IS NULL THEN '—' ELSE format_string('%.1f%%', ROUND(actual * 100, 1) + 0.0) END
+        ELSE CASE WHEN actual IS NULL THEN '—' ELSE format_string('%.1f', ROUND(actual, 1) + 0.0) END
+      END AS actual,
+      CASE kind
+        WHEN 'usd' THEN CASE WHEN target IS NULL THEN '—' ELSE concat('$', format_number(target / 1000000, 1), 'M') END
+        WHEN 'pct' THEN CASE WHEN target IS NULL THEN '—' ELSE format_string('%.1f%%', ROUND(target * 100, 1) + 0.0) END
+        ELSE CASE WHEN target IS NULL THEN '—' ELSE format_string('%.1f', ROUND(target, 1) + 0.0) END
+      END AS target,
+      CASE
+        WHEN actual IS NULL OR target IS NULL THEN '—'
+        WHEN (better = 'up' AND actual >= target) OR (better = 'down' AND actual <= target) THEN 'On target'
+        ELSE 'Behind'
+      END AS status
+    FROM (
+      SELECT stack(12,
+        1, 'Net sales vs budget', 'usd', 'up', CAST(a1 AS DOUBLE), CAST(t1 AS DOUBLE),
+        2, 'Gross margin after losses %', 'pct', 'up', CAST(a2 AS DOUBLE), CAST(t2 AS DOUBLE),
+        3, 'On-shelf availability', 'pct', 'up', CAST(a3 AS DOUBLE), CAST(t3 AS DOUBLE),
+        4, 'Shrink + scrap % of sales', 'pct', 'down', CAST(a4 AS DOUBLE), CAST(t4 AS DOUBLE),
+        5, 'NPS (points)', 'num', 'up', CAST(a5 AS DOUBLE), CAST(t5 AS DOUBLE),
+        6, 'Store audit score', 'num', 'up', CAST(a6 AS DOUBLE), CAST(t6 AS DOUBLE),
+        7, 'Understaffing gap', 'pct', 'down', CAST(a7 AS DOUBLE), CAST(t7 AS DOUBLE),
+        8, 'Cash counts short', 'pct', 'down', CAST(a8 AS DOUBLE), CAST(t8 AS DOUBLE),
+        9, 'Voids per receipt', 'pct', 'down', CAST(a9 AS DOUBLE), CAST(t9 AS DOUBLE),
+        10, 'Store days of inventory (DIO)', 'num', 'down', CAST(a10 AS DOUBLE), CAST(t10 AS DOUBLE),
+        11, 'Forecast accuracy (1 week ahead)', 'pct', 'up', CAST(a11 AS DOUBLE), CAST(t11 AS DOUBLE),
+        12, 'Store health score', 'num', 'up', CAST(a12 AS DOUBLE), CAST(t12 AS DOUBLE)
+      ) AS (sort_order, kpi, kind, better, actual, target)
+      FROM m
+    )
+    ORDER BY sort_order
+- name: scorecard_store
+  display: Store health scorecard
+  parameters:
+  - period
+  - region
+  - store
+  - month_status
+  sql: |
+    WITH per_store AS (
+      SELECT
+        store_name,
+        region,
+        MEASURE(store_health_score) AS store_health_score,
+        MEASURE(store_health_score_target) AS store_health_score_target,
+        MEASURE(health_sales_growth) AS health_sales_growth,
+        MEASURE(health_gm_after_losses) AS health_gm_after_losses,
+        MEASURE(health_availability) AS health_availability,
+        MEASURE(health_shrink_scrap) AS health_shrink_scrap,
+        MEASURE(health_nps) AS health_nps,
+        MEASURE(health_audit) AS health_audit,
+        MEASURE(health_staffing) AS health_staffing,
+        MEASURE(health_cash) AS health_cash
+      FROM retail_overview_store_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:region) = 0 OR array_contains(:region, region))
+        AND (size(:store) = 0 OR array_contains(:store, store_name))
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      GROUP BY store_name, region
+    )
+    SELECT
+      store_name,
+      region,
+      store_health_score,
+      CASE
+        WHEN store_health_score IS NULL THEN 'Not scored'
+        WHEN store_health_score >= store_health_score_target THEN 'On target'
+        WHEN store_health_score >= store_health_score_target - 15 THEN 'Watch'
+        ELSE 'Needs attention'
+      END AS health_status,
+      health_sales_growth,
+      health_gm_after_losses,
+      health_availability,
+      health_shrink_scrap,
+      health_nps,
+      health_audit,
+      health_staffing,
+      health_cash
+    FROM per_store
+    ORDER BY store_health_score ASC NULLS LAST, store_name
+- name: alert_list
+  display: Alert list (latest first)
+  parameters:
+  - region
+  - store
+  sql: |
+    -- verify: may be empty
+    SELECT
+      alert_date,
+      store_name,
+      region,
+      rule_label,
+      severity,
+      CASE rule_id
+        WHEN 'QUALITY_FAILURE' THEN format_string('%.0f', signal_value)
+        ELSE format_string('%.1f%%', ROUND(signal_value * 100, 1) + 0.0)
+      END AS signal_value,
+      CASE rule_id
+        WHEN 'QUALITY_FAILURE' THEN format_string('%.0f', threshold)
+        ELSE format_string('%.1f%%', ROUND(threshold * 100, 1) + 0.0)
+      END AS threshold
+    FROM retail_overview_alert_metrics
+    WHERE (size(:region) = 0 OR array_contains(:region, region))
+      AND (size(:store) = 0 OR array_contains(:store, store_name))
+    GROUP BY alert_date, store_name, region, rule_id, rule_label, severity, signal_value, threshold
+    ORDER BY alert_date DESC, CASE severity WHEN 'CRITICAL' THEN 0 ELSE 1 END, store_name
+    LIMIT 200
+- name: rec_replenish
+  display: Replenishment suggestions
+  parameters:
+  - region
+  - store
+  sql: |
+    -- verify: may be empty
+    SELECT
+      store_name,
+      region,
+      category,
+      MEASURE(replenish_forecast_units) AS forecast_units,
+      MEASURE(replenish_stock_units) AS stock_units,
+      MEASURE(replenish_open_units) AS open_units,
+      MEASURE(units_to_order) AS units_to_order
+    FROM retail_overview_recommendation_metrics
+    WHERE recommendation_type = 'REPLENISH'
+      AND (size(:region) = 0 OR array_contains(:region, region))
+      AND (size(:store) = 0 OR array_contains(:store, store_name))
+    GROUP BY store_name, region, category
+    HAVING MEASURE(units_to_order) > 0
+    ORDER BY units_to_order DESC
+    LIMIT 100
+- name: rec_markdown
+  display: Markdown candidates
+  parameters:
+  - region
+  - store
+  sql: |
+    -- verify: may be empty
+    SELECT
+      store_name,
+      region,
+      category,
+      product_name,
+      CASE recommendation_type WHEN 'MARKDOWN_DEAD_STOCK' THEN 'Dead stock' ELSE 'Near expiry' END AS reason,
+      discount_band,
+      days_since_sale,
+      days_to_expiry,
+      MEASURE(markdown_units) AS units,
+      MEASURE(markdown_value_at_cost) AS value_at_cost
+    FROM retail_overview_recommendation_metrics
+    WHERE recommendation_type <> 'REPLENISH'
+      AND (size(:region) = 0 OR array_contains(:region, region))
+      AND (size(:store) = 0 OR array_contains(:store, store_name))
+    GROUP BY store_name, region, category, product_name, recommendation_type, discount_band, days_since_sale, days_to_expiry
+    ORDER BY value_at_cost DESC NULLS LAST
+    LIMIT 100
+- name: pnl_lines
+  display: Company P&L lines
+  parameters:
+  - period
+  - month_status
+  sql: |
+    WITH m AS (
+      SELECT
+        MEASURE(net_sales_store) AS a1, MEASURE(net_sales_store_py) AS p1,
+        MEASURE(net_sales_online) AS a2, MEASURE(net_sales_online_py) AS p2,
+        MEASURE(net_sales_total) AS a3, MEASURE(net_sales_total_py) AS p3,
+        MEASURE(gross_margin_store) AS a4, MEASURE(gross_margin_store_py) AS p4,
+        MEASURE(gross_margin_online) AS a5, MEASURE(gross_margin_online_py) AS p5,
+        MEASURE(gross_margin_total) AS a6, MEASURE(gross_margin_total_py) AS p6,
+        MEASURE(store_loss_cost) AS a7,
+        MEASURE(opex) AS a8,
+        MEASURE(store_operating_profit) AS a9, MEASURE(store_operating_profit_py) AS p9,
+        MEASURE(preopening_loss_cost) AS a10,
+        MEASURE(dc_scrap_cost) AS a11,
+        MEASURE(rafaksi_received) AS a12,
+        MEASURE(company_operating_profit) AS a13, MEASURE(company_operating_profit_py) AS p13,
+        MEASURE(pick_pack_cost) AS a14,
+        MEASURE(online_contribution) AS a15,
+        MEASURE(company_operating_profit_incl_online) AS a16,
+        MEASURE(profit_after_supply_chain_incl_online) AS a17
+      FROM retail_overview_pnl_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+    )
+    SELECT
+      line,
+      @money(amount),
+      @money(amount_py),
+      CASE WHEN amount_py IS NULL OR amount_py = 0 THEN '—'
+           ELSE format_string('%+.1f%%', ROUND((amount / amount_py - 1) * 100, 1) + 0.0) END AS change_vs_ly
+    FROM (
+      SELECT stack(17,
+        1, 'Net sales - stores', CAST(a1 AS DOUBLE), CAST(p1 AS DOUBLE),
+        2, 'Net sales - online', CAST(a2 AS DOUBLE), CAST(p2 AS DOUBLE),
+        3, 'Net sales - total', CAST(a3 AS DOUBLE), CAST(p3 AS DOUBLE),
+        4, 'Gross margin - stores', CAST(a4 AS DOUBLE), CAST(p4 AS DOUBLE),
+        5, 'Gross margin - online', CAST(a5 AS DOUBLE), CAST(p5 AS DOUBLE),
+        6, 'Gross margin - total', CAST(a6 AS DOUBLE), CAST(p6 AS DOUBLE),
+        7, 'Store inventory losses', CAST(a7 AS DOUBLE), CAST(NULL AS DOUBLE),
+        8, 'Store operating expenses', CAST(a8 AS DOUBLE), CAST(NULL AS DOUBLE),
+        9, 'Store operating profit', CAST(a9 AS DOUBLE), CAST(p9 AS DOUBLE),
+        10, 'Pre-opening losses', CAST(a10 AS DOUBLE), CAST(NULL AS DOUBLE),
+        11, 'DC scrap', CAST(a11 AS DOUBLE), CAST(NULL AS DOUBLE),
+        12, 'Rafaksi received', CAST(a12 AS DOUBLE), CAST(NULL AS DOUBLE),
+        13, 'Company operating profit (stores)', CAST(a13 AS DOUBLE), CAST(p13 AS DOUBLE),
+        14, 'Online pick and pack (estimate)', CAST(a14 AS DOUBLE), CAST(NULL AS DOUBLE),
+        15, 'Online contribution', CAST(a15 AS DOUBLE), CAST(NULL AS DOUBLE),
+        16, 'Company operating profit incl. online', CAST(a16 AS DOUBLE), CAST(NULL AS DOUBLE),
+        17, 'Profit after supply chain incl. online', CAST(a17 AS DOUBLE), CAST(NULL AS DOUBLE)
+      ) AS (sort_order, line, amount, amount_py)
+      FROM m
+    )
+    ORDER BY sort_order
+- data_status: retail_overview
+  extra: |
+    SELECT sort_order, item, detail FROM __CATALOG__.__SEMANTIC_SCHEMA__.retail_overview_data_coverage
+pages:
+- name: overview
+  title: Overview
+  widgets:
+  - type: text
+    name: overview_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Retail Overview
+
+      One page for the whole retail business: the KPIs of every division against their target, and the store health score. Targets are placeholders until the KPI owners agree them (About). Use the filter panel to narrow by month, region or store.
+  - type: freshness
+    name: overview_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_net_sales_budgeted
+    at: [0, 2, 2, 4]
+    dataset: rs
+    measure: net_sales_budgeted
+    target: budget_net_sales
+    title: Net sales vs budget
+    description: Budget where one exists
+    format: usd
+    target_label: Budget
+  - type: kpi
+    name: kpi_gross_margin_after_losses_pct
+    at: [2, 2, 2, 4]
+    dataset: rs
+    measure: gross_margin_after_losses_pct
+    target: gross_margin_after_losses_pct_target
+    title: Gross margin after losses %
+    description: Needs cost access · target is a placeholder
+    format: pct
+    target_label: Target
+  - type: kpi
+    name: kpi_availability_rate
+    at: [4, 2, 2, 4]
+    dataset: rs
+    measure: availability_rate
+    target: availability_rate_target
+    title: On-shelf availability
+    description: Store-product days in stock
+    format: pct
+    target_label: Target
+  - type: kpi
+    name: kpi_shrink_scrap_pct
+    at: [6, 2, 2, 4]
+    dataset: rs
+    measure: shrink_scrap_pct
+    target: shrink_scrap_pct_target
+    title: Shrink + scrap % of sales
+    description: Lower is better
+    format: pct
+    better: down
+    target_label: Target
+  - type: kpi
+    name: kpi_nps
+    at: [8, 2, 2, 4]
+    dataset: rs
+    measure: nps
+    target: nps_target
+    title: NPS
+    description: Promoters minus detractors
+    format: one
+    target_label: Target
+  - type: kpi
+    name: kpi_store_health_score
+    at: [10, 2, 2, 4]
+    dataset: rs
+    measure: store_health_score
+    target: store_health_score_target
+    title: Store health score
+    description: 0-100, average of the stores
+    format: one
+    target_label: Target
+  - type: trend
+    name: net_sales_trend
+    at: [0, 6, 6, 6]
+    dataset: rs_all
+    series:
+    - - net_sales
+      - Net sales
+    - - net_sales_py
+      - Net sales LY
+    title: Net sales vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: usd
+  - type: trend
+    name: health_trend
+    at: [6, 6, 6, 6]
+    dataset: rs_all
+    series:
+    - - store_health_score
+      - Store health score
+    - - store_health_score_target
+      - Target
+    title: Store health score vs target
+    description: 'All months · blue: score, grey: target (placeholder)'
+    format: one
+  - type: scorecard
+    name: kpi_target_table
+    at: [0, 12, 12, 10]
+    dataset: kpi_vs_target
+    columns:
+    - - kpi
+      - KPI
+    - - actual
+      - Actual
+    - - target
+      - Target
+    - - status
+      - Status
+    title: KPIs against their targets
+    description: Selected months and stores · every target is a placeholder until agreed
+- name: store_health
+  title: Store health
+  widgets:
+  - type: text
+    name: health_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Store health
+
+      One score per store and month, 0 to 100: eight components, each scored between its floor (0 points) and its target (full points), weighted. A store without data for a component is scored on the others. Weights, floors and targets are placeholders in one file (About).
+  - type: freshness
+    name: health_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_store_health_score
+    at: [0, 2, 2, 4]
+    dataset: rs
+    measure: store_health_score
+    target: store_health_score_target
+    title: Store health score
+    description: Average of the stores
+    format: one
+    target_label: Target
+  - type: kpi
+    name: kpi_stores_below_health_target
+    at: [2, 2, 2, 4]
+    dataset: rs
+    measure: stores_below_health_target
+    target: stores_scored
+    title: Stores below target
+    description: Of the stores scored · lower is better
+    format: int
+    better: down
+    target_label: Stores scored
+  - type: kpi
+    name: kpi_health_gm_after_losses
+    at: [4, 2, 2, 4]
+    dataset: rs
+    measure: health_gm_after_losses
+    target: store_health_score
+    title: 'Points: margin after losses'
+    description: Needs cost access · overall score on the right
+    format: one
+    target_label: Overall
+  - type: kpi
+    name: kpi_health_nps
+    at: [6, 2, 2, 4]
+    dataset: rs
+    measure: health_nps
+    target: store_health_score
+    title: 'Points: NPS'
+    description: Overall score on the right
+    format: one
+    target_label: Overall
+  - type: kpi
+    name: kpi_health_audit
+    at: [8, 2, 2, 4]
+    dataset: rs
+    measure: health_audit
+    target: store_health_score
+    title: 'Points: audits'
+    description: Overall score on the right
+    format: one
+    target_label: Overall
+  - type: kpi
+    name: kpi_health_staffing
+    at: [10, 2, 2, 4]
+    dataset: rs
+    measure: health_staffing
+    target: store_health_score
+    title: 'Points: staffing'
+    description: Overall score on the right
+    format: one
+    target_label: Overall
+  - type: bars
+    name: health_by_store
+    at: [0, 6, 6, 8]
+    dataset: rs
+    category:
+    - store_name
+    - Store
+    measure:
+    - store_health_score
+    - Store health score
+    title: Store health score by store
+    description: Highest first
+    format: one
+  - type: heatmap
+    name: health_heatmap
+    at: [6, 6, 6, 8]
+    dataset: rs_all
+    x:
+    - month
+    - Month
+    y:
+    - store_name
+    - Store
+    measure:
+    - store_health_score
+    - Store health score
+    title: Store health by month
+    description: All months · darker is healthier
+    format: one
+  - type: scorecard
+    name: store_health_scorecard
+    at: [0, 14, 12, 9]
+    dataset: scorecard_store
+    columns:
+    - - store_name
+      - Store
+    - - region
+      - Region
+    - - store_health_score
+      - Score
+      - one
+    - - health_status
+      - Status
+    - - health_sales_growth
+      - Sales growth
+      - one
+    - - health_gm_after_losses
+      - Margin
+      - one
+    - - health_availability
+      - Availability
+      - one
+    - - health_shrink_scrap
+      - Shrink + scrap
+      - one
+    - - health_nps
+      - NPS
+      - one
+    - - health_audit
+      - Audits
+      - one
+    - - health_staffing
+      - Staffing
+      - one
+    - - health_cash
+      - Cash
+      - one
+    title: Store health scorecard
+    description: Lowest score first · points per component (0-100) · empty = no data for that component
+- name: alerts
+  title: Alerts
+  widgets:
+  - type: text
+    name: alerts_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Business alerts
+
+      Stores that crossed a warning or critical threshold in the last 90 days of data: sales drop against last year, availability drop, unusual voids, cash counts short and failed store audits. Thresholds are placeholders in one file (About). Filters here are region and store; the month filter does not apply.
+  - type: freshness
+    name: alerts_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_recent_alerts
+    at: [0, 2, 2, 4]
+    dataset: al
+    measure: recent_alerts
+    target: alerts_weekly_avg
+    title: Alerts, last 7 days
+    description: vs the 90-day weekly average
+    format: int
+    better: down
+    target_label: 90-day avg
+  - type: kpi
+    name: kpi_recent_critical
+    at: [2, 2, 2, 4]
+    dataset: al
+    measure: recent_critical_alerts
+    target: critical_weekly_avg
+    title: Critical alerts, last 7 days
+    description: vs the 90-day weekly average
+    format: int
+    better: down
+    target_label: 90-day avg
+  - type: kpi
+    name: kpi_recent_stores
+    at: [4, 2, 2, 4]
+    dataset: al
+    measure: recent_stores_alerting
+    target: stores_alerting
+    title: Stores alerting, last 7 days
+    description: vs stores alerting in 90 days
+    format: int
+    better: down
+    target_label: 90 days
+  - type: kpi
+    name: kpi_critical_90d
+    at: [6, 2, 2, 4]
+    dataset: al
+    measure: critical_alerts
+    target: alerts
+    title: Critical alerts, 90 days
+    description: vs all alerts
+    format: int
+    better: down
+    target_label: All alerts
+  - type: kpi
+    name: kpi_alerts_90d
+    at: [8, 2, 2, 4]
+    dataset: al
+    measure: alerts
+    target: recent_alerts
+    title: Alerts, 90 days
+    description: vs the last 7 days
+    format: int
+    better: down
+    target_label: Last 7 days
+  - type: kpi
+    name: kpi_warning_90d
+    at: [10, 2, 2, 4]
+    dataset: al
+    measure: warning_alerts
+    target: alerts
+    title: Warning alerts, 90 days
+    description: vs all alerts
+    format: int
+    better: down
+    target_label: All alerts
+  - type: bars
+    name: alerts_by_rule
+    at: [0, 6, 6, 6]
+    dataset: al
+    category:
+    - rule_label
+    - Signal
+    measure:
+    - alerts
+    - Alerts
+    title: Alerts by signal
+    description: Last 90 days of data
+    format: int
+    colour: amber
+  - type: bars
+    name: alerts_by_store
+    at: [6, 6, 6, 6]
+    dataset: al
+    category:
+    - store_name
+    - Store
+    measure:
+    - alerts
+    - Alerts
+    title: Alerts by store
+    description: Last 90 days of data · most alerts first
+    format: int
+    colour: red
+  - type: trend
+    name: alerts_by_day
+    at: [0, 12, 12, 5]
+    dataset: al
+    x:
+    - alert_date
+    - Date
+    series:
+    - - alerts
+      - Alerts
+    - - critical_alerts
+      - Critical
+    title: Alerts per day
+    description: Monthly signals (cash counts) land on the last day of the month
+    format: int
+    colours:
+    - blue
+    - red
+  - type: scorecard
+    name: alert_table
+    at: [0, 17, 12, 9]
+    dataset: alert_list
+    columns:
+    - - alert_date
+      - Date
+    - - store_name
+      - Store
+    - - region
+      - Region
+    - - rule_label
+      - Signal
+    - - severity
+      - Severity
+    - - signal_value
+      - Value
+    - - threshold
+      - Threshold crossed
+    title: Latest alerts
+    description: Newest first, critical before warning · up to 200 rows
+- name: recommendations
+  title: Recommendations
+  widgets:
+  - type: text
+    name: recommendations_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Recommendations
+
+      Suggestions from the latest data, not orders. Replenishment = the forecast for next week minus stock on hand minus open orders, per store and category. Markdown candidates = stock that has not sold for over 90 days and stock expiring within 7 or 30 days, with a suggested discount band (placeholder; merchandising decides prices).
+  - type: freshness
+    name: recommendations_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_units_to_order
+    at: [0, 2, 2, 4]
+    dataset: rec
+    measure: units_to_order
+    target: replenish_forecast_units
+    title: Units to order
+    description: vs the forecast for next week
+    format: num
+    target_label: Forecast
+  - type: kpi
+    name: kpi_stores_to_replenish
+    at: [2, 2, 2, 4]
+    dataset: rec
+    measure: stores_to_replenish
+    target: stores_with_forecast
+    title: Stores to replenish
+    description: Of the stores with a forecast
+    format: int
+    better: neutral
+    target_label: Stores
+  - type: kpi
+    name: kpi_markdown_candidates
+    at: [4, 2, 2, 4]
+    dataset: rec
+    measure: markdown_candidates
+    target: recommendation_lines
+    title: Markdown candidates
+    description: Store-products · of all lines
+    format: int
+    better: neutral
+    target_label: All lines
+  - type: kpi
+    name: kpi_dead_stock_value
+    at: [6, 2, 2, 4]
+    dataset: rec
+    measure: dead_stock_value_at_cost
+    target: markdown_value_at_cost
+    title: Dead stock at cost
+    description: Needs cost access · of all markdown stock
+    format: usd
+    better: neutral
+    target_label: All markdown
+  - type: kpi
+    name: kpi_near_expiry_value
+    at: [8, 2, 2, 4]
+    dataset: rec
+    measure: near_expiry_value_at_cost
+    target: markdown_value_at_cost
+    title: Near expiry at cost
+    description: Needs cost access · of all markdown stock
+    format: usd
+    better: neutral
+    target_label: All markdown
+  - type: kpi
+    name: kpi_stock_on_hand
+    at: [10, 2, 2, 4]
+    dataset: rec
+    measure: replenish_stock_units
+    target: replenish_forecast_units
+    title: Stock on hand
+    description: Units · vs the forecast for next week
+    format: num
+    better: neutral
+    target_label: Forecast
+  - type: bars
+    name: order_by_category
+    at: [0, 6, 6, 6]
+    dataset: rec
+    category:
+    - category
+    - Category
+    measure:
+    - units_to_order
+    - Units to order
+    title: Units to order by category
+    description: Largest first
+    format: num
+  - type: bars
+    name: markdown_by_category
+    at: [6, 6, 6, 6]
+    dataset: rec
+    category:
+    - category
+    - Category
+    measure:
+    - markdown_candidates
+    - Markdown candidates
+    title: Markdown candidates by category
+    description: Store-products · largest first
+    format: int
+    colour: amber
+  - type: scorecard
+    name: replenish_table
+    at: [0, 12, 12, 8]
+    dataset: rec_replenish
+    columns:
+    - - store_name
+      - Store
+    - - region
+      - Region
+    - - category
+      - Category
+    - - forecast_units
+      - Forecast
+      - num
+    - - stock_units
+      - Stock
+      - num
+    - - open_units
+      - Open orders
+      - num
+    - - units_to_order
+      - Units to order
+      - num
+    title: Replenishment suggestions
+    description: Largest need first · open orders are spread over categories by forecast (approximation)
+  - type: scorecard
+    name: markdown_table
+    at: [0, 20, 12, 9]
+    dataset: rec_markdown
+    columns:
+    - - store_name
+      - Store
+    - - region
+      - Region
+    - - category
+      - Category
+    - - product_name
+      - Product
+    - - reason
+      - Reason
+    - - discount_band
+      - Suggested discount
+    - - days_since_sale
+      - Days since sale
+      - int
+    - - days_to_expiry
+      - Days to expiry
+      - int
+    - - units
+      - Units
+      - num
+    - - value_at_cost
+      - Value at cost
+      - usd
+    title: Markdown candidates
+    description: Largest value first · 100 rows · value needs cost access
+- name: pnl
+  title: P&L
+  widgets:
+  - type: text
+    name: pnl_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Company P&L
+
+      The finance company P&L (stores, DC scrap, rafaksi received) with the online channel added. Online is shown as a contribution: net sales - COGS - estimated pick and pack cost; the data has no courier, packaging or marketing cost. All values need cost access.
+  - type: freshness
+    name: pnl_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_net_sales_total
+    at: [0, 2, 2, 4]
+    dataset: pnl
+    measure: net_sales_total
+    target: net_sales_total_py
+    title: Net sales, total
+    description: Stores + online
+    format: usd
+  - type: kpi
+    name: kpi_net_sales_online
+    at: [2, 2, 2, 4]
+    dataset: pnl
+    measure: net_sales_online
+    target: net_sales_online_py
+    title: Net sales, online
+    description: All online orders
+    format: usd
+  - type: kpi
+    name: kpi_gross_margin_total
+    at: [4, 2, 2, 4]
+    dataset: pnl
+    measure: gross_margin_total
+    target: gross_margin_total_py
+    title: Gross margin, total
+    description: Before inventory losses
+    format: usd
+  - type: kpi
+    name: kpi_store_operating_profit
+    at: [6, 2, 2, 4]
+    dataset: pnl
+    measure: store_operating_profit
+    target: store_operating_profit_py
+    title: Store operating profit
+    description: After store losses
+    format: usd
+  - type: kpi
+    name: kpi_company_operating_profit
+    at: [8, 2, 2, 4]
+    dataset: pnl
+    measure: company_operating_profit
+    target: company_operating_profit_py
+    title: Company operating profit
+    description: Stores only (finance)
+    format: usd
+  - type: kpi
+    name: kpi_company_operating_profit_incl_online
+    at: [10, 2, 2, 4]
+    dataset: pnl
+    measure: company_operating_profit_incl_online
+    target: company_operating_profit
+    title: Operating profit incl. online
+    description: vs stores only
+    format: usd
+    target_label: Stores only
+  - type: trend
+    name: net_sales_total_trend
+    at: [0, 6, 6, 6]
+    dataset: pnl_all
+    series:
+    - - net_sales_total
+      - Net sales, total
+    - - net_sales_total_py
+      - Net sales LY
+    title: Total net sales vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: usd
+  - type: stacked_month_bars
+    name: channel_mix
+    at: [6, 6, 6, 6]
+    dataset: pnl_all
+    series:
+    - - net_sales_store
+      - Stores
+    - - net_sales_online
+      - Online
+    title: Net sales by channel
+    description: All months
+    format: usd
+  - type: trend
+    name: profit_trend
+    at: [0, 12, 12, 6]
+    dataset: pnl_all
+    series:
+    - - company_operating_profit_incl_online
+      - Incl. online
+    - - company_operating_profit
+      - Stores only
+    title: Company operating profit
+    description: 'All months · blue: incl. online, grey: stores only (finance)'
+    format: usd
+  - type: scorecard
+    name: pnl_table
+    at: [0, 18, 12, 11]
+    dataset: pnl_lines
+    columns:
+    - - line
+      - P&L line
+    - - amount
+      - Selected months
+    - - amount_py
+      - Last year
+    - - change_vs_ly
+      - vs LY
+    title: Company P&L
+    description: Selected months · cost lines are positive amounts · — = no like-for-like last year
+- name: about
+  title: About
+  widgets:
+  - type: text
+    name: about_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## About this dashboard
+
+      What the dashboard shows, where the numbers come from, and how fresh they are. All data is synthetic.
+  - type: freshness
+    name: about_freshness
+    at: [9, 0, 3, 2]
+  - type: status
+    name: data_status_table
+    at: [0, 2, 6, 6]
+  - type: text
+    name: about_how_to_read
+    at: [6, 2, 6, 6]
+    markdown: |
+      ### How to read it
+
+      - **Filters** (month, region, store, month status) sit in the filter panel. Business alerts and recommendations show the latest data and ignore the month filter.
+      - **Targets** come from one versioned file, `projects/retail_overview/src/targets/kpi_targets.yml`. Every target, weight and threshold is a **placeholder** until the KPI owner agrees it.
+      - **Store health score:** each of eight components is scored 0-100 between its floor and its target, then weighted (placeholder weights: sales growth 15 %, margin after losses 20 %, availability 15 %, shrink + scrap 15 %, NPS 10 %, audits 10 %, staffing 10 %, cash counts 5 %). Missing components are skipped and the weights re-normalised.
+      - **Alerts** compare one signal with a warning and a critical threshold; cash counts are checked per month.
+      - **Daily flash:** subscribe to this dashboard from the Schedule button to get the Overview page by e-mail (project README).
+      - **Access:** you see only your regions; cost-based values need cost access.
+  - type: text
+    name: about_kpis
+    at: [0, 8, 12, 7]
+    markdown: |
+      ### KPI definitions
+
+      - **Net sales vs budget, gross margin after losses %, operating profit after losses:** finance definitions (store P&L); margin after losses = (net sales - COGS - shrink, damage and scrap cost) ÷ net sales.
+      - **On-shelf availability:** store-product days with stock ÷ all store-product days (inventory). **Shrink + scrap %:** (shrink + damage + scrap at retail) ÷ net sales.
+      - **NPS:** 100 × (promoters - detractors) ÷ responses (crm). **Audit score:** average store audit score. **Understaffing gap:** staff hours short of the required hours ÷ required hours (store_ops).
+      - **Cash counts short:** short counts ÷ cash counts. **Voids per receipt:** voids ÷ receipts (sales).
+      - **Store days of inventory:** month-end stock at cost ÷ daily COGS, stores only (finance reports the company DIO including DCs).
+      - **Forecast accuracy:** 1 - absolute forecast error ÷ actual units, one week ahead (forecasting).
+      - **Replenishment suggestion:** forecast for next week - stock on hand - open orders (open orders are spread over a store's categories by forecast). **Markdown candidates:** stock unsold for over 90 days (30 % off; 50 % beyond 180 days) and stock expiring within 7 days (40 %) or 30 days (20 %).
+      - **Online contribution:** online net sales - COGS - estimated pick and pack cost, before delivery and marketing; **profit incl. online** adds it to the finance company operating profit.
+  - type: text
+    name: about_lineage
+    at: [0, 15, 12, 3]
+    markdown: |
+      ### Where the data comes from
+
+      **gold** facts of every division (sales, inventory, finance, crm, store_ops, scm, forecasting) plus the KPI target file → **overview facts** (`fct_retail_overview_store_month`, `_alert`, `_recommendation`, `_pnl_month`) → **metric views** (`retail_overview_*_metrics`) → this dashboard. The job `retail_overview_daily` runs after finance and forecasting (orchestrator `retail_daily`).
+  - type: owner
+    name: about_owner
+    at: [0, 18, 12, 2]
+- name: filters
+  title: Filters
+  type: filters
+  widgets:
+  - type: filter
+    name: filter_month
+    at: [0, 0, 3, 2]
+    title: Month
+    widget: date_range
+    field: month
+    fields_on:
+    - rs
+    - pnl
+    params_on:
+    - kpi_vs_target
+    - scorecard_store
+    - pnl_lines
+    param: period
+    default: last_3_complete_months
+  - type: filter
+    name: filter_region
+    at: [3, 0, 3, 2]
+    title: Region
+    widget: multi_select
+    field: region
+    fields_on:
+    - rs
+    - rs_all
+    - al
+    - rec
+    params_on:
+    - kpi_vs_target
+    - scorecard_store
+    - alert_list
+    - rec_replenish
+    - rec_markdown
+    param: region
+  - type: filter
+    name: filter_store
+    at: [6, 0, 3, 2]
+    title: Store
+    widget: multi_select
+    field: store_name
+    fields_on:
+    - rs
+    - rs_all
+    - al
+    - rec
+    params_on:
+    - kpi_vs_target
+    - scorecard_store
+    - alert_list
+    - rec_replenish
+    - rec_markdown
+    param: store
+  - type: filter
+    name: filter_month_status
+    at: [9, 0, 3, 2]
+    title: Month status
+    widget: multi_select
+    field: month_status
+    fields_on:
+    - rs
+    - pnl
+    params_on:
+    - kpi_vs_target
+    - scorecard_store
+    - pnl_lines
+    param: month_status
+    default: closed_month

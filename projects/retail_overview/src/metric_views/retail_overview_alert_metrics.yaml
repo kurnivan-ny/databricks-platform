@@ -1,0 +1,77 @@
+# Unity Catalog metric view: business alerts (phase 10, part A). Published as
+# <catalog>.<semantic_schema>.retail_overview_alert_metrics. Fact: gold.fct_retail_overview_alert (store x date x
+# rule, the last 90 days of data). Rules and thresholds are placeholders in src/targets/kpi_targets.yml.
+version: 1.1
+comment: >-
+  Business alerts per store, day and rule: sales drop vs last year, availability drop, unusual voids,
+  cash counts short and failed store audits, with severity WARNING or CRITICAL. No money.
+source: ${catalog}.${gold_schema}.fct_retail_overview_alert
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: alert_date
+    expr: alert_date
+    display_name: "Date"
+  - name: month
+    expr: month
+    display_name: "Month"
+  - name: region
+    expr: region
+    display_name: "Region"
+  - name: city
+    expr: store.city
+    display_name: "City"
+  - name: store_name
+    expr: store.store_name
+    display_name: "Store"
+  - name: rule_id
+    expr: rule_id
+    display_name: "Rule"
+  - name: rule_label
+    expr: rule_label
+    display_name: "Signal"
+  - name: severity
+    expr: severity
+    display_name: "Severity"
+  - name: signal_value
+    expr: value
+    display_name: "Value"
+  - name: threshold
+    expr: threshold
+    display_name: "Threshold crossed"
+  - name: recency
+    expr: CASE WHEN is_recent THEN 'Last 7 days' ELSE 'Earlier' END
+    display_name: "Recency"
+
+measures:
+  - name: alerts
+    expr: COUNT(1)
+    display_name: "Alerts"
+  - name: critical_alerts
+    expr: COUNT(1) FILTER (WHERE severity = 'CRITICAL')
+    display_name: "Critical alerts"
+  - name: warning_alerts
+    expr: COUNT(1) FILTER (WHERE severity = 'WARNING')
+    display_name: "Warning alerts"
+  - name: stores_alerting
+    expr: COUNT(DISTINCT source.store_id)
+    display_name: "Stores with an alert"
+  - name: recent_alerts
+    expr: COUNT(1) FILTER (WHERE is_recent)
+    display_name: "Alerts in the last 7 days"
+  - name: recent_critical_alerts
+    expr: COUNT(1) FILTER (WHERE is_recent AND severity = 'CRITICAL')
+    display_name: "Critical alerts in the last 7 days"
+  - name: recent_stores_alerting
+    expr: COUNT(DISTINCT CASE WHEN is_recent THEN source.store_id END)
+    display_name: "Stores with an alert in the last 7 days"
+  - name: alerts_weekly_avg
+    expr: COUNT(1) * 7.0 / 90
+    display_name: "Alerts per week (90-day average)"
+    comment: "The fact holds 90 days of data."
+  - name: critical_weekly_avg
+    expr: COUNT(1) FILTER (WHERE severity = 'CRITICAL') * 7.0 / 90
+    display_name: "Critical alerts per week (90-day average)"

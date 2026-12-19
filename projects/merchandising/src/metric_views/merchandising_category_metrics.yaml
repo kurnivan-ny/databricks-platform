@@ -1,0 +1,68 @@
+# Unity Catalog metric view: open-to-buy and promotion halo per category and month, with last
+# year. Published as <catalog>.<semantic_schema>.merchandising_category_metrics.
+# Chain level (no store, so no region filter). Open-to-buy (OTB) = the budget at cost of a
+# category and month; committed = purchase orders placed in the month (po_qty x unit cost,
+# consignment excluded); received = the quantity received on those lines at cost. Remaining OTB =
+# budget - committed. Budget and purchase values are confidential.
+# Halo: units of non-promoted products on promotion days against their usual level (see the fact).
+version: 1.1
+comment: >-
+  Open-to-buy per category and month - budget, committed and received purchases at cost, remaining
+  OTB and budget used - and the promotion halo / cannibalisation index (non-promoted units on
+  promotion days against their usual level). Budget and purchase values are confidential.
+source: ${catalog}.${gold_schema}.fct_merchandising_category_month
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+  - name: category
+    expr: category
+    display_name: Category
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: otb_budget
+    expr: SUM(otb_budget_cost)
+    compare: yoy
+    display_name: OTB budget
+  - name: otb_committed
+    expr: SUM(committed_cost)
+    compare: yoy
+    display_name: Purchases committed
+  - name: otb_received
+    expr: SUM(received_cost)
+    compare: yoy
+    display_name: Purchases received
+  - name: otb_remaining
+    expr: MEASURE(otb_budget) - MEASURE(otb_committed)
+    compare: yoy
+    display_name: OTB remaining
+    comment: Budget minus purchase orders placed; negative = overspent.
+  - name: otb_used_pct
+    expr: MEASURE(otb_committed) / NULLIF(MEASURE(otb_budget), 0)
+    compare: yoy_pts
+    display_name: OTB used
+  - name: otb_received_pct
+    expr: MEASURE(otb_received) / NULLIF(MEASURE(otb_committed), 0)
+    compare: yoy_pts
+    display_name: Committed purchases received
+  - name: halo_units_actual
+    expr: SUM(other_units_promo)
+    compare: yoy
+    display_name: Non-promoted units on promotion days
+  - name: halo_units_baseline
+    expr: SUM(other_units_baseline)
+    compare: yoy
+    display_name: Usual non-promoted units
+  - name: halo_units
+    expr: MEASURE(halo_units_actual) - MEASURE(halo_units_baseline)
+    compare: yoy
+    display_name: Halo units (cannibalisation if negative)
+  - name: promo_halo_index
+    expr: MEASURE(halo_units_actual) / NULLIF(MEASURE(halo_units_baseline), 0) - 1
+    compare: yoy_pts
+    display_name: Halo / cannibalisation
+    comment: Units of non-promoted products on promotion days against their usual level in the same stores. Positive = halo, negative = cannibalisation.

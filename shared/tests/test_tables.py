@@ -156,10 +156,18 @@ def test_replace_creates_table_from_rendered_sql(registry_dir):
 
 def test_merge_into_existing_table_with_quarantine(registry_dir):
     registry = load_registry(registry_dir / "tables.yml")
-    spark = FakeSpark(existing={"dev.silver.lines"}, counts={"lines_quarantine": 2})
-    result = build_table(spark, registry, spec_named(registry, "lines"), VALUES, log=lambda m: None)
-    quarantine = spark.executed("CREATE OR REPLACE TABLE `dev`.`silver`.`lines_quarantine`")[0]
-    assert "'positive_quantity'" in quarantine and "_failed_rules" in quarantine
+    spark = FakeSpark(existing={"dev.silver.lines"}, counts={"ops`.`quarantine` WHERE": 2})
+    result = build_table(
+        spark, registry, spec_named(registry, "lines"), VALUES, log=lambda m: None, project="shop"
+    )
+    quarantine = "`dev`.`ops`.`quarantine`"
+    assert spark.executed(f"CREATE TABLE IF NOT EXISTS {quarantine}")
+    assert spark.executed(f"ALTER TABLE {quarantine} SET TAGS ('sensitivity' = 'confidential')")
+    assert spark.executed(f"DELETE FROM {quarantine} WHERE table_name = 'dev.silver.lines'")
+    (insert,) = spark.executed(f"INSERT INTO {quarantine}")
+    assert "'shop', 'dev.silver.lines'" in insert and "to_json(struct(*))" in insert
+    assert "'positive_quantity'" in insert
+    assert not spark.executed("CREATE OR REPLACE TABLE `dev`.`silver`.`lines_quarantine`")
     (merge,) = spark.executed("MERGE WITH SCHEMA EVOLUTION INTO")
     assert "USING _stage_lines_valid AS s" in merge
     assert "t.`txn_id` <=> s.`txn_id` AND t.`line_no` <=> s.`line_no`" in merge
@@ -373,3 +381,17 @@ def test_prior_year_problems_are_reported(tmp_path, prior, fragment):
 def test_prior_year_unknown_keys_are_rejected(tmp_path):
     with pytest.raises(ValueError, match="prior_year: unknown keys"):
         prior_year_registry(tmp_path, lag="1 year")
+
+
+def test_silver_build_drops_the_legacy_quarantine_table_first(registry_dir):
+    registry = load_registry(registry_dir / "tables.yml")
+    spark = FakeSpark()
+    build_table(spark, registry, spec_named(registry, "lines"), VALUES, log=lambda m: None)
+    legacy = "DROP TABLE IF EXISTS `dev`.`silver`.`lines_quarantine`"
+    assert legacy in spark.statements
+    assert spark.statements.index(legacy) < spark.statements.index(
+        next(s for s in spark.statements if s.startswith("DELETE FROM `dev`.`ops`.`quarantine`"))
+    )
+    gold = FakeSpark()
+    build_table(gold, registry, spec_named(registry, "daily"), VALUES, log=lambda m: None)
+    assert not any("quarantine" in s for s in gold.statements)

@@ -3,8 +3,9 @@
 #   schedule          tick every 2 h during trading hours (09-21 UTC).
 #                     GitHub runs schedules best-effort from the default branch and can start
 #                     them hours late; a scheduled tick that starts in the PROD batch window
-#                     (05:00-08:59 UTC, jobs 05:45-07:10) is skipped, so every PROD job of a day
-#                     reads the same Neon state. If ticks stop, re-save this file on main.
+#                     (05:00-08:59 UTC: the orchestrator job retail_daily starts 05:45 and runs
+#                     every project job in order, expected to end before 08:00) is skipped, so
+#                     every PROD job of a day reads the same Neon state. If ticks stop, re-save this file on main.
 #   workflow_dispatch migrate | seed | tick | reseed (reseed = wipe every simulator schema,
 #                     then migrate + seed; type the database name in confirm_database)
 

@@ -12,6 +12,11 @@
 # Phase 8: stock_counts and lost_sales are ingested; fct_inventory_loss_day (shrink, damage,
 # counts, lost sales, availability) also reads sales' gold.fct_sales_product_day for the
 # demand and sales denominators, so the job runs after sales_daily.
+# Phase 13.3: stock health (fct_inventory_health_day: aged and dead stock, overstock, core-SKU
+# availability, negative stock, stock-to-sales) and the weekly near-expiry checks of stores and
+# DCs (expiry_checks). The purchase type (outright or consignment) comes from merch.product_terms,
+# which inventory ingests itself (inventory_product_terms): merchandising runs after inventory,
+# so its tables are never read here.
 
 settings:
   catalog: catalog
@@ -65,6 +70,29 @@ tables:
     expect_or_fail:
       key_present: store_id IS NOT NULL AND product_id IS NOT NULL AND business_date IS NOT NULL
 
+  - name: inventory_expiry_checks
+    layer: silver
+    comment: One row per weekly near-expiry check (location, perishable product, check date) with the units expiring within 7 and within 30 days (30-day count includes the 7-day one) and the earliest expiry date. location_type is STORE or DC.
+    sql: silver/inventory_expiry_checks.sql
+    write: merge
+    keys: [location_id, product_id, check_date]
+    expect_or_drop:
+      known_location_type: location_type IN ('STORE', 'DC')
+      expiring_units_in_order: units_expiring_7d >= 0 AND units_expiring_30d >= units_expiring_7d
+    expect_or_fail:
+      key_present: location_id IS NOT NULL AND product_id IS NOT NULL AND check_date IS NOT NULL
+
+  - name: inventory_product_terms
+    layer: silver
+    comment: Purchase type per product (OUTRIGHT or CONSIGNMENT), versioned by valid_from; valid_to is empty on the current row. Ingested from Neon merch by inventory so it does not wait for merchandising.
+    sql: silver/inventory_product_terms.sql
+    write: merge
+    keys: [product_id, valid_from]
+    expect_or_drop:
+      known_purchase_type: purchase_type IN ('OUTRIGHT', 'CONSIGNMENT')
+    expect_or_fail:
+      key_present: product_id IS NOT NULL AND valid_from IS NOT NULL
+
   # ------------------------------------------------------------------ gold (measures)
   # Stock is semi-additive: one closing quantity per store, product and day; the metric
   # view averages it over days instead of summing it.
@@ -74,7 +102,8 @@ tables:
     sql: gold/fct_inventory_stock_day.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       stock_value: {sensitivity: confidential}
       stock_value_py: {sensitivity: confidential}
     expect_or_fail:
@@ -112,7 +141,8 @@ tables:
       offset: 364 days
       columns: [is_in_stock, shrink_units, damage_units, scrap_units, count_adj_units, received_units, shrink_cost, damage_cost, scrap_cost, count_adj_cost, shrink_retail, damage_retail, scrap_retail, count_adj_retail, count_lines, count_matched_lines, count_abs_diff_units, lost_units, lost_value, sold_units, net_sales]
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       shrink_cost: {sensitivity: confidential}
       damage_cost: {sensitivity: confidential}
       scrap_cost: {sensitivity: confidential}
@@ -123,3 +153,77 @@ tables:
       count_adj_cost_py: {sensitivity: confidential}
     expect_or_fail:
       in_stock_flag_present: is_in_stock IS NOT NULL
+
+  # Phase 13.3: stock health on the stock-day calendar (stores only): aged and dead stock,
+  # overstock, core-SKU availability, negative stock and the sales cost of the stock-to-sales ratio.
+  - name: fct_inventory_health_day
+    layer: gold
+    comment: Stock health per store, product and day (every day of the stock fact) with last year (*_py, same calendar day). Aged stock = stock with no sale for over 60 / 90 / 180 days; overstock = days of cover above 60 (28-day sales); core SKU = the best sellers making 80 percent of the units of a store and category in the last 90 days; sales cost = units sold at unit cost; purchase type from the product terms. Values at current unit cost are confidential. Keys, measures and region only; attributes in gold.dim_store / dim_product.
+    sql: gold/fct_inventory_health_day.sql
+    write: replace
+    prior_year:
+      keys: [store_id, product_id]
+      date: business_date
+      offset: 12 months
+      columns: [is_in_stock, closing_stock, stock_value, sales_cost, aged_units_60, aged_units_90, aged_units_180, stock_value_aged_60, stock_value_aged_90, stock_value_aged_180, overstock_units, stock_value_overstock]
+    column_tags:
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
+      stock_value: {sensitivity: confidential}
+      sales_cost: {sensitivity: confidential}
+      stock_value_aged_60: {sensitivity: confidential}
+      stock_value_aged_90: {sensitivity: confidential}
+      stock_value_aged_180: {sensitivity: confidential}
+      stock_value_overstock: {sensitivity: confidential}
+      stock_value_py: {sensitivity: confidential}
+      sales_cost_py: {sensitivity: confidential}
+      stock_value_aged_60_py: {sensitivity: confidential}
+      stock_value_aged_90_py: {sensitivity: confidential}
+      stock_value_aged_180_py: {sensitivity: confidential}
+      stock_value_overstock_py: {sensitivity: confidential}
+    expect_or_fail:
+      in_stock_flag_present: is_in_stock IS NOT NULL
+
+  # Phase 13.3: weekly near-expiry check of stores (region: ABAC row scope) and of DCs (network
+  # level, no region), with the scrap booked in the 7 days from the check day.
+  - name: fct_inventory_expiry_week
+    layer: gold
+    comment: Weekly near-expiry check per store, perishable product and check date (a Monday) with units expiring within 7 and 30 days, stock on the check day, values at current unit cost and the scrap of the 7 days from the check day, with last year (*_py, same Monday one year earlier). Keys, measures and region only; attributes in gold.dim_store / dim_product.
+    sql: gold/fct_inventory_expiry_week.sql
+    write: replace
+    prior_year:
+      keys: [store_id, product_id]
+      date: check_date
+      offset: 364 days
+      columns: [units_expiring_7d, units_expiring_30d, stock_units, stock_value_expiring_7d, stock_value_expiring_30d, stock_value_perishable, scrap_units_next_7d]
+    column_tags:
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
+      stock_value_expiring_7d: {sensitivity: confidential}
+      stock_value_expiring_30d: {sensitivity: confidential}
+      stock_value_perishable: {sensitivity: confidential}
+      stock_value_expiring_7d_py: {sensitivity: confidential}
+      stock_value_expiring_30d_py: {sensitivity: confidential}
+      stock_value_perishable_py: {sensitivity: confidential}
+    expect_or_fail:
+      units_present: units_expiring_30d IS NOT NULL
+
+  - name: fct_inventory_dc_expiry_week
+    layer: gold
+    comment: Weekly near-expiry check per distribution centre, perishable product and check date (a Monday) with units expiring within 7 and 30 days, DC stock on the check day, values at current unit cost and the DC scrap of the 7 days from the check day, with last year (*_py, same Monday one year earlier). Network-level (no region). Keys and measures only; attributes in gold.dim_dc / dim_product.
+    sql: gold/fct_inventory_dc_expiry_week.sql
+    write: replace
+    prior_year:
+      keys: [dc_id, product_id]
+      date: check_date
+      offset: 364 days
+      columns: [units_expiring_7d, units_expiring_30d, stock_units, stock_value_expiring_7d, stock_value_expiring_30d, stock_value_perishable, scrap_units_next_7d]
+    column_tags:
+      stock_value_expiring_7d: {sensitivity: confidential}
+      stock_value_expiring_30d: {sensitivity: confidential}
+      stock_value_perishable: {sensitivity: confidential}
+      stock_value_expiring_7d_py: {sensitivity: confidential}
+      stock_value_expiring_30d_py: {sensitivity: confidential}
+      stock_value_perishable_py: {sensitivity: confidential}
+    expect_or_fail:
+      units_present: units_expiring_30d IS NOT NULL

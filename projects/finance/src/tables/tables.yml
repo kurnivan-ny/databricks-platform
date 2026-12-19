@@ -7,6 +7,9 @@
 # Phase 12.4 adds gold reads: inventory gold.fct_inventory_loss_day (store losses) and
 # fct_inventory_dc_stock_day (DC scrap), merchandising gold.fct_merchandising_supplier_claim
 # (rafaksi received).
+# Phase 13.8 adds gold reads: inventory gold.fct_inventory_health_day (store stock by purchase type) and
+# fct_inventory_dc_stock_day (month-end stock), sales gold.fct_sales_giftcard_day (gift card liability) and
+# scm gold.fct_scm_productivity_day (DC labour cost); the job runs after scm_daily (06:40 UTC).
 #
 # Staff cost (phase 7): comes from gold.fct_store_ops_labour_location_day (store_ops: worked
 # hours + 0.5 x overtime, times the hourly rate, from hr.shifts), summed per store and month.
@@ -45,6 +48,44 @@ tables:
       key_present: store_id IS NOT NULL AND budget_month IS NOT NULL
       budget_positive: budget_net_sales > 0
 
+  - name: finance_opex_budget
+    layer: silver
+    comment: Operating expense budget per store, month and category.
+    sql: silver/finance_opex_budget.sql
+    write: merge
+    keys: [store_id, budget_month, category]
+    expect_or_drop:
+      known_category: category IN ('RENT', 'STAFF', 'UTILITIES', 'MARKETING')
+      budget_not_negative: budget_amount >= 0
+    expect_or_fail:
+      key_present: store_id IS NOT NULL AND budget_month IS NOT NULL
+
+  - name: finance_store_capex
+    layer: silver
+    comment: Store capital expenditure (opening fit-outs and refurbishments) with asset type, amount and useful life in months.
+    sql: silver/finance_store_capex.sql
+    write: merge
+    keys: [capex_id]
+    expect_or_drop:
+      known_capex_type: capex_type IN ('OPENING_FITOUT', 'REFURBISHMENT')
+      known_asset_type: asset_type IN ('LEASEHOLD_IMPROVEMENT', 'FIXTURES', 'EQUIPMENT', 'IT_POS')
+      amount_positive: amount > 0
+      life_positive: useful_life_months > 0
+    expect_or_fail:
+      key_present: capex_id IS NOT NULL AND store_id IS NOT NULL
+
+  - name: finance_depreciation
+    layer: silver
+    comment: Straight-line monthly depreciation per capex item with the net book value after the charge.
+    sql: silver/finance_depreciation.sql
+    write: merge
+    keys: [capex_id, depreciation_month]
+    expect_or_drop:
+      amount_positive: amount > 0
+      book_value_not_negative: net_book_value >= 0
+    expect_or_fail:
+      key_present: capex_id IS NOT NULL AND depreciation_month IS NOT NULL
+
   # ------------------------------------------------------------------ gold (P&L)
   # Additive amounts only; every ratio lives in the metric view. Costs and profit are
   # confidential (ABAC mask unless the user may see costs); region is row-filtered.
@@ -54,7 +95,8 @@ tables:
     sql: gold/fct_finance_store_month.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       cogs: {sensitivity: confidential}
       gross_margin: {sensitivity: confidential}
       rent: {sensitivity: confidential}
@@ -83,6 +125,9 @@ tables:
       inventory_loss_cost_py: {sensitivity: confidential}
       gross_margin_after_losses_py: {sensitivity: confidential}
       operating_profit_after_losses_py: {sensitivity: confidential}
+      depreciation: {sensitivity: confidential}
+      depreciation_py: {sensitivity: confidential}
+      capex_spend: {sensitivity: confidential}
     expect_or_fail:
       profit_reconciles: abs(operating_profit - (net_sales - cogs - opex)) < 0.005
       losses_reconcile: abs(inventory_loss_cost - (shrink_cost + damage_cost + scrap_cost)) < 0.005
@@ -118,5 +163,76 @@ tables:
       dc_scrap_cost_py: {sensitivity: confidential}
       rafaksi_received_py: {sensitivity: confidential}
       company_operating_profit_py: {sensitivity: confidential}
+      dc_manpower_cost: {sensitivity: confidential}
+      dc_manpower_cost_py: {sensitivity: confidential}
+      company_profit_after_supply_chain: {sensitivity: confidential}
+      company_profit_after_supply_chain_py: {sensitivity: confidential}
     expect_or_fail:
       company_profit_reconciles: abs(company_operating_profit - (store_operating_profit - preopening_loss_cost - dc_scrap_cost + rafaksi_received)) < 0.005
+      supply_chain_profit_reconciles: abs(company_profit_after_supply_chain - (company_operating_profit - dc_manpower_cost)) < 0.005
+
+  # ------------------------------------------------------------------ gold (phase 13.8)
+  - name: fct_finance_opex_budget_month
+    layer: gold
+    comment: Operating expense budget against actual per store, month and category (RENT, STAFF, UTILITIES, MARKETING); budget is NULL where the category has no budget. Keys, measures and region only.
+    sql: gold/fct_finance_opex_budget_month.sql
+    write: replace
+    column_tags:
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
+      budget_cost: {sensitivity: confidential}
+      actual_cost: {sensitivity: confidential}
+    expect_or_fail:
+      known_category: category IN ('RENT', 'STAFF', 'UTILITIES', 'MARKETING')
+
+  - name: fct_finance_store_payback
+    layer: gold
+    comment: Capex payback per store with capex, as of the latest closed month - capex to date, EBITDA of the last 12 months, months of history and payback in years (only with 12 months of history and positive EBITDA; otherwise NULL with a status).
+    sql: gold/fct_finance_store_payback.sql
+    write: replace
+    column_tags:
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
+      capex_total: {sensitivity: confidential}
+      ebitda_ttm: {sensitivity: confidential}
+    expect_or_fail:
+      months_in_range: months_in_ttm BETWEEN 1 AND 12
+      payback_needs_full_year: payback_years IS NULL OR (months_in_ttm = 12 AND ebitda_ttm > 0 AND payback_years > 0)
+
+  - name: fct_finance_forecast_month
+    layer: gold
+    comment: Rolling sales forecast against budget per store and month - 3-month run-rate forecast (history and the open months), net sales of closed months, sales budget and the absolute forecast error. Keys, measures and region only.
+    sql: gold/fct_finance_forecast_month.sql
+    write: replace
+    column_tags:
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
+      net_sales_actual: {sensitivity: confidential}
+      forecast_net_sales: {sensitivity: confidential}
+      budget_net_sales: {sensitivity: confidential}
+      abs_forecast_error: {sensitivity: confidential}
+    expect_or_fail:
+      error_needs_actual: abs_forecast_error IS NULL OR (net_sales_actual IS NOT NULL AND forecast_net_sales IS NOT NULL)
+
+  - name: fct_finance_working_capital_month
+    layer: gold
+    comment: Working capital per month, company level - month-end stock value (store by purchase type, DC), cost of goods sold and cost of sales by purchase type, gift card liability and the payable-days placeholder, with last year (*_py). All money values confidential.
+    sql: gold/fct_finance_working_capital_month.sql
+    write: replace
+    column_tags:
+      cogs: {sensitivity: confidential}
+      stock_value_outright: {sensitivity: confidential}
+      stock_value_consignment: {sensitivity: confidential}
+      stock_value_dc: {sensitivity: confidential}
+      sales_cost_outright: {sensitivity: confidential}
+      sales_cost_consignment: {sensitivity: confidential}
+      sales_cost_consignment: {sensitivity: confidential}
+      gift_card_liability: {sensitivity: confidential}
+      cogs_py: {sensitivity: confidential}
+      stock_value_outright_py: {sensitivity: confidential}
+      stock_value_consignment_py: {sensitivity: confidential}
+      stock_value_dc_py: {sensitivity: confidential}
+      sales_cost_outright_py: {sensitivity: confidential}
+      gift_card_liability_py: {sensitivity: confidential}
+    expect_or_fail:
+      days_positive: days_in_period > 0

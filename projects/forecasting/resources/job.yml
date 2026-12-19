@@ -134,4 +134,5 @@ resources:
               - --catalog=${var.catalog}
               - --silver-schema=${var.silver_schema}
               - --gold-schema=${var.gold_schema}
+              - --semantic-schema=${var.semantic_schema}
               - --files-root=${workspace.file_path}

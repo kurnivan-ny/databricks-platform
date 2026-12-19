@@ -36,6 +36,32 @@ REQUESTED_KPIS = {
 }
 
 
+SEM = "__CATALOG__.__SEMANTIC_SCHEMA__."
+# phase 13.2: each view has a month-filtered dataset, most also an all-months twin for the trends
+PHASE_13_2_ASSETS = {
+    "hourly_metrics": SEM + "sales_hourly_metrics",
+    "hourly_trend": SEM + "sales_hourly_metrics",
+    "basket_metrics": SEM + "sales_basket_metrics",
+    "basket_trend": SEM + "sales_basket_metrics",
+    "category_basket_metrics": SEM + "sales_basket_category_metrics",
+    "pair_metrics": SEM + "sales_basket_pair_metrics",
+    "calendar_metrics": SEM + "sales_calendar_metrics",
+    "calendar_trend": SEM + "sales_calendar_metrics",
+    "payment_metrics": SEM + "sales_payment_metrics",
+    "payment_trend": SEM + "sales_payment_metrics",
+    "void_metrics": SEM + "sales_void_metrics",
+    "void_trend": SEM + "sales_void_metrics",
+    "giftcard_metrics": SEM + "sales_giftcard_metrics",
+    "giftcard_trend": SEM + "sales_giftcard_metrics",
+    "web_metrics": SEM + "sales_web_metrics",
+    "web_trend": SEM + "sales_web_metrics",
+    "online_order_metrics": SEM + "sales_online_order_metrics",
+    "online_order_trend": SEM + "sales_online_order_metrics",
+    "o2o_metrics": SEM + "sales_o2o_metrics",
+    "o2o_trend": SEM + "sales_o2o_metrics",
+}
+
+
 @pytest.fixture(scope="module")
 def metric_views(request):
     directory = request.path.parents[2] / "src" / "metric_views"
@@ -88,15 +114,19 @@ def test_metric_view_sources_are_gold_registry_tables(metric_views, project_dir)
 
 def test_dashboard_datasets_are_tokenised_metric_views(dashboard):
     assets = {d["name"]: d["asset_name"] for d in dashboard["datasets"] if "asset_name" in d}
-    assert assets == {
-        "store_metrics": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_store_metrics",
-        # same metric view, not bound to the month filter: trend charts keep every month
-        "store_trend": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_store_metrics",
-        "category_metrics": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_category_metrics",
-        # phase 8: online / omnichannel (store x month x channel), with an all-months twin
-        "online_metrics": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_channel_metrics",
-        "online_trend": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_channel_metrics",
-    }
+    assert (
+        assets
+        == {
+            "store_metrics": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_store_metrics",
+            # same metric view, not bound to the month filter: trend charts keep every month
+            "store_trend": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_store_metrics",
+            "category_metrics": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_category_metrics",
+            # phase 8: online / omnichannel (store x month x channel), with an all-months twin
+            "online_metrics": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_channel_metrics",
+            "online_trend": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_channel_metrics",
+        }
+        | PHASE_13_2_ASSETS
+    )
 
 
 def test_month_filter_defaults_to_recent_months_and_skips_trend_dataset(dashboard):
@@ -199,6 +229,22 @@ def test_dashboard_has_one_global_filter_page_covering_both_datasets(dashboard):
         "scorecard_online",
         "movers_store",
         "movers_category",
+        # phase 13.2: the metric-view datasets (not the all-months twins) and the scorecards
+        "hourly_metrics",
+        "basket_metrics",
+        "category_basket_metrics",
+        "pair_metrics",
+        "calendar_metrics",
+        "payment_metrics",
+        "void_metrics",
+        "giftcard_metrics",
+        "web_metrics",
+        "online_order_metrics",
+        "o2o_metrics",
+        "scorecard_hours",
+        "scorecard_calendar",
+        "scorecard_voids",
+        "scorecard_o2o",
     }  # every dataset except the trends (they keep all months) and the freshness ones
     for widget in widgets:  # every filter reaches the movers charts too
         assert {"movers_store"} <= {q["query"]["datasetName"] for q in widget["queries"]}, widget[
@@ -226,8 +272,24 @@ def test_kpi_cards_show_current_last_year_and_change_percent(dashboard):
             assert change["type"] == "percent", widget["name"]
             colour = {r["condition"]["operator"]: r["foreground"] for r in change["style"]["rules"]}
             good, bad = "#00A972", "#E5484D"
-            lower_is_better = ("kpi_return_rate", "kpi_discount_rate", "kpi_online_return_rate")
-            if widget["name"] in lower_is_better:
+            lower_is_better = (
+                "kpi_return_rate",
+                "kpi_discount_rate",
+                "kpi_online_return_rate",
+                "kpi_void_rate",
+                "kpi_online_cancel_rate",
+                "kpi_uncollected_rate",
+            )
+            # liabilities and mix shares are neither good nor bad: one colour (blue)
+            neutral = (
+                "kpi_cash_share",
+                "kpi_gift_card_breakage",
+                "kpi_boris_share",
+                "kpi_store_fulfilled_share",
+            )
+            if widget["name"] in neutral:
+                assert colour[">"] == colour["<"], widget["name"]
+            elif widget["name"] in lower_is_better:
                 assert colour == {">": bad, "<": good}, widget["name"]
             else:
                 assert colour == {">": good, "<": bad}, widget["name"]
@@ -323,6 +385,19 @@ def test_gold_facts_are_named_fct_and_read_the_dimensions(project_dir):
         "fct_sales_product_day",  # phase 8
         "fct_sales_channel_month",  # phase 8
         "fct_sales_member_txn",
+        # phase 13.2
+        "fct_sales_calendar_day",
+        "fct_sales_store_hour",
+        "fct_sales_basket_month",
+        "fct_sales_basket_category_month",
+        "fct_sales_basket_pair_month",
+        "fct_sales_payment_day",
+        "fct_sales_void_day",
+        "fct_sales_void_cashier_day",
+        "fct_sales_web_day",
+        "fct_sales_online_day",
+        "fct_sales_o2o_day",
+        "fct_sales_giftcard_day",
     }
     sql = {n: (registry.base_dir / t.sql).read_text(encoding="utf-8") for n, t in gold.items()}
     assert "gold_schema}.dim_store" in sql["fct_sales_store_day"]
@@ -330,8 +405,15 @@ def test_gold_facts_are_named_fct_and_read_the_dimensions(project_dir):
     assert "store_name" not in sql["fct_sales_store_month"].split("SELECT")[-1]
 
 
+# Region-level facts without a store: the web funnel and the category pairs (phase 13.2).
+NO_STORE_VIEWS = {"sales_web_metrics", "sales_basket_pair_metrics"}
+
+
 def test_metric_views_join_the_current_store_version(metric_views):
-    for spec in metric_views.values():
+    for name, spec in metric_views.items():
+        if name in NO_STORE_VIEWS:
+            assert "joins" not in spec, name
+            continue
         (join,) = spec["joins"]
         assert join["source"] == "dev.gold.dim_store"
         assert "store.is_current" in join["on"]
@@ -393,8 +475,67 @@ def test_channel_month_fact_covers_both_channels_and_store_month_stays_store_onl
 def test_product_day_fact_is_tagged_and_keyed_by_channel(project_dir):
     registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
     fact = next(t for t in registry.tables if t.name == "fct_sales_product_day")
-    assert fact.column_tags["region"] == {"row_scope": "region"}
+    assert fact.column_tags["region"] in (
+        {"row_scope": "region"},
+        {"row_scope": "store_region"},
+    )
     assert fact.column_tags["cogs"] == {"sensitivity": "confidential"}
     sql = (registry.base_dir / fact.sql).read_text(encoding="utf-8")
     assert "GROUP BY l.business_date, l.store_id, s.region, l.product_id, l.channel" in sql
     assert "gold_schema}.dim_store" in sql
+
+
+# ------------------------------------------------------------------ phase 13.2
+def test_phase_13_2_sources_and_load_types(project_dir):
+    sources = yaml.safe_load((project_dir / "src" / "ingestion" / "sources.yml").read_text("utf-8"))
+    entries = sources["tables"]
+    by_table = {e["source"]: e for e in entries}
+    for name in ("voids", "web_sessions_day", "online_order_cancellations", "gift_card_ledger"):
+        assert by_table[name]["load"] == "append", name
+    assert by_table["gift_cards"]["load"] == "update"
+    assert "cash_counts" not in by_table  # store_ops (13.7)
+
+
+def test_silver_transaction_lists_equal_the_bronze_quality_lists(project_dir):
+    def lists(text):
+        return {
+            m.group(1): set(re.findall(r"'([A-Z_]+)'", m.group(0)))
+            for m in re.finditer(
+                r"(payment_method|order_origin|return_channel) IS NULL OR[^\n]*", text
+            )
+        }
+
+    tables = (project_dir / "src" / "tables" / "tables.yml").read_text("utf-8")
+    silver = lists(tables)
+    assert set(silver) == {"payment_method", "order_origin", "return_channel"}
+    dq = yaml.safe_load((project_dir / "src" / "quality" / "dq_checks.yml").read_text("utf-8"))
+    text = json.dumps(dq)
+    for column, values in silver.items():
+        assert all(v in text for v in values), column
+
+
+def test_phase_13_2_facts_carry_the_region_row_scope(project_dir):
+    registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
+    new = {
+        t.name: t for t in registry.tables if t.layer == "gold" and t.name.startswith("fct_sales_")
+    }
+    for name in (
+        "fct_sales_store_hour",
+        "fct_sales_payment_day",
+        "fct_sales_void_day",
+        "fct_sales_void_cashier_day",
+        "fct_sales_o2o_day",
+        "fct_sales_giftcard_day",
+        "fct_sales_calendar_day",
+    ):
+        assert new[name].column_tags["region"] in (
+            {"row_scope": "region"},
+            {"row_scope": "store_region"},
+        ), name
+
+
+def test_ext_kpis_have_a_measure_in_a_sales_view(metric_views):
+    from sales.kpis import EXT_KPIS
+
+    measures = {m["name"] for spec in metric_views.values() for m in spec["measures"]}
+    assert set(EXT_KPIS) <= measures

@@ -237,7 +237,7 @@ def test_dashboard_has_the_sales_design_pages_and_a_global_filters_page(project_
         (project_dir / "dashboards" / "demand_forecast.lvdash.json").read_text(encoding="utf-8")
     )
     pages = {p["displayName"]: p for p in board["pages"]}
-    assert list(pages) == ["Overview", "Next weeks", "About", "Filters"]
+    assert list(pages) == ["Overview", "Forecast quality", "Next weeks", "About", "Filters"]
     assert pages["Filters"]["pageType"] == "PAGE_TYPE_GLOBAL_FILTERS"
     overview = pages["Overview"]["layout"]
     kpis = [w for w in overview if w["widget"]["name"].startswith("kpi_")]

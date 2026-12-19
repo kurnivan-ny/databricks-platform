@@ -243,11 +243,28 @@ kpis:
   owner_role: Head of Sales
   status: existing
   views: [sales_channel_metrics]
-- {name: web_sessions, domain: sales, label: Web sessions, definition: Visits to the web shop, formula: COUNT(sessions),
-  unit: count, better: up, compare: yoy, owner_role: Head of Sales}
-- {name: online_conversion_rate, domain: sales, label: Online conversion, definition: Share of web sessions
-    that order, formula: online orders ÷ web_sessions, unit: pct, better: up, compare: yoy_pts, owner_role: Head
-    of Sales}
+- name: web_sessions
+  domain: sales
+  label: Web sessions
+  definition: Visits to the web shop
+  formula: SUM(sessions) of the web funnel
+  unit: count
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_web_metrics]
+- name: online_conversion_rate
+  domain: sales
+  label: Online conversion
+  definition: Share of web sessions that end in a completed order (cancelled orders do not count)
+  formula: completed web orders ÷ web_sessions
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_web_metrics]
 - name: online_aov
   domain: sales
   label: Online AOV
@@ -292,12 +309,342 @@ kpis:
   owner_role: Head of Sales
   status: existing
   views: [sales_channel_metrics]
-- {name: online_cancel_rate, domain: sales, label: Online cancel rate, definition: Share of online orders
-    cancelled, formula: cancelled orders ÷ online orders, unit: pct, better: down, compare: yoy_pts, owner_role: Head
-    of Sales}
-- {name: sell_through_pct, domain: merchandising, label: Sell-through %, definition: Share of units available
-    in the period that were sold, formula: units_sold ÷ (opening stock + units_received), unit: pct, better: up,
-  compare: yoy_pts, owner_role: Head of Merchandising}
+- name: online_cancel_rate
+  domain: sales
+  label: "Online cancel rate"
+  definition: "Share of online orders placed that were cancelled (a cancelled order is never a sale)"
+  formula: "cancelled orders ÷ orders placed (completed + cancelled)"
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_online_order_metrics]
+- name: sales_per_hour
+  domain: sales
+  label: "Sales per hour"
+  definition: "Net sales per trading hour (store-hours with at least one sale receipt)"
+  formula: "net sales ÷ trading hours"
+  unit: usd
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_hourly_metrics]
+- name: peak_hour_share
+  domain: sales
+  label: "Peak-hour share"
+  definition: "Share of the day's net sales earned in its busiest hour"
+  formula: "net sales of each store-day's peak hour ÷ net sales"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_hourly_metrics]
+- name: items_per_basket
+  domain: sales
+  label: "Items per basket"
+  definition: "Units per sale receipt"
+  formula: "units ÷ sale receipts"
+  unit: ratio
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_basket_metrics]
+- name: basket_value
+  domain: sales
+  label: "Basket value"
+  definition: "Average value of a sale receipt, before returns"
+  formula: "sale value (gross − discounts) ÷ sale receipts"
+  unit: usd
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_basket_metrics]
+- name: categories_per_basket
+  domain: sales
+  label: "Categories per basket"
+  definition: "Distinct product categories per sale receipt"
+  formula: "Σ distinct categories per receipt ÷ sale receipts"
+  unit: ratio
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_basket_metrics]
+- name: multi_category_share
+  domain: sales
+  label: "Multi-category baskets"
+  definition: "Share of sale receipts with lines of two or more product categories"
+  formula: "multi-category receipts ÷ sale receipts"
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_basket_metrics]
+- name: single_item_share
+  domain: sales
+  label: "Single-item baskets"
+  definition: "Share of sale receipts with exactly one unit"
+  formula: "single-item receipts ÷ sale receipts"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_basket_metrics]
+- name: category_penetration
+  domain: sales
+  label: "Category penetration"
+  definition: "Share of sale receipts that contain a product category (group by category)"
+  formula: "receipts with the category ÷ sale receipts"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_basket_category_metrics]
+- name: attach_rate
+  domain: sales
+  label: "Attach rate"
+  definition: "Of the receipts with category A, the share that also contains category B"
+  formula: "receipts with both ÷ receipts with A"
+  unit: pct
+  better: up
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_basket_pair_metrics]
+- name: pair_lift
+  domain: sales
+  label: "Pair lift"
+  definition: "How much more often two categories are bought together than if independent (1 = no link)"
+  formula: "receipts with both × all receipts ÷ (receipts with A × receipts with B)"
+  unit: ratio
+  better: neutral
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_basket_pair_metrics]
+- name: cash_share
+  domain: sales
+  label: "Cash share"
+  definition: "Share of sale value paid in cash"
+  formula: "sale value paid in cash ÷ sale value"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_payment_metrics]
+- name: card_share
+  domain: sales
+  label: "Card share"
+  definition: "Share of sale value paid by debit or credit card"
+  formula: "sale value paid by card ÷ sale value"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_payment_metrics]
+- name: qris_share
+  domain: sales
+  label: "QRIS share"
+  definition: "Share of sale value paid by QRIS"
+  formula: "sale value paid by QRIS ÷ sale value"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_payment_metrics]
+- name: ewallet_share
+  domain: sales
+  label: "E-wallet share"
+  definition: "Share of sale value paid by e-wallet"
+  formula: "sale value paid by e-wallet ÷ sale value"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_payment_metrics]
+- name: gift_card_share
+  domain: sales
+  label: "Gift card share"
+  definition: "Share of sale value paid with a gift card or store credit (a redemption)"
+  formula: "sale value paid with a gift card ÷ sale value"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_payment_metrics]
+- name: void_rate
+  domain: sales
+  label: "Void rate"
+  definition: "Till exceptions per sale receipt (line voids, receipt cancels, no-sales, refunds without receipt)"
+  formula: "voids ÷ sale receipts"
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_void_metrics]
+- name: void_value_rate
+  domain: sales
+  label: "Void value rate"
+  definition: "Value of the voids as a share of gross sales"
+  formula: "void value ÷ gross sales"
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_void_metrics]
+- name: boris_share
+  domain: sales
+  label: "BORIS share"
+  definition: "Share of customer online returns made in a store (buy online, return in store)"
+  formula: "BORIS returns ÷ (BORIS + courier returns)"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_o2o_metrics]
+- name: uncollected_rate
+  domain: sales
+  label: "Uncollected rate"
+  definition: "Share of click and collect orders never picked up (reversed at the pickup deadline)"
+  formula: "uncollected orders ÷ click and collect orders"
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_o2o_metrics]
+- name: endless_aisle_sales
+  domain: sales
+  label: "Endless-aisle saved sales"
+  definition: "Sales of online orders placed by store staff when the shelf was empty, attributed to the ordering store"
+  formula: "SUM(gross − discounts) of endless-aisle orders"
+  unit: usd
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_o2o_metrics]
+- name: store_fulfilled_share
+  domain: sales
+  label: "Store-fulfilled online share"
+  definition: "Share of online orders fulfilled by a store rather than shipped from a DC"
+  formula: "store-fulfilled orders ÷ online orders"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_o2o_metrics]
+- name: gift_card_sales
+  domain: sales
+  label: "Gift card sales"
+  definition: "Value of gift cards sold: a liability until redeemed, never net sales"
+  formula: "SUM(ISSUE of GIFT_CARD cards) of the gift card ledger"
+  unit: usd
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_giftcard_metrics]
+- name: gift_card_redeemed
+  domain: sales
+  label: "Gift card redemptions"
+  definition: "Value of gift cards and store credit used to pay receipts"
+  formula: "SUM(−REDEEM) of the gift card ledger"
+  unit: usd
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_giftcard_metrics]
+- name: gift_card_breakage
+  domain: sales
+  label: "Gift card breakage"
+  definition: "Value of cards that expired unredeemed, written off the liability"
+  formula: "SUM(−EXPIRE) of the gift card ledger"
+  unit: usd
+  better: neutral
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_giftcard_metrics]
+- name: gift_card_outstanding
+  domain: sales
+  label: "Gift card outstanding balance"
+  definition: "Liability of cards not yet redeemed or expired on the latest day (a snapshot; month-end balances by month)"
+  formula: "issued − redeemed − expired + adjustments"
+  unit: usd
+  better: neutral
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_giftcard_metrics]
+- name: aligned_net_sales
+  domain: sales
+  label: "Net sales vs Lebaran-aligned LY"
+  definition: "Net sales of the days with a last-year value; last year is the day with the same offset from Idul Fitri inside the Ramadan and Lebaran window, else the same weekday"
+  formula: "net sales ÷ net sales on the aligned last-year day − 1"
+  unit: usd
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_calendar_metrics]
+- name: weekday_net_sales
+  domain: sales
+  label: "Net sales vs same-weekday LY"
+  definition: "Net sales of the days with a last-year value against the same fiscal week and weekday last year"
+  formula: "net sales ÷ net sales on the same weekday last year − 1"
+  unit: usd
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_calendar_metrics]
+- name: comp_store_net_sales
+  domain: sales
+  label: "Comparable-store net sales (aligned)"
+  definition: "Net sales of comparable stores against their Lebaran-aligned last year; the change is aligned same-store growth"
+  formula: "comparable net sales ÷ their aligned last year − 1"
+  unit: usd
+  better: up
+  compare: yoy
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_calendar_metrics]
+- name: new_store_net_sales
+  domain: sales
+  label: "New-store net sales"
+  definition: "Net sales of stores that are not yet comparable (open under 12 full months)"
+  formula: "SUM(net sales) of non-comparable stores"
+  unit: usd
+  better: neutral
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_calendar_metrics]
+- name: new_store_share
+  domain: sales
+  label: "New-store share"
+  definition: "Share of net sales from stores that are not yet comparable"
+  formula: "new-store net sales ÷ net sales"
+  unit: pct
+  better: neutral
+  owner_role: Head of Sales
+  status: existing
+  views: [sales_calendar_metrics]
 - {name: promo_net_sales, domain: merchandising, label: Promo net sales, definition: Net sales of lines
     sold on promotion (store channel and before returns), formula: SUM(gross - discount) of sale lines WHERE promo_id
     IS NOT NULL, unit: usd, better: neutral, compare: yoy, owner_role: Head of Merchandising, status: existing,
@@ -309,9 +656,6 @@ kpis:
     a promotion versus the baseline (average units per day of the 28 days before; the weekly forecast replaces it
     in phase 9), formula: units sold on promo days ÷ baseline units − 1, unit: pct, better: up, owner_role: Head
   of Merchandising, status: existing, views: [merchandising_promo_metrics]}
-- {name: promo_roi, domain: merchandising, label: Promo ROI, definition: Incremental gross margin per
-    dollar of promotion cost, formula: (incremental gross margin − promo cost) ÷ promo cost, unit: ratio,
-  better: up, confidential: true, owner_role: Head of Merchandising}
 - {name: markdown_amount, domain: merchandising, label: Markdowns, definition: Value of permanent price
     reductions, formula: SUM((list price − shelf price) × units sold during a markdown), unit: usd, better: down,
   compare: yoy, confidential: true, owner_role: Head of Merchandising, status: existing, views: [merchandising_metrics]}
@@ -326,7 +670,7 @@ kpis:
   unit: count, better: neutral, compare: yoy, owner_role: Head of Merchandising, status: existing,
   views: [merchandising_range_metrics]}
 - {name: gmroi, domain: merchandising, label: GMROI, definition: Gross margin earned per dollar of average
-    stock at cost, formula: gross margin (net sales − cogs, after returns) ÷ average stock value at cost (selected months and not annualised),
+    stock at cost, formula: 'gross margin (net sales − cogs, after returns) ÷ average stock value at cost (selected months and not annualised)',
   unit: ratio, better: up, compare: yoy, confidential: true, owner_role: Head of Merchandising, status: existing,
   views: [merchandising_metrics]}
 - {name: promo_discount_rate, domain: merchandising, label: Promo discount rate, definition: Discount given on
@@ -357,13 +701,13 @@ kpis:
 - {name: repeat_rate, domain: crm, label: Repeat rate, definition: Share of active members who bought
     at least twice in the last 12 months, formula: members with ≥ 2 receipts in 12 months ÷ active members,
   unit: pct, better: up, compare: yoy_pts, owner_role: Head of CRM, status: existing, views: [crm_member_metrics]}
-- {name: churn_rate, domain: crm, label: Churn rate (monthly), definition: Share of the previous month's
-    active members who dropped out this month (no purchase for 12 months, or erased); a monthly proxy,
-    the yearly rate needs 24 months of history, formula: lost members ÷ active members a month earlier,
+- {name: churn_rate, domain: crm, label: Churn rate (monthly), definition: "Share of the previous month's
+    active members who dropped out this month (no purchase for 12 months or erased); a monthly proxy: the yearly rate needs 24 months of history", formula: lost members ÷ active members a month earlier,
   unit: pct, better: down, compare: yoy_pts, owner_role: Head of CRM, status: existing, views: [crm_member_metrics]}
 - {name: clv, domain: crm, label: Customer lifetime value, definition: Expected gross margin from a member
-    over 3 years, formula: avg yearly gross margin per member × expected years, unit: usd, better: up,
-  compare: yoy, confidential: true, owner_role: Head of CRM}
+    (average monthly gross margin of an active member over the last 12 months × expected lifetime in months),
+  formula: 'monthly gross margin per active member × MIN(36, 1 ÷ monthly churn rate)', unit: usd, better: up,
+  confidential: true, owner_role: Head of CRM, status: existing, views: [crm_rfm_metrics]}
 - {name: points_liability, domain: crm, label: Points liability, definition: Value of loyalty points not
     yet redeemed (average month-end balance over the period; assumed 1 point = 0.01), formula: SUM(points
     earned − redeemed − expired − reversed) × 0.01, unit: usd, better: neutral, compare: yoy,
@@ -404,8 +748,8 @@ kpis:
     or expired (average month-end balance over the period), formula: SUM(points) of the ledger ÷ months,
   unit: count, better: neutral, compare: yoy, confidential: true, owner_role: Head of CRM, status: existing,
   views: [crm_member_metrics]}
-- {name: campaign_roas, domain: crm, label: Campaign return on spend, definition: Net sales of responders'
-    first purchase inside the window per dollar of campaign cost (attributed, not incremental), formula:
+- {name: campaign_roas, domain: crm, label: Campaign return on spend, definition: "Net sales of responders'
+    first purchase inside the window per dollar of campaign cost (attributed, not incremental)", formula:
     attributed net sales ÷ campaign cost, unit: ratio, better: up, compare: yoy, confidential: true, owner_role: Head
     of CRM, status: existing, views: [crm_campaign_metrics]}
 - name: units_received
@@ -644,6 +988,175 @@ kpis:
   owner_role: Head of Inventory
   status: existing
   views: [inventory_loss_metrics]
+- name: aged_unit_share_90_now
+  domain: inventory
+  label: Aged stock (units)
+  definition: Share of units on hand with no sale for over 90 days, latest day
+  formula: aged units (no sale over 90 days) ÷ stock on hand
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_health_metrics]
+- name: aged_value_90_now
+  domain: inventory
+  label: Aged stock value
+  definition: Stock at cost with no sale for over 90 days, latest day
+  formula: SUM(closing stock × unit cost) where days since last sale > 90
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_health_metrics]
+- name: aged_share_90_now
+  domain: inventory
+  label: Aged stock share (value)
+  definition: Share of the stock value with no sale for over 90 days, latest day
+  formula: aged value ÷ stock value
+  unit: pct
+  better: down
+  compare: yoy_pts
+  confidential: true
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_health_metrics]
+- name: overstock_unit_share_now
+  domain: inventory
+  label: Overstock (units)
+  definition: Share of units on hand in store-products with more than 60 days of cover, latest day
+  formula: overstock units ÷ stock on hand; cover = stock ÷ (units sold in 28 days ÷ 28)
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_health_metrics]
+- name: overstock_value_now
+  domain: inventory
+  label: Overstock value
+  definition: Stock at cost of store-products with more than 60 days of cover, latest day
+  formula: SUM(closing stock × unit cost) where days of cover > 60
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_health_metrics]
+- name: core_availability
+  domain: inventory
+  label: Core-SKU availability
+  definition: Share of store-product-days with stock for core SKUs (best sellers making 80 percent of a category's units)
+  formula: core in-stock store-product-days ÷ core store-product-days
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_health_metrics]
+- name: stock_to_sales
+  domain: inventory
+  label: Stock-to-sales ratio
+  definition: Months of sales held in stock
+  formula: average stock value ÷ monthly sales at cost (30-day month)
+  unit: ratio
+  better: neutral
+  compare: yoy
+  confidential: true
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_health_metrics]
+- name: negative_stock_days
+  domain: inventory
+  label: Negative stock days
+  definition: Store-product-days with closing stock below zero (data quality signal)
+  formula: COUNT of store-product-days with closing stock < 0
+  unit: count
+  better: down
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_health_metrics]
+- name: expiring_7d_units_now
+  domain: inventory
+  label: Units expiring in 7 days
+  definition: Units at stores expiring within 7 days at the latest weekly check
+  formula: SUM(units expiring within 7 days), latest check
+  unit: units
+  better: down
+  compare: yoy
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_expiry_metrics]
+- name: expiring_30d_units_now
+  domain: inventory
+  label: Units expiring in 30 days
+  definition: Units at stores expiring within 30 days at the latest weekly check (includes the 7-day units)
+  formula: SUM(units expiring within 30 days), latest check
+  unit: units
+  better: down
+  compare: yoy
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_expiry_metrics]
+- name: expiring_30d_value_now
+  domain: inventory
+  label: Value expiring in 30 days
+  definition: Stock at cost expiring within 30 days at stores, latest weekly check
+  formula: expiring units × unit cost, latest check
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_expiry_metrics]
+- name: expiring_30d_share_now
+  domain: inventory
+  label: Share expiring in 30 days
+  definition: Share of the perishable stock at stores that expires within 30 days, latest weekly check
+  formula: units expiring in 30 days ÷ perishable stock on the check day
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_expiry_metrics]
+- name: scrap_vs_at_risk
+  domain: inventory
+  label: Scrapped vs at risk
+  definition: Scrap in the 7 days from a weekly check against the units expiring within 7 days at it (indicative)
+  formula: scrap units in 7 days from the check ÷ units expiring within 7 days
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_expiry_metrics]
+- name: dc_expiring_30d_units_now
+  domain: inventory
+  label: DC units expiring in 30 days
+  definition: Units at distribution centres expiring within 30 days at the latest weekly check
+  formula: SUM(units expiring within 30 days), latest check
+  unit: units
+  better: down
+  compare: yoy
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_dc_expiry_metrics]
+- name: dc_scrapped_units
+  domain: inventory
+  label: DC scrap units (inventory)
+  definition: Units of expired goods thrown away at distribution centres, from the DC stock fact
+  formula: SUM(DC scrap units)
+  unit: units
+  better: down
+  compare: yoy
+  owner_role: Head of Inventory
+  status: existing
+  views: [inventory_dc_scrap_metrics]
 - name: damaged_units
   domain: inventory
   label: Damaged units
@@ -1039,7 +1552,7 @@ kpis:
   views: *id004
 - name: online_orders
   domain: scm
-  label: Online orders
+  label: Online orders placed
   definition: Online orders placed
   formula: COUNT(online orders)
   unit: count
@@ -1461,12 +1974,6 @@ kpis:
 - {name: supply_chain_cost, domain: finance, label: Supply chain cost, definition: DC labour plus transport
     cost, formula: manpower_cost + transport_cost (scm), unit: usd, better: down, compare: yoy, confidential: true,
   owner_role: CFO}
-- {name: supply_chain_cost_pct, domain: finance, label: Supply chain cost % of sales, definition: Supply
-    chain cost as share of net sales, formula: supply_chain_cost ÷ net_sales, unit: pct, better: down,
-  compare: yoy_pts, confidential: true, owner_role: CFO}
-- {name: dio_days, domain: finance, label: Days inventory outstanding, definition: Days of COGS held as
-    stock, formula: avg stock value ÷ (cogs ÷ days), unit: days, better: down, compare: yoy, confidential: true,
-  owner_role: CFO}
 - {name: inventory_value_avg, domain: finance, label: Average inventory value, definition: Working capital
     held in stock, formula: AVG(daily stock value), unit: usd, better: down, compare: yoy, confidential: true,
   owner_role: CFO}
@@ -1541,6 +2048,77 @@ kpis:
   label: Improvement vs benchmark
   definition: Share of the seasonal-naive forecast's error the model removes
   formula: 1 − forecast_mape ÷ benchmark_mape
+  unit: pct
+  better: up
+  owner_role: Head of Demand Planning
+  status: existing
+  views: [forecast_accuracy_metrics]
+- name: forecast_value_added
+  domain: forecasting
+  label: Forecast value added (FVA)
+  definition: Percentage points of weighted MAPE the model removes compared with the seasonal-naive forecast
+  formula: benchmark_mape − forecast_mape
+  unit: pct
+  better: up
+  owner_role: Head of Demand Planning
+  status: existing
+  views: [forecast_accuracy_metrics]
+- name: fva_pct
+  domain: forecasting
+  label: FVA %
+  definition: Forecast value added as a share of the benchmark's error
+  formula: (benchmark_mape − forecast_mape) ÷ benchmark_mape
+  unit: pct
+  better: up
+  owner_role: Head of Demand Planning
+  status: existing
+  views: [forecast_accuracy_metrics]
+- name: tracking_signal
+  domain: forecasting
+  label: Tracking signal
+  definition: Cumulative forecast error in units of mean absolute deviation; beyond ±4 the forecast is biased
+  formula: SUM(forecast − actual) ÷ AVG(|forecast − actual|)
+  unit: ratio
+  better: neutral
+  target: 0
+  owner_role: Head of Demand Planning
+  status: existing
+  views: [forecast_accuracy_metrics]
+- name: biased_share
+  domain: forecasting
+  label: Share of series biased
+  definition: Share of series-weeks whose tracking signal is beyond ±4
+  formula: COUNT(|tracking signal| > 4) ÷ COUNT(tracking signal)
+  unit: pct
+  better: down
+  owner_role: Head of Demand Planning
+  status: existing
+  views: [forecast_accuracy_metrics]
+- name: biased_series
+  domain: forecasting
+  label: Biased series
+  definition: Store-channel-category series flagged as biased in at least one selected week
+  formula: COUNT(DISTINCT series where |tracking signal| > 4)
+  unit: count
+  better: down
+  owner_role: Head of Demand Planning
+  status: existing
+  views: [forecast_accuracy_metrics]
+- name: service_level
+  domain: forecasting
+  label: Service level (forecast)
+  definition: Share of series-weeks where the forecast covered demand (actual units at or below forecast); a forecast proxy, stock is not compared
+  formula: COUNT(actual ≤ forecast) ÷ COUNT(series-weeks)
+  unit: pct
+  better: up
+  owner_role: Head of Demand Planning
+  status: existing
+  views: [forecast_accuracy_metrics]
+- name: covered_demand_pct
+  domain: forecasting
+  label: Demand covered by forecast
+  definition: Share of actual units that the forecast covered
+  formula: SUM(MIN(actual, forecast)) ÷ SUM(actual)
   unit: pct
   better: up
   owner_role: Head of Demand Planning
@@ -1862,3 +2440,1540 @@ kpis:
   owner_role: CFO
   status: existing
   views: [finance_company_metrics]
+- name: end_to_end_days
+  domain: scm
+  label: End-to-end cycle time
+  definition: Days from PO created to received at the DC, plus store order to received at the store (average of completed orders)
+  formula: inbound_cycle_days + outbound_cycle_days
+  unit: days
+  better: down
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_cycle_time_metrics]
+- name: p90_end_to_end_days
+  domain: scm
+  label: End-to-end cycle time P90
+  definition: Sum of the inbound and outbound P90 in days (an upper bound of the P90 of the whole chain)
+  formula: p90_inbound_cycle_days + p90_outbound_cycle_days
+  unit: days
+  better: down
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_cycle_time_metrics]
+- name: inbound_cycle_days
+  domain: scm
+  label: Inbound cycle time
+  definition: Days from PO created to goods receipt at the DC, completed purchase orders
+  formula: AVG(goods receipt time − PO created time)
+  unit: days
+  better: down
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_cycle_time_metrics]
+- name: outbound_cycle_days
+  domain: scm
+  label: Outbound cycle time
+  definition: Days from store order created to store goods receipt, completed delivery orders
+  formula: AVG(store goods receipt time − STO created time)
+  unit: days
+  better: down
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_cycle_time_metrics]
+- name: p90_cycle_days
+  domain: scm
+  label: Order cycle time P90
+  definition: 9 in 10 completed orders are done within this many days
+  formula: PERCENTILE_APPROX(cycle hours, 0.9) ÷ 24
+  unit: days
+  better: down
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_cycle_time_metrics]
+- name: capacity_utilisation_pct
+  domain: scm
+  label: DC capacity use
+  definition: Units handled (received plus shipped) against the daily capacity of the month, over working days
+  formula: Σ units handled ÷ Σ daily capacity
+  unit: pct
+  better: neutral
+  target: 0.85
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_dc_capacity_metrics]
+- name: days_over_90
+  domain: scm
+  label: Days over 90% of capacity
+  definition: Working days with units handled above 90 percent of the DC capacity
+  formula: SUM(days with units handled > 0.9 × capacity)
+  unit: count
+  better: down
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_dc_capacity_metrics]
+- name: days_over_100
+  domain: scm
+  label: Days over capacity
+  definition: Working days with units handled above the DC capacity
+  formula: SUM(days with units handled > capacity)
+  unit: count
+  better: down
+  target: 0
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_dc_capacity_metrics]
+- name: fill_rate_units_pct
+  domain: scm
+  label: Truck fill rate (units)
+  definition: Units loaded against the vehicle capacity in units, over the trips
+  formula: Σ loaded units ÷ Σ capacity units
+  unit: pct
+  better: up
+  target: 0.8
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_truck_metrics]
+- name: fill_rate_m3_pct
+  domain: scm
+  label: Truck fill rate (m3)
+  definition: Volume loaded against the vehicle capacity in m3, over the trips
+  formula: Σ loaded m3 ÷ Σ capacity m3
+  unit: pct
+  better: up
+  target: 0.8
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_truck_metrics]
+- name: under_60_trips_pct
+  domain: scm
+  label: Trips under 60% full
+  definition: Share of truck trips with a fill rate below 60 percent
+  formula: trips with fill < 60 % ÷ trips
+  unit: pct
+  better: down
+  target: 0.1
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_truck_metrics]
+- name: stops_per_trip
+  domain: scm
+  label: Stops per trip
+  definition: Delivery stops per truck trip
+  formula: Σ stops ÷ trips
+  unit: ratio
+  better: up
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_truck_metrics]
+- name: km_per_trip
+  domain: scm
+  label: Km per trip
+  definition: Round-trip distance per truck trip
+  formula: Σ distance km ÷ trips
+  unit: ratio
+  better: neutral
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_truck_metrics]
+- name: units_per_km
+  domain: scm
+  label: Units per km
+  definition: Units delivered per km driven
+  formula: Σ loaded units ÷ Σ distance km
+  unit: ratio
+  better: up
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_truck_metrics]
+- name: online_cost_per_order
+  domain: scm
+  label: Online cost per order (estimate)
+  definition: Estimated pick and pack labour cost per online order shipped from a DC; no courier or packaging cost in the data
+  formula: Σ (orders × units per order × outbound labour cost per unit) ÷ orders
+  unit: usd
+  better: down
+  confidential: true
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [scm_online_cost_metrics]
+- name: replenishment_accuracy
+  domain: forecasting
+  label: Replenishment accuracy
+  definition: One minus the weighted error of units the DC shipped to stores against the weekly forecast of the store and category
+  formula: 1 − Σ|shipped − forecast| ÷ Σ forecast
+  unit: pct
+  better: up
+  owner_role: Head of Demand Planning
+  status: existing
+  views: [forecast_accuracy_metrics]
+- name: replenishment_bias
+  domain: forecasting
+  label: Replenishment bias
+  definition: Whether the DC shipped more or less than the store forecast
+  formula: (Σ shipped − Σ forecast) ÷ Σ forecast
+  unit: pct
+  better: neutral
+  owner_role: Head of Demand Planning
+  status: existing
+  views: [forecast_accuracy_metrics]
+- name: understaffed_pct
+  domain: store_ops
+  label: Understaffed hours
+  definition: "Share of store-hours with fewer scheduled staff hours than the receipts need (placeholder standard)"
+  formula: "understaffed store-hours ÷ store-hours"
+  unit: pct
+  better: down
+  target: 0.1
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_staffing_hour_metrics]
+- name: overstaffed_pct
+  domain: store_ops
+  label: Overstaffed hours
+  definition: "Share of store-hours with more than 1.5 times the staff hours the receipts need"
+  formula: "overstaffed store-hours ÷ store-hours"
+  unit: pct
+  better: down
+  target: 0.2
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_staffing_hour_metrics]
+- name: staffing_coverage_pct
+  domain: store_ops
+  label: Staffing coverage
+  definition: "Scheduled staff hours against the staff hours the receipts need, trading hours only"
+  formula: "scheduled staff hours ÷ required staff hours"
+  unit: pct
+  better: neutral
+  target: 1.0
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_staffing_hour_metrics]
+- name: receipts_per_staff_hour
+  domain: store_ops
+  label: Receipts per staff hour
+  definition: "Sale receipts per scheduled staff hour; 1.5 is the placeholder standard behind the required staff hours"
+  formula: "receipts ÷ scheduled staff hours"
+  unit: ratio
+  better: neutral
+  target: 1.5
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_staffing_hour_metrics]
+- name: presence_pct
+  domain: store_ops
+  label: Staff present vs scheduled
+  definition: "Hours the staff really worked inside the trading hours over the hours they were scheduled"
+  formula: "present staff hours ÷ scheduled staff hours"
+  unit: pct
+  better: up
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_staffing_hour_metrics]
+- name: sales_per_fte
+  domain: store_ops
+  label: Sales per FTE
+  definition: "Net sales per full-time-equivalent month (173.33 worked hours, 40 hours a week)"
+  formula: "net sales ÷ (labour hours ÷ 173.33)"
+  unit: usd
+  better: up
+  compare: yoy
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_staffing_metrics]
+- name: avg_audit_score
+  domain: store_ops
+  label: Average audit score
+  definition: "Average score (0 to 100) of the store audits: standards, safety compliance and cleanliness"
+  formula: "Σ audit scores ÷ audits"
+  unit: ratio
+  better: up
+  compare: yoy
+  target: 80
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_audit_metrics]
+- name: failed_item_rate
+  domain: store_ops
+  label: Failed item rate
+  definition: "Failed checklist items over checked items in the store audits"
+  formula: "Σ failed items ÷ Σ checklist items"
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_audit_metrics]
+- name: below_target_pct
+  domain: store_ops
+  label: Audits below 80
+  definition: "Share of audits with a score under the placeholder target of 80"
+  formula: "audits with score < 80 ÷ audits"
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_audit_metrics]
+- name: incidents_total
+  domain: store_ops
+  label: Safety incidents
+  definition: "Safety incidents at stores and DCs, near misses included"
+  formula: "COUNT(incidents)"
+  unit: count
+  better: down
+  compare: yoy
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_safety_metrics]
+- name: incident_rate
+  domain: store_ops
+  label: Incident rate
+  definition: "Store incidents per 200,000 hours worked (100 full-time staff for a year); DC hours are not in this project"
+  formula: "store incidents × 200,000 ÷ hours worked by store staff"
+  unit: ratio
+  better: down
+  compare: yoy
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_safety_metrics]
+- name: lost_time_hours_total
+  domain: store_ops
+  label: Lost-time hours
+  definition: "Working hours lost to safety incidents"
+  formula: "Σ lost-time hours"
+  unit: hours
+  better: down
+  compare: yoy
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_safety_metrics]
+- name: lost_time_rate
+  domain: store_ops
+  label: Lost-time case rate
+  definition: "Incidents with lost time per 200,000 hours worked (stores)"
+  formula: "lost-time cases × 200,000 ÷ hours worked"
+  unit: ratio
+  better: down
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_safety_metrics]
+- name: near_miss_share
+  domain: store_ops
+  label: Near-miss share
+  definition: "Share of incidents that were near misses; a high share shows incidents are reported early"
+  formula: "near misses ÷ incidents"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_safety_metrics]
+- name: balanced_count_pct
+  domain: store_ops
+  label: Counts that balance
+  definition: "Share of end-of-day cash counts within 1 dollar of the expected cash"
+  formula: "balanced counts ÷ cash counts"
+  unit: pct
+  better: up
+  target: 0.95
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_cash_metrics]
+- name: short_count_pct
+  domain: store_ops
+  label: Short counts
+  definition: "Share of cash counts short by 1 dollar or more (counted below expected)"
+  formula: "short counts ÷ cash counts"
+  unit: pct
+  better: down
+  target: 0.05
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_cash_metrics]
+- name: short_count_days
+  domain: store_ops
+  label: Short count days
+  definition: "Cash counts (cashier days) short by 1 dollar or more"
+  formula: "COUNT(counts with difference ≤ −1)"
+  unit: count
+  better: down
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_cash_metrics]
+- name: net_cash_difference
+  domain: store_ops
+  label: Cash over/short
+  definition: "Counted cash minus expected cash; negative is short"
+  formula: "Σ (counted − expected)"
+  unit: usd
+  better: neutral
+  confidential: true
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_cash_metrics]
+- name: abs_cash_difference
+  domain: store_ops
+  label: Cash difference (absolute)
+  definition: "Sum of the absolute differences of every cash count"
+  formula: "Σ |counted − expected|"
+  unit: usd
+  better: down
+  confidential: true
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_cash_metrics]
+- name: abs_difference_pct
+  domain: store_ops
+  label: Absolute difference share
+  definition: "Absolute cash difference over the expected cash"
+  formula: "Σ |difference| ÷ Σ expected cash"
+  unit: pct
+  better: down
+  target: 0.005
+  confidential: true
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_cash_metrics]
+- name: repeat_short_cashiers
+  domain: store_ops
+  label: Cashiers with repeated shorts
+  definition: "Cashier-months with 3 or more short counts (placeholder rule)"
+  formula: "Σ cashiers with ≥ 3 short counts in the month"
+  unit: count
+  better: down
+  target: 0
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_cash_metrics]
+- name: voids_per_count_day
+  domain: store_ops
+  label: Voids per cashier day
+  definition: "Till voids of the cashiers over their counted days"
+  formula: "till voids ÷ cash counts"
+  unit: ratio
+  better: down
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_cash_metrics]
+- name: short_void_correlation
+  domain: store_ops
+  label: Shorts and voids correlation
+  definition: "Pearson correlation between a cashier's short counts and voids in a month (+1 = cashiers who run short also void more)"
+  formula: "CORR(short counts, voids) over cashier-months"
+  unit: ratio
+  better: neutral
+  owner_role: Head of Store Operations
+  status: existing
+  views: [store_ops_cash_metrics]
+- name: nps
+  domain: crm
+  label: NPS
+  definition: "Net Promoter Score: share of promoters (score 9-10) minus share of detractors (0-6) among survey answers, in points (-100 to +100)"
+  formula: "100 × (promoters − detractors) ÷ responses"
+  unit: ratio
+  better: up
+  compare: yoy_pts
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_nps_metrics]
+- name: nps_responses
+  domain: crm
+  label: NPS survey answers
+  definition: "Survey answers (0-10 score) given on sales receipts, about 1.5 % of receipts"
+  formula: "COUNT(responses)"
+  unit: count
+  better: neutral
+  compare: yoy
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_nps_metrics]
+- name: promoter_share
+  domain: crm
+  label: Promoter share
+  definition: "Share of survey answers with a score of 9 or 10"
+  formula: "promoters ÷ responses"
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_nps_metrics]
+- name: detractor_share
+  domain: crm
+  label: Detractor share
+  definition: "Share of survey answers with a score of 0 to 6"
+  formula: "detractors ÷ responses"
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_nps_metrics]
+- name: points_breakage_rate
+  domain: crm
+  label: Points breakage
+  definition: "Loyalty points that expired unused, as a share of the points issued in the same period"
+  formula: "points expired ÷ points earned"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_member_metrics]
+- name: member_transaction_share
+  domain: crm
+  label: Member transaction share
+  definition: "Share of receipts that carry a loyalty member (member penetration by transactions; sales share is member_sales_share)"
+  formula: "member transactions ÷ transactions"
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_store_metrics]
+- name: cac
+  domain: crm
+  label: Cost per new buyer (CAC)
+  definition: "Cost of campaigns with a closed response window per member whose first-ever purchase was a campaign response"
+  formula: "closed campaign cost ÷ members acquired"
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_campaign_metrics]
+- name: scored_members
+  domain: crm
+  label: Scored members
+  definition: "Members who have bought at least once and get an RFM score (average month-end count over the period)"
+  formula: "SUM(scored members) ÷ months"
+  unit: count
+  better: up
+  compare: yoy
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_rfm_metrics]
+- name: champion_share
+  domain: crm
+  label: Champions share
+  definition: "Share of scored members with a recency, frequency and monetary score of 4 or 5 each (segment Champions)"
+  formula: "champion members ÷ scored members"
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_rfm_metrics]
+- name: active_buyers
+  domain: crm
+  label: Members who bought
+  definition: "Members with at least one sale receipt in the month"
+  formula: "COUNT(members with a receipt in the month)"
+  unit: count
+  better: up
+  compare: yoy
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_rfm_metrics]
+- name: retention_rate
+  domain: crm
+  label: Cohort retention
+  definition: "Share of a first-purchase cohort that bought again in a given month of age (cohort = month of the first purchase)"
+  formula: "members of the cohort who bought in the month ÷ members of the cohort"
+  unit: pct
+  better: up
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_rfm_metrics]
+- name: reactivated_members
+  domain: crm
+  label: Re-activated members
+  definition: "Members who bought this month after at least 3 full months without a purchase"
+  formula: "COUNT(members idle 3+ months who bought)"
+  unit: count
+  better: up
+  compare: yoy
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_rfm_metrics]
+- name: reactivation_rate
+  domain: crm
+  label: Re-activation rate
+  definition: "Re-activated members over members with no purchase in the 3 months before the month"
+  formula: "re-activated members ÷ members idle for 3+ months"
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_rfm_metrics]
+- name: avg_purchase_interval_days
+  domain: crm
+  label: Days between purchases
+  definition: "Average number of days between two consecutive purchase days of a member"
+  formula: "SUM(days between consecutive purchase days) ÷ intervals"
+  unit: days
+  better: down
+  compare: yoy
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_rfm_metrics]
+- name: omnichannel_share
+  domain: crm
+  label: Omnichannel buyers
+  definition: "Share of buying members who bought both in a store and online in the month"
+  formula: "omnichannel members ÷ members who bought"
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_rfm_metrics]
+- name: four_wall_profit
+  domain: finance
+  label: Four-wall profit
+  definition: "Store profit inside its own four walls: gross margin after losses minus rent, staff, utilities and marketing, before head office costs and depreciation"
+  formula: "operating_profit_after_losses"
+  unit: usd
+  better: up
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: four_wall_margin_pct
+  domain: finance
+  label: Four-wall margin %
+  definition: "Four-wall profit as a share of net sales"
+  formula: "four_wall_profit ÷ net_sales"
+  unit: pct
+  better: up
+  compare: yoy_pts
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: ebitda
+  domain: finance
+  label: EBITDA
+  definition: "Profit before depreciation; the store P&L carries no depreciation, so EBITDA equals the four-wall profit"
+  formula: "operating_profit_after_losses"
+  unit: usd
+  better: up
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: ebitda_margin_pct
+  domain: finance
+  label: EBITDA margin %
+  definition: "EBITDA as a share of net sales"
+  formula: "ebitda ÷ net_sales"
+  unit: pct
+  better: up
+  compare: yoy_pts
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: depreciation
+  domain: finance
+  label: Depreciation
+  definition: "Straight-line depreciation of the store capex, starting the month after the spend"
+  formula: "SUM(depreciation)"
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: ebit
+  domain: finance
+  label: EBIT
+  definition: "EBITDA minus depreciation"
+  formula: "ebitda − depreciation"
+  unit: usd
+  better: up
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: capex_spend
+  domain: finance
+  label: Capex spend
+  definition: "Capital expenditure of the month (opening fit-outs and refurbishments)"
+  formula: "SUM(capex_spend)"
+  unit: usd
+  better: neutral
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: occupancy_cost
+  domain: finance
+  label: Occupancy cost
+  definition: "Rent plus utilities"
+  formula: "rent + utilities"
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: occupancy_cost_pct
+  domain: finance
+  label: Occupancy cost %
+  definition: "Occupancy cost as a share of net sales"
+  formula: "occupancy_cost ÷ net_sales"
+  unit: pct
+  better: down
+  compare: yoy_pts
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: breakeven_sales
+  domain: finance
+  label: Breakeven sales
+  definition: "Net sales at which the store covers its operating expenses (all treated as fixed) at the gross margin after losses %"
+  formula: "opex ÷ gross_margin_after_losses_pct"
+  unit: usd
+  better: neutral
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: breakeven_cushion_pct
+  domain: finance
+  label: Sales above breakeven
+  definition: "Share of net sales above the breakeven sales; negative means below breakeven"
+  formula: "1 − breakeven_sales ÷ net_sales"
+  unit: pct
+  better: up
+  compare: yoy_pts
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_metrics]
+- name: dc_manpower_cost
+  domain: finance
+  label: DC labour cost (supply chain)
+  definition: "DC inbound and outbound labour cost, the supply-chain cost with a source (transport has no cost data)"
+  formula: "SUM(dc_manpower_cost) of scm fct_scm_productivity_day"
+  unit: usd
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_company_metrics]
+- name: supply_chain_cost_pct
+  domain: finance
+  label: Supply-chain cost % of sales
+  definition: "DC labour cost as a share of store net sales"
+  formula: "dc_manpower_cost ÷ company_net_sales"
+  unit: pct
+  better: down
+  compare: yoy_pts
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_company_metrics]
+- name: profit_after_supply_chain
+  domain: finance
+  label: Profit after supply chain
+  definition: "Company operating profit minus the DC labour cost"
+  formula: "company_operating_profit − dc_manpower_cost"
+  unit: usd
+  better: up
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_company_metrics]
+- name: profit_after_supply_chain_pct
+  domain: finance
+  label: Profit after supply chain %
+  definition: "Profit after supply chain as a share of store net sales"
+  formula: "profit_after_supply_chain ÷ company_net_sales"
+  unit: pct
+  better: up
+  compare: yoy_pts
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_company_metrics]
+- name: opex_actual
+  domain: finance
+  label: Actual expense
+  definition: "Operating expenses booked (rent, staff, utilities, marketing)"
+  formula: "SUM(actual_cost)"
+  unit: usd
+  better: neutral
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_budget_metrics]
+- name: opex_budget
+  domain: finance
+  label: Budget expense
+  definition: "Operating expense budget per store, month and category"
+  formula: "SUM(budget_cost)"
+  unit: usd
+  better: neutral
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_budget_metrics]
+- name: opex_variance
+  domain: finance
+  label: Expense variance to budget
+  definition: "Actual minus budget over the budgeted rows; positive is overspend"
+  formula: "actual of budgeted rows − budget"
+  unit: usd
+  better: down
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_budget_metrics]
+- name: opex_variance_pct
+  domain: finance
+  label: Expense variance %
+  definition: "Expense variance as a share of the budget"
+  formula: "opex_variance ÷ opex_budget"
+  unit: pct
+  better: down
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_budget_metrics]
+- name: capex_invested
+  domain: finance
+  label: Capex to date
+  definition: "Capital expenditure of the store up to the latest closed month"
+  formula: "SUM(capex_total)"
+  unit: usd
+  better: neutral
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_capex_metrics]
+- name: ebitda_last_12m
+  domain: finance
+  label: EBITDA, last 12 months
+  definition: "EBITDA of the 12 months up to the latest closed month"
+  formula: "SUM(ebitda_ttm)"
+  unit: usd
+  better: up
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_capex_metrics]
+- name: payback_years
+  domain: finance
+  label: Payback period
+  definition: "Years for the EBITDA to repay the capex: capex to date ÷ EBITDA of the last 12 months; only stores with 12 months of history and positive EBITDA, others are placeholders"
+  formula: "capex ÷ EBITDA of the last 12 months"
+  unit: ratio
+  better: down
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_capex_metrics]
+- name: placeholder_stores
+  domain: finance
+  label: Stores under 12 months
+  definition: "Stores with capex but under 12 months of history: no payback yet (placeholder)"
+  formula: "stores with months in window < 12"
+  unit: count
+  better: neutral
+  owner_role: CFO
+  status: existing
+  views: [finance_capex_metrics]
+- name: sales_forecast
+  domain: finance
+  label: Run-rate forecast net sales
+  definition: "3-month run-rate forecast: the average net sales of the 3 closed months before the month (placeholder method)"
+  formula: "AVG(net sales of the 3 closed months before)"
+  unit: usd
+  better: neutral
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_forecast_metrics]
+- name: forecast_vs_budget
+  domain: finance
+  label: Forecast vs budget
+  definition: "Forecast minus budget over the budgeted months"
+  formula: "forecast of budgeted months − budget"
+  unit: usd
+  better: up
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_forecast_metrics]
+- name: forecast_vs_budget_pct
+  domain: finance
+  label: Forecast vs budget %
+  definition: "Forecast vs budget as a share of the budget"
+  formula: "forecast_vs_budget ÷ sales_budget"
+  unit: pct
+  better: up
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_forecast_metrics]
+- name: forecast_accuracy_pct
+  domain: finance
+  label: Run-rate forecast accuracy
+  definition: "One minus the weighted absolute percentage error of the run-rate forecast over closed months"
+  formula: "1 − Σ|actual − forecast| ÷ Σ actual"
+  unit: pct
+  better: up
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_forecast_metrics]
+- name: dio_days
+  domain: finance
+  label: Days inventory outstanding
+  definition: "Average month-end stock at cost (stores and DCs) over the COGS per day"
+  formula: "average stock value ÷ (COGS ÷ days in the period)"
+  unit: days
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_working_capital_metrics]
+- name: dio_owned_days
+  domain: finance
+  label: DIO of owned stock
+  definition: "Days inventory outstanding of the outright store stock only (consignment stock belongs to the supplier until sold)"
+  formula: "outright store stock ÷ (outright cost of sales ÷ days)"
+  unit: days
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_working_capital_metrics]
+- name: inventory_value
+  domain: finance
+  label: Inventory value
+  definition: "Average month-end stock value at current unit cost, stores and DCs"
+  formula: "AVG(store outright + store consignment + DC stock value)"
+  unit: usd
+  better: neutral
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_working_capital_metrics]
+- name: consignment_share_pct
+  domain: finance
+  label: Consignment share of store stock
+  definition: "Share of the store stock value on consignment terms"
+  formula: "consignment ÷ (outright + consignment) store stock"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_working_capital_metrics]
+- name: ccc_days_placeholder
+  domain: finance
+  label: Cash conversion cycle (placeholder DPO)
+  definition: "DIO minus days payable; DPO is a placeholder of 30 days because the data has no supplier payables, and sales are paid at the till (no receivables)"
+  formula: "dio_days − 30 payable days (placeholder)"
+  unit: days
+  better: down
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_working_capital_metrics]
+- name: gift_card_liability_balance
+  domain: finance
+  label: Gift card liability
+  definition: "Outstanding balance of gift cards and store credit at month end, averaged over the period"
+  formula: "AVG(month-end closing_balance of the card ledger)"
+  unit: usd
+  better: neutral
+  compare: yoy
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [finance_working_capital_metrics]
+- name: sell_through_pct
+  domain: merchandising
+  label: "Sell-through %"
+  definition: "Share of the units available in the month (opening stock plus received) that were sold"
+  formula: "units sold ÷ (opening stock + units received), stock ledger"
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_product_metrics]
+- name: class_a_sales_share
+  domain: merchandising
+  label: "Class A share of sales"
+  definition: "Net sales share of the class A products (ABC: first 80 percent of net sales)"
+  formula: "net sales of class A products ÷ net sales; class from net sales of the month and the two before"
+  unit: pct
+  better: neutral
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_product_metrics]
+- name: class_a_skus
+  domain: merchandising
+  label: "Class A products"
+  definition: "Products in ABC class A"
+  formula: "COUNT(DISTINCT product) where class = A"
+  unit: count
+  better: neutral
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_product_metrics]
+- name: own_brand_share
+  domain: merchandising
+  label: "Own-brand share of sales"
+  definition: "Net sales of own (private-label) brands as a share of net sales"
+  formula: "own-brand net sales ÷ net sales"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_product_metrics]
+- name: own_brand_margin_pct
+  domain: merchandising
+  label: "Own-brand gross margin %"
+  definition: "Gross margin of own brands as a share of their net sales"
+  formula: "(own-brand net sales − cogs) ÷ own-brand net sales"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_product_metrics]
+- name: own_brand_margin_share
+  domain: merchandising
+  label: "Own-brand share of margin"
+  definition: "Own-brand gross margin as a share of total gross margin"
+  formula: "own-brand gross margin ÷ gross margin"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_product_metrics]
+- name: consignment_share
+  domain: merchandising
+  label: "Consignment share of sales"
+  definition: "Net sales of consignment products as a share of net sales"
+  formula: "consignment net sales ÷ net sales"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_product_metrics]
+- name: consignment_margin_share
+  domain: merchandising
+  label: "Consignment share of margin"
+  definition: "Gross margin of consignment products as a share of total gross margin"
+  formula: "consignment gross margin ÷ gross margin"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_product_metrics]
+- name: consignment_gmroi
+  domain: merchandising
+  label: "GMROI consignment"
+  definition: "Gross margin of consignment products per dollar of average stock at cost (indicative, the supplier owns the stock)"
+  formula: "consignment gross margin ÷ average consignment stock value at cost"
+  unit: ratio
+  better: up
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_product_metrics]
+- name: outright_gmroi
+  domain: merchandising
+  label: "GMROI outright"
+  definition: "Gross margin of outright products per dollar of average stock at cost"
+  formula: "outright gross margin ÷ average outright stock value at cost"
+  unit: ratio
+  better: up
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_product_metrics]
+- name: new_product_index
+  domain: merchandising
+  label: "New-product success index"
+  definition: "Net sales per product first sold in the last 90 days against net sales per established product"
+  formula: "(new-product net sales ÷ new products selling) ÷ (other net sales ÷ other products selling)"
+  unit: ratio
+  better: up
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_product_metrics]
+- name: price_index
+  domain: merchandising
+  label: "Price index"
+  definition: "Our list price against competitor prices, simple average over the weekly checks (100 percent = same price)"
+  formula: "AVG(own list price ÷ competitor price)"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_competitor_metrics]
+- name: weighted_price_index
+  domain: merchandising
+  label: "Price index (sales-weighted)"
+  definition: "Price index weighted by the net sales of the product in the check week"
+  formula: "SUM(weight × ratio) ÷ SUM(weight)"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_competitor_metrics]
+- name: kvi_price_index
+  domain: merchandising
+  label: "KVI price index"
+  definition: "Sales-weighted price index of key-value items (ABC class A products)"
+  formula: "SUM(weight × ratio) ÷ SUM(weight) over class A products"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_competitor_metrics]
+- name: dearer_share
+  domain: merchandising
+  label: "Checks where we are dearer"
+  definition: "Share of competitor price checks where our list price is above the competitor's"
+  formula: "checks with ratio > 1 ÷ checks"
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_competitor_metrics]
+- name: price_elasticity
+  domain: merchandising
+  label: "Price elasticity (median)"
+  definition: "Median change in units per day per 1 percent price change, 28 days after against 28 days before, changes of 2 percent or more (indicative)"
+  formula: "median((units per day after ÷ before − 1) ÷ price change %)"
+  unit: ratio
+  better: neutral
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_price_metrics]
+- name: markdown_sell_through
+  domain: merchandising
+  label: "Markdown sell-through"
+  definition: "Units sold during a markdown against the chain stock the day before it started"
+  formula: "units sold in the markdown window ÷ stock at start"
+  unit: pct
+  better: up
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_price_metrics]
+- name: markdown_margin_pct
+  domain: merchandising
+  label: "Margin after markdown"
+  definition: "Gross margin % of the sales made during markdowns"
+  formula: "(net sales − cogs) ÷ net sales in the markdown window"
+  unit: pct
+  better: up
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_price_metrics]
+- name: promo_inc_margin
+  domain: merchandising
+  label: "Promo incremental margin"
+  definition: "Margin on the units sold above the baseline on promotion days"
+  formula: "SUM((units − baseline) × margin per unit)"
+  unit: usd
+  better: up
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_promo_metrics]
+- name: promo_cost
+  domain: merchandising
+  label: "Promo cost (net of funding)"
+  definition: "Promotion discount less the supplier funding share"
+  formula: "SUM(promo discounts − promo funding)"
+  unit: usd
+  better: down
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_promo_metrics]
+- name: promo_roi
+  domain: merchandising
+  label: "Promo ROI"
+  definition: "Incremental margin per dollar of promotion cost (net of supplier funding)"
+  formula: "incremental margin ÷ promo cost"
+  unit: ratio
+  better: up
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_promo_metrics]
+- name: promo_halo_index
+  domain: merchandising
+  label: "Halo / cannibalisation"
+  definition: "Units of non-promoted products in the category on promotion days against their usual level; below 0 is cannibalisation"
+  formula: "non-promoted units on promotion days ÷ usual units − 1"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_category_metrics]
+- name: otb_budget
+  domain: merchandising
+  label: "OTB budget"
+  definition: "Open-to-buy budget at cost per category and month"
+  formula: "SUM(otb_budget_cost)"
+  unit: usd
+  better: neutral
+  compare: yoy
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_category_metrics]
+- name: otb_committed
+  domain: merchandising
+  label: "Purchases committed"
+  definition: "Purchase orders placed in the month at cost, consignment excluded"
+  formula: "SUM(po_qty × unit cost)"
+  unit: usd
+  better: neutral
+  compare: yoy
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_category_metrics]
+- name: otb_remaining
+  domain: merchandising
+  label: "OTB remaining"
+  definition: "Budget minus purchase orders placed; below 0 is overspent"
+  formula: "budget − committed"
+  unit: usd
+  better: up
+  compare: yoy
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_category_metrics]
+- name: otb_used_pct
+  domain: merchandising
+  label: "Budget used"
+  definition: "Purchase orders placed as a share of the open-to-buy budget"
+  formula: "committed ÷ budget"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_category_metrics]
+- name: otb_received_pct
+  domain: merchandising
+  label: "Committed purchases received"
+  definition: "Value received on the purchase orders placed in the month"
+  formula: "received at cost ÷ committed at cost"
+  unit: pct
+  better: up
+  compare: yoy_pts
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_category_metrics]
+- name: vendor_fill_rate
+  domain: merchandising
+  label: "Vendor fill rate"
+  definition: "Quantity received against quantity ordered on goods-received PO lines, per supplier"
+  formula: "received qty ÷ ordered qty (closed lines)"
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_vendor_metrics]
+- name: vendor_on_time_pct
+  domain: merchandising
+  label: "Vendor on-time delivery"
+  definition: "Goods-received PO lines received by the promised date"
+  formula: "on-time lines ÷ closed lines"
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_vendor_metrics]
+- name: vendor_otif_pct
+  domain: merchandising
+  label: "Vendor on time and in full"
+  definition: "PO lines received on time and in full"
+  formula: "OTIF lines ÷ closed lines"
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_vendor_metrics]
+- name: vendor_income
+  domain: merchandising
+  label: "Supplier income"
+  definition: "Listing fees, display fees and volume rebates invoiced to suppliers (never rafaksi)"
+  formula: "SUM(amount) of supplier income invoices"
+  unit: usd
+  better: up
+  compare: yoy
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_vendor_metrics]
+- name: vendor_back_margin
+  domain: merchandising
+  label: "Back margin"
+  definition: "Total back margin: supplier income plus settled rafaksi"
+  formula: "supplier income + settled rafaksi"
+  unit: usd
+  better: up
+  compare: yoy
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_vendor_metrics]
+- name: vendor_back_margin_pct
+  domain: merchandising
+  label: "Back margin %"
+  definition: "Back margin as a share of net sales"
+  formula: "back margin ÷ net sales"
+  unit: pct
+  better: up
+  compare: yoy_pts
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_vendor_metrics]
+- name: vendor_total_margin_pct
+  domain: merchandising
+  label: "Margin % incl. back margin"
+  definition: "Gross margin plus back margin as a share of net sales"
+  formula: "(gross margin + back margin) ÷ net sales"
+  unit: pct
+  better: up
+  compare: yoy_pts
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_vendor_metrics]
+- name: vendor_rafaksi_recovery
+  domain: merchandising
+  label: "Vendor rafaksi recovery"
+  definition: "Rafaksi settled against the entitlement of months whose claims are due, per supplier"
+  formula: "settled ÷ due entitlement"
+  unit: pct
+  better: up
+  compare: yoy_pts
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [merchandising_vendor_metrics]
+- name: store_health_score
+  domain: retail_overview
+  label: Store health score
+  definition: Weighted 0-100 score of eight store components (sales growth vs LY, margin after losses, availability, shrink + scrap, NPS, audits, staffing, cash counts); weights, floors and targets are PLACEHOLDERS in kpi_targets.yml
+  formula: average of fct_retail_overview_store_month.health_score
+  unit: count
+  better: up
+  compare: none
+  owner_role: CEO
+  status: existing
+  views: [retail_overview_store_metrics]
+- name: stores_below_health_target
+  domain: retail_overview
+  label: Stores below the health target
+  definition: Stores whose health score is under the PLACEHOLDER target
+  formula: distinct stores with health_score < target
+  unit: count
+  better: down
+  compare: none
+  owner_role: CEO
+  status: existing
+  views: [retail_overview_store_metrics]
+- name: store_dio_days
+  domain: retail_overview
+  label: Store days of inventory
+  definition: Month-end store stock at cost in days of COGS (stores only; the finance DIO includes DCs); target is a PLACEHOLDER
+  formula: stock_value_days ÷ cogs
+  unit: days
+  better: down
+  compare: none
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [retail_overview_store_metrics]
+- name: shrink_scrap_pct
+  domain: retail_overview
+  label: Shrink + scrap % of sales
+  definition: Shrink, damage and scrap at retail as a share of net sales; target is a PLACEHOLDER
+  formula: loss_retail ÷ net_sales
+  unit: pct
+  better: down
+  compare: yoy_pts
+  owner_role: Head of Inventory
+  status: existing
+  views: [retail_overview_store_metrics]
+- name: staffing_gap_pct
+  domain: retail_overview
+  label: Understaffing gap
+  definition: Staff hours short of the required hours; target is a PLACEHOLDER
+  formula: under_gap_hours ÷ required_staff_hours
+  unit: pct
+  better: down
+  compare: none
+  owner_role: Head of Store Operations
+  status: existing
+  views: [retail_overview_store_metrics]
+- name: audit_score
+  domain: retail_overview
+  label: Store audit score
+  definition: Average store audit score 0-100; alert thresholds are PLACEHOLDERS
+  formula: audit_points ÷ audits
+  unit: count
+  better: up
+  compare: none
+  owner_role: Head of Store Operations
+  status: existing
+  views: [retail_overview_store_metrics]
+- name: critical_alerts
+  domain: retail_overview
+  label: Critical alerts
+  definition: Business alerts at critical severity in the last 90 days of data; thresholds are PLACEHOLDERS
+  formula: COUNT(alerts WHERE severity = CRITICAL)
+  unit: count
+  better: down
+  compare: none
+  owner_role: CEO
+  status: existing
+  views: [retail_overview_alert_metrics]
+- name: recent_alerts
+  domain: retail_overview
+  label: Alerts, last 7 days
+  definition: Business alerts (all severities) in the last 7 days of data
+  formula: COUNT(alerts WHERE is_recent)
+  unit: count
+  better: down
+  compare: none
+  owner_role: CEO
+  status: existing
+  views: [retail_overview_alert_metrics]
+- name: units_to_order
+  domain: retail_overview
+  label: Units to order
+  definition: Replenishment suggestion = forecast for next week minus stock on hand minus open orders (open orders spread over categories by forecast)
+  formula: SUM(GREATEST(forecast - stock - open orders, 0))
+  unit: units
+  better: neutral
+  compare: none
+  owner_role: Head of Supply Chain
+  status: existing
+  views: [retail_overview_recommendation_metrics]
+- name: markdown_candidates
+  domain: retail_overview
+  label: Markdown candidates
+  definition: Store-products with dead stock (unsold over 90 days) or stock expiring within 30 days, with a suggested discount band (PLACEHOLDER bands)
+  formula: COUNT(markdown recommendations)
+  unit: count
+  better: down
+  compare: none
+  owner_role: Head of Merchandising
+  status: existing
+  views: [retail_overview_recommendation_metrics]
+- name: dead_stock_value_at_cost
+  domain: retail_overview
+  label: Dead stock value at cost
+  definition: Cost of stock unsold for over 90 days that is a markdown candidate
+  formula: SUM(stock_value_at_cost) WHERE MARKDOWN_DEAD_STOCK
+  unit: usd
+  better: down
+  compare: none
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [retail_overview_recommendation_metrics]
+- name: near_expiry_value_at_cost
+  domain: retail_overview
+  label: Near-expiry value at cost
+  definition: Cost of stock expiring within 30 days that is a markdown candidate
+  formula: SUM(stock_value_at_cost) WHERE MARKDOWN_NEAR_EXPIRY
+  unit: usd
+  better: down
+  compare: none
+  confidential: true
+  owner_role: Head of Merchandising
+  status: existing
+  views: [retail_overview_recommendation_metrics]
+- name: online_share_pct
+  domain: retail_overview
+  label: Online share of net sales
+  definition: Online net sales as a share of total net sales (stores + online)
+  formula: net_sales_online ÷ net_sales_total
+  unit: pct
+  better: up
+  compare: yoy_pts
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [retail_overview_pnl_metrics]
+- name: online_contribution
+  domain: retail_overview
+  label: Online contribution
+  definition: Online net sales - COGS - estimated pick and pack cost; before delivery and marketing (no data)
+  formula: net_sales_online - cogs_online - pick_pack_cost
+  unit: usd
+  better: up
+  compare: none
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [retail_overview_pnl_metrics]
+- name: company_operating_profit_incl_online
+  domain: retail_overview
+  label: Company operating profit incl. online
+  definition: Finance company operating profit plus the online contribution
+  formula: company_operating_profit + online_contribution
+  unit: usd
+  better: up
+  compare: none
+  confidential: true
+  owner_role: CFO
+  status: existing
+  views: [retail_overview_pnl_metrics]

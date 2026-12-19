@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 230" width="1000" height="230" role="img" aria-label="How one change travels: edit and test on your laptop, push to GitHub where CI runs and a pull request deploys to DEV, merge and approve to deploy to PROD in Databricks." font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+  <title>How one change travels</title>
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+  <rect width="1000" height="230" fill="#ffffff"/>
+  <text x="30" y="36" font-size="18" font-weight="bold" fill="#0f172a">How one change travels</text>
+  <text x="30" y="58" font-size="12" fill="#475569">Laptop, then GitHub, then Databricks.</text>
+  <rect x="30" y="90" width="270" height="110" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="165.0" y="118" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">1  Your laptop</text>
+  <text x="165" y="148" font-size="11" fill="#64748b" text-anchor="middle">write SQL and YAML, run pytest</text>
+  <text x="165" y="166" font-size="11" fill="#64748b" text-anchor="middle">push a feature branch</text>
+  <rect x="365" y="90" width="270" height="110" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="500.0" y="118" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">2  GitHub</text>
+  <text x="500" y="148" font-size="11" fill="#64748b" text-anchor="middle">CI: lint, tests, bundle validate</text>
+  <text x="500" y="166" font-size="11" fill="#64748b" text-anchor="middle">approval gate for PROD</text>
+  <rect x="700" y="90" width="270" height="110" rx="8" fill="#fff7f3" stroke="#e0a084"/>
+  <text x="835.0" y="118" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">3  Databricks</text>
+  <text x="835" y="148" font-size="11" fill="#64748b" text-anchor="middle">deploy, run the job, build tables</text>
+  <text x="835" y="166" font-size="11" fill="#64748b" text-anchor="middle">dashboards and metric views</text>
+  <line x1="300" y1="145" x2="363" y2="145" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="331" y="136" font-size="11" fill="#64748b" text-anchor="middle">push</text>
+  <line x1="635" y1="145" x2="698" y2="145" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="666" y="136" font-size="11" fill="#64748b" text-anchor="middle">deploy</text>
+  <text x="500" y="222" font-size="11" fill="#475569" text-anchor="middle">pull request: CI green, then DEV  |  merge: approval, then PROD</text>
+</svg>

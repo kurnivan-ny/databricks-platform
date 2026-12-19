@@ -110,3 +110,25 @@ tables:
     keys: [dc_id, work_date, area, brand_id]
     watermark: created_at
     comment: DC labour per day, area (INBOUND or OUTBOUND) and brand from Neon scm (hours, units processed, cost; insert-only, appended by created_at).
+
+  # ------------------------------------------------------------------ phase 13.6: capacity and transport
+  - source: dc_capacity
+    target: scm_dc_capacity
+    load: update
+    keys: [dc_id, capacity_month]
+    watermark: updated_at
+    comment: DC capacity per month (units a day, pallet positions) from Neon scm (changed rows merged by DC and month).
+
+  - source: truck_trips
+    target: scm_truck_trips
+    load: update
+    keys: [trip_id]
+    watermark: updated_at
+    comment: Truck trips from a DC (one per DC, goods issue day and transporter; vehicle type, capacity and load in units and m3, stops, distance, fill rate) from Neon scm (changed rows merged by trip_id).
+
+  - source: truck_trip_stops
+    target: scm_truck_trip_stops
+    load: update
+    keys: [trip_id, stop_no]
+    watermark: updated_at
+    comment: Stops of a truck trip, one delivery order (store) each, with the units loaded, from Neon scm (changed rows merged by trip and stop).

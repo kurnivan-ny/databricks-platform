@@ -41,6 +41,31 @@
       "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.crm_service_metrics"
     },
     {
+      "name": "nps_metrics",
+      "displayName": "NPS metrics (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.crm_nps_metrics"
+    },
+    {
+      "name": "nps_all_months",
+      "displayName": "NPS metrics, all months (trends)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.crm_nps_metrics"
+    },
+    {
+      "name": "rfm_metrics",
+      "displayName": "RFM and retention metrics (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.crm_rfm_metrics"
+    },
+    {
+      "name": "rfm_all_months",
+      "displayName": "RFM and retention metrics, all months (trends)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.crm_rfm_metrics"
+    },
+    {
+      "name": "cohort_metrics",
+      "displayName": "Cohort retention (metric view, all cohorts)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.crm_rfm_metrics"
+    },
+    {
       "name": "scorecard_sales_share",
       "displayName": "Member sales scorecard",
       "queryLines": [
@@ -437,6 +462,138 @@
       ]
     },
     {
+      "name": "scorecard_rfm",
+      "displayName": "RFM scorecard by home store",
+      "queryLines": [
+        "WITH per_store AS (\n",
+        "  SELECT\n",
+        "    store_name,\n",
+        "    region,\n",
+        "    MEASURE(scored_members) AS scored_members,\n",
+        "    MEASURE(champion_share) AS champion_share,\n",
+        "    MEASURE(champion_share_yoy_pts) AS champion_share_yoy_pts,\n",
+        "    MEASURE(active_buyers) AS active_buyers,\n",
+        "    MEASURE(reactivation_rate) AS reactivation_rate,\n",
+        "    MEASURE(avg_purchase_interval_days) AS avg_purchase_interval_days,\n",
+        "    MEASURE(avg_purchase_interval_days_yoy) AS avg_purchase_interval_days_yoy,\n",
+        "    MEASURE(omnichannel_share) AS omnichannel_share,\n",
+        "    MEASURE(clv) AS clv\n",
+        "  FROM crm_rfm_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "  GROUP BY store_name, region\n",
+        ")\n",
+        "SELECT\n",
+        "  store_name,\n",
+        "  region,\n",
+        "  scored_members,\n",
+        "  champion_share,\n",
+        "  CASE WHEN champion_share_yoy_pts IS NULL THEN '—' ELSE format_string('%+.1f pts', ROUND(CAST(champion_share_yoy_pts AS DOUBLE) * 100, 1) + 0.0) END AS champion_share_yoy_pts,\n",
+        "  active_buyers,\n",
+        "  reactivation_rate,\n",
+        "  avg_purchase_interval_days,\n",
+        "  CASE WHEN avg_purchase_interval_days_yoy IS NULL THEN '—' ELSE format_string('%+.1f%%', ROUND(CAST(avg_purchase_interval_days_yoy AS DOUBLE) * 100, 1) + 0.0) END AS avg_purchase_interval_days_yoy,\n",
+        "  omnichannel_share,\n",
+        "  clv\n",
+        "FROM per_store\n",
+        "ORDER BY scored_members DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "scorecard_nps",
+      "displayName": "NPS scorecard by store",
+      "queryLines": [
+        "WITH per_store AS (\n",
+        "  SELECT\n",
+        "    store_name,\n",
+        "    region,\n",
+        "    MEASURE(nps_responses) AS nps_responses,\n",
+        "    MEASURE(nps) AS nps,\n",
+        "    MEASURE(nps_yoy_pts) AS nps_yoy_pts,\n",
+        "    MEASURE(promoter_share) AS promoter_share,\n",
+        "    MEASURE(detractor_share) AS detractor_share,\n",
+        "    MEASURE(detractor_share_yoy_pts) AS detractor_share_yoy_pts\n",
+        "  FROM crm_nps_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "  GROUP BY store_name, region\n",
+        ")\n",
+        "SELECT\n",
+        "  store_name,\n",
+        "  region,\n",
+        "  nps_responses,\n",
+        "  nps,\n",
+        "  CASE WHEN nps_yoy_pts IS NULL THEN '—' ELSE format_string('%+.1f pts', ROUND(CAST(nps_yoy_pts AS DOUBLE) * 100, 1) + 0.0) END AS nps_yoy_pts,\n",
+        "  promoter_share,\n",
+        "  detractor_share,\n",
+        "  CASE WHEN detractor_share_yoy_pts IS NULL THEN '—' ELSE format_string('%+.1f pts', ROUND(CAST(detractor_share_yoy_pts AS DOUBLE) * 100, 1) + 0.0) END AS detractor_share_yoy_pts\n",
+        "FROM per_store\n",
+        "ORDER BY nps_responses DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "data_freshness",
       "displayName": "Data freshness",
       "queryLines": [
@@ -535,7 +692,7 @@
                 "showTitle": true,
                 "title": "Last updated",
                 "showDescription": true,
-                "description": "Daily 07:00 UTC · status on About"
+                "description": "Daily, part of retail_daily from 05:45 UTC · status on About"
               }
             }
           },
@@ -1870,7 +2027,7 @@
                 "showTitle": true,
                 "title": "Last updated",
                 "showDescription": true,
-                "description": "Daily 07:00 UTC · status on About"
+                "description": "Daily, part of retail_daily from 05:45 UTC · status on About"
               }
             }
           },
@@ -3511,7 +3668,7 @@
                 "showTitle": true,
                 "title": "Last updated",
                 "showDescription": true,
-                "description": "Daily 07:00 UTC · status on About"
+                "description": "Daily, part of retail_daily from 05:45 UTC · status on About"
               }
             }
           },
@@ -4685,7 +4842,7 @@
                 "showTitle": true,
                 "title": "Last updated",
                 "showDescription": true,
-                "description": "Daily 07:00 UTC · status on About"
+                "description": "Daily, part of retail_daily from 05:45 UTC · status on About"
               }
             }
           },
@@ -6035,6 +6192,3051 @@
       ]
     },
     {
+      "name": "rfm",
+      "displayName": "RFM & retention",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "rfm_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## RFM & retention\n",
+                "\n",
+                "Which members are the best customers, who is slipping away and who comes back. Members are scored 1 to 5 on recency, frequency and monetary value each month and grouped into segments. Counts and rates cover members who have bought at least once.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rfm_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_freshness",
+                  "fields": [
+                    {
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
+                    {
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{refreshed_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Daily, part of retail_daily from 05:45 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_buyers",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rfm_metrics",
+                  "fields": [
+                    {
+                      "name": "active_buyers",
+                      "expression": "MEASURE(`active_buyers`)"
+                    },
+                    {
+                      "name": "active_buyers_py",
+                      "expression": "MEASURE(`active_buyers_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "active_buyers",
+                  "displayName": "Members who bought",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "active_buyers_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Members who bought",
+                "showDescription": true,
+                "description": "Bought in the month · full month last year"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_champion_share",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rfm_metrics",
+                  "fields": [
+                    {
+                      "name": "champion_share",
+                      "expression": "MEASURE(`champion_share`)"
+                    },
+                    {
+                      "name": "champion_share_py",
+                      "expression": "MEASURE(`champion_share_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "champion_share",
+                  "displayName": "Champions",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "champion_share_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Champions",
+                "showDescription": true,
+                "description": "Share of scored members · R, F and M all 4-5"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_reactivated",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rfm_metrics",
+                  "fields": [
+                    {
+                      "name": "reactivated_members",
+                      "expression": "MEASURE(`reactivated_members`)"
+                    },
+                    {
+                      "name": "reactivated_members_py",
+                      "expression": "MEASURE(`reactivated_members_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "reactivated_members",
+                  "displayName": "Re-activated members",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "reactivated_members_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Re-activated members",
+                "showDescription": true,
+                "description": "Bought after 3+ months without a purchase"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_reactivation_rate",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rfm_metrics",
+                  "fields": [
+                    {
+                      "name": "reactivation_rate",
+                      "expression": "MEASURE(`reactivation_rate`)"
+                    },
+                    {
+                      "name": "reactivation_rate_py",
+                      "expression": "MEASURE(`reactivation_rate_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "reactivation_rate",
+                  "displayName": "Re-activation rate",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "reactivation_rate_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Re-activation rate",
+                "showDescription": true,
+                "description": "Re-activated ÷ members idle for 3+ months"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_interval",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rfm_metrics",
+                  "fields": [
+                    {
+                      "name": "avg_purchase_interval_days",
+                      "expression": "MEASURE(`avg_purchase_interval_days`)"
+                    },
+                    {
+                      "name": "avg_purchase_interval_days_py",
+                      "expression": "MEASURE(`avg_purchase_interval_days_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg_purchase_interval_days",
+                  "displayName": "Days between purchases",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "avg_purchase_interval_days_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Days between purchases",
+                "showDescription": true,
+                "description": "Average interval · lower is better"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_omnichannel",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rfm_metrics",
+                  "fields": [
+                    {
+                      "name": "omnichannel_share",
+                      "expression": "MEASURE(`omnichannel_share`)"
+                    },
+                    {
+                      "name": "omnichannel_share_py",
+                      "expression": "MEASURE(`omnichannel_share_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "omnichannel_share",
+                  "displayName": "Omnichannel buyers",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "omnichannel_share_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Omnichannel buyers",
+                "showDescription": true,
+                "description": "Bought in store and online in the month"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "segments_over_time",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rfm_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "rfm_segment",
+                      "expression": "`rfm_segment`"
+                    },
+                    {
+                      "name": "scored_members",
+                      "expression": "MEASURE(`scored_members`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "area",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "scored_members",
+                  "displayName": "Scored members",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "rfm_segment",
+                  "displayName": "RFM segment",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Members by RFM segment",
+                "showDescription": true,
+                "description": "All months · stacked, top edge = members who have bought"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "segment_mix",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rfm_metrics",
+                  "fields": [
+                    {
+                      "name": "rfm_segment",
+                      "expression": "`rfm_segment`"
+                    },
+                    {
+                      "name": "scored_members",
+                      "expression": "MEASURE(`scored_members`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "scored_members",
+                  "displayName": "Scored members",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "rfm_segment",
+                  "displayName": "RFM segment",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Members by RFM segment",
+                "showDescription": true,
+                "description": "Filtered months · month-end average · highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "cohort_retention",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cohort_metrics",
+                  "fields": [
+                    {
+                      "name": "cohort_month",
+                      "expression": "`cohort_month`"
+                    },
+                    {
+                      "name": "months_since_first",
+                      "expression": "`months_since_first`"
+                    },
+                    {
+                      "name": "retention_rate",
+                      "expression": "MEASURE(`retention_rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "heatmap",
+              "encodings": {
+                "x": {
+                  "fieldName": "months_since_first",
+                  "displayName": "Months since first purchase",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "cohort_month",
+                  "displayName": "First-purchase month",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "retention_rate",
+                  "displayName": "Retention",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "scale": {
+                    "type": "quantitative",
+                    "colorRamp": {
+                      "mode": "custom-sequential",
+                      "colors": {
+                        "start": "#DBEAFE",
+                        "end": "#1E40AF"
+                      }
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Cohort retention",
+                "showDescription": true,
+                "description": "Share of the cohort buying in each month after the first purchase · darker = more members still buying · closed months"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 8,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "retention_curve",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cohort_metrics",
+                  "fields": [
+                    {
+                      "name": "months_since_first",
+                      "expression": "`months_since_first`"
+                    },
+                    {
+                      "name": "retention_rate",
+                      "expression": "MEASURE(`retention_rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "retention_rate",
+                  "displayName": "Retention",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "months_since_first",
+                  "displayName": "Months since first purchase",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Retention curve",
+                "showDescription": true,
+                "description": "All cohorts together · share buying in that month of age"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 12,
+            "width": 4,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "reactivated_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rfm_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "reactivated_members",
+                      "expression": "MEASURE(`reactivated_members`)"
+                    },
+                    {
+                      "name": "reactivated_members_py",
+                      "expression": "MEASURE(`reactivated_members_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "reactivated_members",
+                      "displayName": "Re-activated members"
+                    },
+                    {
+                      "fieldName": "reactivated_members_py",
+                      "displayName": "Re-activated members LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Re-activated members vs last year",
+                "showDescription": true,
+                "description": "All months · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 20,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "omnichannel_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rfm_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "omnichannel_share",
+                      "expression": "MEASURE(`omnichannel_share`)"
+                    },
+                    {
+                      "name": "omnichannel_share_py",
+                      "expression": "MEASURE(`omnichannel_share_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "omnichannel_share",
+                      "displayName": "Omnichannel share of buyers"
+                    },
+                    {
+                      "fieldName": "omnichannel_share_py",
+                      "displayName": "Omnichannel share LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Omnichannel buyers vs last year",
+                "showDescription": true,
+                "description": "All months · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 20,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "interval_by_month",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rfm_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "avg_purchase_interval_days",
+                      "expression": "MEASURE(`avg_purchase_interval_days`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "avg_purchase_interval_days",
+                  "displayName": "Days between purchases",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Days between purchases",
+                "showDescription": true,
+                "description": "All months · average interval"
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 26,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "clv_by_segment",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rfm_metrics",
+                  "fields": [
+                    {
+                      "name": "rfm_segment",
+                      "expression": "`rfm_segment`"
+                    },
+                    {
+                      "name": "clv",
+                      "expression": "MEASURE(`clv`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "clv",
+                  "displayName": "Customer lifetime value",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "rfm_segment",
+                  "displayName": "RFM segment",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Customer lifetime value by segment",
+                "showDescription": true,
+                "description": "Monthly margin per active member × expected lifetime (max 36 months) · needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 26,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "reactivation_by_segment",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rfm_metrics",
+                  "fields": [
+                    {
+                      "name": "rfm_segment",
+                      "expression": "`rfm_segment`"
+                    },
+                    {
+                      "name": "reactivated_members",
+                      "expression": "MEASURE(`reactivated_members`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "reactivated_members",
+                  "displayName": "Re-activated members",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "rfm_segment",
+                  "displayName": "RFM segment",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Re-activated members by segment",
+                "showDescription": true,
+                "description": "Filtered months · highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 26,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rfm_scorecard",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "scorecard_rfm",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "scored_members",
+                      "expression": "`scored_members`"
+                    },
+                    {
+                      "name": "champion_share",
+                      "expression": "`champion_share`"
+                    },
+                    {
+                      "name": "champion_share_yoy_pts",
+                      "expression": "`champion_share_yoy_pts`"
+                    },
+                    {
+                      "name": "active_buyers",
+                      "expression": "`active_buyers`"
+                    },
+                    {
+                      "name": "reactivation_rate",
+                      "expression": "`reactivation_rate`"
+                    },
+                    {
+                      "name": "avg_purchase_interval_days",
+                      "expression": "`avg_purchase_interval_days`"
+                    },
+                    {
+                      "name": "avg_purchase_interval_days_yoy",
+                      "expression": "`avg_purchase_interval_days_yoy`"
+                    },
+                    {
+                      "name": "omnichannel_share",
+                      "expression": "`omnichannel_share`"
+                    },
+                    {
+                      "name": "clv",
+                      "expression": "`clv`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Home store"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region"
+                  },
+                  {
+                    "fieldName": "scored_members",
+                    "displayName": "Scored members",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "champion_share",
+                    "displayName": "Champions",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "champion_share_yoy_pts",
+                    "displayName": "Champions YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "active_buyers",
+                    "displayName": "Bought",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "reactivation_rate",
+                    "displayName": "Re-activation",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "avg_purchase_interval_days",
+                    "displayName": "Days between purchases",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "avg_purchase_interval_days_yoy",
+                    "displayName": "Interval YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "omnichannel_share",
+                    "displayName": "Omnichannel",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "clv",
+                    "displayName": "CLV",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "RFM scorecard by home store",
+                "showDescription": true,
+                "description": "Filtered months · — = no data for the same months last year · CLV needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 32,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "nps",
+      "displayName": "Loyalty & NPS",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "nps_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Loyalty & NPS\n",
+                "\n",
+                "How likely customers are to recommend us, how many loyalty points go unused and how much members and campaigns bring in. NPS is the share of promoters (9-10) minus the share of detractors (0-6), in points. About 1.5 % of receipts answer the survey.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "nps_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_freshness",
+                  "fields": [
+                    {
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
+                    {
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{refreshed_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Daily, part of retail_daily from 05:45 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_nps",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "nps_metrics",
+                  "fields": [
+                    {
+                      "name": "nps",
+                      "expression": "MEASURE(`nps`)"
+                    },
+                    {
+                      "name": "nps_py",
+                      "expression": "MEASURE(`nps_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "nps",
+                  "displayName": "NPS",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "nps_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "NPS",
+                "showDescription": true,
+                "description": "Promoters minus detractors, in points"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_nps_responses",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "nps_metrics",
+                  "fields": [
+                    {
+                      "name": "nps_responses",
+                      "expression": "MEASURE(`nps_responses`)"
+                    },
+                    {
+                      "name": "nps_responses_py",
+                      "expression": "MEASURE(`nps_responses_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "nps_responses",
+                  "displayName": "Survey answers",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "nps_responses_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Survey answers",
+                "showDescription": true,
+                "description": "Receipts with a 0-10 score"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_detractors",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "nps_metrics",
+                  "fields": [
+                    {
+                      "name": "detractor_share",
+                      "expression": "MEASURE(`detractor_share`)"
+                    },
+                    {
+                      "name": "detractor_share_py",
+                      "expression": "MEASURE(`detractor_share_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "detractor_share",
+                  "displayName": "Detractors",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "detractor_share_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Detractors",
+                "showDescription": true,
+                "description": "Score 0-6 · lower is better"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_breakage",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mem_metrics",
+                  "fields": [
+                    {
+                      "name": "points_breakage_rate",
+                      "expression": "MEASURE(`points_breakage_rate`)"
+                    },
+                    {
+                      "name": "points_breakage_rate_py",
+                      "expression": "MEASURE(`points_breakage_rate_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "points_breakage_rate",
+                  "displayName": "Points breakage",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "points_breakage_rate_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Points breakage",
+                "showDescription": true,
+                "description": "Expired ÷ earned points"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_penetration",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "store_metrics",
+                  "fields": [
+                    {
+                      "name": "member_sales_share",
+                      "expression": "MEASURE(`member_sales_share`)"
+                    },
+                    {
+                      "name": "member_sales_share_py",
+                      "expression": "MEASURE(`member_sales_share_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "member_sales_share",
+                  "displayName": "Member penetration",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "member_sales_share_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Member penetration",
+                "showDescription": true,
+                "description": "Member share of net sales"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_cac",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "camp_metrics",
+                  "fields": [
+                    {
+                      "name": "cac",
+                      "expression": "MEASURE(`cac`)"
+                    },
+                    {
+                      "name": "cac_py",
+                      "expression": "MEASURE(`cac_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "cac",
+                  "displayName": "Cost per new buyer",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "cac_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Cost per new buyer",
+                "showDescription": true,
+                "description": "Closed campaign cost ÷ first purchases won · needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "nps_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "nps_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "nps",
+                      "expression": "MEASURE(`nps`)"
+                    },
+                    {
+                      "name": "nps_py",
+                      "expression": "MEASURE(`nps_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "nps",
+                      "displayName": "NPS"
+                    },
+                    {
+                      "fieldName": "nps_py",
+                      "displayName": "NPS LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "NPS vs last year",
+                "showDescription": true,
+                "description": "All months · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "nps_classes_by_month",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "nps_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "promoter_count",
+                      "expression": "MEASURE(`promoter_count`)"
+                    },
+                    {
+                      "name": "passive_count",
+                      "expression": "MEASURE(`passive_count`)"
+                    },
+                    {
+                      "name": "detractor_count",
+                      "expression": "MEASURE(`detractor_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "promoter_count",
+                      "displayName": "Promoters"
+                    },
+                    {
+                      "fieldName": "passive_count",
+                      "displayName": "Passives"
+                    },
+                    {
+                      "fieldName": "detractor_count",
+                      "displayName": "Detractors"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Promoters, passives, detractors",
+                "showDescription": true,
+                "description": "All months · stacked answers"
+              },
+              "mark": {
+                "layout": "stack"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "nps_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "nps_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "nps",
+                      "expression": "MEASURE(`nps`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "nps",
+                  "displayName": "NPS",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "NPS by store",
+                "showDescription": true,
+                "description": "Highest first · few answers per store, read with the count"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "nps_by_channel",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "nps_metrics",
+                  "fields": [
+                    {
+                      "name": "channel",
+                      "expression": "`channel`"
+                    },
+                    {
+                      "name": "nps",
+                      "expression": "MEASURE(`nps`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "nps",
+                  "displayName": "NPS",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "channel",
+                  "displayName": "Channel",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "NPS by channel",
+                "showDescription": true,
+                "description": "Highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 12,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "breakage_by_month",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mem_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "points_breakage_rate",
+                      "expression": "MEASURE(`points_breakage_rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "points_breakage_rate",
+                  "displayName": "Points breakage",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Points breakage by month",
+                "showDescription": true,
+                "description": "All months · expired ÷ earned"
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 12,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "penetration_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "store_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "member_sales_share",
+                      "expression": "MEASURE(`member_sales_share`)"
+                    },
+                    {
+                      "name": "member_transaction_share",
+                      "expression": "MEASURE(`member_transaction_share`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "member_sales_share",
+                      "displayName": "Member sales share"
+                    },
+                    {
+                      "fieldName": "member_transaction_share",
+                      "displayName": "Member transaction share"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Member penetration",
+                "showDescription": true,
+                "description": "All months · member share of net sales and of transactions"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "penetration_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "store_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "member_transaction_share",
+                      "expression": "MEASURE(`member_transaction_share`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "member_transaction_share",
+                  "displayName": "Member transaction share",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Member transaction share by store",
+                "showDescription": true,
+                "description": "Highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 19,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "cac_by_month",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "camp_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "cac",
+                      "expression": "MEASURE(`cac`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "cac",
+                  "displayName": "Cost per new buyer",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Cost per new buyer (CAC)",
+                "showDescription": true,
+                "description": "All months · campaigns with a closed window · needs cost access"
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 25,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "acquired_by_month",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "camp_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "acquired_members",
+                      "expression": "MEASURE(`acquired_members`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "acquired_members",
+                  "displayName": "Members acquired",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "New buyers won by campaigns",
+                "showDescription": true,
+                "description": "All months · members whose first purchase was a campaign response"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 25,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "nps_scorecard",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "scorecard_nps",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "nps_responses",
+                      "expression": "`nps_responses`"
+                    },
+                    {
+                      "name": "nps",
+                      "expression": "`nps`"
+                    },
+                    {
+                      "name": "nps_yoy_pts",
+                      "expression": "`nps_yoy_pts`"
+                    },
+                    {
+                      "name": "promoter_share",
+                      "expression": "`promoter_share`"
+                    },
+                    {
+                      "name": "detractor_share",
+                      "expression": "`detractor_share`"
+                    },
+                    {
+                      "name": "detractor_share_yoy_pts",
+                      "expression": "`detractor_share_yoy_pts`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region"
+                  },
+                  {
+                    "fieldName": "nps_responses",
+                    "displayName": "Answers",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "nps",
+                    "displayName": "NPS",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "nps_yoy_pts",
+                    "displayName": "NPS YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "promoter_share",
+                    "displayName": "Promoters",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "detractor_share",
+                    "displayName": "Detractors",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "detractor_share_yoy_pts",
+                    "displayName": "Detractors YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "NPS scorecard by store",
+                "showDescription": true,
+                "description": "Filtered months · — = no data for the same months last year"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 31,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
       "name": "about",
       "displayName": "About",
       "pageType": "PAGE_TYPE_CANVAS",
@@ -6101,7 +9303,7 @@
                 "showTitle": true,
                 "title": "Last updated",
                 "showDescription": true,
-                "description": "Daily 07:00 UTC · status on About"
+                "description": "Daily, part of retail_daily from 05:45 UTC · status on About"
               }
             }
           },
@@ -6220,7 +9422,9 @@
                 "- **Response rate:** members who bought within 7 days ÷ members contacted. **Attributed sales** are that first purchase, not incremental sales.\n",
                 "- **Return on spend:** attributed net sales ÷ campaign cost (closed campaigns).\n",
                 "- **Resolution time:** hours from opening to resolution. **Within SLA:** resolved in 48 hours or less.\n",
-                "- **CSAT:** share of rated tickets scored 4 or 5 (target 90 %).\n"
+                "- **CSAT:** share of rated tickets scored 4 or 5 (target 90 %).\n",
+                "- **NPS:** % promoters (score 9-10) − % detractors (0-6), in points. **Points breakage:** expired ÷ earned points. **CAC:** cost of closed campaigns ÷ members whose first purchase was a campaign response.\n",
+                "- **RFM:** recency, frequency (12 months) and monetary value (12 months) scored 1-5 against all members of the month. **Re-activated:** bought after 3+ months without a purchase. **CLV:** monthly gross margin per active member × expected lifetime (1 ÷ monthly churn, max 36 months).\n"
               ]
             }
           },
@@ -6228,7 +9432,7 @@
             "x": 6,
             "y": 8,
             "width": 6,
-            "height": 3
+            "height": 5
           }
         },
         {
@@ -6238,13 +9442,13 @@
               "lines": [
                 "### Where the data comes from\n",
                 "\n",
-                "Members, points, campaigns and tickets in Neon → **bronze** (JDBC, incremental; personal data stays here) → **silver** (cleaned, pseudonymous, DQ gate) → **gold** (member and month, store and month, campaign, service facts, with member receipts from the sales project) → **metric views** (`crm_member_metrics`, `crm_store_metrics`, `crm_campaign_metrics`, `crm_service_metrics`) → this dashboard. Every run checks that member sales equal the sales project's member receipts and that points balances equal the ledger.\n"
+                "Members, points, campaigns, tickets and NPS answers in Neon → **bronze** (JDBC, incremental; personal data stays here) → **silver** (cleaned, pseudonymous, DQ gate) → **gold** (member and month, member RFM and cohort, store and month, campaign, service and NPS facts, with member receipts from the sales project) → **metric views** (`crm_member_metrics`, `crm_store_metrics`, `crm_campaign_metrics`, `crm_service_metrics`, `crm_nps_metrics`, `crm_rfm_metrics`) → this dashboard. Every run checks that member sales equal the sales project's member receipts and that points balances equal the ledger.\n"
               ]
             }
           },
           "position": {
             "x": 0,
-            "y": 11,
+            "y": 13,
             "width": 12,
             "height": 2
           }
@@ -6264,7 +9468,7 @@
           },
           "position": {
             "x": 0,
-            "y": 13,
+            "y": 15,
             "width": 12,
             "height": 2
           }
@@ -6324,6 +9528,32 @@
                 "name": "filter_month_svc_metrics",
                 "query": {
                   "datasetName": "svc_metrics",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_nps_metrics",
+                "query": {
+                  "datasetName": "nps_metrics",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_rfm_metrics",
+                "query": {
+                  "datasetName": "rfm_metrics",
                   "fields": [
                     {
                       "name": "month",
@@ -6410,6 +9640,32 @@
                   ],
                   "disaggregated": false
                 }
+              },
+              {
+                "name": "filter_month_scorecard_rfm",
+                "query": {
+                  "datasetName": "scorecard_rfm",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_scorecard_nps",
+                "query": {
+                  "datasetName": "scorecard_nps",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
               }
             ],
             "spec": {
@@ -6438,6 +9694,16 @@
                     "queryName": "filter_month_svc_metrics"
                   },
                   {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_nps_metrics"
+                  },
+                  {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_rfm_metrics"
+                  },
+                  {
                     "parameterName": "period",
                     "queryName": "filter_month_scorecard_sales_share"
                   },
@@ -6460,6 +9726,14 @@
                   {
                     "parameterName": "period",
                     "queryName": "filter_month_scorecard_service"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_rfm"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_nps"
                   }
                 ]
               },
@@ -6598,6 +9872,71 @@
                 }
               },
               {
+                "name": "filter_region_nps_metrics",
+                "query": {
+                  "datasetName": "nps_metrics",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_nps_all_months",
+                "query": {
+                  "datasetName": "nps_all_months",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_rfm_metrics",
+                "query": {
+                  "datasetName": "rfm_metrics",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_rfm_all_months",
+                "query": {
+                  "datasetName": "rfm_all_months",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_cohort_metrics",
+                "query": {
+                  "datasetName": "cohort_metrics",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_region_scorecard_sales_share",
                 "query": {
                   "datasetName": "scorecard_sales_share",
@@ -6653,6 +9992,32 @@
                 "name": "filter_region_scorecard_service",
                 "query": {
                   "datasetName": "scorecard_service",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_scorecard_rfm",
+                "query": {
+                  "datasetName": "scorecard_rfm",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_scorecard_nps",
+                "query": {
+                  "datasetName": "scorecard_nps",
                   "fields": [
                     {
                       "name": "region",
@@ -6724,6 +10089,31 @@
                   {
                     "fieldName": "region",
                     "displayName": "Region",
+                    "queryName": "filter_region_nps_metrics"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_nps_all_months"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_rfm_metrics"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_rfm_all_months"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_cohort_metrics"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
                     "queryName": "filter_region_scorecard_sales_share"
                   },
                   {
@@ -6745,6 +10135,16 @@
                     "fieldName": "region",
                     "displayName": "Region",
                     "queryName": "filter_region_scorecard_service"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_scorecard_rfm"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_scorecard_nps"
                   },
                   {
                     "parameterName": "region",
@@ -6848,6 +10248,58 @@
                 }
               },
               {
+                "name": "filter_store_nps_metrics",
+                "query": {
+                  "datasetName": "nps_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_nps_all_months",
+                "query": {
+                  "datasetName": "nps_all_months",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_rfm_metrics",
+                "query": {
+                  "datasetName": "rfm_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_rfm_all_months",
+                "query": {
+                  "datasetName": "rfm_all_months",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_store_scorecard_sales_share",
                 "query": {
                   "datasetName": "scorecard_sales_share",
@@ -6911,6 +10363,32 @@
                   ],
                   "disaggregated": false
                 }
+              },
+              {
+                "name": "filter_store_scorecard_rfm",
+                "query": {
+                  "datasetName": "scorecard_rfm",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_scorecard_nps",
+                "query": {
+                  "datasetName": "scorecard_nps",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
               }
             ],
             "spec": {
@@ -6951,6 +10429,26 @@
                   {
                     "fieldName": "store_name",
                     "displayName": "Store",
+                    "queryName": "filter_store_nps_metrics"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_nps_all_months"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_rfm_metrics"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_rfm_all_months"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
                     "queryName": "filter_store_scorecard_sales_share"
                   },
                   {
@@ -6972,6 +10470,16 @@
                     "fieldName": "store_name",
                     "displayName": "Store",
                     "queryName": "filter_store_scorecard_service"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_scorecard_rfm"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_scorecard_nps"
                   }
                 ]
               },
@@ -7035,6 +10543,45 @@
                 "name": "filter_month_status_svc_metrics",
                 "query": {
                   "datasetName": "svc_metrics",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_nps_metrics",
+                "query": {
+                  "datasetName": "nps_metrics",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_rfm_metrics",
+                "query": {
+                  "datasetName": "rfm_metrics",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_cohort_metrics",
+                "query": {
+                  "datasetName": "cohort_metrics",
                   "fields": [
                     {
                       "name": "month_status",
@@ -7121,6 +10668,32 @@
                   ],
                   "disaggregated": false
                 }
+              },
+              {
+                "name": "filter_month_status_scorecard_rfm",
+                "query": {
+                  "datasetName": "scorecard_rfm",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_scorecard_nps",
+                "query": {
+                  "datasetName": "scorecard_nps",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
               }
             ],
             "spec": {
@@ -7149,6 +10722,21 @@
                     "queryName": "filter_month_status_svc_metrics"
                   },
                   {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_nps_metrics"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_rfm_metrics"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_cohort_metrics"
+                  },
+                  {
                     "parameterName": "month_status",
                     "queryName": "filter_month_status_scorecard_sales_share"
                   },
@@ -7171,6 +10759,14 @@
                   {
                     "parameterName": "month_status",
                     "queryName": "filter_month_status_scorecard_service"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_scorecard_rfm"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_scorecard_nps"
                   }
                 ]
               },

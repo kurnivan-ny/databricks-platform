@@ -1,0 +1,45 @@
+# Unity Catalog metric view: safety incidents by type and severity (phase 13.7). Published by
+# publish_metric_views as <catalog>.<semantic_schema>.store_ops_safety_mix_metrics.
+# Fact: gold.fct_store_ops_safety_type_month (rows that occurred only, no hours). The incident rate
+# lives in store_ops_safety_metrics. DC rows have no region.
+version: 1.1
+comment: >-
+  Safety incidents by incident type and severity, per store or DC and month, with lost-time hours.
+source: ${catalog}.${gold_schema}.fct_store_ops_safety_type_month
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+  - name: location_type
+    expr: location_type
+    display_name: Location type
+  - name: store_name
+    expr: location_name
+    display_name: Store or DC
+  - name: region
+    expr: region
+    display_name: Region
+  - name: incident_type
+    expr: incident_type
+    display_name: Incident type
+  - name: severity
+    expr: CASE severity WHEN 'NEAR_MISS' THEN '1 Near miss' WHEN 'MINOR' THEN '2 Minor' WHEN 'MODERATE' THEN '3 Moderate' ELSE '4 Severe' END
+    display_name: Severity
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: incident_count
+    expr: SUM(incidents)
+    display_name: Incidents
+  - name: lost_hours
+    expr: SUM(lost_time_hours)
+    display_name: Lost-time hours
+  - name: lost_cases
+    expr: SUM(lost_time_cases)
+    display_name: Lost-time cases
+  - name: lost_hours_per_case
+    expr: MEASURE(lost_hours) / NULLIF(MEASURE(lost_cases), 0)
+    display_name: Lost-time hours per lost-time case

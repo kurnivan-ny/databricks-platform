@@ -88,3 +88,14 @@ measures:
     expr: MEASURE(transactions) / NULLIF(MEASURE(traffic), 0)
     compare: yoy_pts
     display_name: Conversion rate
+  # ---- full-time equivalents (phase 13.7): 173.33 hours = 40 hours a week x 52 / 12 (placeholder)
+  - name: fte_months
+    expr: MEASURE(labour_hours) / 173.33
+    compare: yoy
+    display_name: FTE-months
+    comment: Hours worked over 173.33 (a full-time month of 40 hours a week). Months selected add up.
+  - name: sales_per_fte
+    expr: MEASURE(net_sales) / NULLIF(MEASURE(fte_months), 0)
+    compare: yoy
+    display_name: Sales per FTE (per month)
+    comment: Net sales per full-time-equivalent month, so a part month and a full month compare.

@@ -143,6 +143,7 @@ def cmd_build_tables(args: argparse.Namespace, project: Path) -> None:
         project / "src" / "tables" / "tables.yml",
         values(args),
         layers=_layers(args),
+        project=args.project,
     )
     print(f"built {len(results)} table(s)")
 

@@ -1,0 +1,67 @@
+# Unity Catalog metric view: product categories bought together (phase 13.2): attach rate, support and lift
+# per category pair, region and month.
+# Published by publish_metric_views as <catalog>.<semantic_schema>.sales_basket_pair_metrics.
+# Fact: gold.fct_sales_basket_pair_month (region x month x pair; all pairs kept, six categories give at
+# most 15). Region-level, so there is no store join. No last-year columns: a pair ranking has no useful LY.
+# Group by pair (or pair and month): every measure is a sum over region-months.
+version: 1.1
+comment: >-
+  Category pairs bought on the same receipt: receipts with both categories, attach rate (of the
+  receipts with category A, the share that also has category B), support and lift.
+source: ${catalog}.${gold_schema}.fct_sales_basket_pair_month
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: region
+    expr: region
+    display_name: Region
+    comment: Empty for online orders shipped from a DC.
+  - name: category_pair
+    expr: category_a || ' + ' || category_b
+    display_name: Category pair
+  - name: category_a
+    expr: category_a
+    display_name: Category A
+    comment: First category of the pair (alphabetical).
+  - name: category_b
+    expr: category_b
+    display_name: Category B
+  - name: pair_rank
+    expr: pair_rank
+    display_name: Rank in region and month
+    comment: 1 = the pair with the most receipts in its region and month.
+
+measures:
+  - name: pair_receipts
+    expr: SUM(receipts_with_both)
+    display_name: Receipts with both categories
+  - name: receipts_with_a
+    expr: SUM(receipts_with_a)
+    display_name: Receipts with category A
+  - name: receipts_with_b
+    expr: SUM(receipts_with_b)
+    display_name: Receipts with category B
+  - name: pair_base_receipts
+    expr: SUM(receipts_total)
+    display_name: All sale receipts
+    comment: Sale receipts of the regions and months; use it grouped by pair.
+  - name: attach_rate
+    expr: MEASURE(pair_receipts) / NULLIF(MEASURE(receipts_with_a), 0)
+    display_name: Attach rate (A to B)
+    comment: Of the receipts with category A, the share that also contains category B.
+  - name: attach_rate_reverse
+    expr: MEASURE(pair_receipts) / NULLIF(MEASURE(receipts_with_b), 0)
+    display_name: Attach rate (B to A)
+  - name: pair_support
+    expr: MEASURE(pair_receipts) / NULLIF(MEASURE(pair_base_receipts), 0)
+    display_name: Pair support
+    comment: Share of all sale receipts that contain both categories.
+  - name: pair_lift
+    expr: MEASURE(pair_receipts) * MEASURE(pair_base_receipts) / NULLIF(MEASURE(receipts_with_a) * MEASURE(receipts_with_b), 0)
+    display_name: Pair lift
+    comment: How much more often the two categories are bought together than if independent (1 = no link).

@@ -1,33 +1,34 @@
 # Dashboard guide
 
-How to read the business dashboards, and how to change them. Five minutes.
+For: business users who read the dashboards, and developers who change them. Part 1 takes five minutes.
+Each project README lists the pages of its own dashboard.
 
 ![Business projects](diagrams/business-projects.svg)
 
-| Dashboard | Answers | Pages |
+## 1. Read the dashboards
+
+| Dashboard (project) | Answers | Pages |
 |---|---|---|
-| **Sales & Store Performance** (`sales`) | How much do we sell, and which stores convert visitors? | Sales · Store performance · About |
-| **Inventory** (`inventory`) | Do we have the right stock, or too much or too little? | Stock · Products & replenishment · About |
-| **Finance** (`finance`) | Do stores make money, and are we on budget? | Profit & loss · Costs · Company P&L · About |
-| **Supply Chain** (`scm`) | Do suppliers deliver, and do stores and online customers get goods on time? | Overview · Inbound · Outbound & transport · DC stock & productivity · About |
-| **Merchandising & Pricing** (`merchandising`) | Do promotions, prices and range earn their keep? | Promotions · Pricing & range · About |
-| **Store Operations** (`store_ops`) | Are stores staffed right, and do people show up? | Labour & staffing · Attendance & schedule · People · About |
-| **Customer & Loyalty** (`crm`) | Who are our members, what share of sales do they make, how do campaigns and customer service perform? | Overview · Members & loyalty · Campaigns · Customer service · About |
-| **Demand Forecast** (`forecasting`) | How many units will stores sell in the next weeks, and how good was the forecast? | Overview · Next weeks · About |
+| **Retail Overview** (`retail_overview`) | How is the business doing against target, which stores need attention, what to order or mark down? | Overview · Store health · Alerts · Recommendations · P&L · About |
+| **Sales & Store Performance** (`sales`) | How much do we sell, and which stores convert visitors? | Sales · Store performance · Online · Hours & baskets · Calendar & seasons · Payments & voids · Omnichannel · About |
+| **Inventory** (`inventory`) | Is stock right, or too much or too little? | Stock · Products & replenishment · Loss prevention & availability · Scrap · Stock health · Near expiry · About |
+| **Finance** (`finance`) | Do stores make money, and are we on budget? | Profit & loss · Costs · Company P&L · Four-wall & EBITDA · Budget variance · Working capital · About |
+| **Supply Chain** (`scm`) | Do suppliers deliver, and do stores and online customers get goods on time? | Overview · Inbound · Outbound & transport · DC stock & productivity · Transport & capacity · Cycle time · About |
+| **Merchandising & Pricing** (`merchandising`) | Do promotions, prices and range earn their keep? | Promotions · Pricing & range · Rafaksi · Assortment & ABC · Price & competition · Promo ROI · Vendors & back margin · Open-to-buy · About |
+| **Store Operations** (`store_ops`) | Are stores staffed right, and do people show up? | Labour & staffing · Attendance & schedule · People · Staffing by hour · Audits & safety · Cash control · About |
+| **Customer & Loyalty** (`crm`) | Who are our members, how do campaigns and customer service perform? | Overview · Members & loyalty · Campaigns · Customer service · RFM & retention · Loyalty & NPS · About |
+| **Demand Forecast** (`forecasting`) | How many units will stores sell in the next weeks, and how good was the forecast? | Overview · Forecast quality · Next weeks · About |
 
-In DEV the names start with `[dev] `. Two admin dashboards are for the platform team only (the
-`ops` schema is not granted to viewers); see [Platform Ops](../projects/platform_ops/README.md):
+In DEV the names start with `[dev] `. Two admin dashboards are for the platform team only (viewers have no
+access to the `ops` schema): **Platform Ops** and **Platform Usage & Governance**, described in the
+[platform_ops README](../projects/platform_ops/README.md). They have a filter row on each page instead of a
+Filters page.
 
-| Dashboard | Question | Pages |
-|---|---|---|
-| **Platform Ops** | Did last night's jobs run, are the loads on time and the data rules passing? | Overview · Ingestion · Jobs & runs · Data quality · About |
-| **Platform Usage & Governance** | What would the platform cost, who may see what, who uses what? | Usage & cost · Access & usage · About |
-
-## Read a page
+### Read a page
 
 ![Dashboard anatomy](diagrams/dashboard-anatomy.svg)
 
-1. **Set the filters first.** They sit on the *Filters* page and apply to every page.
+1. **Set the filters first.** They sit on the *Filters* page (last tab) and apply to every page.
 2. **KPI cards:** big number = selected months; below it last year (or budget); the change %
    is green when it is good and red when it is bad. For costs, opex % and stockout rate lower
    is better, so the colours flip. Grey means neutral (more stock is not good or bad).
@@ -36,35 +37,39 @@ In DEV the names start with `[dev] `. Two admin dashboards are for the platform 
 5. **Scorecard:** one row per store or product, to find *who*.
 6. **About:** data freshness, how to read the page, KPI formulas, lineage and owner.
 
-## Filters
+### Filters
 
 | Filter | Default | Note |
 |---|---|---|
 | Month | last 3 complete months | always has last-year data, so growth is fair |
-| Region, Store | all | in PROD you only see the regions you have access to |
-| Category | all | Inventory and Merchandising (Sales has *Store type*) |
-| DC | all | Supply Chain only; Region applies to store-level data (deliveries, store-fulfilled online orders) |
-| Month status | *Closed month* | Inventory, Finance, Supply Chain, Merchandising and Customer & Loyalty; add *Month to date* to see the running month |
-| Tier | all | Customer & Loyalty, member pages only (the tier the member held in the month) |
+| Region, Store | all | in PROD you only see the regions or stores you have access to |
+| Store type | all | Sales only |
+| Category | all | Inventory and Merchandising |
+| Supplier | all | Merchandising only |
+| DC | all | Supply Chain only; Region applies to store-level data |
+| Tier | all | Customer & Loyalty, member pages |
+| Channel, Horizon, Run | all, one week ahead, latest run | Demand Forecast only |
+| Month status | *Closed month* | all except Sales and Demand Forecast; add *Month to date* to see the running month |
 
 **Why "Closed month"?** The running month is not finished: sales, costs and deliveries are
 still coming in, so trend lines would drop at the end. *Stock on hand* and *Stock value*
 always show the latest day and ignore the month filters.
 
-## Good to know
+### Good to know
 
-* **Numbers agree everywhere.** Every KPI comes from a metric view (`sales_store_metrics`, `sales_category_metrics`,
-  `inventory_metrics`, `finance_metrics`, `finance_company_metrics`, `scm_*_metrics`, `merchandising_*_metrics`, `crm_*_metrics`), the same formula for dashboards, SQL and Genie.
-  Formulas: [KPI definitions](kpi-definitions.md) and each project README.
+* **Numbers agree everywhere.** Every KPI comes from a metric view in the `semantic` schema, the same
+  formula for dashboards, SQL and Genie. Look up a KPI in the [KPI catalog](kpi-catalog.md).
 * **Finance revenue = Sales revenue.** Finance reads net sales and COGS from the sales project,
   and a check fails the job if they differ.
-* **Hidden values in PROD.** Cost columns (COGS, expenses, margin, profit, stock value, markdowns, supplier funding) need
-  cost access; otherwise they are empty. Ask an admin to add you to
+* **Hidden values in PROD.** Cost columns (COGS, expenses, margin, profit, stock value, markdowns, rafaksi, cash
+  differences) need cost access; otherwise they are empty. Ask an admin to add you to
   `prod.governance.user_access` ([runbook](runbook.md#grant-or-revoke-data-access)).
 * **History starts Jan 2025**, so last-year values exist from Jan 2026 on.
 * **Data is synthetic:** a simulated shop database in Neon.
+* **Daily flash report:** a dashboard subscription is a manual step (the bundle has no subscription field).
+  See [retail_overview](../projects/retail_overview/README.md#daily-flash-report).
 
-## Change a dashboard
+## 2. Change a dashboard
 
 Each business dashboard is **generated** from a spec,
 `projects/<project>/dashboards/<name>.spec.yml`. The design (theme, cards, charts, filters)

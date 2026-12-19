@@ -77,6 +77,7 @@ class SourceTable:
     keys: tuple[str, ...] = ()
     watermark: str | None = None
     comment: str = ""
+    schema: str | None = None  # source schema of this table; default: source.schema
 
 
 @dataclass(frozen=True)
@@ -191,6 +192,8 @@ def validate_sources(config: SourceConfig) -> list[str]:
         label = f"table {spec.source!r}"
         _check(label, spec.source, problems)
         _check(f"{label} target", spec.target, problems)
+        if spec.schema is not None:
+            _check(f"{label} schema", spec.schema, problems)
         if spec.source in sources:
             problems.append(f"{label}: listed twice")
         if spec.target in targets:
@@ -230,7 +233,8 @@ def check_watermark(value: str) -> str:
 
 def source_query(config: SourceConfig, spec: SourceTable, watermark: str | None) -> str:
     """The query sent to the source (PostgreSQL dialect). Watermarks are UTC."""
-    table = f"{validate_identifier(config.schema)}.{validate_identifier(spec.source)}"
+    schema = validate_identifier(spec.schema or config.schema)
+    table = f"{schema}.{validate_identifier(spec.source)}"
     if spec.load == "overwrite" or not spec.watermark:
         return f"SELECT * FROM {table}"
     column = validate_identifier(spec.watermark)
@@ -352,7 +356,7 @@ def ingest_table(
         if incremental and not ctx.full_refresh:
             watermark_from = ops.get_watermark(config.system, spec.source, target)
         query = source_query(config, spec, watermark_from)
-        source_label = f"{config.system}:{config.schema}.{spec.source}"
+        source_label = f"{config.system}:{spec.schema or config.schema}.{spec.source}"
         frame = read(query).selectExpr(
             "*",
             "current_timestamp() AS _ingested_at",

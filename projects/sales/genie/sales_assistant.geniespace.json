@@ -31,11 +31,41 @@
         "question": [
           "What is the average transaction value per store this year?"
         ]
+      },
+      {
+        "id": "01f1f00000000000000000000000000c",
+        "question": [
+          "What is the QRIS share of sales by month?"
+        ]
+      },
+      {
+        "id": "01f1f00000000000000000000000000d",
+        "question": [
+          "Which stores have the highest void rate?"
+        ]
+      },
+      {
+        "id": "01f1f00000000000000000000000000e",
+        "question": [
+          "How did net sales grow in March against the Lebaran-aligned last year?"
+        ]
       }
     ]
   },
   "data_sources": {
     "tables": [
+      {
+        "identifier": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_basket_category_metrics"
+      },
+      {
+        "identifier": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_basket_metrics"
+      },
+      {
+        "identifier": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_basket_pair_metrics"
+      },
+      {
+        "identifier": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_calendar_metrics"
+      },
       {
         "identifier": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_category_metrics"
       },
@@ -43,7 +73,31 @@
         "identifier": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_channel_metrics"
       },
       {
+        "identifier": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_giftcard_metrics"
+      },
+      {
+        "identifier": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_hourly_metrics"
+      },
+      {
+        "identifier": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_o2o_metrics"
+      },
+      {
+        "identifier": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_online_order_metrics"
+      },
+      {
+        "identifier": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_payment_metrics"
+      },
+      {
         "identifier": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_store_metrics"
+      },
+      {
+        "identifier": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_void_cashier_metrics"
+      },
+      {
+        "identifier": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_void_metrics"
+      },
+      {
+        "identifier": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_web_metrics"
       }
     ]
   },
@@ -52,10 +106,18 @@
       {
         "id": "01f1f000000000000000000000000006",
         "content": [
-          "You answer questions about retail sales and store performance from three Unity Catalog metric views.\n",
+          "You answer questions about retail sales and store performance from Unity Catalog metric views.\n",
           "* sales_store_metrics: one row per store and month. KPIs: net_sales, gross_sales, discounts, returns, cogs, gross_margin, gross_margin_pct, traffic, transactions, units_sold, conversion_rate, atv (average transaction value), upt (units per transaction), asp (average selling price), sales_per_m2, return_rate, discount_rate, same_store_sales_growth (SSSG).\n",
           "* sales_category_metrics: one row per store, product category and month. Use it for questions about categories (Apparel, Beauty, Electronics, Home, Grocery).\n",
           "* sales_channel_metrics: one row per store, month and channel (STORE or ONLINE). Use it for online and omnichannel questions: online_net_sales, online_share (share of net sales, all channels), online_sales_orders, online_aov (average online order value), click_collect_share (share of online orders collected in store), online_return_rate, total_net_sales. Orders shipped from a DC book to the virtual store S900 Online (no region). Online sales never enter sales_store_metrics, SSSG, sales_per_m2, conversion_rate or atv.\n",
+          "* sales_hourly_metrics: one row per physical store, day and hour. net_sales, transactions, sales_per_hour (net sales per trading hour), peak_hour_share (share of the day's sales in its busiest hour). Dimensions hour, day_part, weekday, season. There is no hourly traffic.\n",
+          "* sales_basket_metrics (store x month x channel): items_per_basket, basket_value, categories_per_basket, multi_category_share, single_item_share. sales_basket_category_metrics: category_penetration = share of sale receipts that contain a category (group by category). sales_basket_pair_metrics: categories bought together by category_pair: attach_rate (of receipts with category A, the share that also has B), pair_support, pair_lift.\n",
+          "* sales_payment_metrics (store x day x channel x payment_method): payment mix. Sale value by payment_method, and the shares cash_share, card_share, qris_share, ewallet_share, gift_card_share. GIFT_CARD is a way to pay (a redemption); the sale of a gift card is never net sales.\n",
+          "* sales_void_metrics: voids, void_amount, void_rate (voids per sale receipt) by store and day. sales_void_cashier_metrics: voids per employee_id (loss prevention; compare voids_per_active_day with the same store's other employees).\n",
+          "* sales_web_metrics: web funnel by day, device and source: web_sessions, online_conversion_rate (completed orders per session), add_to_cart_rate, cart_to_order_rate. sales_online_order_metrics: completed_orders, cancelled_orders, online_cancel_rate (cancelled per order placed) and cancellations by reason (customer, out of stock, payment failed). A cancelled order is never a sale.\n",
+          "* sales_o2o_metrics: online to offline. boris_share (online returns made in a store), uncollected_rate (click and collect orders never collected), endless_aisle_orders and endless_aisle_sales (online orders placed by store staff, attributed to the ordering store), store_fulfilled_share (online orders fulfilled by a store rather than a DC).\n",
+          "* sales_giftcard_metrics: gift_card_sales (a liability, not net sales), store_credit_issued, gift_card_redeemed, gift_card_breakage (expired unredeemed), gift_card_outstanding (balance on the latest day) and gift_card_month_end_balance (group by month).\n",
+          "* sales_calendar_metrics: net sales by season (NORMAL, RAMADAN, LEBARAN, POST_LEBARAN, HARBOLNAS, DECEMBER) and holiday. aligned_net_sales_yoy compares with the same offset from Idul Fitri last year inside the Ramadan and Lebaran window (else the same weekday); weekday_net_sales_yoy is the plain same-weekday comparison. comp_store_net_sales_yoy is aligned same-store growth; new_store_net_sales and new_store_share cover stores that are not yet comparable.\n",
           "* Query metric views with MEASURE(<measure>) and GROUP BY the dimensions, e.g. SELECT region, MEASURE(net_sales) FROM sales_store_metrics GROUP BY region. Never SUM a ratio: every ratio measure (conversion_rate, atv, gross_margin_pct, ...) is already correct at any grouping.\n",
           "* Prior year and growth: <measure>_py is the same months last year; <measure>_yoy is the relative change (0.05 = +5 %); <rate>_yoy_pts is the change in percentage points. Same-store sales growth only counts comparable stores (open 13+ full months) and is the official growth KPI.\n",
           "* month is the first day of the month; year is the calendar year. \"Last month\" means the last complete month. Amounts are in the local currency, excluding VAT.\n",
@@ -146,6 +208,85 @@
           "FROM __CATALOG__.__SEMANTIC_SCHEMA__.sales_channel_metrics\n",
           "GROUP BY month\n",
           "ORDER BY month"
+        ]
+      },
+      {
+        "id": "01f1f00000000000000000000000000f",
+        "question": [
+          "What is the QRIS share of sales by month?"
+        ],
+        "sql": [
+          "SELECT\n",
+          "  month,\n",
+          "  MEASURE(qris_share) AS qris_share,\n",
+          "  MEASURE(qris_share_py) AS qris_share_last_year\n",
+          "FROM __CATALOG__.__SEMANTIC_SCHEMA__.sales_payment_metrics\n",
+          "GROUP BY month\n",
+          "ORDER BY month"
+        ]
+      },
+      {
+        "id": "01f1f000000000000000000000000010",
+        "question": [
+          "Which stores have the highest void rate?"
+        ],
+        "sql": [
+          "SELECT\n",
+          "  store_name,\n",
+          "  MEASURE(void_rate) AS void_rate,\n",
+          "  MEASURE(voids) AS voids\n",
+          "FROM __CATALOG__.__SEMANTIC_SCHEMA__.sales_void_metrics\n",
+          "WHERE year = year(current_date())\n",
+          "GROUP BY store_name\n",
+          "ORDER BY void_rate DESC"
+        ]
+      },
+      {
+        "id": "01f1f000000000000000000000000011",
+        "question": [
+          "How did net sales grow against the Lebaran-aligned last year, by month?"
+        ],
+        "sql": [
+          "SELECT\n",
+          "  month,\n",
+          "  MEASURE(aligned_net_sales) AS net_sales,\n",
+          "  MEASURE(aligned_net_sales_py) AS net_sales_last_year_aligned,\n",
+          "  MEASURE(aligned_net_sales_yoy) AS aligned_growth,\n",
+          "  MEASURE(weekday_net_sales_yoy) AS same_weekday_growth\n",
+          "FROM __CATALOG__.__SEMANTIC_SCHEMA__.sales_calendar_metrics\n",
+          "GROUP BY month\n",
+          "ORDER BY month"
+        ]
+      },
+      {
+        "id": "01f1f000000000000000000000000012",
+        "question": [
+          "How many online returns are made in a store, and how many click and collect orders are not collected?"
+        ],
+        "sql": [
+          "SELECT\n",
+          "  month,\n",
+          "  MEASURE(boris_share) AS boris_share,\n",
+          "  MEASURE(uncollected_rate) AS uncollected_rate\n",
+          "FROM __CATALOG__.__SEMANTIC_SCHEMA__.sales_o2o_metrics\n",
+          "GROUP BY month\n",
+          "ORDER BY month"
+        ]
+      },
+      {
+        "id": "01f1f000000000000000000000000013",
+        "question": [
+          "Which hour of the day sells the most?"
+        ],
+        "sql": [
+          "SELECT\n",
+          "  hour,\n",
+          "  MEASURE(net_sales) AS net_sales,\n",
+          "  MEASURE(sales_per_hour) AS sales_per_hour\n",
+          "FROM __CATALOG__.__SEMANTIC_SCHEMA__.sales_hourly_metrics\n",
+          "WHERE year = year(current_date())\n",
+          "GROUP BY hour\n",
+          "ORDER BY hour"
         ]
       }
     ]

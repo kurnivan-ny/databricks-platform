@@ -1,0 +1,94 @@
+# Unity Catalog metric view: truck trips by DC, transporter, vehicle type and trip day. Published as
+# <catalog>.<semantic_schema>.scm_truck_metrics.
+# Fill rate = loaded / capacity (units or m3), a ratio of sums, so a big truck weighs more than a van.
+# Average trip fill gives every trip the same weight. DC-level: no region, no last year.
+version: 1.1
+comment: >-
+  Truck trips: fill rate in units and m3, trips under 60 percent full, stops per trip, km per trip
+  and units per km, by DC, transporter, vehicle type and month.
+source: ${catalog}.${gold_schema}.fct_scm_truck_trip_day
+joins:
+  - name: dc
+    source: ${catalog}.${gold_schema}.dim_dc
+    "on": source.dc_id = dc.dc_id
+  - name: transporter
+    source: ${catalog}.${gold_schema}.dim_transporter
+    "on": source.transporter_id = transporter.transporter_id
+
+dimensions:
+  - name: trip_date
+    expr: trip_date
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+  - name: dc_name
+    expr: dc.dc_name
+    display_name: DC
+  - name: transporter_name
+    expr: COALESCE(transporter.transporter_name, 'No transporter')
+    display_name: Transporter
+  - name: vehicle_type
+    expr: vehicle_type
+    display_name: Vehicle type
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  # ---- base measures (additive)
+  - name: trips
+    expr: SUM(trips)
+    display_name: Trips
+  - name: stops
+    expr: SUM(stops)
+    display_name: Stops
+  - name: loaded_units
+    expr: SUM(loaded_units)
+    display_name: Units loaded
+  - name: capacity_units
+    expr: SUM(capacity_units)
+    display_name: Capacity (units)
+  - name: loaded_m3
+    expr: SUM(loaded_m3)
+    display_name: Volume loaded (m3)
+  - name: capacity_m3
+    expr: SUM(capacity_m3)
+    display_name: Capacity (m3)
+  - name: distance_km
+    expr: SUM(distance_km)
+    display_name: Distance (km)
+  - name: under_60_trips
+    expr: COALESCE(SUM(under_60_trips), 0)
+    display_name: Trips under 60% full
+  # ---- KPIs (ratios of sums)
+  - name: fill_rate_units_pct
+    expr: MEASURE(loaded_units) / NULLIF(MEASURE(capacity_units), 0)
+    display_name: Truck fill rate (units)
+  - name: fill_rate_m3_pct
+    expr: MEASURE(loaded_m3) / NULLIF(MEASURE(capacity_m3), 0)
+    display_name: Truck fill rate (m3)
+  - name: avg_trip_fill_pct
+    expr: SUM(fill_rate_sum) / NULLIF(MEASURE(trips), 0)
+    display_name: Average trip fill
+    comment: Mean of the fill rates of the trips (each trip counts once).
+  - name: under_60_trips_pct
+    expr: MEASURE(under_60_trips) / NULLIF(MEASURE(trips), 0)
+    display_name: Trips under 60% full (share)
+  - name: stops_per_trip
+    expr: MEASURE(stops) / NULLIF(MEASURE(trips), 0)
+    display_name: Stops per trip
+  - name: km_per_trip
+    expr: MEASURE(distance_km) / NULLIF(MEASURE(trips), 0)
+    display_name: Km per trip
+  - name: units_per_km
+    expr: MEASURE(loaded_units) / NULLIF(MEASURE(distance_km), 0)
+    display_name: Units per km
+  - name: fill_rate_target
+    expr: MAX(0.80)
+    display_name: Fill rate target
+    comment: Placeholder target 80 percent.
+  - name: under_60_trips_target
+    expr: MAX(0.10)
+    display_name: Under-60 target
+    comment: Placeholder target 10 percent of trips.

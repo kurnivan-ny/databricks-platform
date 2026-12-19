@@ -17,9 +17,26 @@ VIEWS = {
     "scm_productivity_metrics": "fct_scm_productivity_day",
     "scm_journey_metrics": "fct_scm_journey_step_day",
     "scm_dc_stock_metrics": "fct_inventory_dc_stock_day",  # built by the inventory project
+    "scm_cycle_time_metrics": "fct_scm_order_cycle",
+    "scm_dc_capacity_metrics": "fct_scm_dc_capacity_day",
+    "scm_truck_metrics": "fct_scm_truck_trip_day",
+    "scm_replenishment_metrics": "fct_scm_replenishment_week",
+    "scm_online_cost_metrics": "fct_scm_online_cost_month",
 }
-# Gold tables of other projects the scm SQL may read (core dimensions only).
+# Gold tables of other projects the scm SQL may read: core dimensions, plus sales' store-day fact
+# (units and receipts of the virtual online store, for the estimated online cost per order).
 CORE_DIMENSIONS = {"dim_store", "dim_dc", "dim_product"}
+CROSS_PROJECT_FACTS = {"fct_sales_store_day"}
+
+
+# Phase 13.6 facts: order-level, DC-level or weekly, without a last-year row.
+PHASE_13_6_FACTS = {
+    "fct_scm_order_cycle",
+    "fct_scm_dc_capacity_day",
+    "fct_scm_truck_trip_day",
+    "fct_scm_replenishment_week",
+    "fct_scm_online_cost_month",
+}
 
 
 def metric_view(project_dir, name):
@@ -85,7 +102,9 @@ def test_month_filter_leaves_trends_and_latest_stock_alone(project_dir):
     board = dashboard(project_dir)
     widgets = {i["widget"]["name"]: i["widget"] for p in board["pages"] for i in p["layout"]}
     bound = {q["query"]["datasetName"] for q in widgets["filter_month"]["queries"]}
-    assert not {"out_all", "inb_all", "ful_all", "prod_all", "dcs_all", "dcs_current"} & bound
+    trends = {"out_all", "inb_all", "ful_all", "prod_all", "dcs_all", "dcs_current"}
+    trends |= {"trk_all", "cap_all", "onl_all", "cyc_all"}
+    assert not trends & bound
     status = {q["query"]["datasetName"] for q in widgets["filter_month_status"]["queries"]}
     assert "dcs_current" not in status
     assert widgets["kpi_dc_stock"]["queries"][0]["query"]["datasetName"] == "dcs_current"
@@ -97,15 +116,31 @@ def test_month_filter_leaves_trends_and_latest_stock_alone(project_dir):
 
 def test_four_content_pages_with_six_cards_each(project_dir):
     pages = [p["name"] for p in dashboard(project_dir)["pages"]]
-    assert pages == ["overview", "inbound", "outbound", "dc_stock", "about", "filters"]
+    assert pages == [
+        "overview",
+        "inbound",
+        "outbound",
+        "dc_stock",
+        "transport",
+        "cycle_time",
+        "about",
+        "filters",
+    ]
 
 
 def test_region_and_cost_columns_carry_abac_tags(project_dir):
     registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
     gold = {t.name: t for t in registry.tables if t.layer == "gold"}
     (r_key, r_value) = next(k for k in REQUIRED_TAGS if k[0] == "row_scope")
-    for table in ("fct_scm_outbound_day", "fct_scm_fulfillment_day"):
-        assert gold[table].column_tags["region"] == {r_key: r_value}, table
+    for table in (
+        "fct_scm_outbound_day",
+        "fct_scm_fulfillment_day",
+        "fct_scm_order_cycle",
+        "fct_scm_replenishment_week",
+    ):
+        assert gold[table].column_tags["region"] in ({r_key: r_value}, {r_key: "store_region"}), (
+            table
+        )
     for table, column in (
         ("fct_scm_outbound_day", "transport_cost"),
         ("fct_scm_productivity_day", "manpower_cost"),
@@ -113,8 +148,19 @@ def test_region_and_cost_columns_carry_abac_tags(project_dir):
         tags = gold[table].column_tags
         assert tags[column] == {"sensitivity": "confidential"}
         assert tags[f"{column}_py"] == {"sensitivity": "confidential"}
+    for column in ("outbound_labour_cost", "est_pick_pack_cost"):
+        assert gold["fct_scm_online_cost_month"].column_tags[column] == {
+            "sensitivity": "confidential"
+        }
     # DC-level facts have no region on purpose (a DC serves several regions)
-    for table in ("fct_scm_inbound_day", "fct_scm_journey_step_day", "fct_scm_productivity_day"):
+    for table in (
+        "fct_scm_inbound_day",
+        "fct_scm_journey_step_day",
+        "fct_scm_productivity_day",
+        "fct_scm_dc_capacity_day",
+        "fct_scm_truck_trip_day",
+        "fct_scm_online_cost_month",
+    ):
         sql = (registry.base_dir / gold[table].sql).read_text(encoding="utf-8")
         assert not re.search(r"\bAS region\b|\bregion,", sql), table
 
@@ -127,22 +173,26 @@ def test_reads_only_its_own_tables_and_core_dimensions(project_dir):
         )
         for schema, table in refs:
             assert table.startswith("scm_") or (
-                schema == "gold_schema" and table in CORE_DIMENSIONS
+                schema == "gold_schema" and table in CORE_DIMENSIONS | CROSS_PROJECT_FACTS
             ), (sql_file.name, schema, table)
 
 
 def test_gold_facts_are_zero_filled_per_day_with_last_year(project_dir):
     registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
     gold = {t.name: t for t in registry.tables if t.layer == "gold"}
-    assert set(gold) == {
-        "fct_scm_outbound_day",
-        "fct_scm_inbound_day",
-        "fct_scm_journey_step_day",
-        "fct_scm_fulfillment_day",
-        "fct_scm_productivity_day",
-    }
+    assert (
+        set(gold)
+        == {
+            "fct_scm_outbound_day",
+            "fct_scm_inbound_day",
+            "fct_scm_journey_step_day",
+            "fct_scm_fulfillment_day",
+            "fct_scm_productivity_day",
+        }
+        | PHASE_13_6_FACTS
+    )
     for name, spec in gold.items():
-        if name == "fct_scm_journey_step_day":
+        if name == "fct_scm_journey_step_day" or name in PHASE_13_6_FACTS:
             assert spec.prior_year is None
             continue
         assert spec.prior_year and spec.prior_year.columns, name
@@ -178,11 +228,12 @@ def test_quality_checks_cover_every_fact_and_use_the_given_schemas(project_dir):
         "fct_scm_journey_step_day",
         "fct_scm_fulfillment_day",
         "fct_scm_productivity_day",
+        *PHASE_13_6_FACTS,
     ):
         assert f"{fact}_not_empty" in names
     assert all("`prod`.`gold`." in c.sql for c in checks if "not_empty" in c.name)
     reconciliations = [c for c in checks if "match_silver" in c.name]
-    assert len(reconciliations) == 5
+    assert len(reconciliations) == 11
     assert all("`prod`.`silver`." in c.sql for c in reconciliations)
 
 
@@ -190,7 +241,58 @@ def test_source_is_read_only_scm_schema_with_the_neon_scope(project_dir):
     sources = yaml.safe_load((project_dir / "src/ingestion/sources.yml").read_text("utf-8"))
     assert sources["source"]["schema"] == "scm"
     loads = {t["target"]: t["load"] for t in sources["tables"]}
-    assert len(loads) == 12
+    assert len(loads) == 15
     for events in ("scm_inbound_events", "scm_outbound_events", "scm_store_feedback"):
         assert loads[events] == "append"
     assert loads["scm_delivery_orders"] == loads["scm_purchase_orders"] == "update"
+    for table in ("scm_dc_capacity", "scm_truck_trips", "scm_truck_trip_stops"):
+        assert loads[table] == "update", table  # mutable: merged on the key by updated_at
+    keys = {t["target"]: t["keys"] for t in sources["tables"]}
+    assert keys["scm_dc_capacity"] == ["dc_id", "capacity_month"]
+    assert keys["scm_truck_trip_stops"] == ["trip_id", "stop_no"]
+
+
+def test_vehicle_types_in_silver_match_the_bronze_quality_list(project_dir):
+    """A type missing from the silver drop rule is quarantined; one missing from the DQ list is
+    flagged: both lists must name the same vehicle types."""
+    tables = yaml.safe_load((project_dir / "src" / "tables" / "tables.yml").read_text("utf-8"))
+    rule = next(
+        t["expect_or_drop"]["known_vehicle_type"]
+        for t in tables["tables"]
+        if t["name"] == "scm_truck_trips"
+    )
+    kept = set(re.findall(r"'([A-Z0-9_]+)'", rule))
+    dq = yaml.safe_load((project_dir / "src" / "quality" / "dq_checks.yml").read_text("utf-8"))
+    accepted = {
+        v.strip("'")
+        for t in dq["tables"]
+        if t["table"] == "scm_truck_trips" and t["layer"] == "bronze"
+        for c in t["checks"]
+        if c["name"] == "vehicle_type_known"
+        for v in c["check"]["arguments"]["allowed"]
+    }
+    assert accepted and kept == accepted == {"VAN", "TRUCK_4T", "TRUCK_8T"}
+
+
+def test_new_silver_tables_drop_bad_trips_and_capacity(project_dir):
+    tables = yaml.safe_load((project_dir / "src" / "tables" / "tables.yml").read_text("utf-8"))
+    silver = {t["name"]: t for t in tables["tables"]}
+    rules = silver["scm_truck_trips"]["expect_or_drop"]
+    assert "fill_rate > 0 AND fill_rate <= 1" in rules["fill_rate_in_range"]
+    assert "loaded_units <= capacity_units" in rules["load_within_capacity"]
+    assert (
+        "capacity_units_day > 0" in silver["scm_dc_capacity"]["expect_or_drop"]["capacity_positive"]
+    )
+    assert silver["scm_truck_trip_stops"]["keys"] == ["trip_id", "stop_no"]
+
+
+def test_cycle_time_measures_use_percentiles_and_sum_the_two_processes(project_dir):
+    spec = metric_view(project_dir, "scm_cycle_time_metrics")
+    measures = {m["name"]: " ".join(str(m["expr"]).split()) for m in spec["measures"]}
+    assert "PERCENTILE_APPROX(cycle_hours, 0.9)" in measures["p90_cycle_days"]
+    assert measures["end_to_end_days"] == (
+        "MEASURE(inbound_cycle_days) + MEASURE(outbound_cycle_days)"
+    )
+    # averages cover completed orders only: cycle_hours is NULL while an order is open
+    sql = (project_dir / "src/tables/gold/fct_scm_order_cycle.sql").read_text("utf-8")
+    assert "CASE WHEN o.is_complete THEN o.cycle_hours END" in sql

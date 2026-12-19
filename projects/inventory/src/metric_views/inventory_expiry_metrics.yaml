@@ -1,0 +1,159 @@
+# Unity Catalog metric view: near-expiry stock at stores by week, store, category and product
+# (phase 13.3). Published by publish_metric_views as <catalog>.<semantic_schema>.
+# inventory_expiry_metrics. Fact: gold.fct_inventory_expiry_week (store x perishable product x
+# weekly check). DC checks are in inventory_dc_expiry_metrics.
+# A weekly check is a snapshot: units expiring within 7 / 30 days of the stock on the check day.
+# Summing checks counts the same unit once per week, so the plain measures (expiring_*_units, ...)
+# are per week when grouped by week (check_date) and sums of weekly checks otherwise; shares are
+# ratios of those sums, so they are the average share. The *_now measures read the latest check
+# only. Values at cost are confidential (masked by ABAC unless the user may see costs).
+# At risk vs scrapped: units expiring within 7 days at the check against the scrap booked in the
+# 7 days from the check day, for checks whose 7 days are complete. Indicative: the two are not
+# the same units (the ledger has no batches).
+# Last year: `compare:` generates *_py (same store, product and Monday 364 days earlier), *_yoy
+# and *_yoy_pts (platform_common.metric_views).
+version: 1.1
+comment: >-
+  Near-expiry stock per store, perishable product and weekly check: units expiring within 7 and
+  30 days, their value at cost, share of the perishable stock, and scrap of the following 7 days
+  against the units at risk. Values at cost are confidential.
+source: ${catalog}.${gold_schema}.fct_inventory_expiry_week
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+  - name: product
+    source: ${catalog}.${gold_schema}.dim_product
+    "on": source.product_id = product.product_id AND product.is_current
+
+dimensions:
+  - name: check_date
+    expr: check_date
+    display_name: Week
+  - name: month
+    expr: month
+    display_name: Month
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+  - name: category
+    expr: product.category
+    display_name: Category
+  - name: product_name
+    expr: product.product_name
+    display_name: Product
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: purchase_type
+    expr: purchase_type
+    display_name: Purchase type
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  # ---------------------------------------------------------------- weekly checks (per week when grouped by week)
+  - name: checks
+    expr: COUNT(DISTINCT check_date)
+    display_name: Weekly checks
+  - name: expiring_7d_units
+    expr: SUM(units_expiring_7d)
+    compare: yoy
+    display_name: Units expiring within 7 days
+    comment: Per weekly check; summed over the checks of the period.
+  - name: expiring_30d_units
+    expr: SUM(units_expiring_30d)
+    compare: yoy
+    display_name: Units expiring within 30 days
+    comment: Per weekly check (includes the 7-day units); summed over the checks of the period.
+  - name: expiring_7d_value
+    expr: SUM(stock_value_expiring_7d)
+    compare: yoy
+    display_name: Value expiring within 7 days (cost)
+    comment: At current unit cost. Confidential.
+  - name: expiring_30d_value
+    expr: SUM(stock_value_expiring_30d)
+    compare: yoy
+    display_name: Value expiring within 30 days (cost)
+    comment: At current unit cost. Confidential.
+  - name: perishable_stock_units
+    expr: SUM(stock_units)
+    compare: yoy
+    display_name: Perishable stock on check days (units)
+    comment: Stock of the checked products on the check days.
+  - name: perishable_stock_value
+    expr: SUM(stock_value_perishable)
+    compare: yoy
+    display_name: Perishable stock on check days (cost)
+    comment: Confidential.
+  - name: expiring_7d_share
+    expr: MEASURE(expiring_7d_units) / NULLIF(MEASURE(perishable_stock_units), 0)
+    compare: yoy_pts
+    display_name: Share expiring within 7 days
+    comment: Units expiring within 7 days divided by perishable stock units on the check days.
+  - name: expiring_30d_share
+    expr: MEASURE(expiring_30d_units) / NULLIF(MEASURE(perishable_stock_units), 0)
+    compare: yoy_pts
+    display_name: Share expiring within 30 days
+    comment: Units expiring within 30 days divided by perishable stock units on the check days.
+    synonyms: [near-expiry share]
+
+  # ---------------------------------------------------------------- latest check
+  - name: expiring_7d_units_now
+    expr: COALESCE(SUM(units_expiring_7d) FILTER (WHERE is_latest_check), 0)
+    compare: yoy
+    py_expr: SUM(units_expiring_7d_py) FILTER (WHERE is_latest_check)
+    display_name: Units expiring within 7 days (latest check)
+  - name: expiring_30d_units_now
+    expr: COALESCE(SUM(units_expiring_30d) FILTER (WHERE is_latest_check), 0)
+    compare: yoy
+    py_expr: SUM(units_expiring_30d_py) FILTER (WHERE is_latest_check)
+    display_name: Units expiring within 30 days (latest check)
+  - name: expiring_7d_value_now
+    expr: COALESCE(SUM(stock_value_expiring_7d) FILTER (WHERE is_latest_check), 0)
+    compare: yoy
+    py_expr: SUM(stock_value_expiring_7d_py) FILTER (WHERE is_latest_check)
+    display_name: Value expiring within 7 days (cost, latest check)
+    comment: Confidential.
+  - name: expiring_30d_value_now
+    expr: COALESCE(SUM(stock_value_expiring_30d) FILTER (WHERE is_latest_check), 0)
+    compare: yoy
+    py_expr: SUM(stock_value_expiring_30d_py) FILTER (WHERE is_latest_check)
+    display_name: Value expiring within 30 days (cost, latest check)
+    comment: Confidential.
+  - name: perishable_units_now
+    expr: COALESCE(SUM(stock_units) FILTER (WHERE is_latest_check), 0)
+    compare: yoy
+    py_expr: SUM(stock_units_py) FILTER (WHERE is_latest_check)
+    display_name: Perishable stock (units, latest check)
+  - name: expiring_7d_share_now
+    expr: MEASURE(expiring_7d_units_now) / NULLIF(MEASURE(perishable_units_now), 0)
+    compare: yoy_pts
+    display_name: Share expiring within 7 days (latest check)
+  - name: expiring_30d_share_now
+    expr: MEASURE(expiring_30d_units_now) / NULLIF(MEASURE(perishable_units_now), 0)
+    compare: yoy_pts
+    display_name: Share expiring within 30 days (latest check)
+
+  # ---------------------------------------------------------------- at risk vs scrapped
+  - name: at_risk_7d_units
+    expr: COALESCE(SUM(units_expiring_7d) FILTER (WHERE has_next_week), 0)
+    compare: py
+    py_expr: SUM(units_expiring_7d_py) FILTER (WHERE has_next_week)
+    display_name: Units at risk (expiring within 7 days, complete weeks)
+    comment: Units expiring within 7 days at checks whose following 7 days are complete.
+  - name: scrapped_next_7d_units
+    expr: COALESCE(SUM(scrap_units_next_7d) FILTER (WHERE has_next_week), 0)
+    compare: py
+    py_expr: SUM(scrap_units_next_7d_py) FILTER (WHERE has_next_week)
+    display_name: Units scrapped in the 7 days from the check
+    comment: Scrap booked from the check day to six days after it, complete weeks only.
+  - name: scrap_vs_at_risk
+    expr: MEASURE(scrapped_next_7d_units) / NULLIF(MEASURE(at_risk_7d_units), 0)
+    compare: yoy_pts
+    display_name: Scrapped vs at risk
+    comment: Scrap of the 7 days after a check divided by the units that were within 7 days of expiry at the check. Indicative.

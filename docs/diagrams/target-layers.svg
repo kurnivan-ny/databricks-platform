@@ -1,12 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1064 560" width="1064" height="560" role="img" aria-label="Target architecture layers. Neon source schemas per domain are ingested over JDBC into bronze, cleaned into silver behind a data quality gate, modelled in gold as shared dimensions owned by core and facts per domain, exposed through metric views in the semantic schema, and consumed by dashboards generated from YAML specs and by Genie. Each layer is written once: sources.yml, tables.yml with prior_year, the KPI catalog and dashboard specs. Business users are granted the semantic schema only." font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
-  <title>Target architecture layers</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1064 560" width="1064" height="560" role="img" aria-label="Platform layers. Neon source schemas per domain are ingested over JDBC into bronze, cleaned into silver behind a data quality gate, modelled in gold as shared dimensions owned by core and facts per domain, exposed through metric views in the semantic schema, and consumed by dashboards generated from YAML specs and by Genie. Each layer is written once: sources.yml, tables.yml with prior_year, the KPI catalog and dashboard specs. Business users are granted the semantic schema only." font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+  <title>Platform layers</title>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
     </marker>
   </defs>
   <rect width="1064" height="560" rx="16" fill="#ffffff"/>
-  <text x="24" y="36" font-size="18" font-weight="700" fill="#0f172a">Target architecture: every definition written once</text>
+  <text x="24" y="36" font-size="18" font-weight="700" fill="#0f172a">Layers: every definition written once</text>
   <text x="24" y="56" font-size="12" fill="#64748b">left: the layers · right: the one file that defines each layer</text>
 
   <!-- layer rows: y = 76 + i*76, h = 60 -->
@@ -31,7 +31,7 @@
     <text x="40" y="272">&lt;domain&gt;_&lt;table&gt; · merge / SCD2 · quarantine · DQ gate before gold</text>
     <text x="40" y="348">dim_* (owned by core) · fct_&lt;domain&gt;_&lt;grain&gt;: keys + additive measures + LY (*_py)</text>
     <text x="40" y="424">&lt;domain&gt;_metrics: star joins to dim_*, each KPI once, _py/_yoy generated · granted to users</text>
-    <text x="40" y="500">dashboards (same design, generated) · Genie Retail assistant · SQL alerts</text>
+    <text x="40" y="500">dashboards (same design, generated) · Genie (Sales) · SQL alerts</text>
   </g>
 
   <g stroke="#475569" stroke-width="2" marker-end="url(#arrow)">
@@ -65,7 +65,7 @@
     <text x="728" y="272">shared table builder + DQX</text>
     <text x="728" y="348">builder adds the LY join, no hand-written *_py</text>
     <text x="728" y="424">compare: yoy | yoy_pts → _py and _yoy measures</text>
-    <text x="728" y="500">platform_common.dashboards (Sales design)</text>
+    <text x="728" y="500">platform_common.dashboards (shared design)</text>
   </g>
   <g stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4 4">
     <line x1="664" y1="106" x2="712" y2="106"/>

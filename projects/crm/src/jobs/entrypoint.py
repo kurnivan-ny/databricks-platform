@@ -64,6 +64,7 @@ def build_checks(
     semantic = lambda t: qualified_name(catalog, semantic_schema, t)  # noqa: E731
     members, stores = gold("fct_crm_customer_month"), gold("fct_crm_store_month")
     campaigns, service = gold("fct_crm_campaign"), gold("fct_crm_service_month")
+    nps, rfm = gold("fct_crm_nps_month"), gold("fct_crm_member_rfm_month")
     gap = lambda a, b: f"SELECT ABS(({a}) - ({b}))"  # noqa: E731
 
     checks = [
@@ -75,6 +76,8 @@ def build_checks(
             "fct_crm_campaign",
             "fct_crm_campaign_month",
             "fct_crm_service_month",
+            "fct_crm_nps_month",
+            "fct_crm_member_rfm_month",
         )
     ]
     checks += [
@@ -170,6 +173,35 @@ def build_checks(
             expect_zero(),
         ),
         Check(
+            "nps_responses_equal_silver",
+            gap(
+                f"SELECT SUM(responses) FROM {nps}",
+                f"SELECT COUNT(*) FROM {silver('crm_nps_responses')}",
+            ),
+            expect_zero(),
+            "NPS answers per store-month add up to the silver survey answers",
+        ),
+        Check(
+            "rfm_buyers_equal_member_months",
+            gap(
+                f"SELECT SUM(is_buyer) FROM {rfm}",
+                f"SELECT COUNT(*) FROM {members} WHERE is_member = 1 AND visits > 0",
+            ),
+            expect_zero(),
+            "member-months with a purchase in the RFM fact = member-months with visits",
+        ),
+        Check(
+            "rfm_interval_count_within_visits",
+            f"SELECT GREATEST(SUM(interval_count) - SUM(visits), 0) FROM {rfm}",
+            expect_zero(),
+            "an interval needs a purchase day, so intervals never exceed visits",
+        ),
+        Check(
+            "campaign_acquired_within_responded",
+            f"SELECT COUNT(*) FROM {campaigns} WHERE acquired > responded",
+            expect_zero(),
+        ),
+        Check(
             "derived_tier_matches_source_tier",
             f"SELECT AVG(CASE WHEN m.tier <> c.tier THEN 1.0 ELSE 0.0 END) FROM {members} m "
             f"JOIN {gold('dim_customer')} c ON c.customer_id = m.customer_id AND c.is_current "
@@ -184,6 +216,22 @@ def build_checks(
                 f"SELECT SUM(net_sales) FROM {members}",
             ),
             expect_at_most(TOLERANCE),
+        ),
+        Check(
+            "metric_view_nps_responses_match_gold",
+            gap(
+                f"SELECT MEASURE(nps_responses) FROM {semantic('crm_nps_metrics')}",
+                f"SELECT SUM(responses) FROM {nps}",
+            ),
+            expect_zero(),
+        ),
+        Check(
+            "metric_view_rfm_buyers_match_gold",
+            gap(
+                f"SELECT MEASURE(active_buyers) FROM {semantic('crm_rfm_metrics')}",
+                f"SELECT SUM(is_buyer) FROM {rfm}",
+            ),
+            expect_zero(),
         ),
         Check(
             "metric_view_tickets_match_gold",

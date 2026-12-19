@@ -66,3 +66,32 @@ tables:
     keys: [product_id, valid_from]
     watermark: updated_at
     comment: Purchase type per product from Neon (OUTRIGHT or CONSIGNMENT, versioned by valid_from; changed rows merged by product and valid_from).
+
+  # Phase 13.4: planning and trading terms (simulator/sql V013, V018).
+  - source: competitor_prices
+    target: merchandising_competitor_prices
+    load: append
+    keys: [price_week, product_id, competitor]
+    watermark: created_at
+    comment: Weekly shelf price per product at three competitors from Neon (insert-only, one row per Monday, product and competitor, appended by created_at).
+
+  - source: otb_plan
+    target: merchandising_otb_plan
+    load: update
+    keys: [category, plan_month]
+    watermark: updated_at
+    comment: Monthly open-to-buy budget at cost per category from Neon (changed rows merged by category and month).
+
+  - source: supplier_terms
+    target: merchandising_supplier_terms
+    load: update
+    keys: [supplier_id, year]
+    watermark: updated_at
+    comment: Agreed back-margin rates per supplier and year from Neon (listing fee per SKU, display fee per promotion, rebate threshold and rebate percent; changed rows merged by supplier and year).
+
+  - source: supplier_income
+    target: merchandising_supplier_income
+    load: update
+    keys: [income_id]
+    watermark: updated_at
+    comment: Supplier back-margin invoices from Neon (LISTING_FEE, DISPLAY_FEE, VOLUME_REBATE; INVOICED until SETTLED; never rafaksi; changed rows merged by income_id).

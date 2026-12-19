@@ -1,0 +1,110 @@
+# Unity Catalog metric view: the company P&L per month with the online line (phase 10, part A).
+# Published as <catalog>.<semantic_schema>.retail_overview_pnl_metrics. Fact:
+# gold.fct_retail_overview_pnl_month = the finance company P&L (stores, DC scrap, rafaksi received) plus the
+# online channel (sales gold) and its estimated pick and pack cost (scm gold). Company level: no region or
+# store. Every value is confidential (ABAC mask). Online contribution is before delivery and marketing
+# (no data); it and the profit including online have no last year.
+version: 1.1
+comment: >-
+  Company profit and loss per month with the online channel: net sales and gross margin of stores and
+  online, store operating profit, DC scrap, rafaksi received, online contribution and the company
+  operating profit including online. Company level; all values are confidential.
+source: ${catalog}.${gold_schema}.fct_retail_overview_pnl_month
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: "Month"
+  - name: year
+    expr: YEAR(month)
+    display_name: "Year"
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: "Month status"
+
+measures:
+  - name: net_sales_store
+    expr: SUM(net_sales_store)
+    compare: yoy
+    display_name: "Net sales - stores"
+  - name: net_sales_online
+    expr: SUM(net_sales_online)
+    compare: yoy
+    display_name: "Net sales - online"
+  - name: net_sales_total
+    expr: SUM(net_sales_total)
+    compare: yoy
+    display_name: "Net sales - total"
+  - name: online_share_pct
+    expr: MEASURE(net_sales_online) / NULLIF(MEASURE(net_sales_total), 0)
+    compare: yoy_pts
+    display_name: "Online share of net sales"
+  - name: cogs_store
+    expr: SUM(cogs_store)
+    display_name: "COGS - stores"
+  - name: cogs_online
+    expr: SUM(cogs_online)
+    display_name: "COGS - online"
+  - name: gross_margin_store
+    expr: SUM(gross_margin_store)
+    compare: yoy
+    display_name: "Gross margin - stores"
+  - name: gross_margin_online
+    expr: SUM(gross_margin_online)
+    compare: yoy
+    display_name: "Gross margin - online"
+  - name: gross_margin_total
+    expr: SUM(gross_margin_total)
+    compare: yoy
+    display_name: "Gross margin - total"
+  - name: gross_margin_total_pct
+    expr: MEASURE(gross_margin_total) / NULLIF(MEASURE(net_sales_total), 0)
+    compare: yoy_pts
+    display_name: "Gross margin % (before losses)"
+  - name: store_loss_cost
+    expr: SUM(store_loss_cost)
+    display_name: "Store inventory losses"
+  - name: opex
+    expr: SUM(opex)
+    display_name: "Store operating expenses"
+  - name: store_operating_profit
+    expr: SUM(store_operating_profit)
+    compare: yoy
+    display_name: "Store operating profit"
+  - name: preopening_loss_cost
+    expr: SUM(preopening_loss_cost)
+    display_name: "Pre-opening losses"
+  - name: dc_scrap_cost
+    expr: SUM(dc_scrap_cost)
+    display_name: "DC scrap"
+  - name: rafaksi_received
+    expr: SUM(rafaksi_received)
+    display_name: "Rafaksi received"
+  - name: company_operating_profit
+    expr: SUM(company_operating_profit)
+    compare: yoy
+    display_name: "Company operating profit (stores)"
+    comment: "Finance definition, without the online channel."
+  - name: pick_pack_cost
+    expr: SUM(pick_pack_cost)
+    display_name: "Online pick and pack cost (estimate)"
+    comment: "The only online cost in the data: no courier, packaging or marketing."
+  - name: online_contribution
+    expr: SUM(online_contribution)
+    display_name: "Online contribution"
+    comment: "Online net sales - COGS - pick and pack cost, before delivery and marketing."
+  - name: online_contribution_pct
+    expr: MEASURE(online_contribution) / NULLIF(MEASURE(net_sales_online), 0)
+    display_name: "Online contribution %"
+  - name: company_operating_profit_incl_online
+    expr: SUM(company_operating_profit_incl_online)
+    display_name: "Company operating profit incl. online"
+  - name: company_operating_margin_incl_online_pct
+    expr: MEASURE(company_operating_profit_incl_online) / NULLIF(MEASURE(net_sales_total), 0)
+    display_name: "Company operating margin % incl. online"
+  - name: dc_manpower_cost
+    expr: SUM(dc_manpower_cost)
+    display_name: "DC labour"
+  - name: profit_after_supply_chain_incl_online
+    expr: SUM(profit_after_supply_chain_incl_online)
+    display_name: "Profit after supply chain incl. online"

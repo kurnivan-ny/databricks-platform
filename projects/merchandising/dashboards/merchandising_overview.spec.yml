@@ -2,7 +2,7 @@
 #   python scripts/build_dashboards.py generate   (check: verify the JSON is up to date)
 # Widget types and keys: shared/python/platform_common/dashboards (docs/dashboards.md).
 project: merchandising
-schedule: Daily 06:50 UTC
+schedule: Daily, part of retail_daily from 05:45 UTC
 datasets:
 - {name: mer_metrics, display: Merchandising metrics (metric view), metric_view: merchandising_metrics}
 - {name: mer_trend, display: 'Merchandising metrics, all months (trends)', metric_view: merchandising_metrics}
@@ -228,6 +228,224 @@ datasets:
     SELECT category, promo_net_sales_yoy, CASE WHEN promo_net_sales_yoy >= 0 THEN 'Growing' ELSE 'Declining' END AS direction
     FROM per_category
     WHERE promo_net_sales_yoy IS NOT NULL
+- {name: mpd_metrics, display: Product metrics (metric view), metric_view: merchandising_product_metrics}
+- {name: mpd_trend, display: 'Product metrics, all months (trends)', metric_view: merchandising_product_metrics}
+- {name: mcat_metrics, display: Open-to-buy and halo metrics (metric view), metric_view: merchandising_category_metrics}
+- {name: mcat_trend, display: 'Open-to-buy and halo metrics, all months (trends)', metric_view: merchandising_category_metrics}
+- {name: mcmp_metrics, display: Competitor price metrics (metric view), metric_view: merchandising_competitor_metrics}
+- {name: mcmp_trend, display: 'Competitor price metrics, all months (trends)', metric_view: merchandising_competitor_metrics}
+- {name: mven_metrics, display: Vendor metrics (metric view), metric_view: merchandising_vendor_metrics}
+- {name: mven_trend, display: 'Vendor metrics, all months (trends)', metric_view: merchandising_vendor_metrics}
+- name: scorecard_assortment
+  display: Category assortment scorecard
+  parameters: [period, category, month_status, supplier]
+  sql: |-
+    WITH per_category AS (
+      SELECT
+        category,
+        MEASURE(product_net_sales) AS net_sales,
+        MEASURE(product_net_sales_yoy) AS net_sales_yoy,
+        MEASURE(sell_through_pct) AS sell_through_pct,
+        MEASURE(sell_through_pct_yoy_pts) AS sell_through_pct_yoy_pts,
+        MEASURE(active_skus) AS active_skus,
+        MEASURE(class_a_sales_share) AS class_a_sales_share,
+        MEASURE(own_brand_share) AS own_brand_share,
+        MEASURE(consignment_share) AS consignment_share,
+        MEASURE(new_product_index) AS new_product_index,
+        MEASURE(product_gmroi) AS gmroi
+      FROM merchandising_product_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+        AND (size(:category) = 0 OR array_contains(:category, category))
+        AND (size(:supplier) = 0 OR array_contains(:supplier, supplier_name))
+      GROUP BY category
+    )
+    SELECT
+      category,
+      net_sales,
+      @yoy(net_sales_yoy),
+      sell_through_pct,
+      @yoy_pts(sell_through_pct_yoy_pts),
+      active_skus,
+      class_a_sales_share,
+      own_brand_share,
+      consignment_share,
+      new_product_index,
+      gmroi
+    FROM per_category
+    ORDER BY net_sales DESC
+- name: scorecard_top_products
+  display: Top products by net sales
+  parameters: [period, category, month_status, supplier]
+  sql: |-
+    SELECT
+      product_name,
+      category,
+      brand_type,
+      MEASURE(product_net_sales) AS net_sales,
+      MEASURE(product_gross_margin_pct) AS gross_margin_pct,
+      MEASURE(sell_through_pct) AS sell_through_pct,
+      MEASURE(product_units_sold) AS units_sold
+    FROM merchandising_product_metrics
+    WHERE month BETWEEN :period.min AND :period.max
+      AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      AND (size(:category) = 0 OR array_contains(:category, category))
+      AND (size(:supplier) = 0 OR array_contains(:supplier, supplier_name))
+    GROUP BY product_name, category, brand_type
+    ORDER BY net_sales DESC
+    LIMIT 15
+- name: scorecard_markdown
+  display: Markdown effectiveness and elasticity by category
+  parameters: [period, category, month_status]
+  sql: |-
+    -- verify: may be empty
+    SELECT
+      category,
+      MEASURE(markdown_measured) AS markdowns,
+      MEASURE(markdown_sell_through) AS sell_through,
+      MEASURE(markdown_margin_pct) AS margin_pct,
+      MEASURE(price_elasticity) AS elasticity,
+      MEASURE(elasticity_events) AS elasticity_events
+    FROM merchandising_price_metrics
+    WHERE month BETWEEN :period.min AND :period.max
+      AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      AND (size(:category) = 0 OR array_contains(:category, category))
+    GROUP BY category
+    ORDER BY markdowns DESC
+- name: scorecard_competitor
+  display: Price position by category
+  parameters: [period, category, month_status]
+  sql: |-
+    WITH per_category AS (
+      SELECT
+        category,
+        MEASURE(price_checks) AS price_checks,
+        MEASURE(price_index) AS price_index,
+        MEASURE(price_index_yoy_pts) AS price_index_yoy_pts,
+        MEASURE(weighted_price_index) AS weighted_price_index,
+        MEASURE(kvi_price_index) AS kvi_price_index,
+        MEASURE(kvi_price_index_yoy_pts) AS kvi_price_index_yoy_pts,
+        MEASURE(dearer_share) AS dearer_share
+      FROM merchandising_competitor_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+        AND (size(:category) = 0 OR array_contains(:category, category))
+      GROUP BY category
+    )
+    SELECT
+      category,
+      price_checks,
+      price_index,
+      @yoy_pts(price_index_yoy_pts),
+      weighted_price_index,
+      kvi_price_index,
+      @yoy_pts(kvi_price_index_yoy_pts),
+      dearer_share
+    FROM per_category
+    ORDER BY kvi_price_index DESC
+- name: scorecard_promo_roi
+  display: Weakest promotions by ROI
+  parameters: [period, region, store, category, month_status]
+  sql: |-
+    -- verify: may be empty
+    WITH per_promo AS (
+      SELECT
+        promo_name,
+        mechanism,
+        MEASURE(promo_item_days) AS promo_item_days,
+        MEASURE(promo_uplift_pct) AS promo_uplift_pct,
+        MEASURE(promo_inc_margin) AS inc_margin,
+        MEASURE(promo_cost) AS cost,
+        MEASURE(promo_roi) AS roi
+      FROM merchandising_promo_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+        AND (size(:region) = 0 OR array_contains(:region, region))
+        AND (size(:store) = 0 OR array_contains(:store, store_name))
+        AND (size(:category) = 0 OR array_contains(:category, category))
+      GROUP BY promo_name, mechanism
+    )
+    SELECT promo_name, mechanism, promo_item_days, promo_uplift_pct, inc_margin, cost, roi
+    FROM per_promo
+    WHERE roi IS NOT NULL AND promo_item_days >= 20
+    ORDER BY roi ASC
+    LIMIT 15
+- name: scorecard_vendor
+  display: Vendor scorecard
+  parameters: [period, supplier, month_status]
+  sql: |-
+    WITH per_supplier AS (
+      SELECT
+        supplier_name,
+        MEASURE(vendor_net_sales) AS net_sales,
+        MEASURE(vendor_margin_pct) AS margin_pct,
+        MEASURE(vendor_fill_rate) AS fill_rate,
+        MEASURE(vendor_fill_rate_yoy_pts) AS fill_rate_yoy_pts,
+        MEASURE(vendor_on_time_pct) AS on_time_pct,
+        MEASURE(vendor_on_time_pct_yoy_pts) AS on_time_pct_yoy_pts,
+        MEASURE(vendor_otif_pct) AS otif_pct,
+        MEASURE(vendor_rafaksi_recovery) AS rafaksi_recovery,
+        MEASURE(vendor_income) AS income,
+        MEASURE(vendor_back_margin) AS back_margin,
+        MEASURE(vendor_back_margin_pct) AS back_margin_pct,
+        MEASURE(vendor_total_margin_pct) AS total_margin_pct,
+        MEASURE(vendor_agreed_rebate_pct) AS agreed_rebate_pct
+      FROM merchandising_vendor_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+        AND (size(:supplier) = 0 OR array_contains(:supplier, supplier_name))
+      GROUP BY supplier_name
+    )
+    SELECT
+      supplier_name,
+      net_sales,
+      margin_pct,
+      fill_rate,
+      @yoy_pts(fill_rate_yoy_pts),
+      on_time_pct,
+      @yoy_pts(on_time_pct_yoy_pts),
+      otif_pct,
+      rafaksi_recovery,
+      income,
+      back_margin,
+      back_margin_pct,
+      total_margin_pct,
+      agreed_rebate_pct
+    FROM per_supplier
+    ORDER BY net_sales DESC
+- name: scorecard_otb
+  display: Open-to-buy by category
+  parameters: [period, category, month_status]
+  sql: |-
+    WITH per_category AS (
+      SELECT
+        category,
+        MEASURE(otb_budget) AS budget,
+        MEASURE(otb_committed) AS committed,
+        MEASURE(otb_remaining) AS remaining,
+        MEASURE(otb_used_pct) AS used_pct,
+        MEASURE(otb_used_pct_yoy_pts) AS used_pct_yoy_pts,
+        MEASURE(otb_received) AS received,
+        MEASURE(otb_received_pct) AS received_pct,
+        MEASURE(promo_halo_index) AS halo_index
+      FROM merchandising_category_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+        AND (size(:category) = 0 OR array_contains(:category, category))
+      GROUP BY category
+    )
+    SELECT
+      category,
+      budget,
+      committed,
+      remaining,
+      used_pct,
+      @yoy_pts(used_pct_yoy_pts),
+      received,
+      received_pct,
+      halo_index
+    FROM per_category
+    ORDER BY budget DESC
 - data_status: merchandising
   extra: |
     SELECT sort_order, item, detail FROM __CATALOG__.__SEMANTIC_SCHEMA__.merchandising_data_coverage
@@ -733,6 +951,733 @@ pages:
     - [leakage_pct, Leakage %, pct]
     title: Largest unclaimed promotions and markdowns
     description: Filtered months · top 15 by unclaimed amount · needs cost access
+- name: assortment
+  title: Assortment & ABC
+  widgets:
+  - type: text
+    name: assortment_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Assortment & ABC
+
+      How much of the stock we receive actually sells, which products carry the sales (ABC class), how own brands and consignment products contribute, and whether new products sell as well as established ones, against the same months last year. These numbers are chain-wide: the region and store filters do not apply to them.
+  - type: freshness
+    name: assortment_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_product_net_sales
+    at: [0, 2, 2, 4]
+    dataset: mpd_metrics
+    measure: product_net_sales
+    target: product_net_sales_py
+    title: Net sales
+    description: After returns · store channel
+    format: usd
+    better: neutral
+  - type: kpi
+    name: kpi_sell_through
+    at: [2, 2, 2, 4]
+    dataset: mpd_metrics
+    measure: sell_through_pct
+    target: sell_through_pct_py
+    title: Sell-through %
+    description: Units sold ÷ (opening stock + received)
+    format: pct
+  - type: kpi
+    name: kpi_product_margin_pct
+    at: [4, 2, 2, 4]
+    dataset: mpd_metrics
+    measure: product_gross_margin_pct
+    target: product_gross_margin_pct_py
+    title: Gross margin %
+    description: After returns · needs cost access
+    format: pct
+  - type: kpi
+    name: kpi_own_brand_share
+    at: [6, 2, 2, 4]
+    dataset: mpd_metrics
+    measure: own_brand_share
+    target: own_brand_share_py
+    title: Own-brand share
+    description: Own-brand net sales ÷ net sales
+    format: pct
+    better: neutral
+  - type: kpi
+    name: kpi_own_brand_margin_pct
+    at: [8, 2, 2, 4]
+    dataset: mpd_metrics
+    measure: own_brand_margin_pct
+    target: own_brand_margin_pct_py
+    title: Own-brand margin %
+    description: Gross margin of own brands · needs cost access
+    format: pct
+  - type: kpi
+    name: kpi_consignment_share
+    at: [10, 2, 2, 4]
+    dataset: mpd_metrics
+    measure: consignment_share
+    target: consignment_share_py
+    title: Consignment share
+    description: Consignment net sales ÷ net sales
+    format: pct
+    better: neutral
+  - type: trend
+    name: sell_through_trend
+    at: [0, 6, 6, 6]
+    dataset: mpd_trend
+    series:
+    - [sell_through_pct, Sell-through %]
+    - [sell_through_pct_py, Sell-through % LY]
+    title: Sell-through vs last year
+    description: 'All months · blue: this year, grey: last year · opening stock of a store counts as received'
+    format: pct
+  - type: trend
+    name: own_brand_trend
+    at: [6, 6, 6, 6]
+    dataset: mpd_trend
+    series:
+    - [own_brand_share, Own-brand share]
+    - [own_brand_share_py, Own-brand share LY]
+    title: Own-brand share vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: pct
+  - type: bars
+    name: net_sales_by_abc
+    at: [0, 12, 4, 6]
+    dataset: mpd_metrics
+    category: [abc_class, ABC class]
+    measure: [product_net_sales, Net sales]
+    title: Net sales by ABC class
+    description: Filtered months · A = first 80 % of sales, B = to 95 %, C = the rest
+    format: usd
+  - type: bars
+    name: products_by_abc
+    at: [4, 12, 4, 6]
+    dataset: mpd_metrics
+    category: [abc_class, ABC class]
+    measure: [active_skus, Products sold]
+    title: Products sold by ABC class
+    description: Filtered months · a product can change class between months
+    format: int
+    colour: amber
+  - type: bars
+    name: new_product_index_by_category
+    at: [8, 12, 4, 6]
+    dataset: mpd_metrics
+    category: [category, Category]
+    measure: [new_product_index, New-product index]
+    title: New-product success by category
+    description: Sales per new product ÷ per established product · 1.0 = on par
+    format: num2
+    colour: green
+  - type: bars
+    name: gmroi_by_purchase_model
+    at: [0, 18, 6, 6]
+    dataset: mpd_metrics
+    category: [purchase_model, Purchase type]
+    measure: [product_gmroi, GMROI]
+    title: GMROI by purchase type
+    description: Filtered months · consignment stock belongs to the supplier, so its GMROI is indicative · needs cost access
+    format: one
+  - type: bars
+    name: sell_through_by_category
+    at: [6, 18, 6, 6]
+    dataset: mpd_metrics
+    category: [category, Category]
+    measure: [sell_through_pct, Sell-through %]
+    title: Sell-through by category
+    description: Filtered months · highest first
+    format: pct
+  - type: scorecard
+    name: assortment_category_scorecard
+    at: [0, 24, 12, 6]
+    dataset: scorecard_assortment
+    columns:
+    - [category, Category]
+    - [net_sales, Net sales, usd]
+    - [net_sales_yoy, Net sales YoY, null, yoy]
+    - [sell_through_pct, Sell-through %, pct]
+    - [sell_through_pct_yoy_pts, Sell-through YoY, null, yoy]
+    - [active_skus, Products sold, int]
+    - [class_a_sales_share, Class A share of sales, pct]
+    - [own_brand_share, Own-brand share, pct]
+    - [consignment_share, Consignment share, pct]
+    - [new_product_index, New-product index, num2]
+    - [gmroi, GMROI, one]
+    title: Category assortment scorecard
+    description: Filtered months · — = no data for the same period last year · GMROI needs cost access
+  - type: scorecard
+    name: top_products_scorecard
+    at: [0, 30, 12, 6]
+    dataset: scorecard_top_products
+    columns:
+    - [product_name, Product]
+    - [category, Category]
+    - [brand_type, Brand type]
+    - [net_sales, Net sales, usd]
+    - [units_sold, Units, int]
+    - [gross_margin_pct, Gross margin %, pct]
+    - [sell_through_pct, Sell-through %, pct]
+    title: Top 15 products by net sales
+    description: Filtered months · margin needs cost access
+- name: price_competition
+  title: Price & competition
+  widgets:
+  - type: text
+    name: price_competition_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Price & competition
+
+      How our list prices compare with three competitors (100 % = same price, above = we are dearer), how customers react to price changes, and whether markdowns clear the stock at a good margin. Prices are chain-wide: the region and store filters do not apply here.
+  - type: freshness
+    name: price_competition_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_kvi_price_index
+    at: [0, 2, 2, 4]
+    dataset: mcmp_metrics
+    measure: kvi_price_index
+    target: kvi_price_index_py
+    title: KVI price index
+    description: Key-value items, sales-weighted
+    format: pct
+    better: neutral
+  - type: kpi
+    name: kpi_weighted_price_index
+    at: [2, 2, 2, 4]
+    dataset: mcmp_metrics
+    measure: weighted_price_index
+    target: weighted_price_index_py
+    title: Price index (weighted)
+    description: All products, weighted by net sales
+    format: pct
+    better: neutral
+  - type: kpi
+    name: kpi_price_index
+    at: [4, 2, 2, 4]
+    dataset: mcmp_metrics
+    measure: price_index
+    target: price_index_py
+    title: Price index
+    description: Simple average of all checks
+    format: pct
+    better: neutral
+  - type: kpi
+    name: kpi_dearer_share
+    at: [6, 2, 2, 4]
+    dataset: mcmp_metrics
+    measure: dearer_share
+    target: dearer_share_py
+    title: Checks where we are dearer
+    description: Our price above the competitor's
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_price_checks
+    at: [8, 2, 2, 4]
+    dataset: mcmp_metrics
+    measure: price_checks
+    target: price_checks_py
+    title: Price checks
+    description: Product × competitor × week
+    format: int
+    better: neutral
+  - type: kpi
+    name: kpi_markdown_pct_price
+    at: [10, 2, 2, 4]
+    dataset: mer_metrics
+    measure: markdown_pct
+    target: markdown_pct_py
+    title: Markdown %
+    description: Markdowns ÷ gross sales at list · needs cost access
+    format: pct
+    better: down
+  - type: trend
+    name: kvi_index_trend
+    at: [0, 6, 6, 6]
+    dataset: mcmp_trend
+    series:
+    - [kvi_price_index, KVI price index]
+    - [kvi_price_index_py, KVI price index LY]
+    title: KVI price index vs last year
+    description: 'All months · blue: this year, grey: last year · 100 % = same price as the competitors'
+    format: pct
+  - type: bars
+    name: price_index_by_competitor
+    at: [6, 6, 6, 6]
+    dataset: mcmp_metrics
+    category: [competitor, Competitor]
+    measure: [weighted_price_index, Price index (weighted)]
+    title: Price index by competitor
+    description: Filtered months · above 100 % we are dearer
+    format: pct
+  - type: bars
+    name: kvi_index_by_category
+    at: [0, 12, 6, 6]
+    dataset: mcmp_metrics
+    category: [category, Category]
+    measure: [kvi_price_index, KVI price index]
+    title: KVI price index by category
+    description: Filtered months · highest (dearest) first
+    format: pct
+    colour: amber
+  - type: bars
+    name: elasticity_by_category
+    at: [6, 12, 6, 6]
+    dataset: mer_price
+    category: [category, Category]
+    measure: [price_elasticity, Median elasticity]
+    title: Price elasticity by category
+    description: Filtered months · units change per 1 % price change; negative = units fall when the price rises · indicative
+    format: num2
+  - type: month_bars
+    name: markdown_sell_through_trend
+    at: [0, 18, 6, 6]
+    dataset: mer_price_trend
+    measure: [markdown_sell_through, Markdown sell-through]
+    title: Markdown sell-through by month
+    description: All months · units sold in the markdown ÷ stock when it started
+    format: pct
+    colour: green
+  - type: month_bars
+    name: markdown_margin_trend
+    at: [6, 18, 6, 6]
+    dataset: mer_price_trend
+    measure: [markdown_margin_pct, Margin after markdown]
+    title: Margin after markdown by month
+    description: All months · gross margin of sales made during markdowns · needs cost access
+    format: pct
+    colour: amber
+  - type: scorecard
+    name: competitor_scorecard
+    at: [0, 24, 12, 5]
+    dataset: scorecard_competitor
+    columns:
+    - [category, Category]
+    - [price_checks, Price checks, int]
+    - [price_index, Price index, pct]
+    - [price_index_yoy_pts, Price index YoY, null, yoy_inverted]
+    - [weighted_price_index, Weighted index, pct]
+    - [kvi_price_index, KVI index, pct]
+    - [kvi_price_index_yoy_pts, KVI index YoY, null, yoy_inverted]
+    - [dearer_share, Checks where we are dearer, pct]
+    title: Price position by category
+    description: Filtered months · 100 % = same price as the competitors · — = no data for last year
+  - type: scorecard
+    name: markdown_scorecard
+    at: [0, 29, 12, 5]
+    dataset: scorecard_markdown
+    columns:
+    - [category, Category]
+    - [markdowns, Markdowns measured, int]
+    - [sell_through, Markdown sell-through, pct]
+    - [margin_pct, Margin after markdown, pct]
+    - [elasticity, Median elasticity, num2]
+    - [elasticity_events, Price changes measured, int]
+    title: Markdown effectiveness and elasticity by category
+    description: Filtered months · markdown sell-through = units sold ÷ stock at start · margin needs cost access
+- name: promo_roi
+  title: Promo ROI
+  widgets:
+  - type: text
+    name: promo_roi_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Promo ROI
+
+      Whether promotions earn back what they cost: the margin on the extra units sold above the baseline, against the discount given net of supplier funding, and whether promoted products take sales from, or add sales to, the rest of their category.
+  - type: freshness
+    name: promo_roi_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_promo_roi
+    at: [0, 2, 2, 4]
+    dataset: mer_promo
+    measure: promo_roi
+    target: promo_roi_before_funding
+    target_label: Before funding
+    title: Promo ROI
+    description: Incremental margin ÷ promo cost · needs cost access
+    format: num2
+  - type: kpi
+    name: kpi_promo_inc_margin
+    at: [2, 2, 2, 4]
+    dataset: mer_promo
+    measure: promo_inc_margin
+    target: promo_cost
+    target_label: Promo cost
+    title: Incremental margin
+    description: Change = margin earned above cost · needs cost access
+    format: usd
+  - type: kpi
+    name: kpi_promo_cost
+    at: [4, 2, 2, 4]
+    dataset: mer_promo
+    measure: promo_cost
+    target: promo_discounts_baselined
+    target_label: Discounts
+    title: Promo cost
+    description: Discount net of supplier funding · needs cost access
+    format: usd
+    better: down
+  - type: kpi
+    name: kpi_promo_halo
+    at: [6, 2, 2, 4]
+    dataset: mcat_metrics
+    measure: promo_halo_index
+    target: promo_halo_index_py
+    title: Halo / cannibalisation
+    description: Other products on promotion days vs usual
+    format: pct
+    better: neutral
+  - type: kpi
+    name: kpi_promo_net_sales_roi
+    at: [8, 2, 2, 4]
+    dataset: mer_metrics
+    measure: promo_net_sales
+    target: promo_net_sales_py
+    title: Promo net sales
+    description: Lines sold on promotion
+    format: usd
+    better: neutral
+  - type: kpi
+    name: kpi_promo_funding_roi
+    at: [10, 2, 2, 4]
+    dataset: mer_metrics
+    measure: promo_funding
+    target: promo_funding_py
+    title: Supplier funding
+    description: Supplier share of the discount · needs cost access
+    format: usd
+    better: neutral
+  - type: bars
+    name: roi_by_category
+    at: [0, 6, 4, 6]
+    dataset: mer_promo
+    category: [category, Category]
+    measure: [promo_roi, Promo ROI]
+    title: Promo ROI by category
+    description: Filtered months · above 1 = earned back more than it cost · needs cost access
+    format: num2
+  - type: bars
+    name: roi_by_mechanism
+    at: [4, 6, 4, 6]
+    dataset: mer_promo
+    category: [mechanism, Mechanism]
+    measure: [promo_roi, Promo ROI]
+    title: Promo ROI by mechanism
+    description: Filtered months · needs cost access
+    format: num2
+    colour: amber
+  - type: month_bars
+    name: inc_margin_trend
+    at: [8, 6, 4, 6]
+    dataset: mer_promo_trend
+    measure: [promo_inc_margin, Incremental margin]
+    title: Incremental margin by month
+    description: All months · negative = below baseline · needs cost access
+    format: usd
+    colour: green
+  - type: bars
+    name: halo_by_category
+    at: [0, 12, 6, 6]
+    dataset: mcat_metrics
+    category: [category, Category]
+    measure: [halo_units, Halo units]
+    title: Halo (+) and cannibalisation (−) by category
+    description: Filtered months · units of non-promoted products on promotion days above or below usual
+    format: int
+  - type: trend
+    name: halo_trend
+    at: [6, 12, 6, 6]
+    dataset: mcat_trend
+    series:
+    - [promo_halo_index, Halo / cannibalisation]
+    - [promo_halo_index_py, Halo / cannibalisation LY]
+    title: Halo / cannibalisation vs last year
+    description: 'All months · blue: this year, grey: last year · below 0 = promoted products take sales from the rest'
+    format: pct
+  - type: scorecard
+    name: promo_roi_scorecard
+    at: [0, 18, 12, 6]
+    dataset: scorecard_promo_roi
+    columns:
+    - [promo_name, Promotion]
+    - [mechanism, Mechanism]
+    - [promo_item_days, Store-product-days, int]
+    - [promo_uplift_pct, Uplift, pct]
+    - [inc_margin, Incremental margin, usd]
+    - [cost, Promo cost, usd]
+    - [roi, Promo ROI, num2]
+    title: Weakest promotions by ROI
+    description: Filtered months · promotions with at least 20 store-product-days · margin and cost need cost access
+- name: vendors
+  title: Vendors & back margin
+  widgets:
+  - type: text
+    name: vendors_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Vendors & back margin
+
+      How suppliers deliver (fill rate, on time), what they sell and earn us, and what they pay back on top of the selling margin: listing fees, display fees and volume rebates plus the rafaksi they settled. Supplier data is chain-wide: the region, store and category filters do not apply here.
+  - type: freshness
+    name: vendors_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_back_margin
+    at: [0, 2, 2, 4]
+    dataset: mven_metrics
+    measure: vendor_back_margin
+    target: vendor_back_margin_py
+    title: Back margin
+    description: Supplier income + settled rafaksi · needs cost access
+    format: usd
+  - type: kpi
+    name: kpi_back_margin_pct
+    at: [2, 2, 2, 4]
+    dataset: mven_metrics
+    measure: vendor_back_margin_pct
+    target: vendor_back_margin_pct_py
+    title: Back margin %
+    description: Back margin ÷ net sales · needs cost access
+    format: pct
+  - type: kpi
+    name: kpi_supplier_income
+    at: [4, 2, 2, 4]
+    dataset: mven_metrics
+    measure: vendor_income
+    target: vendor_income_py
+    title: Supplier income
+    description: Listing and display fees, volume rebates · needs cost access
+    format: usd
+  - type: kpi
+    name: kpi_fill_rate
+    at: [6, 2, 2, 4]
+    dataset: mven_metrics
+    measure: vendor_fill_rate
+    target: vendor_fill_rate_py
+    title: Fill rate
+    description: Received ÷ ordered quantity
+    format: pct
+  - type: kpi
+    name: kpi_vendor_on_time
+    at: [8, 2, 2, 4]
+    dataset: mven_metrics
+    measure: vendor_on_time_pct
+    target: vendor_on_time_pct_py
+    title: On-time delivery
+    description: PO lines received by the promised date
+    format: pct
+  - type: kpi
+    name: kpi_total_margin_pct
+    at: [10, 2, 2, 4]
+    dataset: mven_metrics
+    measure: vendor_total_margin_pct
+    target: vendor_total_margin_pct_py
+    title: Margin % incl. back margin
+    description: (Gross margin + back margin) ÷ net sales · needs cost access
+    format: pct
+  - type: stacked_month_bars
+    name: income_by_type
+    at: [0, 6, 6, 6]
+    dataset: mven_trend
+    series:
+    - [vendor_listing_fees, Listing fees]
+    - [vendor_display_fees, Display fees]
+    - [vendor_volume_rebates, Volume rebates]
+    title: Supplier income by type
+    description: All months · by the month the invoice period ends · needs cost access
+    format: usd
+  - type: trend
+    name: back_margin_trend
+    at: [6, 6, 6, 6]
+    dataset: mven_trend
+    series:
+    - [vendor_back_margin, Back margin]
+    - [vendor_back_margin_py, Back margin LY]
+    title: Back margin vs last year
+    description: 'All months · blue: this year, grey: last year · needs cost access'
+    format: usd
+  - type: bars
+    name: back_margin_by_supplier
+    at: [0, 12, 4, 6]
+    dataset: mven_metrics
+    category: [supplier_name, Supplier]
+    measure: [vendor_back_margin, Back margin]
+    title: Back margin by supplier
+    description: Filtered months · largest first · needs cost access
+    format: usd
+    colour: green
+  - type: bars
+    name: fill_rate_by_supplier
+    at: [4, 12, 4, 6]
+    dataset: mven_metrics
+    category: [supplier_name, Supplier]
+    measure: [vendor_fill_rate, Fill rate]
+    title: Fill rate by supplier
+    description: Filtered months · received ÷ ordered quantity
+    format: pct
+  - type: bars
+    name: on_time_by_supplier
+    at: [8, 12, 4, 6]
+    dataset: mven_metrics
+    category: [supplier_name, Supplier]
+    measure: [vendor_on_time_pct, On-time delivery]
+    title: On-time delivery by supplier
+    description: Filtered months · PO lines received by the promised date
+    format: pct
+    colour: amber
+  - type: scorecard
+    name: vendor_scorecard
+    at: [0, 18, 12, 7]
+    dataset: scorecard_vendor
+    columns:
+    - [supplier_name, Supplier]
+    - [net_sales, Net sales, usd]
+    - [margin_pct, Gross margin %, pct]
+    - [fill_rate, Fill rate, pct]
+    - [fill_rate_yoy_pts, Fill rate YoY, null, yoy]
+    - [on_time_pct, On time, pct]
+    - [on_time_pct_yoy_pts, On time YoY, null, yoy]
+    - [otif_pct, On time and in full, pct]
+    - [rafaksi_recovery, Rafaksi recovery, pct]
+    - [income, Supplier income, usd]
+    - [back_margin, Back margin, usd]
+    - [back_margin_pct, Back margin %, pct]
+    - [total_margin_pct, Margin % incl. back, pct]
+    - [agreed_rebate_pct, Agreed rebate %, one]
+    title: Vendor scorecard
+    description: Filtered months · money and margins need cost access · — = no data for last year
+- name: otb
+  title: Open-to-buy
+  widgets:
+  - type: text
+    name: otb_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Open-to-buy
+
+      How much of the monthly purchase budget (at cost) each category has already committed in purchase orders, what is left to buy, and how much of the ordered value has arrived. Consignment products are left out (the supplier owns the stock). Budgets are chain-wide: the region and store filters do not apply here.
+  - type: freshness
+    name: otb_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_otb_budget
+    at: [0, 2, 2, 4]
+    dataset: mcat_metrics
+    measure: otb_budget
+    target: otb_budget_py
+    title: OTB budget
+    description: Plan at cost · needs cost access
+    format: usd
+    better: neutral
+  - type: kpi
+    name: kpi_otb_committed
+    at: [2, 2, 2, 4]
+    dataset: mcat_metrics
+    measure: otb_committed
+    target: otb_committed_py
+    title: Purchases committed
+    description: PO value at cost · needs cost access
+    format: usd
+    better: neutral
+  - type: kpi
+    name: kpi_otb_remaining
+    at: [4, 2, 2, 4]
+    dataset: mcat_metrics
+    measure: otb_remaining
+    target: otb_remaining_py
+    title: OTB remaining
+    description: Budget − committed · below 0 = overspent · needs cost access
+    format: usd
+    better: neutral
+  - type: kpi
+    name: kpi_otb_used_pct
+    at: [6, 2, 2, 4]
+    dataset: mcat_metrics
+    measure: otb_used_pct
+    target: otb_used_pct_py
+    title: Budget used
+    description: Committed ÷ budget · needs cost access
+    format: pct
+    better: neutral
+  - type: kpi
+    name: kpi_otb_received
+    at: [8, 2, 2, 4]
+    dataset: mcat_metrics
+    measure: otb_received
+    target: otb_received_py
+    title: Purchases received
+    description: Received quantity at cost · needs cost access
+    format: usd
+    better: neutral
+  - type: kpi
+    name: kpi_otb_received_pct
+    at: [10, 2, 2, 4]
+    dataset: mcat_metrics
+    measure: otb_received_pct
+    target: otb_received_pct_py
+    title: Committed purchases received
+    description: Received ÷ committed · recent months still arriving
+    format: pct
+  - type: trend
+    name: otb_plan_vs_actual_trend
+    at: [0, 6, 6, 6]
+    dataset: mcat_trend
+    series:
+    - [otb_budget, OTB budget]
+    - [otb_committed, Purchases committed]
+    title: Budget and purchases by month
+    description: 'All months · blue: budget, grey: purchase orders placed · needs cost access'
+    format: usd
+  - type: trend
+    name: otb_used_trend
+    at: [6, 6, 6, 6]
+    dataset: mcat_trend
+    series:
+    - [otb_used_pct, Budget used]
+    - [otb_used_pct_py, Budget used LY]
+    title: Budget used vs last year
+    description: 'All months · blue: this year, grey: last year · needs cost access'
+    format: pct
+  - type: bars
+    name: otb_used_by_category
+    at: [0, 12, 6, 6]
+    dataset: mcat_metrics
+    category: [category, Category]
+    measure: [otb_used_pct, Budget used]
+    title: Budget used by category
+    description: Filtered months · above 100 % = overspent · needs cost access
+    format: pct
+    colour: amber
+  - type: bars
+    name: otb_remaining_by_category
+    at: [6, 12, 6, 6]
+    dataset: mcat_metrics
+    category: [category, Category]
+    measure: [otb_remaining, OTB remaining]
+    title: Open-to-buy remaining by category
+    description: Filtered months · budget − committed · needs cost access
+    format: usd
+    colour: green
+  - type: scorecard
+    name: otb_scorecard
+    at: [0, 18, 12, 6]
+    dataset: scorecard_otb
+    columns:
+    - [category, Category]
+    - [budget, OTB budget, usd]
+    - [committed, Committed, usd]
+    - [remaining, Remaining, usd]
+    - [used_pct, Budget used, pct]
+    - [used_pct_yoy_pts, Used YoY, null, yoy]
+    - [received, Received, usd]
+    - [received_pct, Received ÷ committed, pct]
+    - [halo_index, Promo halo, pct]
+    title: Open-to-buy by category
+    description: Filtered months · budget and purchases need cost access · — = no data for last year
 - name: about
   title: About
   widgets:
@@ -760,10 +1705,10 @@ pages:
       - **Period:** KPI cards, heatmaps, bars and scorecards follow the month filter (default: the last 3 complete months). Trend charts always show every month.
       - **CY vs LY:** every KPI card shows the current value, last year (**LY**) and the change %. LY means the same stores, products and calendar days one year earlier.
       - **Promo uplift** has no last-year value: a promotion never repeats exactly.
-      - **Price changes** and **rafaksi** are chain-wide (one price list, one supplier agreement), so the region, store and category filters do not apply to them.
+      - **Price changes** and **rafaksi** are chain-wide (one price list, one supplier agreement), so the region, store and category filters do not apply to them. The same holds for the pages **Assortment & ABC**, **Vendors & back margin** and **Open-to-buy** (region and store do not apply; **Supplier** filters assortment and vendors; category filters assortment, price, promo ROI and open-to-buy).
       - **Rafaksi** recent months are still being claimed and settled: leakage and recovery only count months whose claims are due (from the 10th of the next month), and *Open claims by age* ignores the month filter.
       - **Charts:** blue is this year, grey is last year.
-      - **Access:** you see only your regions; markdowns, margin, GMROI, supplier funding and every rafaksi amount need cost access (ABAC). Approval rate, days to settle and claim counts stay visible.
+      - **Access:** you see only your regions; markdowns, margin, GMROI, supplier funding, promo margin and cost, back margin and supplier income, open-to-buy budgets and every rafaksi amount need cost access (ABAC). Approval rate, days to settle and claim counts stay visible.
   - type: text
     name: about_kpis_promo
     at: [0, 8, 6, 3]
@@ -800,15 +1745,48 @@ pages:
       - **Approval rate:** decided claims that were not rejected. **Days to settle:** submission to settlement, settled claims.
       - **Cost net of rafaksi:** promo discounts plus markdowns (list price drop × units) minus rafaksi settled. It differs a little from *Markdowns* on the Pricing page, which approximates the drop from sales and the price list.
   - type: text
+    name: about_kpis_assortment
+    at: [0, 15, 6, 6]
+    markdown: |
+      ### KPI definitions: assortment and ABC
+
+      - **Sell-through %:** units sold ÷ (opening stock + units received), from the stock ledger. A store's opening stock counts as received on its first day, so new stores start low. Over several months it is the ratio of the sums.
+      - **ABC class:** products ranked by net sales over the month and the two before; **A** = the products making the first 80 % of net sales, **B** = up to 95 %, **C** = the rest (and products without sales). A product can change class from month to month.
+      - **Own-brand share:** own-brand net sales (and gross margin) ÷ the total.
+      - **Consignment:** the supplier owns the stock until it sells; the retailer's margin is the commission. GMROI on consignment is indicative because the retailer does not own the stock.
+      - **New-product index:** net sales per product whose first sale was in the last 90 days ÷ net sales per established product in the same selection. 1.0 = on par.
+  - type: text
+    name: about_kpis_price
+    at: [6, 15, 6, 6]
+    markdown: |
+      ### KPI definitions: price, promo ROI and open-to-buy
+
+      - **Price index:** our list price ÷ the competitor's price at the weekly check (100 % = same price). **Weighted** = by the product's net sales that week; **KVI** = only key-value items (ABC class A of the month).
+      - **Price elasticity:** median over list and markdown price changes of at least 2 %: (change in units per day, 28 days after against 28 days before) ÷ (price change). Indicative: seasonality and promotions are not removed. Empty for products without such a change.
+      - **Markdown sell-through:** units sold during a markdown ÷ chain stock the day before it started. **Margin after markdown:** gross margin of the sales made in that window.
+      - **Promo ROI:** incremental margin ÷ promo cost. Incremental margin = (units − baseline) × the day's margin per unit; promo cost = discount − supplier funding. Baseline: see Promotions.
+      - **Halo / cannibalisation:** units of non-promoted products in the category on promotion days against their usual level in the same stores (days without promotion, month and its neighbours). Below 0 = cannibalisation.
+      - **Open-to-buy:** budget at cost per category and month; committed = purchase orders placed (units × unit cost, consignment excluded); remaining = budget − committed.
+  - type: text
+    name: about_kpis_vendor
+    at: [0, 21, 12, 4]
+    markdown: |
+      ### KPI definitions: vendors and back margin
+
+      - **Fill rate:** quantity received ÷ quantity ordered on goods-received purchase-order lines. **On time:** lines received by the promised date; **on time and in full** adds received ≥ ordered.
+      - **Supplier income:** listing fees (per new SKU), display fees (per promotion) and volume rebates (quarterly purchases above a threshold), by the month the invoice period ends. It never includes rafaksi.
+      - **Back margin:** supplier income + settled rafaksi, so nothing is counted twice. **Back margin %** = back margin ÷ net sales; **margin incl. back margin** adds it to the gross margin.
+      - **Rafaksi recovery:** settled ÷ entitlement of months whose claims are due (see Rafaksi).
+  - type: text
     name: about_lineage
-    at: [0, 15, 12, 2]
+    at: [0, 25, 12, 3]
     markdown: |
       ### Where the data comes from
 
-      Back-office prices, promotions, range and supplier claims in Neon (schema `merch`) plus the sales product-day fact and the inventory stock fact → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (merchandising view per store, product and day; promotion days; price changes; range per month; rafaksi per item and month; claims) → **metric views** (`merchandising_metrics`, `merchandising_promo_metrics`, `merchandising_range_metrics`, `merchandising_price_metrics`, `merchandising_rafaksi_metrics`, `merchandising_rafaksi_item_metrics`, `merchandising_claim_metrics`) → this dashboard. Every run checks gross, net, cogs and promotion sales against the sales fact.
+      Back-office prices, promotions, range, supplier claims, competitor prices, the open-to-buy plan and supplier terms and income in Neon (schema `merch`) plus the sales product-day fact, the inventory stock fact and the supply-chain inbound fact → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (merchandising view per store, product and day; promotion days; price changes; range per month; rafaksi per item and month; claims; product per month; category per month; competitor price checks; vendor per month) → **metric views** (`merchandising_metrics`, `merchandising_promo_metrics`, `merchandising_range_metrics`, `merchandising_price_metrics`, `merchandising_rafaksi_metrics`, `merchandising_rafaksi_item_metrics`, `merchandising_claim_metrics`, `merchandising_product_metrics`, `merchandising_category_metrics`, `merchandising_competitor_metrics`, `merchandising_vendor_metrics`) → this dashboard. Every run checks gross, net, cogs and promotion sales against the sales fact, and the product, vendor, open-to-buy and back-margin facts against their sources.
   - type: owner
     name: about_owner
-    at: [0, 17, 12, 2]
+    at: [0, 28, 12, 2]
 - name: filters
   title: Filters
   type: filters
@@ -819,8 +1797,8 @@ pages:
     title: Month
     widget: date_range
     field: month
-    fields_on: [mer_metrics, mer_promo, mer_range, mer_price, mer_rafaksi, mer_claim]
-    params_on: [scorecard_store, scorecard_product, scorecard_range, movers_store, movers_category, rafaksi_funnel, scorecard_rafaksi_supplier, scorecard_rafaksi_items]
+    fields_on: [mer_metrics, mer_promo, mer_range, mer_price, mer_rafaksi, mer_claim, mpd_metrics, mcat_metrics, mcmp_metrics, mven_metrics]
+    params_on: [scorecard_store, scorecard_product, scorecard_range, movers_store, movers_category, rafaksi_funnel, scorecard_rafaksi_supplier, scorecard_rafaksi_items, scorecard_assortment, scorecard_top_products, scorecard_markdown, scorecard_competitor, scorecard_promo_roi, scorecard_vendor, scorecard_otb]
     param: period
     default: last_3_complete_months
   - type: filter
@@ -830,7 +1808,7 @@ pages:
     widget: multi_select
     field: region
     fields_on: [mer_metrics, mer_trend, mer_promo, mer_promo_trend, mer_range, mer_range_trend, scorecard_store, scorecard_range, movers_store]
-    params_on: [scorecard_product, movers_category]
+    params_on: [scorecard_product, movers_category, scorecard_promo_roi]
     param: region
   - type: filter
     name: filter_store
@@ -839,7 +1817,7 @@ pages:
     widget: multi_select
     field: store_name
     fields_on: [mer_metrics, mer_trend, mer_promo, mer_promo_trend, mer_range, mer_range_trend, scorecard_store, scorecard_range, movers_store]
-    params_on: [scorecard_product, movers_category]
+    params_on: [scorecard_product, movers_category, scorecard_promo_roi]
     param: store
   - type: filter
     name: filter_category
@@ -847,8 +1825,8 @@ pages:
     title: Category
     widget: multi_select
     field: category
-    fields_on: [mer_metrics, mer_trend, mer_promo, mer_promo_trend, mer_range, mer_range_trend, mer_price, mer_price_trend, scorecard_product, movers_category]
-    params_on: [scorecard_store, scorecard_range, movers_store]
+    fields_on: [mer_metrics, mer_trend, mer_promo, mer_promo_trend, mer_range, mer_range_trend, mer_price, mer_price_trend, scorecard_product, movers_category, mpd_metrics, mpd_trend, mcat_metrics, mcat_trend, mcmp_metrics, mcmp_trend]
+    params_on: [scorecard_store, scorecard_range, movers_store, scorecard_assortment, scorecard_top_products, scorecard_markdown, scorecard_competitor, scorecard_promo_roi, scorecard_otb]
     param: category
   - type: filter
     name: filter_month_status
@@ -856,7 +1834,16 @@ pages:
     title: Month status
     widget: multi_select
     field: month_status
-    fields_on: [mer_metrics, mer_trend, mer_promo, mer_promo_trend, mer_range, mer_range_trend, mer_price, mer_price_trend, mer_rafaksi, mer_rafaksi_trend, mer_claim]
-    params_on: [scorecard_store, scorecard_product, scorecard_range, movers_store, movers_category, rafaksi_funnel, scorecard_rafaksi_supplier, scorecard_rafaksi_items]
+    fields_on: [mer_metrics, mer_trend, mer_promo, mer_promo_trend, mer_range, mer_range_trend, mer_price, mer_price_trend, mer_rafaksi, mer_rafaksi_trend, mer_claim, mpd_metrics, mcat_metrics, mcmp_metrics, mven_metrics, mpd_trend, mcat_trend, mcmp_trend, mven_trend]
+    params_on: [scorecard_store, scorecard_product, scorecard_range, movers_store, movers_category, rafaksi_funnel, scorecard_rafaksi_supplier, scorecard_rafaksi_items, scorecard_assortment, scorecard_top_products, scorecard_markdown, scorecard_competitor, scorecard_promo_roi, scorecard_vendor, scorecard_otb]
     param: month_status
     default: closed_month
+  - type: filter
+    name: filter_supplier
+    at: [0, 2, 3, 2]
+    title: Supplier
+    widget: multi_select
+    field: supplier_name
+    fields_on: [mpd_metrics, mpd_trend, mven_metrics, mven_trend]
+    params_on: [scorecard_assortment, scorecard_top_products, scorecard_vendor]
+    param: supplier

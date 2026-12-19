@@ -1,0 +1,81 @@
+# Unity Catalog metric view: operating expense budget against actual (phase 13.8), by store,
+# month and expense category. Published as <catalog>.<semantic_schema>.finance_budget_metrics.
+# Source fct_finance_opex_budget_month: one row per store-month and category; budget_cost is
+# NULL where there is no budget (the first year), so variance only compares budgeted rows.
+# Variance = actual - budget: positive = overspend (lower is better). Costs are confidential.
+version: 1.1
+comment: >-
+  Operating expense budget against actual per store, month and category (rent, staff,
+  utilities, marketing): variance and variance %. Costs are confidential.
+source: ${catalog}.${gold_schema}.fct_finance_opex_budget_month
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: category
+    expr: category
+    display_name: Expense category
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: opex_actual
+    expr: SUM(actual_cost)
+    display_name: Actual expense
+  - name: opex_budget
+    expr: SUM(budget_cost)
+    display_name: Budget expense
+  - name: opex_actual_budgeted
+    expr: COALESCE(SUM(actual_cost) FILTER (WHERE budget_cost IS NOT NULL), 0)
+    display_name: Actual expense (budgeted rows)
+  - name: opex_variance
+    expr: MEASURE(opex_actual_budgeted) - MEASURE(opex_budget)
+    display_name: Variance to budget (positive = overspend)
+  - name: opex_variance_pct
+    expr: MEASURE(opex_variance) / NULLIF(MEASURE(opex_budget), 0)
+    display_name: Variance to budget %
+  - name: budgeted_rows
+    expr: COUNT(1) FILTER (WHERE budget_cost IS NOT NULL)
+    display_name: Budgeted store-month-categories
+  - name: rent_actual
+    expr: COALESCE(SUM(actual_cost) FILTER (WHERE category = 'RENT' AND budget_cost IS NOT NULL), 0)
+    display_name: Rent actual (budgeted rows)
+  - name: rent_budget
+    expr: COALESCE(SUM(budget_cost) FILTER (WHERE category = 'RENT'), 0)
+    display_name: Rent budget
+  - name: staff_actual
+    expr: COALESCE(SUM(actual_cost) FILTER (WHERE category = 'STAFF' AND budget_cost IS NOT NULL), 0)
+    display_name: Staff cost actual (budgeted rows)
+  - name: staff_budget
+    expr: COALESCE(SUM(budget_cost) FILTER (WHERE category = 'STAFF'), 0)
+    display_name: Staff cost budget
+  - name: utilities_actual
+    expr: COALESCE(SUM(actual_cost) FILTER (WHERE category = 'UTILITIES' AND budget_cost IS NOT NULL), 0)
+    display_name: Utilities actual (budgeted rows)
+  - name: utilities_budget
+    expr: COALESCE(SUM(budget_cost) FILTER (WHERE category = 'UTILITIES'), 0)
+    display_name: Utilities budget
+  - name: marketing_actual
+    expr: COALESCE(SUM(actual_cost) FILTER (WHERE category = 'MARKETING' AND budget_cost IS NOT NULL), 0)
+    display_name: Marketing actual (budgeted rows)
+  - name: marketing_budget
+    expr: COALESCE(SUM(budget_cost) FILTER (WHERE category = 'MARKETING'), 0)
+    display_name: Marketing budget

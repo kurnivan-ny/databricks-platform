@@ -1,0 +1,108 @@
+# Unity Catalog metric view: online-to-offline (O2O) by store and day (phase 13.2): BORIS, uncollected click and
+# collect, endless aisle and store-fulfilled online orders.
+# Published by publish_metric_views as <catalog>.<semantic_schema>.sales_o2o_metrics.
+# Fact: gold.fct_sales_o2o_day. A row belongs to the store that carries the event (fulfilling store for orders and
+# uncollected pickups, returning store for BORIS, ordering store for endless aisle); S900 Online = shipped
+# from a DC (no region, so a region-restricted user does not see it and the store-fulfilled share is then 100%).
+# Last year: `compare:` generates *_py (same store and calendar day one year earlier), *_yoy and *_yoy_pts.
+version: 1.1
+comment: >-
+  O2O: online orders fulfilled by stores or DCs, click and collect pickups and uncollected orders, buy
+  online return in store (BORIS) against courier returns, and endless-aisle orders and sales by the
+  ordering store, with prior-year values.
+source: ${catalog}.${gold_schema}.fct_sales_o2o_day
+
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: business_date
+    expr: business_date
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+    comment: First day of the calendar month.
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: region
+    expr: store.region
+    display_name: Region
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: store_id
+    expr: source.store_id
+    display_name: Store ID
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+
+measures:
+  - name: o2o_online_orders
+    expr: SUM(online_orders)
+    compare: yoy
+    display_name: Online orders
+    comment: Online sale receipts, by the store that fulfils them.
+  - name: store_fulfilled_orders
+    expr: SUM(store_fulfilled_orders)
+    compare: yoy
+    display_name: Orders fulfilled by a store
+  - name: dc_fulfilled_orders
+    expr: SUM(dc_fulfilled_orders)
+    display_name: Orders shipped from a DC
+    comment: Orders booked to the virtual store S900 Online.
+  - name: click_collect_pickups
+    expr: SUM(click_collect_orders)
+    compare: yoy
+    display_name: Click and collect orders
+  - name: boris_returns
+    expr: SUM(boris_returns)
+    compare: yoy
+    display_name: BORIS returns
+    comment: Online orders returned in a store (buy online, return in store).
+  - name: boris_return_amount
+    expr: SUM(boris_return_amount)
+    display_name: BORIS return value
+  - name: courier_returns
+    expr: SUM(courier_returns)
+    compare: yoy
+    display_name: Courier returns
+  - name: uncollected_orders
+    expr: SUM(uncollected_orders)
+    compare: yoy
+    display_name: Uncollected click and collect orders
+    comment: Orders never picked up, reversed as a return at the pickup deadline.
+  - name: uncollected_amount
+    expr: SUM(uncollected_amount)
+    display_name: Uncollected order value
+  - name: endless_aisle_orders
+    expr: SUM(endless_aisle_orders)
+    compare: yoy
+    display_name: Endless-aisle orders
+    comment: Online orders placed by store staff when the shelf was empty, by the ordering store.
+  - name: endless_aisle_sales
+    expr: SUM(endless_aisle_sales)
+    compare: yoy
+    display_name: Endless-aisle saved sales
+    comment: Gross sales minus discounts of the endless-aisle orders, before returns, attributed to the ordering store.
+    synonyms: [saved sales]
+
+  - name: boris_share
+    expr: MEASURE(boris_returns) / NULLIF(MEASURE(boris_returns) + MEASURE(courier_returns), 0)
+    compare: yoy_pts
+    display_name: BORIS share
+    comment: Share of customer online returns made in a store (BORIS / (BORIS + courier)); uncollected orders are no customer return.
+  - name: uncollected_rate
+    expr: MEASURE(uncollected_orders) / NULLIF(MEASURE(click_collect_pickups), 0)
+    compare: yoy_pts
+    display_name: Uncollected rate
+    comment: Click and collect orders never collected divided by click and collect orders.
+  - name: store_fulfilled_share
+    expr: MEASURE(store_fulfilled_orders) / NULLIF(MEASURE(o2o_online_orders), 0)
+    compare: yoy_pts
+    display_name: Store-fulfilled online share
+    comment: Share of online orders fulfilled by a store (pickup or ship from store) rather than shipped from a DC.

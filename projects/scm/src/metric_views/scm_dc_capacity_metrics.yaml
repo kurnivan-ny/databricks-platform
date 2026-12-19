@@ -1,0 +1,72 @@
+# Unity Catalog metric view: DC capacity use by DC and working day. Published as
+# <catalog>.<semantic_schema>.scm_dc_capacity_metrics.
+# Utilisation = units handled (inbound + outbound labour units) / units a day the DC can handle that month
+# (scm.dc_capacity), summed over the selected working days. DC-level: no region, no last year.
+version: 1.1
+comment: >-
+  DC capacity utilisation per DC and working day: units handled against the daily capacity, peak day,
+  and the days over 90 and 100 percent of capacity.
+source: ${catalog}.${gold_schema}.fct_scm_dc_capacity_day
+joins:
+  - name: dc
+    source: ${catalog}.${gold_schema}.dim_dc
+    "on": source.dc_id = dc.dc_id
+
+dimensions:
+  - name: work_date
+    expr: work_date
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+  - name: dc_name
+    expr: dc.dc_name
+    display_name: DC
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: units_handled
+    expr: SUM(units_handled)
+    display_name: Units handled
+  - name: inbound_units
+    expr: SUM(inbound_units)
+    display_name: Units received
+  - name: outbound_units
+    expr: SUM(outbound_units)
+    display_name: Units shipped
+  - name: capacity_units
+    expr: SUM(capacity_units)
+    display_name: Capacity (units)
+    comment: Daily capacity summed over the working days.
+  - name: capacity_days
+    expr: SUM(capacity_days)
+    display_name: Working days
+  - name: days_over_90
+    expr: COALESCE(SUM(over_90_day), 0)
+    display_name: Days over 90% of capacity
+  - name: days_over_100
+    expr: COALESCE(SUM(over_100_day), 0)
+    display_name: Days over capacity
+  - name: capacity_utilisation_pct
+    expr: MEASURE(units_handled) / NULLIF(MEASURE(capacity_units), 0)
+    display_name: Capacity utilisation
+    comment: Units handled / daily capacity, over the selected working days.
+  - name: peak_utilisation_pct
+    expr: MAX(units_handled / NULLIF(capacity_units, 0))
+    display_name: Peak day utilisation
+  - name: days_over_90_pct
+    expr: MEASURE(days_over_90) / NULLIF(MEASURE(capacity_days), 0)
+    display_name: Days over 90% (share)
+  - name: avg_pallet_positions
+    expr: AVG(pallet_positions)
+    display_name: Pallet positions
+  - name: capacity_utilisation_target
+    expr: MAX(0.85)
+    display_name: Utilisation target
+    comment: Placeholder target 85 percent.
+  - name: days_over_90_target
+    expr: MAX(0.10)
+    display_name: Days over 90% target
+    comment: Placeholder target 10 percent of working days.
