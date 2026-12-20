@@ -63,3 +63,14 @@ tables:
     keys: [transporter_id]
     watermark: updated_at
     comment: Transport companies from Neon mdm (changed rows merged by transporter_id), with the cities they serve.
+
+  # Phase 13.1: the calendar. Small fixed tables (215 and 1,095 rows), read whole on every run.
+  - source: holidays
+    target: core_mdm_holidays
+    load: overwrite
+    comment: Indonesian retail holidays from Neon mdm, 2025-2027 (full snapshot; a date can carry several rows).
+
+  - source: fiscal_calendar
+    target: core_mdm_fiscal_calendar
+    load: overwrite
+    comment: Fiscal calendar from Neon mdm, one row per date 2025-2027 (full snapshot; Monday-Sunday weeks, 4-5-4 periods, comparable date last year).

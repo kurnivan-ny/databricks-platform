@@ -1,103 +1,59 @@
 # platform_ops project
 
-Two admin dashboards over the shared `ops` schema of each catalog, **SQL alerts** and a
-weekly **retention** job:
+**Are jobs, loads and data rules healthy, and what do usage, cost and access look like?** Two admin
+dashboards over the shared `ops` schema and system tables, three SQL alerts and a weekly retention job.
+Admins only: viewers have no access to `ops`. Both dashboards use the business theme and have a filter row on
+each page (no Filters page).
 
-* **Platform Ops** (`[dev] Platform Ops` in dev): daily operations: the morning overview, ingestion,
-  job runs and data quality.
-* **Platform Usage & Governance** (`[dev] Platform Usage & Governance` in dev): what the
-  platform would cost, who may see what and who uses which dashboard. More pages are planned.
+## Quick start
 
-The ops tables are written by every project's ingestion task (`platform_common.ingestion`) and
-data-quality task (`platform_common.dq`); `ops.dashboards` is refreshed by every deploy
-(`scripts/register_dashboards.py`, one row per dashboard resource). Both dashboards are admins
-only: the `ops` schema is not granted to viewers, and the bundle sets no extra dashboard
-permissions. Both use the same theme as the business dashboards.
+```bash
+bash scripts/bundle.sh platform_ops dev deploy      # dashboards, alerts, retention job (no data job)
+bash scripts/bundle.sh platform_ops dev verify
+.venv/Scripts/python -m pytest projects/platform_ops
+```
 
-## Pages
+CI deploys it after the other projects so the ops tables exist. Edit a dashboard in DEV, then
+`bash scripts/bundle.sh platform_ops dev capture-dashboard platform_ops` (or `platform_usage`).
 
-### Platform Ops
+## Sources
 
-Each page has its own filter row (page-level filters, no global filter page). Widgets that
-show the latest state or full history ignore the day filter and say so in their subtitle.
+| Source | Written by |
+|---|---|
+| `ops.ingestion_*`, `ops.schema_changes` | every project's ingestion task (`platform_common.ingestion`) |
+| `ops.dq_results`, `ops.dq_failures` | every project's data-quality task (`platform_common.dq`) |
+| `ops.quarantine` | silver builds (one table per catalog) |
+| `ops.dashboards` | every deploy (`scripts/register_dashboards.py`) |
+| `system.billing.*`, `system.lakeflow.*`, `system.access.*`, `system.query.history`, `system.information_schema.*`, `system.storage.*` | Databricks |
+| `governance.user_access` | the governance project |
 
-* **Overview** (first page, the morning check): filter environment (default prod).
-  * Status cards: runs succeeded / failed / still running (started in the last 24 h), tables
-    past the 26 h freshness rule, error-level DQ rules failing, tables with a failed load in 24 h,
-    list-price cost month to date (USD) and a one-line headline (*All clear* or *N issues need
-    attention*).
-  * *Needs attention*: one row per issue (job failed, load failed, DQ rule failing, table
-    stale) with object, project, since and detail, worst first, then oldest first.
-  * *Latest run per job*: last start, duration, result, timing (on time, late, paused) and next
-    due. Red = failed, amber = late or running, green = succeeded.
-  * A short guide: what to check each morning and which page to open next.
-* **Ingestion**: filters day (default last 14 days), project, source table.
-  * KPI cards: table loads, success rate, failed loads, rows loaded, average load time,
-    tables needing attention.
-  * Current status per table: keys, watermark column, fails in a row, rows, loaded up to,
-    data lag, last success, due by (expected vs actual) and freshness.
-  * *Freshness:* hours since each table's last success; watermark progression (data lag at
-    each load).
-  * *Volume:* incremental rows per day; volume check of the latest load (spike, drop, no new
-    rows).
-  * *Performance and reliability:* run duration; load time per table; per-table
-    reliability (success rate, fails in a row, avg / median / latest / max time, slow-load
-    flag, loads with no new rows).
-  * *Run history and failures:* ingestion runs (with attempt number) and failed loads.
-  * *Schema evolution:* columns added, removed or retyped and the action taken.
-* **Jobs & runs**: filters day (default last 14 days), environment, project, job. Data comes
-  from `system.lakeflow.*`.
-  * KPI cards: runs, success rate, failed runs, average duration, longest run, manual share of
-    run time.
-  * *Runs per day*: by result (stacked) and by environment (to pace DEV against the Free
-    Edition daily limit).
-  * *Duration and reliability*: duration per job (8 longest jobs), failure rate per job (worst
-    first).
-  * *Details*: reliability per job (runs, success %, avg / median / P95 / max duration, last
-    result, last success, fails in a row), failed runs (job, failed task, termination code) and
-    the 15 slowest tasks. Reliability's last result, last success and fails in a row ignore the
-    day filter.
-* **Data quality**: filters day, project, layer, dimension.
-  * KPI cards: rules, rules passing, failing, warning, rows breaking error rules, tables
-    checked.
-  * *Quality by dimension:* completeness, uniqueness, validity, accuracy, consistency,
-    integrity (from DQX rules) and timeliness (from ingestion freshness).
-  * *Rule results:* latest result per rule with its description, DQX definition and dimension.
-  * *Trends:* rules passing per day by layer; failing rows per day; failing rules; tables
-    with the most issues.
-  * *Investigation:* rule failure history (most frequent first), checks that could not run
-    (ERROR, kept apart from data failures), sample failing rows.
-* **About**: data status, how to read it, load types, ops tables, DQX, lineage, owner,
-  metric definitions and the dimension mapping.
+## Dashboard *Platform Ops* (daily operations)
 
-### Platform Usage & Governance
+Widgets showing the latest state or full history ignore the day filter and say so in their subtitle.
 
-Same filter rules: one filter row per page. Admins only.
+| Page | Filters | Shows |
+|---|---|---|
+| Overview (the morning check) | environment (default prod) | runs succeeded, failed, running (24 h); stale tables; failing error rules; failed loads; a headline (*All clear* or *N issues need attention*); *Needs attention* list; latest run per job |
+| Ingestion | day (14 days), project, source table | loads, success rate, rows, load time; status and freshness per table; volume checks; run history and failures; schema changes |
+| Jobs & runs | day, environment, project, job | runs, success rate, duration, runs per day by result and environment (to pace DEV against the daily limit); reliability per job; failed runs; slowest tasks (from `system.lakeflow.*`) |
+| Data quality | day, project, layer, dimension | rules passing, failing, warning; quality by dimension; rule results; trends; failure history; checks that could not run; sample failing rows |
+| About | | data status, how to read, load types, ops tables, DQX, lineage, owner, metric definitions |
 
-* **Usage & cost**: filters day (default last 30 days), environment (dev / prod / shared),
-  product. Shows what the platform would cost on a paid plan: Free Edition is not billed.
-  * KPI cards: cost month to date, cost in the range, DBU in the range, average cost per day,
-    projected month-end cost, share of cost attributed to a project.
-  * *Where the cost comes from:* cost per day by product; cost per project split dev / prod.
-  * *Trend and jobs:* cost per month by environment; top 10 jobs by cost.
-  * *SQL warehouse:* cost per day by warehouse, and how to read the page.
-  * *Detail:* day, product, SKU, project, environment, quantity, unit, unit price and cost.
-* **Access & usage**: filters day, dashboard.
-  * KPI cards: users with access, users who see costs, users with all regions, dashboard
-    views, active viewers and dashboards used (last 30 days).
-  * *Access*: the ABAC access table `governance.user_access`, and every INSERT / UPDATE /
-    DELETE on it (who, when, statement) from `system.query.history`.
-  * *Dashboard usage*: published dashboards opened per day and per user, from
-    `system.access.audit` joined to `ops.dashboards` (last 90 days).
-  * *Using the dashboards*: a short guide for business users and the data team.
-* **About**: purpose, sources (`system.billing.*`, `system.lakeflow.jobs`,
-  `system.compute.warehouses`, `system.access.audit`, `system.query.history`,
-  `governance.user_access`, `ops.dashboards`), how usage and cost and access are computed, owner.
+## Dashboard *Platform Usage & Governance*
+
+| Page | Filters | Shows |
+|---|---|---|
+| Usage & cost | day (30), environment, product | what the platform would cost on a paid plan (Free Edition is not billed): cost month to date, projected month end, per day by product, per project and environment, top 10 jobs, SQL warehouse |
+| Access & usage | day, dashboard | users with access, with costs, with all regions; every change to `governance.user_access` (who, when, statement); dashboard views per day and user |
+| SQL performance | day, source, warehouse, user | queries, failure rate, median and P95 duration, by source (dashboard, Genie, alert, job, SQL editor), top errors, 20 slowest statements |
+| Lineage & impact | day, project, reader type | tables read, readers, cross-project links, downstream impact, tables with no read in 30 days (drop candidates) |
+| Storage & optimization | day, catalog, object type | objects against the 500 Free Edition limit, objects per schema and type, objects over time, objects not altered in 90 days, predictive optimization |
+| Security & audit | day, user, service | permission changes, denied requests, tokens created, logins, secret reads (never a value), admin actions |
+| About | | purpose, sources, how each page is computed, owner |
 
 ## Alerts
 
-Defined in `resources/alerts.yml`; daily 07:30 UTC (after the 06:00 jobs), PROD only (DEV
-is deployed paused). Each emails the deploying user when its number is above 0, and again
+Defined in `resources/alerts.yml`; daily 08:30 UTC (after the `retail_daily` batch), PROD only (DEV is deployed paused). The Retail Overview alerts are in [retail_overview](../retail_overview/README.md#alerts). Each emails the deploying user when its number is above 0, and again
 when it is back to OK.
 
 | Alert | Fires when |
@@ -130,7 +86,7 @@ Measured = written by the jobs or read from system tables. Derived = computed by
 | Rows loaded | derived | rows inserted + updated in bronze |
 | Avg load time | derived | average `duration_seconds` per table load, including Neon wake-up |
 | Fresh / Stale / Failed | derived | latest load failed = Failed; last success within 26 h = Fresh; else Stale |
-| Due by | derived | last success + 26 h: when the table turns stale (job runs daily 06:00 UTC) |
+| Due by | derived | last success + 26 h: when the table turns stale (`retail_daily` runs daily from 05:45 UTC) |
 | Fails in a row | derived | failed loads since the table's last success |
 | Attempt | derived | run number within one Databricks job run (> 1 = the task was retried) |
 | Data lag | derived | hours from now (or a load) to the newest source change loaded (watermark); grows when the source has no changes, so it is informational |
@@ -174,7 +130,7 @@ Times are UTC everywhere.
 * **Thresholds are fixed in the dashboard SQL**: 26 h freshness, 3× / ⅓ volume, 2× + 10 s
   duration. Change them in the dataset SQL of `dashboards/platform_ops.lvdash.json` and the
   About text together.
-* **Ingestion "due by" assumes the daily 06:00 UTC run.** Dev's schedules are paused, so dev
+* **Ingestion "due by" assumes the daily `retail_daily` run (from 05:45 UTC).** Dev's schedules are paused, so dev
   tables go stale (and show on the Overview) unless someone runs the job, and dev jobs are
   never flagged *Late*. Job *next due* and *Late* on the Overview do read each job's cron.
 * **The Overview mixes two scopes.** Job runs and cost follow the environment filter (job
@@ -205,10 +161,3 @@ Times are UTC everywhere.
   including today. History starts on 22 Nov 2026.
 * **Free Edition daily limit.** When the daily compute quota is used up, jobs and warehouses
   stop until the next day. The page helps pace DEV runs; it does not show the quota itself.
-
-CI deploys this project after the others (`scripts/changed_projects.py`), so the dashboard is
-verified after the project jobs have written the ops tables.
-
-Edit a dashboard in dev, then capture it with
-`bash scripts/bundle.sh platform_ops dev capture-dashboard platform_ops` (or
-`platform_usage`). The resource key is the file name without `.lvdash.json`.

@@ -28,7 +28,10 @@ CONFIDENTIAL |= {  # phase 12.4: inventory loss lines (at cost) and the after-lo
     "gross_margin_after_losses",
     "operating_profit_after_losses",
 }
-CONFIDENTIAL |= {f"{c}_py" for c in CONFIDENTIAL}  # last-year values are just as confidential
+CONFIDENTIAL |= {"depreciation", "capex_spend"}  # phase 13.8 (capex_spend has no last year)
+CONFIDENTIAL |= {
+    f"{c}_py" for c in CONFIDENTIAL if c != "capex_spend"
+}  # last-year values are just as confidential
 COMPANY_CONFIDENTIAL = {
     "net_sales",
     "cogs",
@@ -40,8 +43,28 @@ COMPANY_CONFIDENTIAL = {
     "dc_scrap_cost",
     "rafaksi_received",
     "company_operating_profit",
+    "dc_manpower_cost",
+    "company_profit_after_supply_chain",
 }
 COMPANY_CONFIDENTIAL |= {f"{c}_py" for c in COMPANY_CONFIDENTIAL}
+BUDGET_CONFIDENTIAL = {"budget_cost", "actual_cost"}
+PAYBACK_CONFIDENTIAL = {"capex_total", "ebitda_ttm"}
+FORECAST_CONFIDENTIAL = {
+    "net_sales_actual",
+    "forecast_net_sales",
+    "budget_net_sales",
+    "abs_forecast_error",
+}
+WORKING_CAPITAL_CONFIDENTIAL = {
+    "cogs",
+    "stock_value_outright",
+    "stock_value_consignment",
+    "stock_value_dc",
+    "sales_cost_outright",
+    "gift_card_liability",
+}
+WORKING_CAPITAL_CONFIDENTIAL |= {f"{c}_py" for c in WORKING_CAPITAL_CONFIDENTIAL}
+WORKING_CAPITAL_CONFIDENTIAL |= {"sales_cost_consignment"}  # no last-year column
 
 
 def metric_view(project_dir, name="finance_metrics"):
@@ -64,15 +87,35 @@ def dashboard(project_dir):
 
 def test_dashboard_fields_exist_in_the_metric_view(project_dir):
     store_spec = metric_view(project_dir)
-    company_spec = metric_view(project_dir, "finance_company_metrics")
     board = dashboard(project_dir)
     assets = {d["name"]: d["asset_name"] for d in board["datasets"] if "asset_name" in d}
-    assert set(assets) == {"fin_metrics", "fin_all_months", "fin_company", "fin_company_all"}
-    specs = {
-        name: company_spec if asset.endswith("finance_company_metrics") else store_spec
-        for name, asset in assets.items()
+    assert set(assets) == {
+        "fin_metrics",
+        "fin_all_months",
+        "fin_company",
+        "fin_company_all",
+        "fin_budget",
+        "fin_budget_all",
+        "fin_forecast_all",
+        "fin_wc",
+        "fin_wc_all",
     }
-    assert {n for n, s in specs.items() if s is company_spec} == {"fin_company", "fin_company_all"}
+    views = {
+        view: metric_view(project_dir, view)
+        for view in (
+            "finance_metrics",
+            "finance_company_metrics",
+            "finance_budget_metrics",
+            "finance_forecast_metrics",
+            "finance_working_capital_metrics",
+            "finance_capex_metrics",
+        )
+    }
+    specs = {name: views[asset.rsplit(".", 1)[-1]] for name, asset in assets.items()}
+    assert {n for n, s in specs.items() if s is views["finance_company_metrics"]} == {
+        "fin_company",
+        "fin_company_all",
+    }
     for page in board["pages"]:
         for item in page["layout"]:
             for query in item["widget"].get("queries", []):
@@ -89,7 +132,8 @@ def test_dashboard_fields_exist_in_the_metric_view(project_dir):
     # SQL datasets (scorecards, movers) may only call measures of the view they read
     for dataset in board["datasets"]:
         sql = "".join(dataset.get("queryLines", []))
-        spec = company_spec if "FROM finance_company_metrics" in sql else store_spec
+        used = re.findall(r"FROM (finance_\w+_metrics|finance_metrics)", sql)
+        spec = views[used[0]] if used else store_spec
         for measure in re.findall(r"MEASURE\((\w+)\)", sql):
             assert measure in measure_names(spec), (dataset["name"], measure)
 
@@ -134,7 +178,7 @@ def test_costs_and_profit_are_confidential_and_region_is_filtered(project_dir):
     registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
     gold = next(t for t in registry.tables if t.name == "fct_finance_store_month")
     (r_key, r_value) = next(k for k in REQUIRED_TAGS if k[0] == "row_scope")
-    assert gold.column_tags["region"] == {r_key: r_value}
+    assert gold.column_tags["region"] in ({r_key: r_value}, {r_key: "store_region"})
     confidential = {c for c, tags in gold.column_tags.items() if tags.get("sensitivity")}
     assert confidential == CONFIDENTIAL
     # revenue and budget stay visible to every user with access to the region
@@ -169,6 +213,10 @@ def test_reads_only_its_own_tables_and_the_declared_gold_facts(project_dir):
         ("gold_schema", "fct_inventory_loss_day"),
         ("gold_schema", "fct_inventory_dc_stock_day"),
         ("gold_schema", "fct_merchandising_supplier_claim"),
+        # phase 13.8: month-end stock by purchase type, gift card liability and DC labour cost
+        ("gold_schema", "fct_inventory_health_day"),
+        ("gold_schema", "fct_sales_giftcard_day"),
+        ("gold_schema", "fct_scm_productivity_day"),
     }
     for sql_file in (project_dir / "src" / "tables").rglob("*.sql"):
         text = sql_file.read_text(encoding="utf-8")
@@ -194,6 +242,8 @@ def test_job_runs_after_inventory_and_merchandising(project_dir):
 
     finance = minutes("finance", "finance_daily")
     assert minutes("inventory", "inventory_daily") < finance
+    assert minutes("scm", "scm_daily") < finance  # phase 13.8: DC labour cost
+    assert minutes("sales", "sales_daily") < finance  # gift card liability
     assert minutes("merchandising", "merchandising_daily") < finance
 
 
@@ -294,3 +344,95 @@ def test_job_runs_after_store_ops(project_dir):
         return int(hour) * 60 + int(minute)
 
     assert minutes(store_ops) < minutes(finance)
+
+
+def _gold(project_dir, name):
+    registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
+    return next(t for t in registry.tables if t.name == name)
+
+
+def test_phase_13_8_facts_are_confidential_and_row_scoped_where_they_have_a_store(project_dir):
+    (r_key, r_value) = next(k for k in REQUIRED_TAGS if k[0] == "row_scope")
+    for name, expected in (
+        ("fct_finance_opex_budget_month", BUDGET_CONFIDENTIAL),
+        ("fct_finance_store_payback", PAYBACK_CONFIDENTIAL),
+        ("fct_finance_forecast_month", FORECAST_CONFIDENTIAL),
+    ):
+        gold = _gold(project_dir, name)
+        assert gold.column_tags["region"] in ({r_key: r_value}, {r_key: "store_region"}), name
+        sensitive = {c for c, tags in gold.column_tags.items() if tags.get("sensitivity")}
+        assert sensitive == expected, name
+    wc = _gold(project_dir, "fct_finance_working_capital_month")  # company level: no region
+    assert "row_scope" not in {k for tags in wc.column_tags.values() for k in tags}
+    sensitive = {c for c, tags in wc.column_tags.items() if tags.get("sensitivity")}
+    assert sensitive == WORKING_CAPITAL_CONFIDENTIAL
+    patterns = next(v for k, v in REQUIRED_TAGS.items() if k[0] == "sensitivity")
+    for pattern in ("depreciation%", "capex%", "ebitda%", "gift_card_liability%"):
+        assert pattern in patterns
+
+
+def test_ebitda_is_the_profit_before_depreciation(project_dir):
+    """The P&L has no depreciation: EBITDA is the profit after losses, EBIT subtracts the charge."""
+    spec = {m["name"]: m for m in metric_view(project_dir)["measures"]}
+    assert spec["ebitda"]["expr"] == "MEASURE(operating_profit_after_losses)"
+    assert spec["four_wall_profit"]["expr"] == "MEASURE(operating_profit_after_losses)"
+    assert spec["ebit"]["expr"] == "MEASURE(ebitda) - MEASURE(depreciation)"
+    sql = (project_dir / "src/tables/gold/fct_finance_store_month.sql").read_text(encoding="utf-8")
+    code = "\n".join(line for line in sql.splitlines() if not line.lstrip().startswith("--"))
+    assert "depreciation" in code and "operating_profit_after_losses" in code
+    assert "- COALESCE(dp.depreciation" not in " ".join(code.split())  # never deducted in the P&L
+
+
+def test_phase_13_8_reconciliations(project_dir):
+    checks = {c.name: c for c in entrypoint(project_dir).build_checks("prod", "silver", "gold")}
+    names = {
+        "depreciation_equals_booked_charges",
+        "budget_actual_equals_store_pnl",
+        "budget_equals_source_budget",
+        "payback_capex_equals_source_capex",
+        "forecast_actuals_equal_store_pnl",
+        "dc_labour_equals_scm_gold",
+        "working_capital_dc_stock_equals_inventory_gold",
+        "working_capital_gift_cards_equal_sales_gold",
+    }
+    assert names <= set(checks)
+    assert "`prod`.`gold`.`fct_scm_productivity_day`" in checks["dc_labour_equals_scm_gold"].sql
+    assert (
+        "`prod`.`silver`.`finance_depreciation`" in checks["depreciation_equals_booked_charges"].sql
+    )
+    for name in names:
+        assert checks[name].evaluate([(0.0,)])[0] is True
+        assert checks[name].evaluate([(5.0,)])[0] is False
+
+
+def test_payback_is_a_placeholder_below_twelve_months(project_dir):
+    sql = (project_dir / "src/tables/gold/fct_finance_store_payback.sql").read_text(
+        encoding="utf-8"
+    )
+    flat = " ".join(sql.split())
+    assert "t.months_in_ttm = 12 AND t.ebitda_ttm > 0" in flat
+    assert "PLACEHOLDER: under 12 months of history" in sql
+    view = {m["name"]: m for m in metric_view(project_dir, "finance_capex_metrics")["measures"]}
+    assert "payback_years" in view and "placeholder_stores" in view
+
+
+def test_forecast_uses_only_closed_months_and_the_run_rate(project_dir):
+    sql = (project_dir / "src/tables/gold/fct_finance_forecast_month.sql").read_text(
+        encoding="utf-8"
+    )
+    flat = " ".join(sql.split())
+    assert "c.month < a.anchor AND c.month >= add_months(a.anchor, -3)" in flat
+    assert "WHERE NOT p.is_current_month" in flat  # the running month never feeds the run rate
+    assert "f.months_used = 3" in flat
+
+
+def test_working_capital_has_a_placeholder_dpo_and_no_summed_snapshots(project_dir):
+    view = {
+        m["name"]: m
+        for m in metric_view(project_dir, "finance_working_capital_metrics")["measures"]
+    }
+    assert view["dpo_days_placeholder"]["expr"] == "AVG(payable_days_placeholder)"
+    assert "placeholder" in view["ccc_days_placeholder"]["display_name"].lower()
+    for name in ("inventory_value_outright", "inventory_value_consignment", "inventory_value_dc"):
+        assert view[name]["expr"].startswith("AVG(")  # month-end snapshots: average, never a sum
+    assert view["gift_card_liability_balance"]["expr"] == "AVG(gift_card_liability)"

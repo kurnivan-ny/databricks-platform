@@ -1,0 +1,87 @@
+# Unity Catalog metric view: safety incidents and incident rate by location (store or DC) and month
+# (phase 13.7). Published by publish_metric_views as <catalog>.<semantic_schema>.store_ops_safety_metrics.
+# Fact: gold.fct_store_ops_safety_month. Incident rate = store incidents x 200,000 / hours worked by the
+# stores' staff (the OSHA basis: 100 full-time staff for a year). DC incidents are counted but have no
+# hours in this project (DC hours are in scm), so the rate covers stores only. DC rows have no region.
+# Last year: same location and month one year earlier.
+version: 1.1
+comment: >-
+  Safety: incidents, incident rate per 200,000 hours worked (stores), lost-time hours and cases,
+  severity mix and near-miss share, by store or DC and month, with last year.
+source: ${catalog}.${gold_schema}.fct_store_ops_safety_month
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+  - name: location_type
+    expr: location_type
+    display_name: Location type
+  - name: store_name
+    expr: location_name
+    display_name: Store or DC
+  - name: region
+    expr: region
+    display_name: Region
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  # ---- base measures (additive)
+  - name: incidents_total
+    expr: SUM(incidents)
+    compare: yoy
+    display_name: Incidents
+  - name: near_miss_total
+    expr: SUM(near_misses)
+    compare: py
+    display_name: Near misses
+  - name: minor_total
+    expr: SUM(minor_incidents)
+    compare: py
+    display_name: Minor incidents
+  - name: moderate_total
+    expr: SUM(moderate_incidents)
+    compare: py
+    display_name: Moderate incidents
+  - name: severe_total
+    expr: SUM(severe_incidents)
+    compare: py
+    display_name: Severe incidents
+  - name: lost_time_cases_total
+    expr: SUM(lost_time_cases)
+    compare: py
+    display_name: Lost-time cases
+  - name: lost_time_hours_total
+    expr: SUM(lost_time_hours)
+    compare: yoy
+    display_name: Lost-time hours
+  - name: hours_worked_total
+    expr: SUM(hours_worked)
+    compare: py
+    display_name: Hours worked (stores)
+  - name: store_incidents
+    expr: COALESCE(SUM(incidents) FILTER (WHERE location_type = 'STORE'), 0)
+    py_expr: COALESCE(SUM(incidents_py) FILTER (WHERE location_type = 'STORE'), 0)
+    compare: py
+    display_name: Store incidents
+  # ---- KPIs (ratios of sums)
+  - name: incident_rate
+    expr: 200000 * MEASURE(store_incidents) / NULLIF(MEASURE(hours_worked_total), 0)
+    compare: yoy
+    display_name: Incident rate (per 200,000 hours)
+    comment: Store incidents x 200,000 / hours worked by store staff.
+  - name: lost_time_rate
+    expr: 200000 * MEASURE(lost_time_cases_total) / NULLIF(MEASURE(hours_worked_total), 0)
+    display_name: Lost-time case rate (per 200,000 hours)
+  - name: near_miss_share
+    expr: MEASURE(near_miss_total) / NULLIF(MEASURE(incidents_total), 0)
+    compare: yoy_pts
+    display_name: Near-miss share
+  - name: serious_share
+    expr: (MEASURE(moderate_total) + MEASURE(severe_total)) / NULLIF(MEASURE(incidents_total), 0)
+    display_name: Moderate or severe share
+  - name: lost_hours_per_incident
+    expr: MEASURE(lost_time_hours_total) / NULLIF(MEASURE(incidents_total), 0)
+    display_name: Lost-time hours per incident

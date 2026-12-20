@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1260 270" width="1260" height="270" role="img" aria-label="A project job: ingest_neon, build_silver, dq_silver gate, build_gold, then data_quality and publish_metric_views in parallel, then quality_checks." font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+  <title>Project job task flow</title>
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+  <rect width="1260" height="270" fill="#ffffff"/>
+  <text x="30" y="36" font-size="18" font-weight="bold" fill="#0f172a">Project job: the same tasks in every data project</text>
+  <text x="30" y="58" font-size="12" fill="#475569">Each project job (for example sales_daily) runs these tasks in order. A failed enforced silver rule stops the job before gold.</text>
+  <rect x="30" y="130" width="124" height="50" rx="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="92.0" y="152.0" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">Neon</text>
+  <text x="92.0" y="169.0" font-size="11" fill="#64748b" text-anchor="middle">source</text>
+  <rect x="180" y="130" width="124" height="50" rx="8" fill="#f6e7d8" stroke="#a0693a"/>
+  <text x="242.0" y="152.0" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">ingest_neon</text>
+  <text x="242.0" y="169.0" font-size="11" fill="#64748b" text-anchor="middle">bronze</text>
+  <rect x="330" y="130" width="124" height="50" rx="8" fill="#eceff4" stroke="#7b8494"/>
+  <text x="392.0" y="152.0" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">build_silver</text>
+  <text x="392.0" y="169.0" font-size="11" fill="#64748b" text-anchor="middle">silver</text>
+  <rect x="480" y="130" width="124" height="50" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="542.0" y="152.0" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">dq_silver</text>
+  <text x="542.0" y="169.0" font-size="11" fill="#64748b" text-anchor="middle">gate</text>
+  <rect x="630" y="130" width="124" height="50" rx="8" fill="#fbf0c9" stroke="#b8901a"/>
+  <text x="692.0" y="152.0" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">build_gold</text>
+  <text x="692.0" y="169.0" font-size="11" fill="#64748b" text-anchor="middle">gold</text>
+  <rect x="780" y="90" width="150" height="50" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="855.0" y="112.0" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">data_quality</text>
+  <text x="855.0" y="129.0" font-size="11" fill="#64748b" text-anchor="middle">gold rules</text>
+  <rect x="780" y="170" width="150" height="50" rx="8" fill="#e6eefc" stroke="#3563c9"/>
+  <text x="855.0" y="192.0" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">publish_metric_views</text>
+  <text x="855.0" y="209.0" font-size="11" fill="#64748b" text-anchor="middle">semantic</text>
+  <rect x="1000" y="130" width="150" height="50" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="1075.0" y="152.0" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">quality_checks</text>
+  <text x="1075.0" y="169.0" font-size="11" fill="#64748b" text-anchor="middle">reconciliations</text>
+  <line x1="154" y1="155" x2="178" y2="155" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="304" y1="155" x2="328" y2="155" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="454" y1="155" x2="478" y2="155" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="604" y1="155" x2="628" y2="155" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M754,155 H767 V115 H778" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M754,155 H767 V195 H778" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M930,115 H965 V155 H998" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M930,195 H965 V155 H998" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="630" y="250" font-size="11" fill="#64748b" text-anchor="middle">Dashboards read the metric views in the semantic schema.</text>
+</svg>

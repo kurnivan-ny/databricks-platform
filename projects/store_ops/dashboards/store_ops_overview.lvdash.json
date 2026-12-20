@@ -31,6 +31,320 @@
       "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.store_ops_headcount_metrics"
     },
     {
+      "name": "hr",
+      "displayName": "Staffing by hour metrics (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.store_ops_staffing_hour_metrics"
+    },
+    {
+      "name": "hr_all",
+      "displayName": "Staffing by hour metrics, all months (trends)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.store_ops_staffing_hour_metrics"
+    },
+    {
+      "name": "aud",
+      "displayName": "Audit metrics (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.store_ops_audit_metrics"
+    },
+    {
+      "name": "aud_all",
+      "displayName": "Audit metrics, all months (trends)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.store_ops_audit_metrics"
+    },
+    {
+      "name": "saf",
+      "displayName": "Safety metrics (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.store_ops_safety_metrics"
+    },
+    {
+      "name": "saf_all",
+      "displayName": "Safety metrics, all months (trends)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.store_ops_safety_metrics"
+    },
+    {
+      "name": "mix",
+      "displayName": "Safety incident mix (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.store_ops_safety_mix_metrics"
+    },
+    {
+      "name": "csh",
+      "displayName": "Cash control metrics (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.store_ops_cash_metrics"
+    },
+    {
+      "name": "csh_all",
+      "displayName": "Cash control metrics, all months (trends)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.store_ops_cash_metrics"
+    },
+    {
+      "name": "scorecard_hours",
+      "displayName": "Staffing by hour scorecard",
+      "queryLines": [
+        "WITH per_store AS (\n",
+        "  SELECT\n",
+        "    store_name,\n",
+        "    region,\n",
+        "    MEASURE(scheduled_staff_hours) AS scheduled_staff_hours,\n",
+        "    MEASURE(required_staff_hours) AS required_staff_hours,\n",
+        "    MEASURE(staffing_coverage_pct) AS staffing_coverage_pct,\n",
+        "    MEASURE(gap_staff_hours) AS gap_staff_hours,\n",
+        "    MEASURE(understaffed_pct) AS understaffed_pct,\n",
+        "    MEASURE(overstaffed_pct) AS overstaffed_pct,\n",
+        "    MEASURE(receipts_per_staff_hour) AS receipts_per_staff_hour,\n",
+        "    MEASURE(presence_pct) AS presence_pct\n",
+        "  FROM store_ops_staffing_hour_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "  GROUP BY store_name, region\n",
+        "),\n",
+        "fte AS (\n",
+        "  SELECT\n",
+        "    store_name,\n",
+        "    MEASURE(sales_per_fte) AS sales_per_fte,\n",
+        "    MEASURE(sales_per_fte_yoy) AS sales_per_fte_yoy\n",
+        "  FROM store_ops_staffing_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "  GROUP BY store_name\n",
+        ")\n",
+        "SELECT\n",
+        "  p.store_name,\n",
+        "  p.region,\n",
+        "  p.scheduled_staff_hours,\n",
+        "  p.required_staff_hours,\n",
+        "  p.staffing_coverage_pct,\n",
+        "  p.gap_staff_hours,\n",
+        "  p.understaffed_pct,\n",
+        "  p.overstaffed_pct,\n",
+        "  p.receipts_per_staff_hour,\n",
+        "  p.presence_pct,\n",
+        "  CASE WHEN f.sales_per_fte IS NULL THEN '—' WHEN abs(f.sales_per_fte) >= 1000000 THEN concat('$', format_number(CAST(f.sales_per_fte AS DOUBLE) / 1000000, 1), 'M') ELSE concat('$', format_number(CAST(f.sales_per_fte AS DOUBLE) / 1000, 1), 'K') END AS sales_per_fte,\n",
+        "  CASE WHEN f.sales_per_fte_yoy IS NULL THEN '—' ELSE format_string('%+.1f%%', ROUND(CAST(f.sales_per_fte_yoy AS DOUBLE) * 100, 1) + 0.0) END AS sales_per_fte_yoy\n",
+        "FROM per_store AS p\n",
+        "LEFT JOIN fte AS f ON f.store_name = p.store_name\n",
+        "ORDER BY p.understaffed_pct DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "scorecard_audits",
+      "displayName": "Store audit scorecard",
+      "queryLines": [
+        "WITH per_store AS (\n",
+        "  SELECT\n",
+        "    store_name,\n",
+        "    region,\n",
+        "    audit_type,\n",
+        "    MEASURE(audits_done) AS audits_done,\n",
+        "    MEASURE(avg_audit_score) AS avg_audit_score,\n",
+        "    MEASURE(avg_audit_score_yoy) AS avg_audit_score_yoy,\n",
+        "    MEASURE(failed_item_rate) AS failed_item_rate,\n",
+        "    MEASURE(failed_item_rate_yoy_pts) AS failed_item_rate_yoy_pts,\n",
+        "    MEASURE(audits_below_target) AS audits_below_target\n",
+        "  FROM store_ops_audit_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "  GROUP BY store_name, region, audit_type\n",
+        ")\n",
+        "SELECT\n",
+        "  store_name,\n",
+        "  region,\n",
+        "  audit_type,\n",
+        "  audits_done,\n",
+        "  avg_audit_score,\n",
+        "  CASE WHEN avg_audit_score_yoy IS NULL THEN '—' ELSE format_string('%+.1f%%', ROUND(CAST(avg_audit_score_yoy AS DOUBLE) * 100, 1) + 0.0) END AS avg_audit_score_yoy,\n",
+        "  failed_item_rate,\n",
+        "  CASE WHEN failed_item_rate_yoy_pts IS NULL THEN '—' ELSE format_string('%+.1f pts', ROUND(CAST(failed_item_rate_yoy_pts AS DOUBLE) * 100, 1) + 0.0) END AS failed_item_rate_yoy_pts,\n",
+        "  audits_below_target,\n",
+        "  CASE WHEN avg_audit_score < 80 THEN 'Below 80' ELSE 'OK' END AS audit_status\n",
+        "FROM per_store\n",
+        "ORDER BY avg_audit_score ASC, store_name"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "scorecard_safety",
+      "displayName": "Safety scorecard",
+      "queryLines": [
+        "SELECT\n",
+        "  store_name,\n",
+        "  region,\n",
+        "  location_type,\n",
+        "  MEASURE(incidents_total) AS incidents_total,\n",
+        "  MEASURE(near_miss_total) AS near_miss_total,\n",
+        "  MEASURE(severe_total) AS severe_total,\n",
+        "  MEASURE(lost_time_hours_total) AS lost_time_hours_total,\n",
+        "  MEASURE(incident_rate) AS incident_rate,\n",
+        "  MEASURE(near_miss_share) AS near_miss_share\n",
+        "FROM store_ops_safety_metrics\n",
+        "WHERE month BETWEEN :period.min AND :period.max\n",
+        "  AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "GROUP BY store_name, region, location_type\n",
+        "ORDER BY incidents_total DESC, store_name"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "scorecard_cashier",
+      "displayName": "Cashier scorecard (shorts and voids)",
+      "queryLines": [
+        "WITH per_cashier AS (\n",
+        "  SELECT\n",
+        "    store_name,\n",
+        "    region,\n",
+        "    cashier_id,\n",
+        "    MEASURE(cash_count_days) AS cash_count_days,\n",
+        "    MEASURE(short_count_days) AS short_count_days,\n",
+        "    MEASURE(short_count_pct) AS short_count_pct,\n",
+        "    MEASURE(net_cash_difference) AS net_cash_difference,\n",
+        "    MEASURE(abs_cash_difference) AS abs_cash_difference,\n",
+        "    MEASURE(till_voids) AS till_voids,\n",
+        "    MEASURE(voids_per_count_day) AS voids_per_count_day,\n",
+        "    MEASURE(repeat_short_cashiers) AS repeat_short_cashiers\n",
+        "  FROM store_ops_cash_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "  GROUP BY store_name, region, cashier_id\n",
+        ")\n",
+        "SELECT\n",
+        "  store_name,\n",
+        "  region,\n",
+        "  cashier_id,\n",
+        "  cash_count_days,\n",
+        "  short_count_days,\n",
+        "  short_count_pct,\n",
+        "  net_cash_difference,\n",
+        "  abs_cash_difference,\n",
+        "  till_voids,\n",
+        "  voids_per_count_day,\n",
+        "  CASE WHEN repeat_short_cashiers > 0 THEN 'Repeated shorts' ELSE '—' END AS short_flag\n",
+        "FROM per_cashier\n",
+        "WHERE short_count_days > 0 OR till_voids > 0\n",
+        "ORDER BY short_count_days DESC, till_voids DESC\n",
+        "LIMIT 100"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "scorecard_staffing",
       "displayName": "Store staffing scorecard",
       "queryLines": [
@@ -431,7 +745,7 @@
                 "showTitle": true,
                 "title": "Last updated",
                 "showDescription": true,
-                "description": "Daily 06:20 UTC · status on About"
+                "description": "Daily, part of retail_daily from 05:45 UTC · status on About"
               }
             }
           },
@@ -1856,7 +2170,7 @@
                 "showTitle": true,
                 "title": "Last updated",
                 "showDescription": true,
-                "description": "Daily 06:20 UTC · status on About"
+                "description": "Daily, part of retail_daily from 05:45 UTC · status on About"
               }
             }
           },
@@ -3208,7 +3522,7 @@
                 "showTitle": true,
                 "title": "Last updated",
                 "showDescription": true,
-                "description": "Daily 06:20 UTC · status on About"
+                "description": "Daily, part of retail_daily from 05:45 UTC · status on About"
               }
             }
           },
@@ -4365,6 +4679,4037 @@
       ]
     },
     {
+      "name": "staffing_hour",
+      "displayName": "Staffing by hour",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "staffing_hour_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Staffing by hour\n",
+                "\n",
+                "Are the right number of people on the floor at the right hour? The hours staff are scheduled are compared with the staff hours the receipts of each hour need. The standard is a placeholder: 1.5 receipts per staff hour, at least one person in every trading hour. Trading hours only.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "staffing_hour_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_freshness",
+                  "fields": [
+                    {
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
+                    {
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{refreshed_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Daily, part of retail_daily from 05:45 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_understaffed",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hr",
+                  "fields": [
+                    {
+                      "name": "understaffed_pct",
+                      "expression": "MEASURE(`understaffed_pct`)"
+                    },
+                    {
+                      "name": "understaffed_target",
+                      "expression": "MEASURE(`understaffed_target`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "understaffed_pct",
+                  "displayName": "Understaffed hours",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "understaffed_target",
+                  "displayName": "Target",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Understaffed hours",
+                "showDescription": true,
+                "description": "Store-hours with fewer staff than needed · lower is better"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_overstaffed",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hr",
+                  "fields": [
+                    {
+                      "name": "overstaffed_pct",
+                      "expression": "MEASURE(`overstaffed_pct`)"
+                    },
+                    {
+                      "name": "overstaffed_target",
+                      "expression": "MEASURE(`overstaffed_target`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "overstaffed_pct",
+                  "displayName": "Overstaffed hours",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "overstaffed_target",
+                  "displayName": "Target",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Overstaffed hours",
+                "showDescription": true,
+                "description": "Store-hours with over 1.5 × the staff needed · lower is better"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_staffing_coverage",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hr",
+                  "fields": [
+                    {
+                      "name": "staffing_coverage_pct",
+                      "expression": "MEASURE(`staffing_coverage_pct`)"
+                    },
+                    {
+                      "name": "coverage_target",
+                      "expression": "MEASURE(`coverage_target`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "staffing_coverage_pct",
+                  "displayName": "Staffing coverage",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "coverage_target",
+                  "displayName": "Standard",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Staffing coverage",
+                "showDescription": true,
+                "description": "Scheduled ÷ required staff hours"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_avg_staff",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hr",
+                  "fields": [
+                    {
+                      "name": "avg_scheduled_staff",
+                      "expression": "MEASURE(`avg_scheduled_staff`)"
+                    },
+                    {
+                      "name": "avg_required_staff",
+                      "expression": "MEASURE(`avg_required_staff`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg_scheduled_staff",
+                  "displayName": "Staff per trading hour",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "avg_required_staff",
+                  "displayName": "Required",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Staff per trading hour",
+                "showDescription": true,
+                "description": "Scheduled, against what the receipts need"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_receipts_per_staff_hour",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hr",
+                  "fields": [
+                    {
+                      "name": "receipts_per_staff_hour",
+                      "expression": "MEASURE(`receipts_per_staff_hour`)"
+                    },
+                    {
+                      "name": "receipts_per_staff_hour_standard",
+                      "expression": "MEASURE(`receipts_per_staff_hour_standard`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "receipts_per_staff_hour",
+                  "displayName": "Receipts per staff hour",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "receipts_per_staff_hour_standard",
+                  "displayName": "Standard",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Receipts per staff hour",
+                "showDescription": true,
+                "description": "Receipts ÷ scheduled staff hours"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_sales_per_fte",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "staff_metrics",
+                  "fields": [
+                    {
+                      "name": "sales_per_fte",
+                      "expression": "MEASURE(`sales_per_fte`)"
+                    },
+                    {
+                      "name": "sales_per_fte_py",
+                      "expression": "MEASURE(`sales_per_fte_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sales_per_fte",
+                  "displayName": "Sales per FTE",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "sales_per_fte_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Sales per FTE",
+                "showDescription": true,
+                "description": "Net sales per full-time month (173.33 hours)"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "understaffed_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hr_all",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "understaffed_pct",
+                      "expression": "MEASURE(`understaffed_pct`)"
+                    },
+                    {
+                      "name": "overstaffed_pct",
+                      "expression": "MEASURE(`overstaffed_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "understaffed_pct",
+                      "displayName": "Understaffed hours"
+                    },
+                    {
+                      "fieldName": "overstaffed_pct",
+                      "displayName": "Overstaffed hours"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Understaffed and overstaffed hours by month",
+                "showDescription": true,
+                "description": "All months · blue: understaffed, grey: overstaffed"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "sales_per_fte_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "staff_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "sales_per_fte",
+                      "expression": "MEASURE(`sales_per_fte`)"
+                    },
+                    {
+                      "name": "sales_per_fte_py",
+                      "expression": "MEASURE(`sales_per_fte_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "sales_per_fte",
+                      "displayName": "Sales per FTE"
+                    },
+                    {
+                      "fieldName": "sales_per_fte_py",
+                      "displayName": "Sales per FTE LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Sales per FTE vs last year",
+                "showDescription": true,
+                "description": "All months · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "understaffed_hour_weekday",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hr",
+                  "fields": [
+                    {
+                      "name": "weekday",
+                      "expression": "`weekday`"
+                    },
+                    {
+                      "name": "hour",
+                      "expression": "`hour`"
+                    },
+                    {
+                      "name": "understaffed_pct",
+                      "expression": "MEASURE(`understaffed_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "heatmap",
+              "encodings": {
+                "x": {
+                  "fieldName": "hour",
+                  "displayName": "Hour",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "weekday",
+                  "displayName": "Weekday",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "understaffed_pct",
+                  "displayName": "Understaffed hours",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "scale": {
+                    "type": "quantitative",
+                    "colorRamp": {
+                      "mode": "custom-sequential",
+                      "colors": {
+                        "start": "#DBEAFE",
+                        "end": "#1E40AF"
+                      }
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Understaffed hours by hour × weekday",
+                "showDescription": true,
+                "description": "Darker = more store-hours short of staff"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "gap_hour_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hr",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "hour",
+                      "expression": "`hour`"
+                    },
+                    {
+                      "name": "staffing_gap_pct",
+                      "expression": "MEASURE(`staffing_gap_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "heatmap",
+              "encodings": {
+                "x": {
+                  "fieldName": "hour",
+                  "displayName": "Hour",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "staffing_gap_pct",
+                  "displayName": "Staffing gap",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "scale": {
+                    "type": "quantitative",
+                    "colorRamp": {
+                      "mode": "custom-sequential",
+                      "colors": {
+                        "start": "#DBEAFE",
+                        "end": "#1E40AF"
+                      }
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Staffing gap by hour × store",
+                "showDescription": true,
+                "description": "Scheduled minus required, share of required · dark = most surplus"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 12,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "understaffed_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hr",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "understaffed_pct",
+                      "expression": "MEASURE(`understaffed_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "understaffed_pct",
+                  "displayName": "Understaffed hours",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Understaffed hours by store",
+                "showDescription": true,
+                "description": "Highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "sales_per_fte_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "staff_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "sales_per_fte",
+                      "expression": "MEASURE(`sales_per_fte`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sales_per_fte",
+                  "displayName": "Sales per FTE",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#00A972"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Sales per FTE by store",
+                "showDescription": true,
+                "description": "Net sales per full-time month · highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 19,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "staffing_hour_scorecard",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "scorecard_hours",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "scheduled_staff_hours",
+                      "expression": "`scheduled_staff_hours`"
+                    },
+                    {
+                      "name": "required_staff_hours",
+                      "expression": "`required_staff_hours`"
+                    },
+                    {
+                      "name": "staffing_coverage_pct",
+                      "expression": "`staffing_coverage_pct`"
+                    },
+                    {
+                      "name": "gap_staff_hours",
+                      "expression": "`gap_staff_hours`"
+                    },
+                    {
+                      "name": "understaffed_pct",
+                      "expression": "`understaffed_pct`"
+                    },
+                    {
+                      "name": "overstaffed_pct",
+                      "expression": "`overstaffed_pct`"
+                    },
+                    {
+                      "name": "receipts_per_staff_hour",
+                      "expression": "`receipts_per_staff_hour`"
+                    },
+                    {
+                      "name": "presence_pct",
+                      "expression": "`presence_pct`"
+                    },
+                    {
+                      "name": "sales_per_fte",
+                      "expression": "`sales_per_fte`"
+                    },
+                    {
+                      "name": "sales_per_fte_yoy",
+                      "expression": "`sales_per_fte_yoy`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region"
+                  },
+                  {
+                    "fieldName": "scheduled_staff_hours",
+                    "displayName": "Scheduled hours",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "required_staff_hours",
+                    "displayName": "Required hours",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "staffing_coverage_pct",
+                    "displayName": "Coverage",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "gap_staff_hours",
+                    "displayName": "Gap hours",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "understaffed_pct",
+                    "displayName": "Understaffed",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "overstaffed_pct",
+                    "displayName": "Overstaffed",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "receipts_per_staff_hour",
+                    "displayName": "Receipts / staff hour",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 2
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "presence_pct",
+                    "displayName": "Present vs scheduled",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "sales_per_fte",
+                    "displayName": "Sales / FTE"
+                  },
+                  {
+                    "fieldName": "sales_per_fte_yoy",
+                    "displayName": "Sales / FTE YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Staffing by hour scorecard",
+                "showDescription": true,
+                "description": "Filtered months · trading hours only · — = no data for the same months last year"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 25,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "audits_safety",
+      "displayName": "Audits & safety",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "audits_safety_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Audits and safety\n",
+                "\n",
+                "Store audit scores and safety incidents. Every store is audited each month on store standards, safety compliance and cleanliness (40 checklist items, score 0 to 100). Incident rates use 200,000 hours worked, so stores of different sizes compare. Targets are placeholders.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "audits_safety_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_freshness",
+                  "fields": [
+                    {
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
+                    {
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{refreshed_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Daily, part of retail_daily from 05:45 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_audit_score",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "aud",
+                  "fields": [
+                    {
+                      "name": "avg_audit_score",
+                      "expression": "MEASURE(`avg_audit_score`)"
+                    },
+                    {
+                      "name": "audit_score_target",
+                      "expression": "MEASURE(`audit_score_target`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg_audit_score",
+                  "displayName": "Average audit score",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "audit_score_target",
+                  "displayName": "Target",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Average audit score",
+                "showDescription": true,
+                "description": "Target 80 · all audit types"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_failed_items",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "aud",
+                  "fields": [
+                    {
+                      "name": "failed_item_rate",
+                      "expression": "MEASURE(`failed_item_rate`)"
+                    },
+                    {
+                      "name": "failed_item_rate_py",
+                      "expression": "MEASURE(`failed_item_rate_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "failed_item_rate",
+                  "displayName": "Failed item rate",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "failed_item_rate_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Failed item rate",
+                "showDescription": true,
+                "description": "Failed ÷ checked items · lower is better"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_audits_below_80",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "aud",
+                  "fields": [
+                    {
+                      "name": "below_target_pct",
+                      "expression": "MEASURE(`below_target_pct`)"
+                    },
+                    {
+                      "name": "below_target_pct_py",
+                      "expression": "MEASURE(`below_target_pct_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "below_target_pct",
+                  "displayName": "Audits below 80",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "below_target_pct_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Audits below 80",
+                "showDescription": true,
+                "description": "Share of audits under the target · lower is better"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_incident_rate",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "saf",
+                  "fields": [
+                    {
+                      "name": "incident_rate",
+                      "expression": "MEASURE(`incident_rate`)"
+                    },
+                    {
+                      "name": "incident_rate_py",
+                      "expression": "MEASURE(`incident_rate_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "incident_rate",
+                  "displayName": "Incident rate",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "incident_rate_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Incident rate",
+                "showDescription": true,
+                "description": "Store incidents per 200,000 hours worked · lower is better"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_lost_time_hours",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "saf",
+                  "fields": [
+                    {
+                      "name": "lost_time_hours_total",
+                      "expression": "MEASURE(`lost_time_hours_total`)"
+                    },
+                    {
+                      "name": "lost_time_hours_total_py",
+                      "expression": "MEASURE(`lost_time_hours_total_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "lost_time_hours_total",
+                  "displayName": "Lost-time hours",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "lost_time_hours_total_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Lost-time hours",
+                "showDescription": true,
+                "description": "Working hours lost to incidents · lower is better"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_near_miss_share",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "saf",
+                  "fields": [
+                    {
+                      "name": "near_miss_share",
+                      "expression": "MEASURE(`near_miss_share`)"
+                    },
+                    {
+                      "name": "near_miss_share_py",
+                      "expression": "MEASURE(`near_miss_share_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "near_miss_share",
+                  "displayName": "Near-miss share",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "near_miss_share_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Near-miss share",
+                "showDescription": true,
+                "description": "Near misses ÷ incidents · reporting them early is good"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "audit_score_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "aud_all",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "avg_audit_score",
+                      "expression": "MEASURE(`avg_audit_score`)"
+                    },
+                    {
+                      "name": "avg_audit_score_py",
+                      "expression": "MEASURE(`avg_audit_score_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "avg_audit_score",
+                      "displayName": "Average audit score"
+                    },
+                    {
+                      "fieldName": "avg_audit_score_py",
+                      "displayName": "Average audit score LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Audit score vs last year",
+                "showDescription": true,
+                "description": "All months · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "incident_rate_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "saf_all",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "incident_rate",
+                      "expression": "MEASURE(`incident_rate`)"
+                    },
+                    {
+                      "name": "incident_rate_py",
+                      "expression": "MEASURE(`incident_rate_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "incident_rate",
+                      "displayName": "Incident rate"
+                    },
+                    {
+                      "fieldName": "incident_rate_py",
+                      "displayName": "Incident rate LY"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Incident rate vs last year",
+                "showDescription": true,
+                "description": "All months · per 200,000 hours · blue: this year, grey: last year"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "score_by_audit_type",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "aud",
+                  "fields": [
+                    {
+                      "name": "audit_type",
+                      "expression": "`audit_type`"
+                    },
+                    {
+                      "name": "avg_audit_score",
+                      "expression": "MEASURE(`avg_audit_score`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "avg_audit_score",
+                  "displayName": "Average audit score",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "audit_type",
+                  "displayName": "Audit type",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Average score by audit type",
+                "showDescription": true,
+                "description": "Highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "incidents_by_severity",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "saf_all",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "near_miss_total",
+                      "expression": "MEASURE(`near_miss_total`)"
+                    },
+                    {
+                      "name": "minor_total",
+                      "expression": "MEASURE(`minor_total`)"
+                    },
+                    {
+                      "name": "moderate_total",
+                      "expression": "MEASURE(`moderate_total`)"
+                    },
+                    {
+                      "name": "severe_total",
+                      "expression": "MEASURE(`severe_total`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "near_miss_total",
+                      "displayName": "Near miss"
+                    },
+                    {
+                      "fieldName": "minor_total",
+                      "displayName": "Minor"
+                    },
+                    {
+                      "fieldName": "moderate_total",
+                      "displayName": "Moderate"
+                    },
+                    {
+                      "fieldName": "severe_total",
+                      "displayName": "Severe"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Incidents by severity and month",
+                "showDescription": true,
+                "description": "All months · stores and DCs · stacked, top edge = total"
+              },
+              "mark": {
+                "layout": "stack"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "incidents_by_type",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mix",
+                  "fields": [
+                    {
+                      "name": "incident_type",
+                      "expression": "`incident_type`"
+                    },
+                    {
+                      "name": "incident_count",
+                      "expression": "MEASURE(`incident_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "incident_count",
+                  "displayName": "Incidents",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "incident_type",
+                  "displayName": "Incident type",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Incidents by type",
+                "showDescription": true,
+                "description": "Stores and DCs · highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "incident_type_severity",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mix",
+                  "fields": [
+                    {
+                      "name": "incident_type",
+                      "expression": "`incident_type`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    },
+                    {
+                      "name": "incident_count",
+                      "expression": "MEASURE(`incident_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "heatmap",
+              "encodings": {
+                "x": {
+                  "fieldName": "severity",
+                  "displayName": "Severity",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "incident_type",
+                  "displayName": "Incident type",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "incident_count",
+                  "displayName": "Incidents",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "scale": {
+                    "type": "quantitative",
+                    "colorRamp": {
+                      "mode": "custom-sequential",
+                      "colors": {
+                        "start": "#DBEAFE",
+                        "end": "#1E40AF"
+                      }
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Incidents by type × severity",
+                "showDescription": true,
+                "description": "Darker = more incidents"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 18,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "audit_scorecard",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "scorecard_audits",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "audit_type",
+                      "expression": "`audit_type`"
+                    },
+                    {
+                      "name": "audits_done",
+                      "expression": "`audits_done`"
+                    },
+                    {
+                      "name": "avg_audit_score",
+                      "expression": "`avg_audit_score`"
+                    },
+                    {
+                      "name": "avg_audit_score_yoy",
+                      "expression": "`avg_audit_score_yoy`"
+                    },
+                    {
+                      "name": "failed_item_rate",
+                      "expression": "`failed_item_rate`"
+                    },
+                    {
+                      "name": "failed_item_rate_yoy_pts",
+                      "expression": "`failed_item_rate_yoy_pts`"
+                    },
+                    {
+                      "name": "audits_below_target",
+                      "expression": "`audits_below_target`"
+                    },
+                    {
+                      "name": "audit_status",
+                      "expression": "`audit_status`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region"
+                  },
+                  {
+                    "fieldName": "audit_type",
+                    "displayName": "Audit type"
+                  },
+                  {
+                    "fieldName": "audits_done",
+                    "displayName": "Audits",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "avg_audit_score",
+                    "displayName": "Average score",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "avg_audit_score_yoy",
+                    "displayName": "Score YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "failed_item_rate",
+                    "displayName": "Failed items",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "failed_item_rate_yoy_pts",
+                    "displayName": "Failed items YoY",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "-"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "+"
+                            },
+                            "operator": "startswith"
+                          },
+                          "foregroundColor": "#E5484D"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "audits_below_target",
+                    "displayName": "Audits below 80",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "audit_status",
+                    "displayName": "Status"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Store audit scorecard",
+                "showDescription": true,
+                "description": "Filtered months · lowest score first · — = no data for the same months last year"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 24,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "safety_scorecard",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "scorecard_safety",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "location_type",
+                      "expression": "`location_type`"
+                    },
+                    {
+                      "name": "incidents_total",
+                      "expression": "`incidents_total`"
+                    },
+                    {
+                      "name": "near_miss_total",
+                      "expression": "`near_miss_total`"
+                    },
+                    {
+                      "name": "severe_total",
+                      "expression": "`severe_total`"
+                    },
+                    {
+                      "name": "lost_time_hours_total",
+                      "expression": "`lost_time_hours_total`"
+                    },
+                    {
+                      "name": "incident_rate",
+                      "expression": "`incident_rate`"
+                    },
+                    {
+                      "name": "near_miss_share",
+                      "expression": "`near_miss_share`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store or DC"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region"
+                  },
+                  {
+                    "fieldName": "location_type",
+                    "displayName": "Type"
+                  },
+                  {
+                    "fieldName": "incidents_total",
+                    "displayName": "Incidents",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "near_miss_total",
+                    "displayName": "Near misses",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "severe_total",
+                    "displayName": "Severe",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "lost_time_hours_total",
+                    "displayName": "Lost-time hours",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "incident_rate",
+                    "displayName": "Incident rate",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "near_miss_share",
+                    "displayName": "Near-miss share",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Safety scorecard",
+                "showDescription": true,
+                "description": "Filtered months · incident rate for stores only (DC hours are not in this project)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 30,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "cash",
+      "displayName": "Cash control",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "cash_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Cash control\n",
+                "\n",
+                "Does the till balance? Each cashier counts the cash at the end of the day; the difference is counted minus expected. A count balances when it is within one dollar. Cashiers are shown by id only, next to their till voids, to spot repeat problems. Cash amounts need cost access. Targets are placeholders.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "cash_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_freshness",
+                  "fields": [
+                    {
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
+                    {
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{refreshed_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Daily, part of retail_daily from 05:45 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_balanced_counts",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "csh",
+                  "fields": [
+                    {
+                      "name": "balanced_count_pct",
+                      "expression": "MEASURE(`balanced_count_pct`)"
+                    },
+                    {
+                      "name": "balanced_count_target",
+                      "expression": "MEASURE(`balanced_count_target`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "balanced_count_pct",
+                  "displayName": "Counts that balance",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "balanced_count_target",
+                  "displayName": "Target",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Counts that balance",
+                "showDescription": true,
+                "description": "Within $1 of expected · target 95 %"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_short_counts",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "csh",
+                  "fields": [
+                    {
+                      "name": "short_count_pct",
+                      "expression": "MEASURE(`short_count_pct`)"
+                    },
+                    {
+                      "name": "short_count_target",
+                      "expression": "MEASURE(`short_count_target`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "short_count_pct",
+                  "displayName": "Short counts",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "short_count_target",
+                  "displayName": "Target",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Short counts",
+                "showDescription": true,
+                "description": "Counts short by $1 or more · lower is better"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_cash_over_short",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "csh",
+                  "fields": [
+                    {
+                      "name": "net_cash_difference",
+                      "expression": "MEASURE(`net_cash_difference`)"
+                    },
+                    {
+                      "name": "cash_difference_target",
+                      "expression": "MEASURE(`cash_difference_target`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "net_cash_difference",
+                  "displayName": "Cash over / short",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "cash_difference_target",
+                  "displayName": "Target",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Cash over / short",
+                "showDescription": true,
+                "description": "Needs cost access · counted minus expected · 0 is best"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_abs_difference",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "csh",
+                  "fields": [
+                    {
+                      "name": "abs_difference_pct",
+                      "expression": "MEASURE(`abs_difference_pct`)"
+                    },
+                    {
+                      "name": "abs_difference_target",
+                      "expression": "MEASURE(`abs_difference_target`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "abs_difference_pct",
+                  "displayName": "Absolute difference",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "abs_difference_target",
+                  "displayName": "Target",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Absolute difference",
+                "showDescription": true,
+                "description": "Needs cost access · share of expected cash · lower is better"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_repeat_short",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "csh",
+                  "fields": [
+                    {
+                      "name": "repeat_short_cashiers",
+                      "expression": "MEASURE(`repeat_short_cashiers`)"
+                    },
+                    {
+                      "name": "repeat_short_target",
+                      "expression": "MEASURE(`repeat_short_target`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "repeat_short_cashiers",
+                  "displayName": "Cashiers with repeated shorts",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "repeat_short_target",
+                  "displayName": "Target",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Cashiers with repeated shorts",
+                "showDescription": true,
+                "description": "3 or more short counts in a month · lower is better"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_voids_per_day",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "csh",
+                  "fields": [
+                    {
+                      "name": "voids_per_count_day",
+                      "expression": "MEASURE(`voids_per_count_day`)"
+                    },
+                    {
+                      "name": "voids_per_day_target",
+                      "expression": "MEASURE(`voids_per_day_target`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "voids_per_count_day",
+                  "displayName": "Voids per cashier day",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "voids_per_day_target",
+                  "displayName": "Reference",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Voids per cashier day",
+                "showDescription": true,
+                "description": "Till voids ÷ cash counts"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "balanced_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "csh_all",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "balanced_count_pct",
+                      "expression": "MEASURE(`balanced_count_pct`)"
+                    },
+                    {
+                      "name": "balanced_count_target",
+                      "expression": "MEASURE(`balanced_count_target`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "balanced_count_pct",
+                      "displayName": "Counts that balance"
+                    },
+                    {
+                      "fieldName": "balanced_count_target",
+                      "displayName": "Target"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Counts that balance by month",
+                "showDescription": true,
+                "description": "All months · blue: actual, grey: target"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "short_over_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "csh_all",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "short_cash_amount",
+                      "expression": "MEASURE(`short_cash_amount`)"
+                    },
+                    {
+                      "name": "over_cash_amount",
+                      "expression": "MEASURE(`over_cash_amount`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "short_cash_amount",
+                      "displayName": "Cash short"
+                    },
+                    {
+                      "fieldName": "over_cash_amount",
+                      "displayName": "Cash over"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Cash short and over by month",
+                "showDescription": true,
+                "description": "All months · needs cost access · blue: short, grey: over"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "short_pct_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "csh",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "short_count_pct",
+                      "expression": "MEASURE(`short_count_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "short_count_pct",
+                  "displayName": "Short counts",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Short counts by store",
+                "showDescription": true,
+                "description": "Share of counts short by $1 or more · highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "shorts_vs_voids",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "csh",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "voids_per_count_day",
+                      "expression": "MEASURE(`voids_per_count_day`)"
+                    },
+                    {
+                      "name": "short_count_pct",
+                      "expression": "MEASURE(`short_count_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "scatter",
+              "encodings": {
+                "x": {
+                  "fieldName": "voids_per_count_day",
+                  "displayName": "Voids per cashier day",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "short_count_pct",
+                  "displayName": "Short counts",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "mark": {
+                "opacity": 0.85
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Short counts vs voids by store",
+                "showDescription": true,
+                "description": "Do stores with more voids also run short?"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 12,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "repeat_short_by_month",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "csh_all",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "repeat_short_cashiers",
+                      "expression": "MEASURE(`repeat_short_cashiers`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "repeat_short_cashiers",
+                  "displayName": "Cashiers with repeated shorts",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Cashiers with repeated shorts by month",
+                "showDescription": true,
+                "description": "All months · 3 or more short counts in the month"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "abs_difference_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "csh",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "abs_cash_difference",
+                      "expression": "MEASURE(`abs_cash_difference`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "abs_cash_difference",
+                  "displayName": "Absolute difference",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#E5484D"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Absolute cash difference by store",
+                "showDescription": true,
+                "description": "Needs cost access · sum of |counted - expected| · highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 19,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "cashier_scorecard",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "scorecard_cashier",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "cashier_id",
+                      "expression": "`cashier_id`"
+                    },
+                    {
+                      "name": "cash_count_days",
+                      "expression": "`cash_count_days`"
+                    },
+                    {
+                      "name": "short_count_days",
+                      "expression": "`short_count_days`"
+                    },
+                    {
+                      "name": "short_count_pct",
+                      "expression": "`short_count_pct`"
+                    },
+                    {
+                      "name": "net_cash_difference",
+                      "expression": "`net_cash_difference`"
+                    },
+                    {
+                      "name": "abs_cash_difference",
+                      "expression": "`abs_cash_difference`"
+                    },
+                    {
+                      "name": "till_voids",
+                      "expression": "`till_voids`"
+                    },
+                    {
+                      "name": "voids_per_count_day",
+                      "expression": "`voids_per_count_day`"
+                    },
+                    {
+                      "name": "short_flag",
+                      "expression": "`short_flag`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region"
+                  },
+                  {
+                    "fieldName": "cashier_id",
+                    "displayName": "Cashier"
+                  },
+                  {
+                    "fieldName": "cash_count_days",
+                    "displayName": "Counts",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "short_count_days",
+                    "displayName": "Short counts",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "short_count_pct",
+                    "displayName": "Short",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "net_cash_difference",
+                    "displayName": "Over / short",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "abs_cash_difference",
+                    "displayName": "Absolute difference",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "till_voids",
+                    "displayName": "Voids",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "voids_per_count_day",
+                    "displayName": "Voids / day",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 2
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "short_flag",
+                    "displayName": "Flag"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Cashier scorecard",
+                "showDescription": true,
+                "description": "Filtered months · most short counts first · top 100 · flag = 3+ short counts in a month · pseudonymous ids"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 25,
+            "width": 12,
+            "height": 7
+          }
+        }
+      ]
+    },
+    {
       "name": "about",
       "displayName": "About",
       "pageType": "PAGE_TYPE_CANVAS",
@@ -4376,7 +8721,7 @@
               "lines": [
                 "## About this dashboard\n",
                 "\n",
-                "What the dashboard shows, where the numbers come from, and how fresh they are. All data is synthetic: the simulator writes shifts, staff and trainings for every store each day.\n"
+                "What the dashboard shows, where the numbers come from, and how fresh they are. All data is synthetic: the simulator writes shifts, staff, trainings, audits, safety incidents and cash counts for every store each day.\n"
               ]
             }
           },
@@ -4430,7 +8775,7 @@
                 "showTitle": true,
                 "title": "Last updated",
                 "showDescription": true,
-                "description": "Daily 06:20 UTC · status on About"
+                "description": "Daily, part of retail_daily from 05:45 UTC · status on About"
               }
             }
           },
@@ -4581,18 +8926,58 @@
         },
         {
           "widget": {
-            "name": "about_lineage",
+            "name": "about_kpis_hour",
             "multilineTextboxSpec": {
               "lines": [
-                "### Where the data comes from\n",
+                "### KPI definitions: staffing by hour\n",
                 "\n",
-                "The staff schema in Neon (employees, shifts, trainings) → **bronze** (JDBC, incremental) → **silver** (cleaned, invalid rows quarantined, personal data dropped) → **gold** (shifts per store, role and day; labour against sales and traffic per store and day; headcount per store and month) → **metric views** (`store_ops_shift_metrics`, `store_ops_staffing_metrics`, `store_ops_headcount_metrics`) → this dashboard. Sales and traffic come from the sales project's gold fact. Every run checks gold against silver; finance reconciles labour cost with the booked staff expense.\n"
+                "- **Scheduled staff hours:** the planned shift time inside each trading hour. **Required:** the larger of 1 and receipts ÷ 1.5 (placeholder standard of 1.5 receipts per staff hour).\n",
+                "- **Understaffed:** a store-hour with scheduled below required. **Overstaffed:** scheduled above 1.5 × required. Both are shares of all store-hours.\n",
+                "- **Sales per FTE:** net sales ÷ (hours worked ÷ 173.33), the sales of one full-time month. Trading hours only; opening and closing work is not in the hourly view.\n"
               ]
             }
           },
           "position": {
             "x": 0,
             "y": 15,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "about_kpis_audits",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### KPI definitions: audits, safety and cash\n",
+                "\n",
+                "- **Audit score:** average of the 0 to 100 scores (target 80). **Failed item rate:** failed ÷ checklist items.\n",
+                "- **Incident rate:** store incidents × 200,000 ÷ hours worked by store staff. DC incidents are counted, but the rate covers stores only. **Near-miss share:** near misses ÷ incidents.\n",
+                "- **Counts that balance:** cash counts within $1 of expected. **Short:** $1 or more under. **Repeated shorts:** 3 or more short counts by one cashier in a month. Cash amounts are confidential.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 15,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "about_lineage",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Where the data comes from\n",
+                "\n",
+                "The staff schema in Neon (employees, shifts, trainings, audits, safety incidents) and the till cash counts → **bronze** (JDBC, incremental) → **silver** (cleaned, invalid rows quarantined, personal data dropped) → **gold** (shifts per store, role and day; labour against sales and traffic per store and day; headcount per store and month; staffing per store-hour; audits, safety and cash per month) → **metric views** (`store_ops_shift_metrics`, `store_ops_staffing_metrics`, `store_ops_headcount_metrics`, `store_ops_staffing_hour_metrics`, `store_ops_audit_metrics`, `store_ops_safety_metrics`, `store_ops_safety_mix_metrics`, `store_ops_cash_metrics`) → this dashboard. Sales, traffic, hourly receipts and till voids come from the sales project's gold facts. Every run checks gold against silver; finance reconciles labour cost with the booked staff expense.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 20,
             "width": 12,
             "height": 3
           }
@@ -4612,7 +8997,7 @@
           },
           "position": {
             "x": 0,
-            "y": 18,
+            "y": 23,
             "width": 12,
             "height": 2
           }
@@ -4658,6 +9043,71 @@
                 "name": "filter_month_head_metrics",
                 "query": {
                   "datasetName": "head_metrics",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_hr",
+                "query": {
+                  "datasetName": "hr",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_aud",
+                "query": {
+                  "datasetName": "aud",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_saf",
+                "query": {
+                  "datasetName": "saf",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_mix",
+                "query": {
+                  "datasetName": "mix",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_csh",
+                "query": {
+                  "datasetName": "csh",
                   "fields": [
                     {
                       "name": "month",
@@ -4731,6 +9181,58 @@
                   ],
                   "disaggregated": false
                 }
+              },
+              {
+                "name": "filter_month_scorecard_hours",
+                "query": {
+                  "datasetName": "scorecard_hours",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_scorecard_audits",
+                "query": {
+                  "datasetName": "scorecard_audits",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_scorecard_safety",
+                "query": {
+                  "datasetName": "scorecard_safety",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_scorecard_cashier",
+                "query": {
+                  "datasetName": "scorecard_cashier",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
               }
             ],
             "spec": {
@@ -4754,6 +9256,31 @@
                     "queryName": "filter_month_head_metrics"
                   },
                   {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_hr"
+                  },
+                  {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_aud"
+                  },
+                  {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_saf"
+                  },
+                  {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_mix"
+                  },
+                  {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_csh"
+                  },
+                  {
                     "parameterName": "period",
                     "queryName": "filter_month_scorecard_staffing"
                   },
@@ -4772,6 +9299,22 @@
                   {
                     "parameterName": "period",
                     "queryName": "filter_month_movers_absenteeism"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_hours"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_audits"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_safety"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_cashier"
                   }
                 ]
               },
@@ -4884,6 +9427,123 @@
                 }
               },
               {
+                "name": "filter_region_hr",
+                "query": {
+                  "datasetName": "hr",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_hr_all",
+                "query": {
+                  "datasetName": "hr_all",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_aud",
+                "query": {
+                  "datasetName": "aud",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_aud_all",
+                "query": {
+                  "datasetName": "aud_all",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_saf",
+                "query": {
+                  "datasetName": "saf",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_saf_all",
+                "query": {
+                  "datasetName": "saf_all",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_mix",
+                "query": {
+                  "datasetName": "mix",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_csh",
+                "query": {
+                  "datasetName": "csh",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_csh_all",
+                "query": {
+                  "datasetName": "csh_all",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_region_scorecard_staffing",
                 "query": {
                   "datasetName": "scorecard_staffing",
@@ -4947,6 +9607,58 @@
                   ],
                   "disaggregated": false
                 }
+              },
+              {
+                "name": "filter_region_scorecard_hours",
+                "query": {
+                  "datasetName": "scorecard_hours",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_scorecard_audits",
+                "query": {
+                  "datasetName": "scorecard_audits",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_scorecard_safety",
+                "query": {
+                  "datasetName": "scorecard_safety",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_scorecard_cashier",
+                "query": {
+                  "datasetName": "scorecard_cashier",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
               }
             ],
             "spec": {
@@ -4987,6 +9699,51 @@
                   {
                     "fieldName": "region",
                     "displayName": "Region",
+                    "queryName": "filter_region_hr"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_hr_all"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_aud"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_aud_all"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_saf"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_saf_all"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_mix"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_csh"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_csh_all"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
                     "queryName": "filter_region_scorecard_staffing"
                   },
                   {
@@ -5008,6 +9765,26 @@
                     "fieldName": "region",
                     "displayName": "Region",
                     "queryName": "filter_region_movers_absenteeism"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_scorecard_hours"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_scorecard_audits"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_scorecard_safety"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_scorecard_cashier"
                   }
                 ]
               },
@@ -5107,6 +9884,123 @@
                 }
               },
               {
+                "name": "filter_store_hr",
+                "query": {
+                  "datasetName": "hr",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_hr_all",
+                "query": {
+                  "datasetName": "hr_all",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_aud",
+                "query": {
+                  "datasetName": "aud",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_aud_all",
+                "query": {
+                  "datasetName": "aud_all",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_saf",
+                "query": {
+                  "datasetName": "saf",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_saf_all",
+                "query": {
+                  "datasetName": "saf_all",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_mix",
+                "query": {
+                  "datasetName": "mix",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_csh",
+                "query": {
+                  "datasetName": "csh",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_csh_all",
+                "query": {
+                  "datasetName": "csh_all",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_store_scorecard_staffing",
                 "query": {
                   "datasetName": "scorecard_staffing",
@@ -5170,6 +10064,58 @@
                   ],
                   "disaggregated": false
                 }
+              },
+              {
+                "name": "filter_store_scorecard_hours",
+                "query": {
+                  "datasetName": "scorecard_hours",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_scorecard_audits",
+                "query": {
+                  "datasetName": "scorecard_audits",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_scorecard_safety",
+                "query": {
+                  "datasetName": "scorecard_safety",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_scorecard_cashier",
+                "query": {
+                  "datasetName": "scorecard_cashier",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
               }
             ],
             "spec": {
@@ -5210,6 +10156,51 @@
                   {
                     "fieldName": "store_name",
                     "displayName": "Store",
+                    "queryName": "filter_store_hr"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_hr_all"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_aud"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_aud_all"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_saf"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_saf_all"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_mix"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_csh"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_csh_all"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
                     "queryName": "filter_store_scorecard_staffing"
                   },
                   {
@@ -5231,6 +10222,26 @@
                     "fieldName": "store_name",
                     "displayName": "Store",
                     "queryName": "filter_store_movers_absenteeism"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_scorecard_hours"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_scorecard_audits"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_scorecard_safety"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_scorecard_cashier"
                   }
                 ]
               },
@@ -5330,6 +10341,123 @@
                 }
               },
               {
+                "name": "filter_month_status_hr",
+                "query": {
+                  "datasetName": "hr",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_hr_all",
+                "query": {
+                  "datasetName": "hr_all",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_aud",
+                "query": {
+                  "datasetName": "aud",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_aud_all",
+                "query": {
+                  "datasetName": "aud_all",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_saf",
+                "query": {
+                  "datasetName": "saf",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_saf_all",
+                "query": {
+                  "datasetName": "saf_all",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_mix",
+                "query": {
+                  "datasetName": "mix",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_csh",
+                "query": {
+                  "datasetName": "csh",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_csh_all",
+                "query": {
+                  "datasetName": "csh_all",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_month_status_scorecard_staffing",
                 "query": {
                   "datasetName": "scorecard_staffing",
@@ -5393,6 +10521,58 @@
                   ],
                   "disaggregated": false
                 }
+              },
+              {
+                "name": "filter_month_status_scorecard_hours",
+                "query": {
+                  "datasetName": "scorecard_hours",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_scorecard_audits",
+                "query": {
+                  "datasetName": "scorecard_audits",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_scorecard_safety",
+                "query": {
+                  "datasetName": "scorecard_safety",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_status_scorecard_cashier",
+                "query": {
+                  "datasetName": "scorecard_cashier",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
               }
             ],
             "spec": {
@@ -5431,6 +10611,51 @@
                     "queryName": "filter_month_status_head_all_months"
                   },
                   {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_hr"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_hr_all"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_aud"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_aud_all"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_saf"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_saf_all"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_mix"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_csh"
+                  },
+                  {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_csh_all"
+                  },
+                  {
                     "parameterName": "month_status",
                     "queryName": "filter_month_status_scorecard_staffing"
                   },
@@ -5449,6 +10674,22 @@
                   {
                     "parameterName": "month_status",
                     "queryName": "filter_month_status_movers_absenteeism"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_scorecard_hours"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_scorecard_audits"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_scorecard_safety"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_scorecard_cashier"
                   }
                 ]
               },

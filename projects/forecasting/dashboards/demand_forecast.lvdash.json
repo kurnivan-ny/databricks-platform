@@ -123,6 +123,99 @@
       ]
     },
     {
+      "name": "scorecard_series",
+      "displayName": "Forecast quality by series",
+      "queryLines": [
+        "SELECT\n",
+        "  store_name,\n",
+        "  channel,\n",
+        "  category,\n",
+        "  MEASURE(actual_units) AS actual_units,\n",
+        "  MEASURE(forecast_mape) AS forecast_mape,\n",
+        "  MEASURE(benchmark_mape) AS benchmark_mape,\n",
+        "  MEASURE(forecast_value_added) AS forecast_value_added,\n",
+        "  MEASURE(forecast_bias) AS forecast_bias,\n",
+        "  MEASURE(tracking_signal) AS tracking_signal,\n",
+        "  MEASURE(service_level) AS service_level\n",
+        "FROM forecast_accuracy_metrics\n",
+        "WHERE month BETWEEN :period.min AND :period.max\n",
+        "  AND (size(:region) = 0 OR array_contains(:region, region))\n",
+        "  AND (size(:store) = 0 OR array_contains(:store, store_name))\n",
+        "  AND (size(:channel) = 0 OR array_contains(:channel, channel))\n",
+        "  AND (size(:horizon) = 0 OR array_contains(:horizon, horizon_label))\n",
+        "GROUP BY store_name, channel, category\n",
+        "ORDER BY ABS(tracking_signal) DESC NULLS LAST, actual_units DESC\n",
+        "LIMIT 200"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "region",
+          "keyword": "region",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "store",
+          "keyword": "store",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "channel",
+          "keyword": "channel",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        },
+        {
+          "displayName": "horizon",
+          "keyword": "horizon",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "next_weeks",
       "displayName": "Next weeks forecast by store and channel",
       "queryLines": [
@@ -1667,6 +1760,1397 @@
       ]
     },
     {
+      "name": "forecast_quality",
+      "displayName": "Forecast quality",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "quality_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Forecast quality\n",
+                "\n",
+                "Does the model beat last year's number, is it biased, and does it cover demand? Forecast value added (FVA) is the benchmark's error minus the model's error; the tracking signal flags series that miss on the same side for weeks; service level is the share of weeks the forecast covered demand. Same filters as Overview (Horizon starts at +1 wk).\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "quality_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_freshness",
+                  "fields": [
+                    {
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
+                    {
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{refreshed_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Weekly, Mondays 08:00 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_error",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "forecast_mape",
+                      "expression": "MEASURE(`forecast_mape`)"
+                    },
+                    {
+                      "name": "benchmark_mape",
+                      "expression": "MEASURE(`benchmark_mape`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "forecast_mape",
+                  "displayName": "Forecast error (MAPE)",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "benchmark_mape",
+                  "displayName": "Benchmark",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Forecast error (MAPE)",
+                "showDescription": true,
+                "description": "Weighted MAPE · lower is better"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_fva",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "forecast_value_added",
+                      "expression": "MEASURE(`forecast_value_added`)"
+                    },
+                    {
+                      "name": "benchmark_mape",
+                      "expression": "MEASURE(`benchmark_mape`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "forecast_value_added",
+                  "displayName": "Forecast value added",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "benchmark_mape",
+                  "displayName": "Benchmark error",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Forecast value added",
+                "showDescription": true,
+                "description": "Benchmark error minus model error · above zero the model wins"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_biased",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "biased_series_weeks",
+                      "expression": "MEASURE(`biased_series_weeks`)"
+                    },
+                    {
+                      "name": "tracked_series_weeks",
+                      "expression": "MEASURE(`tracked_series_weeks`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "biased_series_weeks",
+                  "displayName": "Biased series-weeks",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "tracked_series_weeks",
+                  "displayName": "Tracked",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#E5484D"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#00A972"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Biased series-weeks",
+                "showDescription": true,
+                "description": "Series-weeks with a tracking signal beyond ±4"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_bias_q",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "forecast_bias",
+                      "expression": "MEASURE(`forecast_bias`)"
+                    },
+                    {
+                      "name": "benchmark_bias",
+                      "expression": "MEASURE(`benchmark_bias`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "forecast_bias",
+                  "displayName": "Forecast bias",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "benchmark_bias",
+                  "displayName": "Benchmark",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Forecast bias",
+                "showDescription": true,
+                "description": "Positive = forecast too high"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_service_level",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "service_level",
+                      "expression": "MEASURE(`service_level`)"
+                    },
+                    {
+                      "name": "benchmark_service_level",
+                      "expression": "MEASURE(`benchmark_service_level`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "service_level",
+                  "displayName": "Service level",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "benchmark_service_level",
+                  "displayName": "Benchmark",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Service level",
+                "showDescription": true,
+                "description": "Weeks the forecast covered demand · stock not compared"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_covered_demand",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "covered_demand_pct",
+                      "expression": "MEASURE(`covered_demand_pct`)"
+                    },
+                    {
+                      "name": "benchmark_covered_demand_pct",
+                      "expression": "MEASURE(`benchmark_covered_demand_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "covered_demand_pct",
+                  "displayName": "Demand covered",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "benchmark_covered_demand_pct",
+                  "displayName": "Benchmark",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Demand covered",
+                "showDescription": true,
+                "description": "Share of actual units covered by the forecast"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "fva_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc_all",
+                  "fields": [
+                    {
+                      "name": "week_start",
+                      "expression": "`week_start`"
+                    },
+                    {
+                      "name": "forecast_value_added",
+                      "expression": "MEASURE(`forecast_value_added`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "week_start",
+                  "displayName": "Week",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "forecast_value_added",
+                      "displayName": "FVA"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Forecast value added by week",
+                "showDescription": true,
+                "description": "All weeks · above zero the model beats the benchmark"
+              },
+              "mark": {
+                "colors": [
+                  "#00A972"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "biased_share_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc_all",
+                  "fields": [
+                    {
+                      "name": "week_start",
+                      "expression": "`week_start`"
+                    },
+                    {
+                      "name": "biased_share",
+                      "expression": "MEASURE(`biased_share`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "week_start",
+                  "displayName": "Week",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "biased_share",
+                      "displayName": "Biased series"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Share of series biased",
+                "showDescription": true,
+                "description": "All weeks · series whose tracking signal is beyond ±4"
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "fva_by_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "forecast_value_added",
+                      "expression": "MEASURE(`forecast_value_added`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "forecast_value_added",
+                  "displayName": "FVA",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#00A972"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Forecast value added by category",
+                "showDescription": true,
+                "description": "WAPE points · lowest first, negative = worse than the benchmark"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "biased_by_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "biased_share",
+                      "expression": "MEASURE(`biased_share`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "biased_share",
+                  "displayName": "Biased series",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_name",
+                  "displayName": "Store",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Share of series biased by store",
+                "showDescription": true,
+                "description": "Series-weeks with a tracking signal beyond ±4 · highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 12,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "service_by_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "service_level",
+                      "expression": "MEASURE(`service_level`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "service_level",
+                  "displayName": "Service level",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Service level by category",
+                "showDescription": true,
+                "description": "Share of series-weeks where the forecast covered demand"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "ts_by_region",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "tracking_signal",
+                      "expression": "MEASURE(`tracking_signal`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "tracking_signal",
+                  "displayName": "Tracking signal",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "region",
+                  "displayName": "Region",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Tracking signal by region",
+                "showDescription": true,
+                "description": "Pooled signal · beyond +4 forecast too high, beyond -4 too low"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 19,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "series_scorecard",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "scorecard_series",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "channel",
+                      "expression": "`channel`"
+                    },
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "actual_units",
+                      "expression": "`actual_units`"
+                    },
+                    {
+                      "name": "forecast_mape",
+                      "expression": "`forecast_mape`"
+                    },
+                    {
+                      "name": "benchmark_mape",
+                      "expression": "`benchmark_mape`"
+                    },
+                    {
+                      "name": "forecast_value_added",
+                      "expression": "`forecast_value_added`"
+                    },
+                    {
+                      "name": "forecast_bias",
+                      "expression": "`forecast_bias`"
+                    },
+                    {
+                      "name": "tracking_signal",
+                      "expression": "`tracking_signal`"
+                    },
+                    {
+                      "name": "service_level",
+                      "expression": "`service_level`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store"
+                  },
+                  {
+                    "fieldName": "channel",
+                    "displayName": "Channel"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category"
+                  },
+                  {
+                    "fieldName": "actual_units",
+                    "displayName": "Actual units",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "forecast_mape",
+                    "displayName": "Forecast error",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "benchmark_mape",
+                    "displayName": "Benchmark error",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "forecast_value_added",
+                    "displayName": "FVA",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "forecast_bias",
+                    "displayName": "Bias",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "tracking_signal",
+                    "displayName": "Tracking signal",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 2
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "service_level",
+                    "displayName": "Service level",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Forecast quality by series",
+                "showDescription": true,
+                "description": "Filtered weeks and horizon · biggest tracking signals first · beyond ±4 = biased"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 26,
+            "width": 12,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "replenishment_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc_all",
+                  "fields": [
+                    {
+                      "name": "week_start",
+                      "expression": "`week_start`"
+                    },
+                    {
+                      "name": "replenished_units",
+                      "expression": "MEASURE(`replenished_units`)"
+                    },
+                    {
+                      "name": "replenishment_forecast_units",
+                      "expression": "MEASURE(`replenishment_forecast_units`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "week_start",
+                  "displayName": "Week",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "replenished_units",
+                      "displayName": "Shipped to stores"
+                    },
+                    {
+                      "fieldName": "replenishment_forecast_units",
+                      "displayName": "Forecast"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Replenishment shipped vs forecast",
+                "showDescription": true,
+                "description": "All weeks · blue: units the DC shipped to stores, grey: the forecast"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 34,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "replenishment_bias_by_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acc",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "replenishment_bias",
+                      "expression": "MEASURE(`replenishment_bias`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "replenishment_bias",
+                  "displayName": "Replenishment bias",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Replenishment bias by category",
+                "showDescription": true,
+                "description": "Shipped vs forecast · positive = the DC shipped more than forecast"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 34,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
       "name": "next_weeks",
       "displayName": "Next weeks",
       "pageType": "PAGE_TYPE_CANVAS",
@@ -2824,6 +4308,10 @@
                 "- **Forecast accuracy:** 1 − forecast error. Target 75 % (placeholder).\n",
                 "- **Forecast bias:** (forecast − actual) ÷ actual units. Positive = the forecast is too high, so stock builds up; negative = too low, so stock-outs.\n",
                 "- **Gain vs benchmark:** 1 − model error ÷ benchmark error. Positive = the model is better than last year's number.\n",
+                "- **Forecast value added (FVA):** benchmark error − model error, in WAPE points (Forecast quality page).\n",
+                "- **Tracking signal:** cumulative error ÷ mean absolute error per series; beyond ±4 = biased (shown from week 4).\n",
+                "- **Service level:** share of series-weeks where actual units ≤ forecast units. Stock is not compared.\n",
+                "- **Replenishment vs forecast:** units the DC shipped to a store for a category in the week (scm) against the store's forecast.\n",
                 "- **Forecast net sales:** forecast units at each store's average net price per unit over the last 13 weeks.\n"
               ]
             }
@@ -2832,7 +4320,7 @@
             "x": 0,
             "y": 8,
             "width": 12,
-            "height": 4
+            "height": 6
           }
         },
         {
@@ -2848,7 +4336,7 @@
           },
           "position": {
             "x": 0,
-            "y": 12,
+            "y": 14,
             "width": 12,
             "height": 2
           }
@@ -2868,7 +4356,7 @@
           },
           "position": {
             "x": 0,
-            "y": 14,
+            "y": 16,
             "width": 12,
             "height": 2
           }
@@ -2922,6 +4410,19 @@
                   ],
                   "disaggregated": false
                 }
+              },
+              {
+                "name": "filter_month_scorecard_series",
+                "query": {
+                  "datasetName": "scorecard_series",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
               }
             ],
             "spec": {
@@ -2942,6 +4443,10 @@
                   {
                     "parameterName": "period",
                     "queryName": "filter_month_scorecard_store"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_series"
                   }
                 ]
               },
@@ -3041,6 +4546,19 @@
                 }
               },
               {
+                "name": "filter_region_scorecard_series",
+                "query": {
+                  "datasetName": "scorecard_series",
+                  "parameters": [
+                    {
+                      "name": "region",
+                      "keyword": "region"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_region_next_weeks",
                 "query": {
                   "datasetName": "next_weeks",
@@ -3082,6 +4600,10 @@
                   {
                     "parameterName": "region",
                     "queryName": "filter_region_scorecard_store"
+                  },
+                  {
+                    "parameterName": "region",
+                    "queryName": "filter_region_scorecard_series"
                   },
                   {
                     "parameterName": "region",
@@ -3172,6 +4694,19 @@
                 }
               },
               {
+                "name": "filter_store_scorecard_series",
+                "query": {
+                  "datasetName": "scorecard_series",
+                  "parameters": [
+                    {
+                      "name": "store",
+                      "keyword": "store"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_store_next_weeks",
                 "query": {
                   "datasetName": "next_weeks",
@@ -3213,6 +4748,10 @@
                   {
                     "parameterName": "store",
                     "queryName": "filter_store_scorecard_store"
+                  },
+                  {
+                    "parameterName": "store",
+                    "queryName": "filter_store_scorecard_series"
                   },
                   {
                     "parameterName": "store",
@@ -3303,6 +4842,19 @@
                 }
               },
               {
+                "name": "filter_channel_scorecard_series",
+                "query": {
+                  "datasetName": "scorecard_series",
+                  "parameters": [
+                    {
+                      "name": "channel",
+                      "keyword": "channel"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_channel_next_weeks",
                 "query": {
                   "datasetName": "next_weeks",
@@ -3344,6 +4896,10 @@
                   {
                     "parameterName": "channel",
                     "queryName": "filter_channel_scorecard_store"
+                  },
+                  {
+                    "parameterName": "channel",
+                    "queryName": "filter_channel_scorecard_series"
                   },
                   {
                     "parameterName": "channel",
@@ -3406,6 +4962,19 @@
                   ],
                   "disaggregated": false
                 }
+              },
+              {
+                "name": "filter_horizon_scorecard_series",
+                "query": {
+                  "datasetName": "scorecard_series",
+                  "parameters": [
+                    {
+                      "name": "horizon",
+                      "keyword": "horizon"
+                    }
+                  ],
+                  "disaggregated": false
+                }
               }
             ],
             "spec": {
@@ -3426,6 +4995,10 @@
                   {
                     "parameterName": "horizon",
                     "queryName": "filter_horizon_scorecard_store"
+                  },
+                  {
+                    "parameterName": "horizon",
+                    "queryName": "filter_horizon_scorecard_series"
                   }
                 ]
               },

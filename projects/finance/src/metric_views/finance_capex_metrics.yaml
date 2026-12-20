@@ -1,0 +1,60 @@
+# Unity Catalog metric view: capex payback per store (phase 13.8). Published as
+# <catalog>.<semantic_schema>.finance_capex_metrics. One row per store with capex, as of the
+# latest closed month (fct_finance_store_payback). Payback = capex to date / EBITDA of the last
+# 12 months; stores with under 12 months of history (or no positive EBITDA) have no payback and
+# are counted as placeholders. Money is confidential.
+version: 1.1
+comment: >-
+  Store capex payback: capex to date, EBITDA of the last 12 months and payback in years
+  (stores with 12 months of history and positive EBITDA only). Money is confidential.
+source: ${catalog}.${gold_schema}.fct_finance_store_payback
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: as_of_month
+    expr: as_of_month
+    display_name: As of month
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: payback_status
+    expr: payback_status
+    display_name: Payback status
+
+measures:
+  - name: stores_with_capex
+    expr: COUNT(1)
+    display_name: Stores with capex
+  - name: capex_invested
+    expr: SUM(capex_total)
+    display_name: Capex to date
+  - name: ebitda_last_12m
+    expr: SUM(ebitda_ttm)
+    display_name: EBITDA, last 12 months
+  - name: payback_stores
+    expr: COUNT(1) FILTER (WHERE is_payback_valid)
+    display_name: Stores with a payback
+  - name: placeholder_stores
+    expr: COUNT(1) FILTER (WHERE months_in_ttm < 12)
+    display_name: Stores under 12 months (placeholder)
+  - name: payback_capex
+    expr: COALESCE(SUM(capex_total) FILTER (WHERE is_payback_valid), 0)
+    display_name: Capex of stores with a payback
+  - name: payback_ebitda
+    expr: COALESCE(SUM(ebitda_ttm) FILTER (WHERE is_payback_valid), 0)
+    display_name: EBITDA of stores with a payback
+  - name: payback_years
+    expr: MEASURE(payback_capex) / NULLIF(MEASURE(payback_ebitda), 0)
+    display_name: Payback period (years)
+  - name: ebitda_return_pct
+    expr: MEASURE(payback_ebitda) / NULLIF(MEASURE(payback_capex), 0)
+    display_name: EBITDA return on capex %

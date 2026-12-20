@@ -46,3 +46,29 @@ tables:
     keys: [training_id]
     watermark: created_at
     comment: Completed trainings per employee from Neon hr (course and completion date; insert-only, appended by created_at).
+
+  # ------------------------------------------------------------------ phase 13.7: audits, safety, cash
+  # All three are insert-only (created_at). pos.cash_counts is in the pos schema (the sales
+  # project's source schema) but store_ops owns the cash-control KPIs, so it is read here with a
+  # per-table `schema` override. Sales does not ingest it.
+  - source: store_audits
+    target: store_ops_store_audits
+    load: append
+    keys: [store_id, audit_month, audit_type]
+    watermark: created_at
+    comment: Monthly store audits from Neon hr (store, month and audit type STORE_STANDARDS, SAFETY_COMPLIANCE or CLEANLINESS; checklist items, failed items and score 0 to 100; insert-only, appended by created_at).
+
+  - source: safety_incidents
+    target: store_ops_safety_incidents
+    load: append
+    keys: [incident_id]
+    watermark: created_at
+    comment: Safety incidents at stores and DCs from Neon hr (type, severity NEAR_MISS to SEVERE, employee id and lost-time hours; insert-only, appended by created_at).
+
+  - source: cash_counts
+    schema: pos
+    target: store_ops_cash_counts
+    load: append
+    keys: [store_id, business_date, cashier_id]
+    watermark: created_at
+    comment: End-of-day cash count per store and cashier from Neon pos (opening float, cash sales and refunds, expected and counted cash, difference; insert-only, appended by created_at).

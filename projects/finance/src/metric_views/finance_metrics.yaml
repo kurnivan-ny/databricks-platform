@@ -145,3 +145,52 @@ measures:
     expr: MEASURE(operating_profit_after_losses) / NULLIF(MEASURE(net_sales), 0)
     compare: yoy_pts
     display_name: Operating margin after losses %
+
+  # Phase 13.8: four-wall profit, EBITDA, occupancy and breakeven. The P&L above has no depreciation
+  # and no head-office allocation, so the profit after losses is the store's four-wall profit and its
+  # EBITDA; depreciation (straight line, from the capex items) gives EBIT = EBITDA - depreciation.
+  # Occupancy = rent + utilities. Breakeven sales = operating expenses (rent, staff, utilities,
+  # marketing: all treated as fixed) / gross margin after losses %; the cushion is how far net sales are above it.
+  - name: four_wall_profit
+    expr: MEASURE(operating_profit_after_losses)
+    compare: yoy
+    display_name: Four-wall profit
+  - name: four_wall_margin_pct
+    expr: MEASURE(four_wall_profit) / NULLIF(MEASURE(net_sales), 0)
+    compare: yoy_pts
+    display_name: Four-wall margin %
+  - name: ebitda
+    expr: MEASURE(operating_profit_after_losses)
+    compare: yoy
+    display_name: EBITDA
+  - name: ebitda_margin_pct
+    expr: MEASURE(ebitda) / NULLIF(MEASURE(net_sales), 0)
+    compare: yoy_pts
+    display_name: EBITDA margin %
+  - name: depreciation
+    expr: SUM(depreciation)
+    compare: yoy
+    display_name: Depreciation
+  - name: ebit
+    expr: MEASURE(ebitda) - MEASURE(depreciation)
+    compare: yoy
+    display_name: EBIT (EBITDA - depreciation)
+  - name: capex_spend
+    expr: SUM(capex_spend)
+    display_name: Capex spend
+  - name: occupancy_cost
+    expr: MEASURE(rent) + MEASURE(utilities)
+    compare: yoy
+    display_name: Occupancy cost (rent + utilities)
+  - name: occupancy_cost_pct
+    expr: MEASURE(occupancy_cost) / NULLIF(MEASURE(net_sales), 0)
+    compare: yoy_pts
+    display_name: Occupancy cost % of sales
+  - name: breakeven_sales
+    expr: MEASURE(opex) / NULLIF(MEASURE(gross_margin_after_losses_pct), 0)
+    compare: yoy
+    display_name: Breakeven sales
+  - name: breakeven_cushion_pct
+    expr: 1 - MEASURE(breakeven_sales) / NULLIF(MEASURE(net_sales), 0)
+    compare: yoy_pts
+    display_name: Sales above breakeven %

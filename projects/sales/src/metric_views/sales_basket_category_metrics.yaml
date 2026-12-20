@@ -1,0 +1,68 @@
+# Unity Catalog metric view: category penetration by store, month and category (phase 13.2).
+# Published by publish_metric_views as <catalog>.<semantic_schema>.sales_basket_category_metrics.
+# Fact: gold.fct_sales_basket_category_month (store x month x channel x category; every category has a
+# row in every store-month, so the base receipts add up right when grouped by category).
+# Penetration is only meaningful grouped by category: the share of sale receipts that contain it.
+# Last year: `compare:` generates *_py (same store, channel, category and calendar days last year).
+version: 1.1
+comment: >-
+  Category penetration: the share of sale receipts that contain a product category, per store and
+  month, with prior-year values and changes in points. Group by category.
+source: ${catalog}.${gold_schema}.fct_sales_basket_category_month
+
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+    comment: First day of the calendar month.
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: channel
+    expr: channel
+    display_name: Channel
+  - name: category
+    expr: category
+    display_name: Category
+  - name: region
+    expr: store.region
+    display_name: Region
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: store_id
+    expr: source.store_id
+    display_name: Store ID
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+
+measures:
+  - name: receipts_with_category
+    expr: SUM(receipts_with_category)
+    compare: yoy
+    display_name: Receipts with the category
+  - name: base_receipts
+    expr: SUM(receipts_total)
+    compare: yoy
+    display_name: All sale receipts
+    comment: Sale receipts of the selected stores and months; use it with a category grouping (it is repeated on every category row).
+  - name: category_sales
+    expr: SUM(sales_amount)
+    display_name: Category sales
+    comment: Gross sales minus discounts of the category's sale lines, before returns.
+  - name: category_units
+    expr: SUM(units)
+    display_name: Category units
+
+  - name: category_penetration
+    expr: MEASURE(receipts_with_category) / NULLIF(MEASURE(base_receipts), 0)
+    compare: yoy_pts
+    display_name: Category penetration
+    comment: Share of sale receipts with at least one line of the category.
+    synonyms: [basket penetration]

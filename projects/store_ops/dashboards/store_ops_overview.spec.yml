@@ -2,7 +2,7 @@
 #   python scripts/build_dashboards.py generate   (check: verify the JSON is up to date)
 # Widget types and keys: shared/python/platform_common/dashboards (docs/dashboards.md).
 project: store_ops
-schedule: Daily 06:20 UTC
+schedule: Daily, part of retail_daily from 05:45 UTC
 datasets:
 - {name: staff_metrics, display: Staffing metrics (metric view), metric_view: store_ops_staffing_metrics}
 - {name: staff_all_months, display: 'Staffing metrics, all months (trends)', metric_view: store_ops_staffing_metrics}
@@ -10,6 +10,152 @@ datasets:
 - {name: shift_all_months, display: 'Shift metrics, all months (trends)', metric_view: store_ops_shift_metrics}
 - {name: head_metrics, display: Headcount metrics (metric view), metric_view: store_ops_headcount_metrics}
 - {name: head_all_months, display: 'Headcount metrics, all months (trends)', metric_view: store_ops_headcount_metrics}
+- {name: hr, display: Staffing by hour metrics (metric view), metric_view: store_ops_staffing_hour_metrics}
+- {name: hr_all, display: 'Staffing by hour metrics, all months (trends)', metric_view: store_ops_staffing_hour_metrics}
+- {name: aud, display: Audit metrics (metric view), metric_view: store_ops_audit_metrics}
+- {name: aud_all, display: 'Audit metrics, all months (trends)', metric_view: store_ops_audit_metrics}
+- {name: saf, display: Safety metrics (metric view), metric_view: store_ops_safety_metrics}
+- {name: saf_all, display: 'Safety metrics, all months (trends)', metric_view: store_ops_safety_metrics}
+- {name: mix, display: Safety incident mix (metric view), metric_view: store_ops_safety_mix_metrics}
+- {name: csh, display: Cash control metrics (metric view), metric_view: store_ops_cash_metrics}
+- {name: csh_all, display: 'Cash control metrics, all months (trends)', metric_view: store_ops_cash_metrics}
+- name: scorecard_hours
+  display: Staffing by hour scorecard
+  parameters: [period, month_status]
+  sql: |-
+    WITH per_store AS (
+      SELECT
+        store_name,
+        region,
+        MEASURE(scheduled_staff_hours) AS scheduled_staff_hours,
+        MEASURE(required_staff_hours) AS required_staff_hours,
+        MEASURE(staffing_coverage_pct) AS staffing_coverage_pct,
+        MEASURE(gap_staff_hours) AS gap_staff_hours,
+        MEASURE(understaffed_pct) AS understaffed_pct,
+        MEASURE(overstaffed_pct) AS overstaffed_pct,
+        MEASURE(receipts_per_staff_hour) AS receipts_per_staff_hour,
+        MEASURE(presence_pct) AS presence_pct
+      FROM store_ops_staffing_hour_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      GROUP BY store_name, region
+    ),
+    fte AS (
+      SELECT
+        store_name,
+        MEASURE(sales_per_fte) AS sales_per_fte,
+        MEASURE(sales_per_fte_yoy) AS sales_per_fte_yoy
+      FROM store_ops_staffing_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      GROUP BY store_name
+    )
+    SELECT
+      p.store_name,
+      p.region,
+      p.scheduled_staff_hours,
+      p.required_staff_hours,
+      p.staffing_coverage_pct,
+      p.gap_staff_hours,
+      p.understaffed_pct,
+      p.overstaffed_pct,
+      p.receipts_per_staff_hour,
+      p.presence_pct,
+      @money(f.sales_per_fte),
+      @yoy(f.sales_per_fte_yoy)
+    FROM per_store AS p
+    LEFT JOIN fte AS f ON f.store_name = p.store_name
+    ORDER BY p.understaffed_pct DESC
+- name: scorecard_audits
+  display: Store audit scorecard
+  parameters: [period, month_status]
+  sql: |-
+    WITH per_store AS (
+      SELECT
+        store_name,
+        region,
+        audit_type,
+        MEASURE(audits_done) AS audits_done,
+        MEASURE(avg_audit_score) AS avg_audit_score,
+        MEASURE(avg_audit_score_yoy) AS avg_audit_score_yoy,
+        MEASURE(failed_item_rate) AS failed_item_rate,
+        MEASURE(failed_item_rate_yoy_pts) AS failed_item_rate_yoy_pts,
+        MEASURE(audits_below_target) AS audits_below_target
+      FROM store_ops_audit_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      GROUP BY store_name, region, audit_type
+    )
+    SELECT
+      store_name,
+      region,
+      audit_type,
+      audits_done,
+      avg_audit_score,
+      @yoy(avg_audit_score_yoy),
+      failed_item_rate,
+      @yoy_pts(failed_item_rate_yoy_pts),
+      audits_below_target,
+      CASE WHEN avg_audit_score < 80 THEN 'Below 80' ELSE 'OK' END AS audit_status
+    FROM per_store
+    ORDER BY avg_audit_score ASC, store_name
+- name: scorecard_safety
+  display: Safety scorecard
+  parameters: [period, month_status]
+  sql: |-
+    SELECT
+      store_name,
+      region,
+      location_type,
+      MEASURE(incidents_total) AS incidents_total,
+      MEASURE(near_miss_total) AS near_miss_total,
+      MEASURE(severe_total) AS severe_total,
+      MEASURE(lost_time_hours_total) AS lost_time_hours_total,
+      MEASURE(incident_rate) AS incident_rate,
+      MEASURE(near_miss_share) AS near_miss_share
+    FROM store_ops_safety_metrics
+    WHERE month BETWEEN :period.min AND :period.max
+      AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+    GROUP BY store_name, region, location_type
+    ORDER BY incidents_total DESC, store_name
+- name: scorecard_cashier
+  display: Cashier scorecard (shorts and voids)
+  parameters: [period, month_status]
+  sql: |-
+    WITH per_cashier AS (
+      SELECT
+        store_name,
+        region,
+        cashier_id,
+        MEASURE(cash_count_days) AS cash_count_days,
+        MEASURE(short_count_days) AS short_count_days,
+        MEASURE(short_count_pct) AS short_count_pct,
+        MEASURE(net_cash_difference) AS net_cash_difference,
+        MEASURE(abs_cash_difference) AS abs_cash_difference,
+        MEASURE(till_voids) AS till_voids,
+        MEASURE(voids_per_count_day) AS voids_per_count_day,
+        MEASURE(repeat_short_cashiers) AS repeat_short_cashiers
+      FROM store_ops_cash_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      GROUP BY store_name, region, cashier_id
+    )
+    SELECT
+      store_name,
+      region,
+      cashier_id,
+      cash_count_days,
+      short_count_days,
+      short_count_pct,
+      net_cash_difference,
+      abs_cash_difference,
+      till_voids,
+      voids_per_count_day,
+      CASE WHEN repeat_short_cashiers > 0 THEN 'Repeated shorts' ELSE '—' END AS short_flag
+    FROM per_cashier
+    WHERE short_count_days > 0 OR till_voids > 0
+    ORDER BY short_count_days DESC, till_voids DESC
+    LIMIT 100
 - name: scorecard_staffing
   display: Store staffing scorecard
   parameters: [period, month_status]
@@ -579,6 +725,484 @@ pages:
     - [trainings_per_employee, Trainings / employee, num2]
     title: Store people scorecard
     description: Filtered months · — = no data for the same months last year
+- name: staffing_hour
+  title: Staffing by hour
+  widgets:
+  - type: text
+    name: staffing_hour_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Staffing by hour
+
+      Are the right number of people on the floor at the right hour? The hours staff are scheduled are compared with the staff hours the receipts of each hour need. The standard is a placeholder: 1.5 receipts per staff hour, at least one person in every trading hour. Trading hours only.
+  - type: freshness
+    name: staffing_hour_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_understaffed
+    at: [0, 2, 2, 4]
+    dataset: hr
+    measure: understaffed_pct
+    target: understaffed_target
+    target_label: Target
+    title: Understaffed hours
+    description: Store-hours with fewer staff than needed · lower is better
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_overstaffed
+    at: [2, 2, 2, 4]
+    dataset: hr
+    measure: overstaffed_pct
+    target: overstaffed_target
+    target_label: Target
+    title: Overstaffed hours
+    description: Store-hours with over 1.5 × the staff needed · lower is better
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_staffing_coverage
+    at: [4, 2, 2, 4]
+    dataset: hr
+    measure: staffing_coverage_pct
+    target: coverage_target
+    target_label: Standard
+    title: Staffing coverage
+    description: Scheduled ÷ required staff hours
+    format: pct
+    better: neutral
+  - type: kpi
+    name: kpi_avg_staff
+    at: [6, 2, 2, 4]
+    dataset: hr
+    measure: avg_scheduled_staff
+    target: avg_required_staff
+    target_label: Required
+    title: Staff per trading hour
+    description: Scheduled, against what the receipts need
+    format: num2
+    better: neutral
+  - type: kpi
+    name: kpi_receipts_per_staff_hour
+    at: [8, 2, 2, 4]
+    dataset: hr
+    measure: receipts_per_staff_hour
+    target: receipts_per_staff_hour_standard
+    target_label: Standard
+    title: Receipts per staff hour
+    description: Receipts ÷ scheduled staff hours
+    format: num2
+    better: neutral
+  - type: kpi
+    name: kpi_sales_per_fte
+    at: [10, 2, 2, 4]
+    dataset: staff_metrics
+    measure: sales_per_fte
+    target: sales_per_fte_py
+    title: Sales per FTE
+    description: Net sales per full-time month (173.33 hours)
+    format: usd
+  - type: trend
+    name: understaffed_trend
+    at: [0, 6, 6, 6]
+    dataset: hr_all
+    series:
+    - [understaffed_pct, Understaffed hours]
+    - [overstaffed_pct, Overstaffed hours]
+    title: Understaffed and overstaffed hours by month
+    description: 'All months · blue: understaffed, grey: overstaffed'
+    format: pct
+  - type: trend
+    name: sales_per_fte_trend
+    at: [6, 6, 6, 6]
+    dataset: staff_all_months
+    series:
+    - [sales_per_fte, Sales per FTE]
+    - [sales_per_fte_py, Sales per FTE LY]
+    title: Sales per FTE vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: usd
+  - type: heatmap
+    name: understaffed_hour_weekday
+    at: [0, 12, 6, 7]
+    dataset: hr
+    x: [hour, Hour]
+    y: [weekday, Weekday]
+    measure: [understaffed_pct, Understaffed hours]
+    title: Understaffed hours by hour × weekday
+    description: Darker = more store-hours short of staff
+    format: pct
+  - type: heatmap
+    name: gap_hour_store
+    at: [6, 12, 6, 7]
+    dataset: hr
+    x: [hour, Hour]
+    y: [store_name, Store]
+    measure: [staffing_gap_pct, Staffing gap]
+    title: Staffing gap by hour × store
+    description: Scheduled minus required, share of required · dark = most surplus
+    format: pct
+  - type: bars
+    name: understaffed_by_store
+    at: [0, 19, 6, 6]
+    dataset: hr
+    category: [store_name, Store]
+    measure: [understaffed_pct, Understaffed hours]
+    title: Understaffed hours by store
+    description: Highest first
+    format: pct
+    colour: amber
+  - type: bars
+    name: sales_per_fte_by_store
+    at: [6, 19, 6, 6]
+    dataset: staff_metrics
+    category: [store_name, Store]
+    measure: [sales_per_fte, Sales per FTE]
+    title: Sales per FTE by store
+    description: Net sales per full-time month · highest first
+    format: usd
+    colour: green
+  - type: scorecard
+    name: staffing_hour_scorecard
+    at: [0, 25, 12, 6]
+    dataset: scorecard_hours
+    columns:
+    - [store_name, Store]
+    - [region, Region]
+    - [scheduled_staff_hours, Scheduled hours, num]
+    - [required_staff_hours, Required hours, num]
+    - [staffing_coverage_pct, Coverage, pct]
+    - [gap_staff_hours, Gap hours, num]
+    - [understaffed_pct, Understaffed, pct]
+    - [overstaffed_pct, Overstaffed, pct]
+    - [receipts_per_staff_hour, Receipts / staff hour, num2]
+    - [presence_pct, Present vs scheduled, pct]
+    - [sales_per_fte, Sales / FTE]
+    - [sales_per_fte_yoy, Sales / FTE YoY, null, yoy]
+    title: Staffing by hour scorecard
+    description: Filtered months · trading hours only · — = no data for the same months last year
+- name: audits_safety
+  title: Audits & safety
+  widgets:
+  - type: text
+    name: audits_safety_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Audits and safety
+
+      Store audit scores and safety incidents. Every store is audited each month on store standards, safety compliance and cleanliness (40 checklist items, score 0 to 100). Incident rates use 200,000 hours worked, so stores of different sizes compare. Targets are placeholders.
+  - type: freshness
+    name: audits_safety_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_audit_score
+    at: [0, 2, 2, 4]
+    dataset: aud
+    measure: avg_audit_score
+    target: audit_score_target
+    target_label: Target
+    title: Average audit score
+    description: Target 80 · all audit types
+    format: one
+  - type: kpi
+    name: kpi_failed_items
+    at: [2, 2, 2, 4]
+    dataset: aud
+    measure: failed_item_rate
+    target: failed_item_rate_py
+    title: Failed item rate
+    description: Failed ÷ checked items · lower is better
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_audits_below_80
+    at: [4, 2, 2, 4]
+    dataset: aud
+    measure: below_target_pct
+    target: below_target_pct_py
+    title: Audits below 80
+    description: Share of audits under the target · lower is better
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_incident_rate
+    at: [6, 2, 2, 4]
+    dataset: saf
+    measure: incident_rate
+    target: incident_rate_py
+    title: Incident rate
+    description: Store incidents per 200,000 hours worked · lower is better
+    format: one
+    better: down
+  - type: kpi
+    name: kpi_lost_time_hours
+    at: [8, 2, 2, 4]
+    dataset: saf
+    measure: lost_time_hours_total
+    target: lost_time_hours_total_py
+    title: Lost-time hours
+    description: Working hours lost to incidents · lower is better
+    format: num
+    better: down
+  - type: kpi
+    name: kpi_near_miss_share
+    at: [10, 2, 2, 4]
+    dataset: saf
+    measure: near_miss_share
+    target: near_miss_share_py
+    title: Near-miss share
+    description: Near misses ÷ incidents · reporting them early is good
+    format: pct
+    better: neutral
+  - type: trend
+    name: audit_score_trend
+    at: [0, 6, 6, 6]
+    dataset: aud_all
+    series:
+    - [avg_audit_score, Average audit score]
+    - [avg_audit_score_py, Average audit score LY]
+    title: Audit score vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: one
+  - type: trend
+    name: incident_rate_trend
+    at: [6, 6, 6, 6]
+    dataset: saf_all
+    series:
+    - [incident_rate, Incident rate]
+    - [incident_rate_py, Incident rate LY]
+    title: Incident rate vs last year
+    description: 'All months · per 200,000 hours · blue: this year, grey: last year'
+    format: one
+  - type: bars
+    name: score_by_audit_type
+    at: [0, 12, 6, 6]
+    dataset: aud
+    category: [audit_type, Audit type]
+    measure: [avg_audit_score, Average audit score]
+    title: Average score by audit type
+    description: Highest first
+    format: one
+  - type: stacked_month_bars
+    name: incidents_by_severity
+    at: [6, 12, 6, 6]
+    dataset: saf_all
+    series:
+    - [near_miss_total, Near miss]
+    - [minor_total, Minor]
+    - [moderate_total, Moderate]
+    - [severe_total, Severe]
+    title: Incidents by severity and month
+    description: All months · stores and DCs · stacked, top edge = total
+    format: num
+  - type: bars
+    name: incidents_by_type
+    at: [0, 18, 6, 6]
+    dataset: mix
+    category: [incident_type, Incident type]
+    measure: [incident_count, Incidents]
+    title: Incidents by type
+    description: Stores and DCs · highest first
+    format: num
+    colour: amber
+  - type: heatmap
+    name: incident_type_severity
+    at: [6, 18, 6, 6]
+    dataset: mix
+    x: [severity, Severity]
+    y: [incident_type, Incident type]
+    measure: [incident_count, Incidents]
+    title: Incidents by type × severity
+    description: Darker = more incidents
+    format: num
+  - type: scorecard
+    name: audit_scorecard
+    at: [0, 24, 12, 6]
+    dataset: scorecard_audits
+    columns:
+    - [store_name, Store]
+    - [region, Region]
+    - [audit_type, Audit type]
+    - [audits_done, Audits, num]
+    - [avg_audit_score, Average score, one]
+    - [avg_audit_score_yoy, Score YoY, null, yoy]
+    - [failed_item_rate, Failed items, pct]
+    - [failed_item_rate_yoy_pts, Failed items YoY, null, yoy_inverted]
+    - [audits_below_target, Audits below 80, num]
+    - [audit_status, Status]
+    title: Store audit scorecard
+    description: Filtered months · lowest score first · — = no data for the same months last year
+  - type: scorecard
+    name: safety_scorecard
+    at: [0, 30, 12, 6]
+    dataset: scorecard_safety
+    columns:
+    - [store_name, Store or DC]
+    - [region, Region]
+    - [location_type, Type]
+    - [incidents_total, Incidents, num]
+    - [near_miss_total, Near misses, num]
+    - [severe_total, Severe, num]
+    - [lost_time_hours_total, Lost-time hours, num]
+    - [incident_rate, Incident rate, one]
+    - [near_miss_share, Near-miss share, pct]
+    title: Safety scorecard
+    description: Filtered months · incident rate for stores only (DC hours are not in this project)
+- name: cash
+  title: Cash control
+  widgets:
+  - type: text
+    name: cash_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Cash control
+
+      Does the till balance? Each cashier counts the cash at the end of the day; the difference is counted minus expected. A count balances when it is within one dollar. Cashiers are shown by id only, next to their till voids, to spot repeat problems. Cash amounts need cost access. Targets are placeholders.
+  - type: freshness
+    name: cash_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_balanced_counts
+    at: [0, 2, 2, 4]
+    dataset: csh
+    measure: balanced_count_pct
+    target: balanced_count_target
+    target_label: Target
+    title: Counts that balance
+    description: Within $1 of expected · target 95 %
+    format: pct
+  - type: kpi
+    name: kpi_short_counts
+    at: [2, 2, 2, 4]
+    dataset: csh
+    measure: short_count_pct
+    target: short_count_target
+    target_label: Target
+    title: Short counts
+    description: Counts short by $1 or more · lower is better
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_cash_over_short
+    at: [4, 2, 2, 4]
+    dataset: csh
+    measure: net_cash_difference
+    target: cash_difference_target
+    target_label: Target
+    title: Cash over / short
+    description: Needs cost access · counted minus expected · 0 is best
+    format: usd
+    better: neutral
+  - type: kpi
+    name: kpi_abs_difference
+    at: [6, 2, 2, 4]
+    dataset: csh
+    measure: abs_difference_pct
+    target: abs_difference_target
+    target_label: Target
+    title: Absolute difference
+    description: Needs cost access · share of expected cash · lower is better
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_repeat_short
+    at: [8, 2, 2, 4]
+    dataset: csh
+    measure: repeat_short_cashiers
+    target: repeat_short_target
+    target_label: Target
+    title: Cashiers with repeated shorts
+    description: 3 or more short counts in a month · lower is better
+    format: num
+    better: down
+  - type: kpi
+    name: kpi_voids_per_day
+    at: [10, 2, 2, 4]
+    dataset: csh
+    measure: voids_per_count_day
+    target: voids_per_day_target
+    target_label: Reference
+    title: Voids per cashier day
+    description: Till voids ÷ cash counts
+    format: num2
+    better: down
+  - type: trend
+    name: balanced_trend
+    at: [0, 6, 6, 6]
+    dataset: csh_all
+    series:
+    - [balanced_count_pct, Counts that balance]
+    - [balanced_count_target, Target]
+    title: Counts that balance by month
+    description: 'All months · blue: actual, grey: target'
+    format: pct
+  - type: trend
+    name: short_over_trend
+    at: [6, 6, 6, 6]
+    dataset: csh_all
+    series:
+    - [short_cash_amount, Cash short]
+    - [over_cash_amount, Cash over]
+    title: Cash short and over by month
+    description: 'All months · needs cost access · blue: short, grey: over'
+    format: usd
+  - type: bars
+    name: short_pct_by_store
+    at: [0, 12, 6, 7]
+    dataset: csh
+    category: [store_name, Store]
+    measure: [short_count_pct, Short counts]
+    title: Short counts by store
+    description: Share of counts short by $1 or more · highest first
+    format: pct
+    colour: amber
+  - type: scatter
+    name: shorts_vs_voids
+    at: [6, 12, 6, 7]
+    dataset: csh
+    x: [voids_per_count_day, Voids per cashier day]
+    y: [short_count_pct, Short counts]
+    colour_by: [store_name, Store]
+    title: Short counts vs voids by store
+    description: Do stores with more voids also run short?
+    x_format: num2
+    y_format: pct
+  - type: month_bars
+    name: repeat_short_by_month
+    at: [0, 19, 6, 6]
+    dataset: csh_all
+    measure: [repeat_short_cashiers, Cashiers with repeated shorts]
+    title: Cashiers with repeated shorts by month
+    description: All months · 3 or more short counts in the month
+    format: num
+  - type: bars
+    name: abs_difference_by_store
+    at: [6, 19, 6, 6]
+    dataset: csh
+    category: [store_name, Store]
+    measure: [abs_cash_difference, Absolute difference]
+    title: Absolute cash difference by store
+    description: Needs cost access · sum of |counted - expected| · highest first
+    format: usd
+    colour: red
+  - type: scorecard
+    name: cashier_scorecard
+    at: [0, 25, 12, 7]
+    dataset: scorecard_cashier
+    columns:
+    - [store_name, Store]
+    - [region, Region]
+    - [cashier_id, Cashier]
+    - [cash_count_days, Counts, num]
+    - [short_count_days, Short counts, num]
+    - [short_count_pct, Short, pct]
+    - [net_cash_difference, Over / short, usd]
+    - [abs_cash_difference, Absolute difference, usd]
+    - [till_voids, Voids, num]
+    - [voids_per_count_day, Voids / day, num2]
+    - [short_flag, Flag]
+    title: Cashier scorecard
+    description: Filtered months · most short counts first · top 100 · flag = 3+ short counts in a month · pseudonymous ids
 - name: about
   title: About
   widgets:
@@ -588,7 +1212,7 @@ pages:
     markdown: |
       ## About this dashboard
 
-      What the dashboard shows, where the numbers come from, and how fresh they are. All data is synthetic: the simulator writes shifts, staff and trainings for every store each day.
+      What the dashboard shows, where the numbers come from, and how fresh they are. All data is synthetic: the simulator writes shifts, staff, trainings, audits, safety incidents and cash counts for every store each day.
   - type: freshness
     name: about_freshness
     at: [9, 0, 3, 2]
@@ -638,15 +1262,33 @@ pages:
       - **Staff turnover:** leavers × 12 ÷ the sum of the monthly average headcounts (annualised; the last 12 months give the usual annual rate).
       - **Trainings per employee:** completed courses ÷ headcount. The source has no training hours.
   - type: text
+    name: about_kpis_hour
+    at: [0, 15, 6, 5]
+    markdown: |
+      ### KPI definitions: staffing by hour
+
+      - **Scheduled staff hours:** the planned shift time inside each trading hour. **Required:** the larger of 1 and receipts ÷ 1.5 (placeholder standard of 1.5 receipts per staff hour).
+      - **Understaffed:** a store-hour with scheduled below required. **Overstaffed:** scheduled above 1.5 × required. Both are shares of all store-hours.
+      - **Sales per FTE:** net sales ÷ (hours worked ÷ 173.33), the sales of one full-time month. Trading hours only; opening and closing work is not in the hourly view.
+  - type: text
+    name: about_kpis_audits
+    at: [6, 15, 6, 5]
+    markdown: |
+      ### KPI definitions: audits, safety and cash
+
+      - **Audit score:** average of the 0 to 100 scores (target 80). **Failed item rate:** failed ÷ checklist items.
+      - **Incident rate:** store incidents × 200,000 ÷ hours worked by store staff. DC incidents are counted, but the rate covers stores only. **Near-miss share:** near misses ÷ incidents.
+      - **Counts that balance:** cash counts within $1 of expected. **Short:** $1 or more under. **Repeated shorts:** 3 or more short counts by one cashier in a month. Cash amounts are confidential.
+  - type: text
     name: about_lineage
-    at: [0, 15, 12, 3]
+    at: [0, 20, 12, 3]
     markdown: |
       ### Where the data comes from
 
-      The staff schema in Neon (employees, shifts, trainings) → **bronze** (JDBC, incremental) → **silver** (cleaned, invalid rows quarantined, personal data dropped) → **gold** (shifts per store, role and day; labour against sales and traffic per store and day; headcount per store and month) → **metric views** (`store_ops_shift_metrics`, `store_ops_staffing_metrics`, `store_ops_headcount_metrics`) → this dashboard. Sales and traffic come from the sales project's gold fact. Every run checks gold against silver; finance reconciles labour cost with the booked staff expense.
+      The staff schema in Neon (employees, shifts, trainings, audits, safety incidents) and the till cash counts → **bronze** (JDBC, incremental) → **silver** (cleaned, invalid rows quarantined, personal data dropped) → **gold** (shifts per store, role and day; labour against sales and traffic per store and day; headcount per store and month; staffing per store-hour; audits, safety and cash per month) → **metric views** (`store_ops_shift_metrics`, `store_ops_staffing_metrics`, `store_ops_headcount_metrics`, `store_ops_staffing_hour_metrics`, `store_ops_audit_metrics`, `store_ops_safety_metrics`, `store_ops_safety_mix_metrics`, `store_ops_cash_metrics`) → this dashboard. Sales, traffic, hourly receipts and till voids come from the sales project's gold facts. Every run checks gold against silver; finance reconciles labour cost with the booked staff expense.
   - type: owner
     name: about_owner
-    at: [0, 18, 12, 2]
+    at: [0, 23, 12, 2]
 - name: filters
   title: Filters
   type: filters
@@ -657,8 +1299,8 @@ pages:
     title: Month
     widget: date_range
     field: month
-    fields_on: [staff_metrics, shift_metrics, head_metrics]
-    params_on: [scorecard_staffing, scorecard_attendance, scorecard_people, movers_productivity, movers_absenteeism]
+    fields_on: [staff_metrics, shift_metrics, head_metrics, hr, aud, saf, mix, csh]
+    params_on: [scorecard_staffing, scorecard_attendance, scorecard_people, movers_productivity, movers_absenteeism, scorecard_hours, scorecard_audits, scorecard_safety, scorecard_cashier]
     param: period
     default: last_3_complete_months
   - type: filter
@@ -667,21 +1309,21 @@ pages:
     title: Region
     widget: multi_select
     field: region
-    fields_on: [staff_metrics, staff_all_months, shift_metrics, shift_all_months, head_metrics, head_all_months, scorecard_staffing, scorecard_attendance, scorecard_people, movers_productivity, movers_absenteeism]
+    fields_on: [staff_metrics, staff_all_months, shift_metrics, shift_all_months, head_metrics, head_all_months, hr, hr_all, aud, aud_all, saf, saf_all, mix, csh, csh_all, scorecard_staffing, scorecard_attendance, scorecard_people, movers_productivity, movers_absenteeism, scorecard_hours, scorecard_audits, scorecard_safety, scorecard_cashier]
   - type: filter
     name: filter_store
     at: [6, 0, 3, 2]
     title: Store
     widget: multi_select
     field: store_name
-    fields_on: [staff_metrics, staff_all_months, shift_metrics, shift_all_months, head_metrics, head_all_months, scorecard_staffing, scorecard_attendance, scorecard_people, movers_productivity, movers_absenteeism]
+    fields_on: [staff_metrics, staff_all_months, shift_metrics, shift_all_months, head_metrics, head_all_months, hr, hr_all, aud, aud_all, saf, saf_all, mix, csh, csh_all, scorecard_staffing, scorecard_attendance, scorecard_people, movers_productivity, movers_absenteeism, scorecard_hours, scorecard_audits, scorecard_safety, scorecard_cashier]
   - type: filter
     name: filter_month_status
     at: [9, 0, 3, 2]
     title: Month status
     widget: multi_select
     field: month_status
-    fields_on: [staff_metrics, staff_all_months, shift_metrics, shift_all_months, head_metrics, head_all_months]
-    params_on: [scorecard_staffing, scorecard_attendance, scorecard_people, movers_productivity, movers_absenteeism]
+    fields_on: [staff_metrics, staff_all_months, shift_metrics, shift_all_months, head_metrics, head_all_months, hr, hr_all, aud, aud_all, saf, saf_all, mix, csh, csh_all]
+    params_on: [scorecard_staffing, scorecard_attendance, scorecard_people, movers_productivity, movers_absenteeism, scorecard_hours, scorecard_audits, scorecard_safety, scorecard_cashier]
     param: month_status
     default: closed_month

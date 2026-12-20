@@ -1,0 +1,74 @@
+# Unity Catalog metric view: the web funnel by day, device and traffic source (phase 13.2).
+# Published by publish_metric_views as <catalog>.<semantic_schema>.sales_web_metrics.
+# Fact: gold.fct_sales_web_day. Not store-level (no store, no region), so no row-scope tag and no store join.
+# Orders are the web and app orders (endless-aisle orders are placed by store staff, not in the funnel):
+# placed = completed + cancelled. Conversion = completed orders / sessions; cancelled orders are never sales.
+# Last year: `compare:` generates *_py (same device, source and calendar day one year earlier), *_yoy, *_yoy_pts.
+version: 1.1
+comment: >-
+  Web sessions, add to cart, checkouts and orders per day, device and traffic source: online
+  conversion, add-to-cart rate and cart-to-order rate, with prior-year values and changes in points.
+source: ${catalog}.${gold_schema}.fct_sales_web_day
+
+dimensions:
+  - name: business_date
+    expr: business_date
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: device
+    expr: device
+    display_name: Device
+  - name: source
+    expr: source
+    display_name: Traffic source
+
+measures:
+  - name: web_sessions
+    expr: SUM(sessions)
+    compare: yoy
+    display_name: Web sessions
+  - name: web_product_views
+    expr: SUM(product_views)
+    display_name: Product views
+  - name: web_add_to_cart
+    expr: SUM(add_to_cart)
+    compare: yoy
+    display_name: Sessions with add to cart
+  - name: web_checkouts
+    expr: SUM(checkouts_started)
+    display_name: Checkouts started
+  - name: web_orders_placed
+    expr: SUM(orders)
+    compare: yoy
+    display_name: Orders placed
+    comment: Completed plus cancelled web and app orders.
+  - name: web_orders_cancelled
+    expr: SUM(cancelled_orders)
+    compare: yoy
+    display_name: Orders cancelled
+  - name: web_orders_completed
+    expr: SUM(completed_orders)
+    compare: yoy
+    display_name: Orders completed
+    comment: Placed minus cancelled = the web and app sale receipts.
+
+  - name: online_conversion_rate
+    expr: MEASURE(web_orders_completed) / NULLIF(MEASURE(web_sessions), 0)
+    compare: yoy_pts
+    display_name: Online conversion rate
+    comment: Completed orders divided by web sessions.
+    synonyms: [web conversion]
+  - name: add_to_cart_rate
+    expr: MEASURE(web_add_to_cart) / NULLIF(MEASURE(web_sessions), 0)
+    compare: yoy_pts
+    display_name: Add-to-cart rate
+  - name: cart_to_order_rate
+    expr: MEASURE(web_orders_completed) / NULLIF(MEASURE(web_add_to_cart), 0)
+    compare: yoy_pts
+    display_name: Cart-to-order rate
+    comment: Completed orders divided by the sessions that added to the cart.

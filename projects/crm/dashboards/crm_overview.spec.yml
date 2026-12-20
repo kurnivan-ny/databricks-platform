@@ -2,7 +2,7 @@
 #   python scripts/build_dashboards.py generate   (check: verify the JSON is up to date)
 # Widget types and keys: shared/python/platform_common/dashboards (docs/dashboards.md).
 project: crm
-schedule: Daily 07:00 UTC
+schedule: Daily, part of retail_daily from 05:45 UTC
 layout_version: GRID_V1
 datasets:
 - {name: mem_metrics, display: Member metrics (metric view), metric_view: crm_member_metrics}
@@ -13,6 +13,11 @@ datasets:
 - {name: camp_all_months, display: 'Campaign metrics, all months (trends)', metric_view: crm_campaign_metrics}
 - {name: svc_metrics, display: Customer service metrics (metric view), metric_view: crm_service_metrics}
 - {name: svc_all_months, display: 'Customer service metrics, all months (trends)', metric_view: crm_service_metrics}
+- {name: nps_metrics, display: NPS metrics (metric view), metric_view: crm_nps_metrics}
+- {name: nps_all_months, display: 'NPS metrics, all months (trends)', metric_view: crm_nps_metrics}
+- {name: rfm_metrics, display: RFM and retention metrics (metric view), metric_view: crm_rfm_metrics}
+- {name: rfm_all_months, display: 'RFM and retention metrics, all months (trends)', metric_view: crm_rfm_metrics}
+- {name: cohort_metrics, display: 'Cohort retention (metric view, all cohorts)', metric_view: crm_rfm_metrics}
 - name: scorecard_sales_share
   display: Member sales scorecard
   parameters: [period, month_status]
@@ -175,6 +180,72 @@ datasets:
       @yoy_pts(csat_yoy_pts)
     FROM per_store
     ORDER BY tickets DESC
+- name: scorecard_rfm
+  display: RFM scorecard by home store
+  parameters: [period, month_status]
+  sql: |-
+    WITH per_store AS (
+      SELECT
+        store_name,
+        region,
+        MEASURE(scored_members) AS scored_members,
+        MEASURE(champion_share) AS champion_share,
+        MEASURE(champion_share_yoy_pts) AS champion_share_yoy_pts,
+        MEASURE(active_buyers) AS active_buyers,
+        MEASURE(reactivation_rate) AS reactivation_rate,
+        MEASURE(avg_purchase_interval_days) AS avg_purchase_interval_days,
+        MEASURE(avg_purchase_interval_days_yoy) AS avg_purchase_interval_days_yoy,
+        MEASURE(omnichannel_share) AS omnichannel_share,
+        MEASURE(clv) AS clv
+      FROM crm_rfm_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      GROUP BY store_name, region
+    )
+    SELECT
+      store_name,
+      region,
+      scored_members,
+      champion_share,
+      @yoy_pts(champion_share_yoy_pts),
+      active_buyers,
+      reactivation_rate,
+      avg_purchase_interval_days,
+      @yoy(avg_purchase_interval_days_yoy),
+      omnichannel_share,
+      clv
+    FROM per_store
+    ORDER BY scored_members DESC
+- name: scorecard_nps
+  display: NPS scorecard by store
+  parameters: [period, month_status]
+  sql: |-
+    WITH per_store AS (
+      SELECT
+        store_name,
+        region,
+        MEASURE(nps_responses) AS nps_responses,
+        MEASURE(nps) AS nps,
+        MEASURE(nps_yoy_pts) AS nps_yoy_pts,
+        MEASURE(promoter_share) AS promoter_share,
+        MEASURE(detractor_share) AS detractor_share,
+        MEASURE(detractor_share_yoy_pts) AS detractor_share_yoy_pts
+      FROM crm_nps_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))
+      GROUP BY store_name, region
+    )
+    SELECT
+      store_name,
+      region,
+      nps_responses,
+      nps,
+      @yoy_pts(nps_yoy_pts),
+      promoter_share,
+      detractor_share,
+      @yoy_pts(detractor_share_yoy_pts)
+    FROM per_store
+    ORDER BY nps_responses DESC
 - data_status: crm
   extra: |
     SELECT sort_order, item, detail FROM __CATALOG__.__SEMANTIC_SCHEMA__.crm_data_coverage
@@ -777,6 +848,346 @@ pages:
     - [csat_yoy_pts, CSAT YoY, null, yoy]
     title: Customer service scorecard
     description: Filtered months · — = no data for the same months last year
+- name: rfm
+  title: RFM & retention
+  widgets:
+  - type: text
+    name: rfm_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## RFM & retention
+
+      Which members are the best customers, who is slipping away and who comes back. Members are scored 1 to 5 on recency, frequency and monetary value each month and grouped into segments. Counts and rates cover members who have bought at least once.
+  - type: freshness
+    name: rfm_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_buyers
+    at: [0, 2, 2, 4]
+    dataset: rfm_metrics
+    measure: active_buyers
+    target: active_buyers_py
+    title: Members who bought
+    description: Bought in the month · full month last year
+    format: num
+  - type: kpi
+    name: kpi_champion_share
+    at: [2, 2, 2, 4]
+    dataset: rfm_metrics
+    measure: champion_share
+    target: champion_share_py
+    title: Champions
+    description: Share of scored members · R, F and M all 4-5
+    format: pct
+  - type: kpi
+    name: kpi_reactivated
+    at: [4, 2, 2, 4]
+    dataset: rfm_metrics
+    measure: reactivated_members
+    target: reactivated_members_py
+    title: Re-activated members
+    description: Bought after 3+ months without a purchase
+    format: num
+  - type: kpi
+    name: kpi_reactivation_rate
+    at: [6, 2, 2, 4]
+    dataset: rfm_metrics
+    measure: reactivation_rate
+    target: reactivation_rate_py
+    title: Re-activation rate
+    description: Re-activated ÷ members idle for 3+ months
+    format: pct
+  - type: kpi
+    name: kpi_interval
+    at: [8, 2, 2, 4]
+    dataset: rfm_metrics
+    measure: avg_purchase_interval_days
+    target: avg_purchase_interval_days_py
+    title: Days between purchases
+    description: Average interval · lower is better
+    format: one
+    better: down
+  - type: kpi
+    name: kpi_omnichannel
+    at: [10, 2, 2, 4]
+    dataset: rfm_metrics
+    measure: omnichannel_share
+    target: omnichannel_share_py
+    title: Omnichannel buyers
+    description: Bought in store and online in the month
+    format: pct
+  - type: area
+    name: segments_over_time
+    at: [0, 6, 6, 6]
+    dataset: rfm_all_months
+    measure: [scored_members, Scored members]
+    colour_by: [rfm_segment, RFM segment]
+    title: Members by RFM segment
+    description: All months · stacked, top edge = members who have bought
+    format: num
+  - type: bars
+    name: segment_mix
+    at: [6, 6, 6, 6]
+    dataset: rfm_metrics
+    category: [rfm_segment, RFM segment]
+    measure: [scored_members, Scored members]
+    title: Members by RFM segment
+    description: Filtered months · month-end average · highest first
+    format: num
+  - type: heatmap
+    name: cohort_retention
+    at: [0, 12, 8, 8]
+    dataset: cohort_metrics
+    x: [months_since_first, Months since first purchase]
+    y: [cohort_month, First-purchase month]
+    measure: [retention_rate, Retention]
+    title: Cohort retention
+    description: Share of the cohort buying in each month after the first purchase · darker = more members still buying · closed months
+    format: pct
+  - type: bars
+    name: retention_curve
+    at: [8, 12, 4, 8]
+    dataset: cohort_metrics
+    category: [months_since_first, Months since first purchase]
+    measure: [retention_rate, Retention]
+    title: Retention curve
+    description: All cohorts together · share buying in that month of age
+    format: pct
+  - type: trend
+    name: reactivated_trend
+    at: [0, 20, 6, 6]
+    dataset: rfm_all_months
+    series:
+    - [reactivated_members, Re-activated members]
+    - [reactivated_members_py, Re-activated members LY]
+    title: Re-activated members vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: num
+  - type: trend
+    name: omnichannel_trend
+    at: [6, 20, 6, 6]
+    dataset: rfm_all_months
+    series:
+    - [omnichannel_share, Omnichannel share of buyers]
+    - [omnichannel_share_py, Omnichannel share LY]
+    title: Omnichannel buyers vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: pct
+  - type: month_bars
+    name: interval_by_month
+    at: [0, 26, 4, 6]
+    dataset: rfm_all_months
+    measure: [avg_purchase_interval_days, Days between purchases]
+    title: Days between purchases
+    description: All months · average interval
+    format: one
+    colour: amber
+  - type: bars
+    name: clv_by_segment
+    at: [4, 26, 4, 6]
+    dataset: rfm_metrics
+    category: [rfm_segment, RFM segment]
+    measure: [clv, Customer lifetime value]
+    title: Customer lifetime value by segment
+    description: Monthly margin per active member × expected lifetime (max 36 months) · needs cost access
+    format: usd
+  - type: bars
+    name: reactivation_by_segment
+    at: [8, 26, 4, 6]
+    dataset: rfm_metrics
+    category: [rfm_segment, RFM segment]
+    measure: [reactivated_members, Re-activated members]
+    title: Re-activated members by segment
+    description: Filtered months · highest first
+    format: num
+  - type: scorecard
+    name: rfm_scorecard
+    at: [0, 32, 12, 6]
+    dataset: scorecard_rfm
+    columns:
+    - [store_name, Home store]
+    - [region, Region]
+    - [scored_members, Scored members, num]
+    - [champion_share, Champions, pct]
+    - [champion_share_yoy_pts, Champions YoY, null, yoy]
+    - [active_buyers, Bought, num]
+    - [reactivation_rate, Re-activation, pct]
+    - [avg_purchase_interval_days, Days between purchases, one]
+    - [avg_purchase_interval_days_yoy, Interval YoY, null, yoy_inverted]
+    - [omnichannel_share, Omnichannel, pct]
+    - [clv, CLV, usd]
+    title: RFM scorecard by home store
+    description: Filtered months · — = no data for the same months last year · CLV needs cost access
+- name: nps
+  title: Loyalty & NPS
+  widgets:
+  - type: text
+    name: nps_header
+    at: [0, 0, 9, 2]
+    markdown: |
+      ## Loyalty & NPS
+
+      How likely customers are to recommend us, how many loyalty points go unused and how much members and campaigns bring in. NPS is the share of promoters (9-10) minus the share of detractors (0-6), in points. About 1.5 % of receipts answer the survey.
+  - type: freshness
+    name: nps_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_nps
+    at: [0, 2, 2, 4]
+    dataset: nps_metrics
+    measure: nps
+    target: nps_py
+    title: NPS
+    description: Promoters minus detractors, in points
+    format: one
+  - type: kpi
+    name: kpi_nps_responses
+    at: [2, 2, 2, 4]
+    dataset: nps_metrics
+    measure: nps_responses
+    target: nps_responses_py
+    title: Survey answers
+    description: Receipts with a 0-10 score
+    format: num
+    better: neutral
+  - type: kpi
+    name: kpi_detractors
+    at: [4, 2, 2, 4]
+    dataset: nps_metrics
+    measure: detractor_share
+    target: detractor_share_py
+    title: Detractors
+    description: Score 0-6 · lower is better
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_breakage
+    at: [6, 2, 2, 4]
+    dataset: mem_metrics
+    measure: points_breakage_rate
+    target: points_breakage_rate_py
+    title: Points breakage
+    description: Expired ÷ earned points
+    format: pct
+    better: neutral
+  - type: kpi
+    name: kpi_penetration
+    at: [8, 2, 2, 4]
+    dataset: store_metrics
+    measure: member_sales_share
+    target: member_sales_share_py
+    title: Member penetration
+    description: Member share of net sales
+    format: pct
+  - type: kpi
+    name: kpi_cac
+    at: [10, 2, 2, 4]
+    dataset: camp_metrics
+    measure: cac
+    target: cac_py
+    title: Cost per new buyer
+    description: Closed campaign cost ÷ first purchases won · needs cost access
+    format: usd
+    better: down
+  - type: trend
+    name: nps_trend
+    at: [0, 6, 6, 6]
+    dataset: nps_all_months
+    series:
+    - [nps, NPS]
+    - [nps_py, NPS LY]
+    title: NPS vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: one
+  - type: stacked_month_bars
+    name: nps_classes_by_month
+    at: [6, 6, 6, 6]
+    dataset: nps_all_months
+    series:
+    - [promoter_count, Promoters]
+    - [passive_count, Passives]
+    - [detractor_count, Detractors]
+    title: Promoters, passives, detractors
+    description: All months · stacked answers
+    format: num
+  - type: bars
+    name: nps_by_store
+    at: [0, 12, 6, 7]
+    dataset: nps_metrics
+    category: [store_name, Store]
+    measure: [nps, NPS]
+    title: NPS by store
+    description: Highest first · few answers per store, read with the count
+    format: one
+  - type: bars
+    name: nps_by_channel
+    at: [6, 12, 3, 7]
+    dataset: nps_metrics
+    category: [channel, Channel]
+    measure: [nps, NPS]
+    title: NPS by channel
+    description: Highest first
+    format: one
+  - type: month_bars
+    name: breakage_by_month
+    at: [9, 12, 3, 7]
+    dataset: mem_all_months
+    measure: [points_breakage_rate, Points breakage]
+    title: Points breakage by month
+    description: All months · expired ÷ earned
+    format: pct
+    colour: amber
+  - type: trend
+    name: penetration_trend
+    at: [0, 19, 6, 6]
+    dataset: store_all_months
+    series:
+    - [member_sales_share, Member sales share]
+    - [member_transaction_share, Member transaction share]
+    title: Member penetration
+    description: All months · member share of net sales and of transactions
+    format: pct
+  - type: bars
+    name: penetration_by_store
+    at: [6, 19, 6, 6]
+    dataset: store_metrics
+    category: [store_name, Store]
+    measure: [member_transaction_share, Member transaction share]
+    title: Member transaction share by store
+    description: Highest first
+    format: pct
+  - type: month_bars
+    name: cac_by_month
+    at: [0, 25, 6, 6]
+    dataset: camp_all_months
+    measure: [cac, Cost per new buyer]
+    title: Cost per new buyer (CAC)
+    description: All months · campaigns with a closed window · needs cost access
+    format: usd
+    colour: amber
+  - type: month_bars
+    name: acquired_by_month
+    at: [6, 25, 6, 6]
+    dataset: camp_all_months
+    measure: [acquired_members, Members acquired]
+    title: New buyers won by campaigns
+    description: All months · members whose first purchase was a campaign response
+    format: num
+  - type: scorecard
+    name: nps_scorecard
+    at: [0, 31, 12, 6]
+    dataset: scorecard_nps
+    columns:
+    - [store_name, Store]
+    - [region, Region]
+    - [nps_responses, Answers, num]
+    - [nps, NPS, one]
+    - [nps_yoy_pts, NPS YoY, null, yoy]
+    - [promoter_share, Promoters, pct]
+    - [detractor_share, Detractors, pct]
+    - [detractor_share_yoy_pts, Detractors YoY, null, yoy_inverted]
+    title: NPS scorecard by store
+    description: Filtered months · — = no data for the same months last year
 - name: about
   title: About
   widgets:
@@ -819,7 +1230,7 @@ pages:
       - **Points liability:** earned − redeemed − expired − reversed points × 0.01.
   - type: text
     name: about_kpis_campaigns
-    at: [6, 8, 6, 3]
+    at: [6, 8, 6, 5]
     markdown: |
       ### KPI definitions: campaigns and service
 
@@ -827,16 +1238,18 @@ pages:
       - **Return on spend:** attributed net sales ÷ campaign cost (closed campaigns).
       - **Resolution time:** hours from opening to resolution. **Within SLA:** resolved in 48 hours or less.
       - **CSAT:** share of rated tickets scored 4 or 5 (target 90 %).
+      - **NPS:** % promoters (score 9-10) − % detractors (0-6), in points. **Points breakage:** expired ÷ earned points. **CAC:** cost of closed campaigns ÷ members whose first purchase was a campaign response.
+      - **RFM:** recency, frequency (12 months) and monetary value (12 months) scored 1-5 against all members of the month. **Re-activated:** bought after 3+ months without a purchase. **CLV:** monthly gross margin per active member × expected lifetime (1 ÷ monthly churn, max 36 months).
   - type: text
     name: about_lineage
-    at: [0, 11, 12, 2]
+    at: [0, 13, 12, 2]
     markdown: |
       ### Where the data comes from
 
-      Members, points, campaigns and tickets in Neon → **bronze** (JDBC, incremental; personal data stays here) → **silver** (cleaned, pseudonymous, DQ gate) → **gold** (member and month, store and month, campaign, service facts, with member receipts from the sales project) → **metric views** (`crm_member_metrics`, `crm_store_metrics`, `crm_campaign_metrics`, `crm_service_metrics`) → this dashboard. Every run checks that member sales equal the sales project's member receipts and that points balances equal the ledger.
+      Members, points, campaigns, tickets and NPS answers in Neon → **bronze** (JDBC, incremental; personal data stays here) → **silver** (cleaned, pseudonymous, DQ gate) → **gold** (member and month, member RFM and cohort, store and month, campaign, service and NPS facts, with member receipts from the sales project) → **metric views** (`crm_member_metrics`, `crm_store_metrics`, `crm_campaign_metrics`, `crm_service_metrics`, `crm_nps_metrics`, `crm_rfm_metrics`) → this dashboard. Every run checks that member sales equal the sales project's member receipts and that points balances equal the ledger.
   - type: owner
     name: about_owner
-    at: [0, 13, 12, 2]
+    at: [0, 15, 12, 2]
 - name: filters
   title: Filters
   type: filters
@@ -847,8 +1260,8 @@ pages:
     title: Month
     widget: date_range
     field: month
-    fields_on: [mem_metrics, store_metrics, camp_metrics, svc_metrics]
-    params_on: [scorecard_sales_share, movers_member_sales, scorecard_members, movers_new_members, campaign_list, scorecard_service]
+    fields_on: [mem_metrics, store_metrics, camp_metrics, svc_metrics, nps_metrics, rfm_metrics]
+    params_on: [scorecard_sales_share, movers_member_sales, scorecard_members, movers_new_members, campaign_list, scorecard_service, scorecard_rfm, scorecard_nps]
     param: period
     default: last_3_complete_months
   - type: filter
@@ -857,7 +1270,7 @@ pages:
     title: Region
     widget: multi_select
     field: region
-    fields_on: [mem_metrics, mem_all_months, store_metrics, store_all_months, camp_metrics, camp_all_months, svc_metrics, svc_all_months, scorecard_sales_share, movers_member_sales, scorecard_members, movers_new_members, scorecard_service]
+    fields_on: [mem_metrics, mem_all_months, store_metrics, store_all_months, camp_metrics, camp_all_months, svc_metrics, svc_all_months, nps_metrics, nps_all_months, rfm_metrics, rfm_all_months, cohort_metrics, scorecard_sales_share, movers_member_sales, scorecard_members, movers_new_members, scorecard_service, scorecard_rfm, scorecard_nps]
     params_on: [campaign_list]
     param: region
   - type: filter
@@ -866,15 +1279,15 @@ pages:
     title: Store
     widget: multi_select
     field: store_name
-    fields_on: [mem_metrics, mem_all_months, store_metrics, store_all_months, svc_metrics, svc_all_months, scorecard_sales_share, movers_member_sales, scorecard_members, movers_new_members, scorecard_service]
+    fields_on: [mem_metrics, mem_all_months, store_metrics, store_all_months, svc_metrics, svc_all_months, nps_metrics, nps_all_months, rfm_metrics, rfm_all_months, scorecard_sales_share, movers_member_sales, scorecard_members, movers_new_members, scorecard_service, scorecard_rfm, scorecard_nps]
   - type: filter
     name: filter_month_status
     at: [9, 0, 3, 2]
     title: Month status
     widget: multi_select
     field: month_status
-    fields_on: [mem_metrics, store_metrics, camp_metrics, svc_metrics]
-    params_on: [scorecard_sales_share, movers_member_sales, scorecard_members, movers_new_members, campaign_list, scorecard_service]
+    fields_on: [mem_metrics, store_metrics, camp_metrics, svc_metrics, nps_metrics, rfm_metrics, cohort_metrics]
+    params_on: [scorecard_sales_share, movers_member_sales, scorecard_members, movers_new_members, campaign_list, scorecard_service, scorecard_rfm, scorecard_nps]
     param: month_status
     default: closed_month
   - type: filter

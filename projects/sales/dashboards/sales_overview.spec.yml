@@ -2,7 +2,7 @@
 #   python scripts/build_dashboards.py generate   (check: verify the JSON is up to date)
 # Widget types and keys: shared/python/platform_common/dashboards (docs/dashboards.md).
 project: sales
-schedule: Daily 06:00 UTC
+schedule: Daily, part of retail_daily from 05:45 UTC
 layout_version: GRID_V1
 datasets:
 - {name: store_metrics, display: Store metrics (metric view), metric_view: sales_store_metrics}
@@ -10,6 +10,26 @@ datasets:
 - {name: category_metrics, display: Category metrics (metric view), metric_view: sales_category_metrics}
 - {name: online_metrics, display: Online metrics (metric view), metric_view: sales_channel_metrics}
 - {name: online_trend, display: 'Online metrics, all months (trend charts)', metric_view: sales_channel_metrics}
+- {name: hourly_metrics, display: Hourly metrics (metric view), metric_view: sales_hourly_metrics}
+- {name: hourly_trend, display: 'Hourly metrics, all months (trend charts)', metric_view: sales_hourly_metrics}
+- {name: basket_metrics, display: Basket metrics (metric view), metric_view: sales_basket_metrics}
+- {name: basket_trend, display: 'Basket metrics, all months (trend charts)', metric_view: sales_basket_metrics}
+- {name: category_basket_metrics, display: Category penetration (metric view), metric_view: sales_basket_category_metrics}
+- {name: pair_metrics, display: Category pairs (metric view), metric_view: sales_basket_pair_metrics}
+- {name: calendar_metrics, display: Calendar and holiday metrics (metric view), metric_view: sales_calendar_metrics}
+- {name: calendar_trend, display: 'Calendar metrics, all months (trend charts)', metric_view: sales_calendar_metrics}
+- {name: payment_metrics, display: Payment metrics (metric view), metric_view: sales_payment_metrics}
+- {name: payment_trend, display: 'Payment metrics, all months (trend charts)', metric_view: sales_payment_metrics}
+- {name: void_metrics, display: Void metrics (metric view), metric_view: sales_void_metrics}
+- {name: void_trend, display: 'Void metrics, all months (trend charts)', metric_view: sales_void_metrics}
+- {name: giftcard_metrics, display: Gift card metrics (metric view), metric_view: sales_giftcard_metrics}
+- {name: giftcard_trend, display: 'Gift card metrics, all months (trend charts)', metric_view: sales_giftcard_metrics}
+- {name: web_metrics, display: Web funnel metrics (metric view), metric_view: sales_web_metrics}
+- {name: web_trend, display: 'Web funnel metrics, all months (trend charts)', metric_view: sales_web_metrics}
+- {name: online_order_metrics, display: Online order metrics (metric view), metric_view: sales_online_order_metrics}
+- {name: online_order_trend, display: 'Online order metrics, all months (trend charts)', metric_view: sales_online_order_metrics}
+- {name: o2o_metrics, display: O2O metrics (metric view), metric_view: sales_o2o_metrics}
+- {name: o2o_trend, display: 'O2O metrics, all months (trend charts)', metric_view: sales_o2o_metrics}
 - data_status: sales
   extra: |
     SELECT sort_order, item, detail FROM __CATALOG__.__SEMANTIC_SCHEMA__.sales_data_coverage
@@ -158,6 +178,119 @@ datasets:
     SELECT category, net_sales_yoy, CASE WHEN net_sales_yoy >= 0 THEN 'Growing' ELSE 'Declining' END AS direction
     FROM per_category
     WHERE net_sales_yoy IS NOT NULL
+- name: scorecard_hours
+  display: Hours scorecard
+  parameters: [period]
+  sql: |
+    WITH per_store AS (
+      SELECT
+        store_name,
+        region,
+        MEASURE(net_sales) AS net_sales,
+        MEASURE(sales_per_hour) AS sales_per_hour,
+        MEASURE(sales_per_hour_yoy) AS sales_per_hour_yoy,
+        MEASURE(peak_hour_share) AS peak_hour_share,
+        MEASURE(peak_hour_share_yoy_pts) AS peak_hour_share_yoy_pts
+      FROM sales_hourly_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+      GROUP BY store_name, region
+    )
+    SELECT
+      store_name,
+      region,
+      net_sales,
+      sales_per_hour,
+      @yoy(sales_per_hour_yoy),
+      peak_hour_share,
+      @yoy_pts(peak_hour_share_yoy_pts)
+    FROM per_store
+    ORDER BY net_sales DESC
+- name: scorecard_calendar
+  display: Aligned growth scorecard
+  parameters: [period, store_type]
+  sql: |
+    WITH per_store AS (
+      SELECT
+        store_name,
+        region,
+        MEASURE(net_sales) AS net_sales,
+        MEASURE(aligned_net_sales_yoy) AS aligned_net_sales_yoy,
+        MEASURE(weekday_net_sales_yoy) AS weekday_net_sales_yoy,
+        MEASURE(comp_store_net_sales_yoy) AS comp_store_net_sales_yoy
+      FROM sales_calendar_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+        AND (size(:store_type) = 0 OR array_contains(:store_type, comparable_status))
+      GROUP BY store_name, region
+    )
+    SELECT
+      store_name,
+      region,
+      net_sales,
+      @yoy(aligned_net_sales_yoy),
+      @yoy(weekday_net_sales_yoy),
+      @yoy(comp_store_net_sales_yoy)
+    FROM per_store
+    ORDER BY net_sales DESC
+- name: scorecard_voids
+  display: Void outliers by employee
+  parameters: [period]
+  sql: |
+    WITH per_employee AS (
+      SELECT
+        store_name,
+        region,
+        employee_id,
+        MEASURE(cashier_voids) AS voids,
+        MEASURE(cashier_void_amount) AS void_amount,
+        MEASURE(void_days) AS void_days
+      FROM sales_void_cashier_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+      GROUP BY store_name, region, employee_id
+    ),
+    ranked AS (
+      SELECT
+        *,
+        voids / NULLIF(AVG(voids) OVER (PARTITION BY store_name), 0) AS times_store_average
+      FROM per_employee
+    )
+    SELECT store_name, region, employee_id, voids, void_amount, void_days, times_store_average
+    FROM ranked
+    ORDER BY times_store_average DESC
+    LIMIT 100
+- name: scorecard_o2o
+  display: O2O scorecard
+  parameters: [period]
+  sql: |
+    WITH per_store AS (
+      SELECT
+        store_name,
+        region,
+        MEASURE(o2o_online_orders) AS online_orders,
+        MEASURE(store_fulfilled_share) AS store_fulfilled_share,
+        MEASURE(boris_returns) AS boris_returns,
+        MEASURE(boris_share) AS boris_share,
+        MEASURE(uncollected_rate) AS uncollected_rate,
+        MEASURE(endless_aisle_orders) AS endless_aisle_orders,
+        MEASURE(endless_aisle_sales) AS endless_aisle_sales,
+        MEASURE(endless_aisle_sales_yoy) AS endless_aisle_sales_yoy
+      FROM sales_o2o_metrics
+      WHERE month BETWEEN :period.min AND :period.max
+      GROUP BY store_name, region
+    )
+    SELECT
+      store_name,
+      region,
+      online_orders,
+      store_fulfilled_share,
+      boris_returns,
+      boris_share,
+      uncollected_rate,
+      endless_aisle_orders,
+      endless_aisle_sales,
+      @yoy(endless_aisle_sales_yoy)
+    FROM per_store
+    WHERE online_orders > 0 OR endless_aisle_orders > 0 OR boris_returns > 0
+    ORDER BY endless_aisle_sales DESC
 pages:
 - name: sales
   title: Sales
@@ -603,6 +736,622 @@ pages:
     - [online_return_rate, Return rate, pct]
     title: Online sales scorecard
     description: Filtered months · — = no data for the same months last year
+- name: hours_baskets
+  title: Hours & baskets
+  widgets:
+  - type: text
+    name: hours_header
+    at: [0, 0, 9, 2]
+    markdown: |-
+      ## Hours & baskets
+
+      When customers buy and what is in the basket, against the same months last year (same weekday for hours). Physical stores for hours; baskets include online. There is no hourly traffic, only the daily door counter.
+  - type: freshness
+    name: hours_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_sales_per_hour
+    at: [0, 2, 2, 4]
+    dataset: hourly_metrics
+    measure: sales_per_hour
+    target: sales_per_hour_py
+    title: Sales per hour
+    description: Per trading hour
+    format: usd
+  - type: kpi
+    name: kpi_peak_hour_share
+    at: [2, 2, 2, 4]
+    dataset: hourly_metrics
+    measure: peak_hour_share
+    target: peak_hour_share_py
+    title: Peak-hour share
+    description: Busiest hour ÷ day
+    format: pct
+  - type: kpi
+    name: kpi_items_per_basket
+    at: [4, 2, 2, 4]
+    dataset: basket_metrics
+    measure: items_per_basket
+    target: items_per_basket_py
+    title: Items per basket
+    description: Units ÷ receipts
+    format: num2
+  - type: kpi
+    name: kpi_basket_value
+    at: [6, 2, 2, 4]
+    dataset: basket_metrics
+    measure: basket_value
+    target: basket_value_py
+    title: Basket value
+    description: Before returns
+    format: usd
+  - type: kpi
+    name: kpi_categories_per_basket
+    at: [8, 2, 2, 4]
+    dataset: basket_metrics
+    measure: categories_per_basket
+    target: categories_per_basket_py
+    title: Categories per basket
+    description: Distinct categories
+    format: num2
+  - type: kpi
+    name: kpi_multi_category_share
+    at: [10, 2, 2, 4]
+    dataset: basket_metrics
+    measure: multi_category_share
+    target: multi_category_share_py
+    title: Multi-category baskets
+    description: 2+ categories
+    format: pct
+  - type: heatmap
+    name: sales_by_hour_weekday
+    at: [0, 6, 6, 7]
+    dataset: hourly_metrics
+    x: [hour, Hour]
+    y: [weekday, Weekday]
+    measure: [net_sales, Net sales]
+    title: Net sales by hour × weekday
+    description: Darker = more sales · physical stores
+    format: usd
+  - type: bars_cy_ly
+    name: sales_by_day_part
+    at: [6, 6, 6, 7]
+    dataset: hourly_metrics
+    category: [day_part, Day part]
+    current: [net_sales, Net sales]
+    last_year: [net_sales_py, Net sales LY]
+    title: Net sales by day part
+    description: Blue CY, grey LY · same weekday last year
+    format: usd
+  - type: trend
+    name: sales_per_hour_trend
+    at: [0, 13, 6, 6]
+    dataset: hourly_trend
+    series:
+    - [sales_per_hour, Sales per hour]
+    - [sales_per_hour_py, Sales per hour LY]
+    title: Sales per hour vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: usd
+  - type: trend
+    name: items_per_basket_trend
+    at: [6, 13, 6, 6]
+    dataset: basket_trend
+    series:
+    - [items_per_basket, Items per basket]
+    - [items_per_basket_py, Items per basket LY]
+    title: Items per basket vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: num2
+  - type: bars_cy_ly
+    name: penetration_by_category
+    at: [0, 19, 6, 6]
+    dataset: category_basket_metrics
+    category: [category, Category]
+    current: [category_penetration, Penetration]
+    last_year: [category_penetration_py, Penetration LY]
+    title: Category penetration
+    description: Share of receipts with the category · blue CY, grey LY
+    format: pct
+  - type: bars
+    name: attach_rate_by_pair
+    at: [6, 19, 6, 6]
+    dataset: pair_metrics
+    category: [category_pair, Category pair]
+    measure: [attach_rate, Attach rate]
+    title: Attach rate by category pair
+    description: Of receipts with the first category, share that also has the second
+    format: pct
+  - type: scorecard
+    name: hours_scorecard
+    at: [0, 25, 12, 5]
+    dataset: scorecard_hours
+    columns:
+    - [store_name, Store]
+    - [region, Region]
+    - [net_sales, Net sales, usd]
+    - [sales_per_hour, Sales per hour, usd]
+    - [sales_per_hour_yoy, Sales per hour YoY, null, yoy]
+    - [peak_hour_share, Peak-hour share, pct]
+    - [peak_hour_share_yoy_pts, Peak-hour share YoY, null, yoy]
+    title: Hours scorecard
+    description: Filtered months · — = no data for the same months last year
+- name: calendar
+  title: Calendar & seasons
+  widgets:
+  - type: text
+    name: calendar_header
+    at: [0, 0, 9, 2]
+    markdown: |-
+      ## Calendar & seasons
+
+      Net sales across Ramadan, Lebaran and the shopping seasons. Lebaran moves about 11 days earlier every year, so inside the Ramadan and Lebaran window last year is the day with the same offset from Idul Fitri; elsewhere the same weekday. Physical stores only.
+  - type: freshness
+    name: calendar_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_aligned_net_sales
+    at: [0, 2, 2, 4]
+    dataset: calendar_metrics
+    measure: aligned_net_sales
+    target: aligned_net_sales_py
+    title: Net sales vs aligned LY
+    description: Lebaran-aligned last year
+    format: usd
+  - type: kpi
+    name: kpi_weekday_net_sales
+    at: [2, 2, 2, 4]
+    dataset: calendar_metrics
+    measure: weekday_net_sales
+    target: weekday_net_sales_py
+    title: Net sales vs same weekday
+    description: Plain same-weekday LY
+    format: usd
+  - type: kpi
+    name: kpi_comp_store_net_sales
+    at: [4, 2, 2, 4]
+    dataset: calendar_metrics
+    measure: comp_store_net_sales
+    target: comp_store_net_sales_py
+    title: Comparable (aligned)
+    description: Change % = aligned SSSG
+    format: usd
+  - type: kpi
+    name: kpi_comp_store_weekday_net_sales
+    at: [6, 2, 2, 4]
+    dataset: calendar_metrics
+    measure: comp_store_weekday_net_sales
+    target: comp_store_weekday_net_sales_py
+    title: Comparable (weekday)
+    description: Change % = same-weekday SSSG
+    format: usd
+  - type: kpi
+    name: kpi_aligned_transactions
+    at: [8, 2, 2, 4]
+    dataset: calendar_metrics
+    measure: aligned_transactions
+    target: aligned_transactions_py
+    title: Receipts vs aligned LY
+    description: Sales receipts
+    format: num2
+  - type: kpi
+    name: kpi_weekday_transactions
+    at: [10, 2, 2, 4]
+    dataset: calendar_metrics
+    measure: weekday_transactions
+    target: weekday_transactions_py
+    title: Receipts vs same weekday
+    description: Sales receipts
+    format: num2
+  - type: trend
+    name: aligned_net_sales_trend
+    at: [0, 6, 8, 6]
+    dataset: calendar_trend
+    series:
+    - [aligned_net_sales, Net sales]
+    - [aligned_net_sales_py, Net sales aligned LY]
+    title: Net sales vs Lebaran-aligned last year
+    description: 'All months · blue: this year, grey: aligned last year'
+    format: usd
+  - type: stacked_month_bars
+    name: comparable_vs_new
+    at: [8, 6, 4, 6]
+    dataset: calendar_trend
+    series:
+    - [comparable_net_sales, Comparable stores]
+    - [new_store_net_sales, New stores]
+    title: Comparable vs new stores
+    description: All months · stores open 12+ full months vs the rest
+    format: usd
+  - type: trend
+    name: aligned_growth_trend
+    at: [0, 12, 6, 6]
+    dataset: calendar_trend
+    series:
+    - [aligned_net_sales_yoy, Aligned growth]
+    - [weekday_net_sales_yoy, Same-weekday growth]
+    title: 'Growth: aligned vs same weekday'
+    description: 'All months · blue: aligned, grey: same weekday'
+    format: pct
+  - type: bars_cy_ly
+    name: net_sales_by_season
+    at: [6, 12, 6, 6]
+    dataset: calendar_metrics
+    category: [season, Season]
+    current: [aligned_net_sales, Net sales]
+    last_year: [aligned_net_sales_py, Net sales aligned LY]
+    title: Net sales by season
+    description: Blue CY, grey aligned LY · Ramadan, Lebaran, Harbolnas, December
+    format: usd
+  - type: bars_cy_ly
+    name: net_sales_by_payday
+    at: [0, 18, 6, 6]
+    dataset: calendar_metrics
+    category: [payday_window, Window]
+    current: [aligned_net_sales, Net sales]
+    last_year: [aligned_net_sales_py, Net sales aligned LY]
+    title: Payday window vs other days
+    description: Day 25 to 5 (tanggal muda) · blue CY, grey LY
+    format: usd
+  - type: bars
+    name: net_sales_by_holiday
+    at: [6, 18, 6, 6]
+    dataset: calendar_metrics
+    category: [holiday_name, Holiday]
+    measure: [net_sales, Net sales]
+    title: Net sales by holiday
+    description: Largest first · open trading days only
+    format: usd
+  - type: scorecard
+    name: calendar_scorecard
+    at: [0, 24, 12, 5]
+    dataset: scorecard_calendar
+    columns:
+    - [store_name, Store]
+    - [region, Region]
+    - [net_sales, Net sales, usd]
+    - [aligned_net_sales_yoy, Growth vs aligned LY, null, yoy]
+    - [weekday_net_sales_yoy, Growth vs same weekday, null, yoy]
+    - [comp_store_net_sales_yoy, Comparable growth (aligned), null, yoy]
+    title: Aligned growth scorecard
+    description: Filtered months · — = no last year (new store, or 2025)
+- name: payments_voids
+  title: Payments & voids
+  widgets:
+  - type: text
+    name: payments_header
+    at: [0, 0, 9, 2]
+    markdown: |-
+      ## Payments, gift cards & voids
+
+      How customers pay, gift card liability and till exceptions, against the same months last year. A gift card sale is a liability until redeemed, never net sales; paying with a card is a payment method. Voids are physical stores only.
+  - type: freshness
+    name: payments_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_qris_share
+    at: [0, 2, 2, 4]
+    dataset: payment_metrics
+    measure: qris_share
+    target: qris_share_py
+    title: QRIS share
+    description: Of sale value
+    format: pct
+  - type: kpi
+    name: kpi_cash_share
+    at: [2, 2, 2, 4]
+    dataset: payment_metrics
+    measure: cash_share
+    target: cash_share_py
+    title: Cash share
+    description: Of sale value
+    format: pct
+    better: neutral
+  - type: kpi
+    name: kpi_void_rate
+    at: [4, 2, 2, 4]
+    dataset: void_metrics
+    measure: void_rate
+    target: void_rate_py
+    title: Void rate
+    description: Voids ÷ receipts · lower is better
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_gift_card_sales
+    at: [6, 2, 2, 4]
+    dataset: giftcard_metrics
+    measure: gift_card_sales
+    target: gift_card_sales_py
+    title: Gift card sales
+    description: Liability, not net sales
+    format: usd
+  - type: kpi
+    name: kpi_gift_card_redeemed
+    at: [8, 2, 2, 4]
+    dataset: giftcard_metrics
+    measure: gift_card_redeemed
+    target: gift_card_redeemed_py
+    title: Gift card redemptions
+    description: Value used to pay
+    format: usd
+  - type: kpi
+    name: kpi_gift_card_breakage
+    at: [10, 2, 2, 4]
+    dataset: giftcard_metrics
+    measure: gift_card_breakage
+    target: gift_card_breakage_py
+    title: Breakage
+    description: Expired unredeemed
+    format: usd
+    better: neutral
+  - type: stacked_month_bars
+    name: payment_mix_by_month
+    at: [0, 6, 6, 6]
+    dataset: payment_trend
+    series:
+    - [cash_share, Cash]
+    - [card_share, Card]
+    - [qris_share, QRIS]
+    - [ewallet_share, E-wallet]
+    - [gift_card_share, Gift card]
+    title: Payment mix by month
+    description: All months · share of sale value by method
+    format: pct
+  - type: trend
+    name: qris_share_trend
+    at: [6, 6, 6, 6]
+    dataset: payment_trend
+    series:
+    - [qris_share, QRIS share]
+    - [qris_share_py, QRIS share LY]
+    title: QRIS share vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: pct
+  - type: bars_cy_ly
+    name: sales_by_payment_method
+    at: [0, 12, 6, 6]
+    dataset: payment_metrics
+    category: [payment_method, Payment method]
+    current: [payment_sales, Sales]
+    last_year: [payment_sales_py, Sales LY]
+    title: Sales by payment method
+    description: Blue CY, grey LY · gift card = redemptions
+    format: usd
+  - type: trend
+    name: void_rate_trend
+    at: [6, 12, 6, 6]
+    dataset: void_trend
+    series:
+    - [void_rate, Void rate]
+    - [void_rate_py, Void rate LY]
+    title: Void rate vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: pct
+  - type: trend
+    name: gift_card_sales_trend
+    at: [0, 18, 4, 6]
+    dataset: giftcard_trend
+    series:
+    - [gift_card_sales, Gift card sales]
+    - [gift_card_sales_py, Gift card sales LY]
+    title: Gift card sales vs last year
+    description: 'All months · peaks before Lebaran and in December'
+    format: usd
+  - type: month_bars
+    name: gift_card_balance_by_month
+    at: [4, 18, 4, 6]
+    dataset: giftcard_trend
+    measure: [gift_card_month_end_balance, Outstanding balance]
+    title: Outstanding balance
+    description: All months · liability at month end
+    format: usd
+  - type: month_bars
+    name: gift_card_breakage_by_month
+    at: [8, 18, 4, 6]
+    dataset: giftcard_trend
+    measure: [gift_card_breakage, Breakage]
+    title: Breakage by month
+    description: All months · expired unredeemed
+    format: usd
+  - type: bars
+    name: void_rate_by_store
+    at: [0, 24, 6, 6]
+    dataset: void_metrics
+    category: [store_name, Store]
+    measure: [void_rate, Void rate]
+    title: Void rate by store
+    description: Highest first
+    format: pct
+  - type: scorecard
+    name: void_outlier_scorecard
+    at: [6, 24, 6, 6]
+    dataset: scorecard_voids
+    columns:
+    - [store_name, Store]
+    - [employee_id, Employee]
+    - [voids, Voids, num2]
+    - [void_amount, Void value, usd]
+    - [void_days, Days with voids, num2]
+    - [times_store_average, × store average, one]
+    title: Void outliers by employee
+    description: Filtered months · voids vs the store's average per employee with voids
+- name: omnichannel
+  title: Omnichannel
+  widgets:
+  - type: text
+    name: omni_header
+    at: [0, 0, 9, 2]
+    markdown: |-
+      ## Omnichannel
+
+      Web funnel, cancelled orders and online-to-offline (O2O): returns in store (BORIS), click and collect never collected, endless aisle and store-fulfilled orders. The web funnel has no store, so it follows the month filter only. Orders shipped from a DC book to *S900 Online* (no region).
+  - type: freshness
+    name: omni_freshness
+    at: [9, 0, 3, 2]
+  - type: kpi
+    name: kpi_online_conversion
+    at: [0, 2, 2, 4]
+    dataset: web_metrics
+    measure: online_conversion_rate
+    target: online_conversion_rate_py
+    title: Web conversion
+    description: Completed orders ÷ sessions
+    format: pct
+  - type: kpi
+    name: kpi_online_cancel_rate
+    at: [2, 2, 2, 4]
+    dataset: online_order_metrics
+    measure: online_cancel_rate
+    target: online_cancel_rate_py
+    title: Cancel rate
+    description: Cancelled ÷ placed · lower is better
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_boris_share
+    at: [4, 2, 2, 4]
+    dataset: o2o_metrics
+    measure: boris_share
+    target: boris_share_py
+    title: BORIS share
+    description: Online returns made in store
+    format: pct
+    better: neutral
+  - type: kpi
+    name: kpi_uncollected_rate
+    at: [6, 2, 2, 4]
+    dataset: o2o_metrics
+    measure: uncollected_rate
+    target: uncollected_rate_py
+    title: Uncollected rate
+    description: Click & collect never picked up
+    format: pct
+    better: down
+  - type: kpi
+    name: kpi_endless_aisle_sales
+    at: [8, 2, 2, 4]
+    dataset: o2o_metrics
+    measure: endless_aisle_sales
+    target: endless_aisle_sales_py
+    title: Endless-aisle sales
+    description: Saved sales, by ordering store
+    format: usd
+  - type: kpi
+    name: kpi_store_fulfilled_share
+    at: [10, 2, 2, 4]
+    dataset: o2o_metrics
+    measure: store_fulfilled_share
+    target: store_fulfilled_share_py
+    title: Store-fulfilled share
+    description: Online orders served by a store
+    format: pct
+    better: neutral
+  - type: trend
+    name: web_sessions_trend
+    at: [0, 6, 6, 6]
+    dataset: web_trend
+    series:
+    - [web_sessions, Web sessions]
+    - [web_sessions_py, Web sessions LY]
+    title: Web sessions vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: num2
+  - type: trend
+    name: web_conversion_trend
+    at: [6, 6, 6, 6]
+    dataset: web_trend
+    series:
+    - [online_conversion_rate, Web conversion]
+    - [online_conversion_rate_py, Web conversion LY]
+    title: Web conversion vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: pct
+  - type: bars
+    name: conversion_by_source
+    at: [0, 12, 4, 6]
+    dataset: web_metrics
+    category: [source, Traffic source]
+    measure: [online_conversion_rate, Web conversion]
+    title: Conversion by traffic source
+    description: Highest first
+    format: pct
+  - type: bars
+    name: conversion_by_device
+    at: [4, 12, 4, 6]
+    dataset: web_metrics
+    category: [device, Device]
+    measure: [online_conversion_rate, Web conversion]
+    title: Conversion by device
+    description: Highest first
+    format: pct
+  - type: stacked_month_bars
+    name: cancellations_by_reason
+    at: [8, 12, 4, 6]
+    dataset: online_order_trend
+    series:
+    - [cancelled_customer, Customer]
+    - [cancelled_out_of_stock, Out of stock]
+    - [cancelled_payment_failed, Payment failed]
+    title: Cancelled orders by reason
+    description: All months · never counted as sales
+    format: num2
+  - type: stacked_month_bars
+    name: online_returns_by_channel
+    at: [0, 18, 6, 6]
+    dataset: o2o_trend
+    series:
+    - [boris_returns, Returned in store (BORIS)]
+    - [courier_returns, Returned by courier]
+    title: 'Online returns: store vs courier'
+    description: All months · customer returns only
+    format: num2
+  - type: trend
+    name: uncollected_rate_trend
+    at: [6, 18, 6, 6]
+    dataset: o2o_trend
+    series:
+    - [uncollected_rate, Uncollected rate]
+    - [uncollected_rate_py, Uncollected rate LY]
+    title: Uncollected click & collect vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: pct
+  - type: bars
+    name: endless_aisle_by_store
+    at: [0, 24, 6, 6]
+    dataset: o2o_metrics
+    category: [store_name, Ordering store]
+    measure: [endless_aisle_sales, Endless-aisle sales]
+    title: Endless-aisle sales by ordering store
+    description: Highest first · orders placed by store staff
+    format: usd
+  - type: trend
+    name: store_fulfilled_trend
+    at: [6, 24, 6, 6]
+    dataset: o2o_trend
+    series:
+    - [store_fulfilled_share, Store-fulfilled share]
+    - [store_fulfilled_share_py, Store-fulfilled share LY]
+    title: Store-fulfilled online orders vs last year
+    description: 'All months · blue: this year, grey: last year'
+    format: pct
+  - type: scorecard
+    name: o2o_scorecard
+    at: [0, 30, 12, 5]
+    dataset: scorecard_o2o
+    columns:
+    - [store_name, Store]
+    - [region, Region]
+    - [online_orders, Online orders, num2]
+    - [store_fulfilled_share, Store-fulfilled, pct]
+    - [boris_returns, BORIS returns, num2]
+    - [boris_share, BORIS share, pct]
+    - [uncollected_rate, Uncollected, pct]
+    - [endless_aisle_orders, Endless-aisle orders, num2]
+    - [endless_aisle_sales, Endless-aisle sales, usd]
+    - [endless_aisle_sales_yoy, Endless-aisle YoY, null, yoy]
+    title: O2O scorecard
+    description: Filtered months · S900 Online = shipped from a DC
 - name: about
   title: About
   widgets:
@@ -632,6 +1381,10 @@ pages:
       - **Charts:** blue is this year, grey is last year.
       - **Comparable stores** have traded 12 full calendar months; only they count towards SSSG.
       - **Online page:** follows month, region and store, not store type (online has no comparable-store rule). Orders shipped from a DC book to *S900 Online*, which has no region and shows only without a region filter.
+      - **Hours & baskets, Calendar, Payments & voids, Omnichannel** follow the same filters. The web funnel has no store, so it follows the month filter only; the category pairs follow month and region; the Calendar page also follows store type.
+      - **Hours:** physical stores, from the receipt time. There is no hourly traffic, only the daily door counter. Last year is the same weekday.
+      - **Calendar:** inside Ramadan and Lebaran, last year is the day with the same offset from Idul Fitri (Lebaran moves about 11 days earlier every year); elsewhere the same weekday. A day without last-year data (a new store, or 2025) is left out of both sides.
+      - **Gift cards:** selling a gift card is a liability, never net sales. Paying with one is a payment method. Outstanding balance is a snapshot (latest day or month end).
       - **Money** is in USD, net of VAT.
       - **Ratios** are ratios of sums at the level you filter to, never averages of per-store ratios.
   - type: text
@@ -672,17 +1425,61 @@ pages:
       - **Online return rate:** online returns ÷ online gross sales.
       - Online sales stay out of the store KPIs (sales per m², conversion, ATV, UPT, ASP) and of same-store sales growth.
   - type: text
+    name: about_kpis_hours
+    at: [0, 16, 6, 5]
+    markdown: |
+      ### KPI definitions: hours & baskets
+
+      - **Sales per hour:** net sales ÷ store-hours with at least one sale receipt.
+      - **Peak-hour share:** net sales of each store-day's busiest hour ÷ net sales.
+      - **Items per basket:** units ÷ sale receipts. **Basket value:** sale value before returns ÷ receipts.
+      - **Categories per basket:** distinct product categories per receipt. **Multi-category baskets:** receipts with 2+ categories ÷ receipts.
+      - **Category penetration:** receipts with the category ÷ all sale receipts.
+      - **Attach rate:** of the receipts with category A, the share that also has category B. **Lift** compares with buying them independently.
+  - type: text
+    name: about_kpis_calendar
+    at: [6, 16, 6, 5]
+    markdown: |
+      ### KPI definitions: calendar
+
+      - **Net sales vs aligned LY:** net sales ÷ net sales on the Lebaran-aligned (inside the Ramadan and Lebaran window) or same-weekday day last year − 1.
+      - **Same-weekday growth:** the same, always against the same fiscal week and weekday last year.
+      - **Comparable-store growth (aligned):** the same for comparable stores only (aligned SSSG).
+      - **New stores:** stores not yet comparable (open under 12 full months).
+      - **Season:** NORMAL, RAMADAN, LEBARAN (Idul Fitri day 1 to 7), POST_LEBARAN (day 8 to 21), HARBOLNAS, DECEMBER.
+  - type: text
+    name: about_kpis_payments
+    at: [0, 21, 6, 5]
+    markdown: |
+      ### KPI definitions: payments, gift cards & voids
+
+      - **Payment share:** value of the sale receipts paid by a method (cash, card = debit + credit, QRIS, e-wallet, gift card) ÷ all sale value. Over the methods, sales − refunds = net sales.
+      - **Void rate:** voids (line voids, receipt cancels, no-sales, refunds without receipt) ÷ sale receipts. **Outliers:** an employee's voids ÷ the store's average per employee with voids.
+      - **Gift card sales:** value of cards sold, a liability. **Redemptions:** value used to pay. **Breakage:** value expired unredeemed. **Outstanding balance:** issued − redeemed − expired.
+  - type: text
+    name: about_kpis_omni
+    at: [6, 21, 6, 5]
+    markdown: |
+      ### KPI definitions: omnichannel
+
+      - **Web conversion:** completed web and app orders ÷ web sessions. Cancelled orders are never sales.
+      - **Cancel rate:** cancelled ÷ orders placed (completed + cancelled), by reason: customer, out of stock, payment failed.
+      - **BORIS share:** online returns made in a store ÷ (in store + by courier). Uncollected orders are no customer return.
+      - **Uncollected rate:** click & collect orders never picked up (the sale is reversed at the pickup deadline) ÷ click & collect orders.
+      - **Endless-aisle sales:** online orders placed by store staff when the shelf is empty, attributed to the ordering store.
+      - **Store-fulfilled share:** online orders served by a store ÷ all online orders.
+  - type: text
     name: about_lineage
-    at: [0, 14, 12, 2]
+    at: [0, 26, 12, 3]
     markdown: |
       ### Where the data comes from
 
-      The point-of-sale database in Neon (receipts and door counters; stores and products come from the shared core dimensions) → **bronze** (JDBC, incremental) → **silver** (cleaned, invalid rows quarantined) → **gold** (sales facts per store and day, store and month, category and month, product and day, channel and month) → **metric views** (`sales_store_metrics`, `sales_category_metrics`, `sales_channel_metrics`) → this dashboard.
+      The point-of-sale database in Neon (receipts with payment method and online-to-offline fields, door counters, voids, the web funnel, cancelled orders and gift cards; stores, products and the calendar come from the shared core dimensions) → **bronze** (JDBC, incremental) → **silver** (cleaned, invalid rows quarantined) → **gold** (sales facts per store and day, store and month, category and month, product and day, channel and month, plus hours, baskets, payments, voids, web, online orders, O2O, gift cards and the holiday calendar) → **metric views** (`sales_store_metrics`, `sales_category_metrics`, `sales_channel_metrics` and the phase 13.2 views for hours, baskets, calendar, payments, voids, web, online orders, O2O and gift cards) → this dashboard.
 
       Every KPI is defined once, in the metric views, so this dashboard, SQL and Genie return the same numbers. Full definitions: `docs/kpi-definitions.md` in the [databricks-platform repository](https://github.com/kurnivan-ny/databricks-platform).
   - type: text
     name: about_owner
-    at: [0, 16, 12, 2]
+    at: [0, 29, 12, 2]
     markdown: |
       ### Owner & support
 
@@ -699,8 +1496,8 @@ pages:
     title: Month
     widget: date_range
     field: month
-    fields_on: [store_metrics, category_metrics, online_metrics]
-    params_on: [scorecard_sales, scorecard_store, scorecard_online, movers_store, movers_category]
+    fields_on: [store_metrics, category_metrics, online_metrics, hourly_metrics, basket_metrics, category_basket_metrics, pair_metrics, calendar_metrics, payment_metrics, void_metrics, giftcard_metrics, web_metrics, online_order_metrics, o2o_metrics]
+    params_on: [scorecard_sales, scorecard_store, scorecard_online, movers_store, movers_category, scorecard_hours, scorecard_calendar, scorecard_voids, scorecard_o2o]
     param: period
     default: last_3_complete_months
   - type: filter
@@ -709,7 +1506,7 @@ pages:
     title: Region
     widget: multi_select
     field: region
-    fields_on: [store_metrics, category_metrics, store_trend, online_metrics, online_trend, scorecard_sales, scorecard_store, scorecard_online, movers_store]
+    fields_on: [store_metrics, category_metrics, store_trend, online_metrics, online_trend, scorecard_sales, scorecard_store, scorecard_online, movers_store, hourly_metrics, hourly_trend, basket_metrics, basket_trend, category_basket_metrics, calendar_metrics, calendar_trend, payment_metrics, payment_trend, void_metrics, void_trend, giftcard_metrics, giftcard_trend, online_order_metrics, online_order_trend, o2o_metrics, o2o_trend, pair_metrics, scorecard_hours, scorecard_calendar, scorecard_voids, scorecard_o2o]
     params_on: [movers_category]
     param: region
   - type: filter
@@ -718,7 +1515,7 @@ pages:
     title: Store
     widget: multi_select
     field: store_name
-    fields_on: [store_metrics, category_metrics, store_trend, online_metrics, online_trend, scorecard_sales, scorecard_store, scorecard_online, movers_store]
+    fields_on: [store_metrics, category_metrics, store_trend, online_metrics, online_trend, scorecard_sales, scorecard_store, scorecard_online, movers_store, hourly_metrics, hourly_trend, basket_metrics, basket_trend, category_basket_metrics, calendar_metrics, calendar_trend, payment_metrics, payment_trend, void_metrics, void_trend, giftcard_metrics, giftcard_trend, online_order_metrics, online_order_trend, o2o_metrics, o2o_trend, scorecard_hours, scorecard_calendar, scorecard_voids, scorecard_o2o]
     params_on: [movers_category]
     param: store
   - type: filter
@@ -727,6 +1524,6 @@ pages:
     title: Store type
     widget: multi_select
     field: comparable_status
-    fields_on: [store_metrics, store_trend]
-    params_on: [scorecard_sales, scorecard_store, movers_store]
+    fields_on: [store_metrics, store_trend, calendar_metrics, calendar_trend]
+    params_on: [scorecard_sales, scorecard_store, movers_store, scorecard_calendar]
     param: store_type

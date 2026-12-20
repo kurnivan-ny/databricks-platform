@@ -1,0 +1,96 @@
+# Unity Catalog metric view: recommendations (phase 10, part A). Published as
+# <catalog>.<semantic_schema>.retail_overview_recommendation_metrics. Fact: gold.fct_retail_overview_recommendation
+# (latest data): REPLENISH (forecast next week - stock - open orders, per store and category) and
+# markdown candidates (dead stock over 90 days, stock expiring within 7 / 30 days) with a suggested
+# discount band. Value at cost is confidential. Suggestions, not orders: merchandising decides prices.
+version: 1.1
+comment: >-
+  Replenishment suggestions per store and category (the forecast for next week minus stock on hand minus
+  open orders) and markdown candidates (dead and near-expiry stock) with a suggested discount band.
+source: ${catalog}.${gold_schema}.fct_retail_overview_recommendation
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+  - name: product
+    source: ${catalog}.${gold_schema}.dim_product
+    "on": source.product_id = product.product_id AND product.is_current
+
+dimensions:
+  - name: recommendation_type
+    expr: recommendation_type
+    display_name: "Recommendation"
+  - name: region
+    expr: region
+    display_name: "Region"
+  - name: city
+    expr: store.city
+    display_name: "City"
+  - name: store_name
+    expr: store.store_name
+    display_name: "Store"
+  - name: category
+    expr: source.category
+    display_name: "Category"
+  - name: product_name
+    expr: product.product_name
+    display_name: "Product"
+  - name: discount_band
+    expr: CASE WHEN discount_pct IS NULL THEN 'n/a' ELSE concat(CAST(ROUND(discount_pct * 100) AS INT), '% off') END
+    display_name: "Suggested discount"
+  - name: days_since_sale
+    expr: days_since_sale
+    display_name: "Days since last sale"
+  - name: days_to_expiry
+    expr: days_to_expiry
+    display_name: "Days to expiry"
+
+measures:
+  - name: units_to_order
+    expr: COALESCE(SUM(suggested_units) FILTER (WHERE recommendation_type = 'REPLENISH'), 0)
+    display_name: "Units to order"
+  - name: replenish_forecast_units
+    expr: SUM(forecast_units) FILTER (WHERE recommendation_type = 'REPLENISH')
+    display_name: "Forecast demand next week (units)"
+  - name: replenish_stock_units
+    expr: SUM(stock_units) FILTER (WHERE recommendation_type = 'REPLENISH')
+    display_name: "Stock on hand (units)"
+  - name: replenish_open_units
+    expr: SUM(open_order_units) FILTER (WHERE recommendation_type = 'REPLENISH')
+    display_name: "Open order units (allocated)"
+  - name: replenish_lines
+    expr: COUNT(1) FILTER (WHERE recommendation_type = 'REPLENISH' AND suggested_units > 0)
+    display_name: "Store-categories to replenish"
+  - name: stores_to_replenish
+    expr: COUNT(DISTINCT CASE WHEN recommendation_type = 'REPLENISH' AND suggested_units > 0 THEN source.store_id END)
+    display_name: "Stores to replenish"
+  - name: markdown_candidates
+    expr: COUNT(1) FILTER (WHERE recommendation_type <> 'REPLENISH')
+    display_name: "Markdown candidates"
+  - name: dead_stock_candidates
+    expr: COUNT(1) FILTER (WHERE recommendation_type = 'MARKDOWN_DEAD_STOCK')
+    display_name: "Dead stock candidates"
+  - name: near_expiry_candidates
+    expr: COUNT(1) FILTER (WHERE recommendation_type = 'MARKDOWN_NEAR_EXPIRY')
+    display_name: "Near-expiry candidates"
+  - name: markdown_units
+    expr: SUM(stock_units) FILTER (WHERE recommendation_type <> 'REPLENISH')
+    display_name: "Units to mark down"
+  - name: markdown_value_at_cost
+    expr: SUM(stock_value_at_cost)
+    display_name: "Markdown stock value at cost"
+    comment: "Confidential."
+  - name: dead_stock_value_at_cost
+    expr: SUM(stock_value_at_cost) FILTER (WHERE recommendation_type = 'MARKDOWN_DEAD_STOCK')
+    display_name: "Dead stock value at cost"
+    comment: "Confidential."
+  - name: near_expiry_value_at_cost
+    expr: SUM(stock_value_at_cost) FILTER (WHERE recommendation_type = 'MARKDOWN_NEAR_EXPIRY')
+    display_name: "Near-expiry value at cost"
+    comment: "Confidential."
+  - name: stores_with_forecast
+    expr: COUNT(DISTINCT CASE WHEN recommendation_type = 'REPLENISH' THEN source.store_id END)
+    display_name: "Stores with a forecast"
+  - name: recommendation_lines
+    expr: COUNT(1)
+    display_name: "Recommendation lines"

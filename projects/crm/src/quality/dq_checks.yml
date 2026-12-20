@@ -89,7 +89,47 @@ tables:
         criticality: warn
         check: {function: sql_expression, arguments: {expression: "csat IS NULL OR resolved_at IS NOT NULL", msg: CSAT rating on an open ticket}}
 
+  - table: crm_nps_responses
+    layer: bronze
+    checks:
+      - name: response_id_unique
+        description: Each survey answer appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [response_id]}}
+      - name: channel_known
+        description: The answer belongs to a STORE or ONLINE receipt
+        dimension: validity
+        criticality: warn
+        check:
+          function: is_in_list
+          arguments:
+            column: channel
+            allowed: ["'STORE'", "'ONLINE'"]
+      - name: score_in_range
+        description: The score is 0 to 10
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: "score BETWEEN 0 AND 10", msg: NPS score outside 0-10}}
+
   # ------------------------------------------------------------------ silver: after cleaning
+  - table: crm_nps_responses
+    layer: silver
+    checks:
+      - name: response_id_unique
+        description: One row per survey answer after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [response_id]}}
+      - name: store_exists
+        description: Every answer belongs to a known store
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
   - table: crm_customers
     layer: silver
     checks:
@@ -292,3 +332,46 @@ tables:
         criticality: error
         enforce: true
         check: {function: sql_expression, arguments: {expression: rated_tickets <= resolved_tickets, msg: rated tickets above resolved tickets}}
+
+  - table: fct_crm_nps_month
+    layer: gold
+    checks:
+      - name: nps_month_unique
+        description: One row per store, month and channel
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [store_id, month, channel]}}
+      - name: promoters_detractors_within_responses
+        description: Promoters and detractors together do not exceed the responses
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: promoters + detractors <= responses, msg: more promoters and detractors than responses}}
+
+  - table: fct_crm_member_rfm_month
+    layer: gold
+    checks:
+      - name: member_month_unique
+        description: One row per member and month
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [customer_id, month]}}
+      - name: reactivated_implies_lapsed_buyer
+        description: A re-activated member was lapsed and bought in the month
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: is_reactivated = 0 OR (is_lapsed_3m = 1 AND is_buyer = 1), msg: re-activated member that did not buy or was not lapsed}}
+      - name: omnichannel_implies_buyer
+        description: An omnichannel member bought in the month
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: is_omnichannel = 0 OR is_buyer = 1, msg: omnichannel member without a purchase}}
+      - name: has_region
+        description: Every member's home store has a region
+        dimension: completeness
+        criticality: warn
+        check: {function: is_not_null, arguments: {column: region}}

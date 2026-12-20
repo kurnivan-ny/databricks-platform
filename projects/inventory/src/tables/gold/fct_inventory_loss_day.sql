@@ -19,9 +19,22 @@
 -- is_perishable: the product has a shelf life (dim_product, current version); the scrap rate and the
 -- scrap check use it.
 -- is_in_stock: closing stock > 0 (on-shelf availability = share of store-product-days in stock).
+-- purchase_type (phase 13.3): OUTRIGHT or CONSIGNMENT from the product's current terms (OUTRIGHT when
+-- unknown); splits shrink and scrap between own stock and the supplier's consignment stock.
 -- *_py (prior_year in tables.yml): same store, product and WEEKDAY one year earlier (364 days),
 -- so weekly counts line up with last year's count day; NULL when there is no row then.
-WITH spine AS (
+WITH terms AS (
+  SELECT product_id, purchase_type
+  FROM (
+    SELECT
+      product_id,
+      purchase_type,
+      ROW_NUMBER() OVER (PARTITION BY product_id ORDER BY valid_from DESC) AS rn
+    FROM ${catalog}.${silver_schema}.inventory_product_terms
+  )
+  WHERE rn = 1
+),
+spine AS (
   SELECT
     business_date,
     month,
@@ -83,6 +96,7 @@ SELECT
   sp.product_id,
   sp.is_in_stock,
   pr.is_perishable,
+  COALESCE(t.purchase_type, 'OUTRIGHT') AS purchase_type,
   CAST(COALESCE(a.shrink_units, 0) AS BIGINT) AS shrink_units,
   CAST(COALESCE(a.damage_units, 0) AS BIGINT) AS damage_units,
   CAST(COALESCE(a.scrap_units, 0) AS BIGINT) AS scrap_units,
@@ -110,6 +124,7 @@ SELECT
   sp.is_current_month
 FROM spine AS sp
 JOIN ${catalog}.${gold_schema}.dim_product AS pr ON pr.product_id = sp.product_id AND pr.is_current
+LEFT JOIN terms AS t ON t.product_id = sp.product_id
 LEFT JOIN adjustments AS a
   ON a.store_id = sp.store_id AND a.product_id = sp.product_id AND a.business_date = sp.business_date
 LEFT JOIN counts AS c

@@ -1,10 +1,9 @@
 # Data contracts
 
-The agreed shape of the connected retail platform: which domain owns which data, what the
-Neon source looks like, how one simulated business day flows through it, and what each
-domain publishes in the lakehouse. Status: the design of phase 0, kept up to date for the built domains (see
-*Deviations in the built simulator* at the end); `crm`, `forecasting` and `retail_overview`
-are not built yet.
+For: developers who add or read a source table, a gold table or a simulator step. It lists which domain
+owns which data, the Neon source tables, the daily simulation loop, the lakehouse naming rules and the access
+tags. KPIs are in the [KPI catalog](kpi-catalog.md); gold and semantic tables of each project are in its
+README.
 
 ![Domain map](diagrams/domain-map.svg)
 
@@ -20,114 +19,105 @@ are not built yet.
 | **scm** | supplier POs and DC inbound, DC outbound (STO/DO), transport and POD, **e-commerce fulfillment**, DC productivity | core |
 | **store_ops** | store and DC staff, shifts, attendance, training, sales per labour hour (source schema `hr`) | core, sales |
 | **finance** | P&L per store and DC, budget, working capital | core, sales, inventory, scm, store_ops, merchandising |
-| **forecasting** | weekly demand forecast per store and product, accuracy | core, sales |
-| **retail_overview** | cross-domain KPIs (semantic layer only, no tables) | every domain's gold |
+| **forecasting** | weekly demand forecast per store, channel and category, accuracy | core, sales |
+| **retail_overview** | cross-domain KPIs, store health score, alerts, recommendations, company P&L with online (5 gold tables + metric views) | every domain's gold |
 
-Merged on purpose: loss prevention → inventory, customer service → crm, online orders →
-sales (`channel = 'ONLINE'`) with their fulfillment → scm. No separate `ecom` schema.
+Loss prevention is in inventory, customer service in crm, online orders in sales (`channel = 'ONLINE'`) with
+their fulfilment in scm. There is no separate `ecom` schema.
 
 ## 2. Source contracts (Neon)
 
-Conventions for every table: `created_at`, `updated_at timestamptz` (trigger
-`pos.touch_updated_at`), indexes on the watermark column, `SELECT` granted to
-`lakehouse_ro` by the schema's migration. **Load** = how bronze reads it:
-*append* = insert-only, watermark `created_at`; *update* = mutable, watermark `updated_at`,
-merged on the key. Rows are estimated for 8 stores, 40 products (50 since phase 12), 3,000 members, 2 DCs and
-history from 2025-01-01 (the row counts below are the original design estimates).
-
-Legend: **new** = new table, **changed** = existing table with changes, unmarked = unchanged.
+Conventions for every table: `created_at` and `updated_at timestamptz` (trigger `pos.touch_updated_at`), an
+index on the watermark column, `SELECT` granted to `lakehouse_ro` by the schema's migration. **Load** = how
+bronze reads it: *append* = insert-only, watermark `created_at`; *update* = mutable, watermark `updated_at`,
+merged on the key. History starts on 2025-01-01. Tables marked **new** or **changed** differ from the original
+single-schema `pos` source.
 
 ### `mdm` (new schema, owner: core)
 
-| Table | Key | Important columns | Load | Rows |
-|---|---|---|---|---|
-| `stores` **new** (replaces `pos.stores` as master) | `store_id` | `store_name`, `region`, `city`, `selling_area_m2 int`, `open_date date`, `dc_id`, `is_deleted bool` | update | 8 |
-| `products` **new** (replaces `pos.products` as master) | `product_id` | `product_name`, `category`, `subcategory`, `brand_id`, `unit_price numeric(12,2)`, `unit_cost numeric(12,2)`, `case_size int`, `is_deleted bool` | update | 40 |
-| `brands` | `brand_id` | `brand_name`, `supplier_id` | update | 3 |
-| `suppliers` | `supplier_id` | `supplier_name`, `lead_time_days int`, `reliability numeric(4,3)` (simulator knob, not loaded) | update | 3 |
-| `distribution_centers` | `dc_id` | `dc_name`, `city`, `regions text[]`, `capacity_units_day int` | update | 2 |
-| `transporters` | `transporter_id` | `transporter_name`, `cities text[]` | update | 3 |
-| `calendar` | `date` | `is_holiday bool`, `holiday_name`, `retail_week date`, `is_peak bool` | update | ~900 |
+| Table | Key | Important columns | Load |
+|---|---|---|---|
+| `stores` **new** (replaces `pos.stores` as master) | `store_id` | `store_name`, `region`, `city`, `selling_area_m2 int`, `open_date date`, `dc_id`, `is_deleted bool` | update |
+| `products` **new** (replaces `pos.products` as master) | `product_id` | `product_name`, `category`, `subcategory`, `brand_id`, `unit_price numeric(12,2)`, `unit_cost numeric(12,2)`, `case_size int`, `is_deleted bool` | update |
+| `brands` | `brand_id` | `brand_name`, `supplier_id` | update |
+| `suppliers` | `supplier_id` | `supplier_name`, `lead_time_days int`, `reliability numeric(4,3)` (simulator knob, not loaded) | update |
+| `distribution_centers` | `dc_id` | `dc_name`, `city`, `regions text[]`, `capacity_units_day int` | update |
+| `transporters` | `transporter_id` | `transporter_name`, `cities text[]` | update |
+| `calendar` | `date` | `is_holiday bool`, `holiday_name`, `retail_week date`, `is_peak bool` | update |
 
 `pos.stores` and `pos.products` stay as the till's local copy (foreign keys of
 `transactions`); the simulator keeps them in sync with `mdm`. Core reads `mdm` only.
 
 ### `pos` (owner: sales)
 
-| Table | Key | Important columns | Load | Rows |
-|---|---|---|---|---|
-| `stores`, `products` | as today | till copy of `mdm` | update | 48 |
-| `store_traffic` | `store_id, business_date` | `visitors int` | update | 4 K |
-| `web_traffic` **new** | `business_date, source` | `sessions int`, `product_views int`, `add_to_cart int` | update | 1.5 K |
-| `transactions` **changed** | `txn_id` | + `channel text` (`STORE`/`ONLINE`), + `customer_id` (null = anonymous), + `fulfillment_type` (`DELIVERY`/`CLICK_COLLECT`, online only); `store_id` = selling store (online: fulfilling store or null) | append | 220 K |
-| `transaction_lines` **changed** | `txn_id, line_no` | + `promo_id` (null = none); price is the price on that day from `merch` | append | 480 K |
+| Table | Key | Important columns | Load |
+|---|---|---|---|
+| `stores`, `products` | as today | till copy of `mdm` | update |
+| `store_traffic` | `store_id, business_date` | `visitors int` | update |
+| `web_traffic` **new** | `business_date, source` | `sessions int`, `product_views int`, `add_to_cart int` | update |
+| `transactions` **changed** | `txn_id` | + `channel text` (`STORE`/`ONLINE`), + `customer_id` (null = anonymous), + `fulfillment_type` (`DELIVERY`/`CLICK_COLLECT`, online only); `store_id` = selling store (online: fulfilling store or null) | append |
+| `transaction_lines` **changed** | `txn_id, line_no` | + `promo_id` (null = none); price is the price on that day from `merch` | append |
 
 ### `merch` (new schema, owner: merchandising)
 
-| Table | Key | Important columns | Load | Rows |
-|---|---|---|---|---|
-| `price_history` | `product_id, valid_from` | `unit_price numeric(12,2)`, `reason` (`LIST`, `MARKDOWN`) | append | 300 |
-| `promotions` | `promo_id` | `promo_name`, `mechanism` (`PCT_OFF`, `BUY_X_GET_Y`), `discount_pct`, `start_date`, `end_date`, `funding_pct` (supplier share) | update | 60 |
-| `promotion_items` | `promo_id, product_id, store_id` | `store_id` null = all stores | append | 600 |
-| `assortment` | `store_id, product_id` | `is_listed bool`, `listed_from`, `delisted_at` | update | 320 |
+| Table | Key | Important columns | Load |
+|---|---|---|---|
+| `price_history` | `product_id, valid_from` | `unit_price numeric(12,2)`, `reason` (`LIST`, `MARKDOWN`) | append |
+| `promotions` | `promo_id` | `promo_name`, `mechanism` (`PCT_OFF`, `BUY_X_GET_Y`), `discount_pct`, `start_date`, `end_date`, `funding_pct` (supplier share) | update |
+| `promotion_items` | `promo_id, product_id, store_id` | `store_id` null = all stores | append |
+| `assortment` | `store_id, product_id` | `is_listed bool`, `listed_from`, `delisted_at` | update |
 
 ### `crm` (new schema, owner: crm)
 
-| Table | Key | Important columns | Load | Rows |
-|---|---|---|---|---|
-| `customers` | `customer_id` | `full_name`, `email`, `phone`, `birth_date` (**PII**), `home_store_id`, `city`, `tier` (`BASIC`/`SILVER`/`GOLD`), `joined_at`, `consent_marketing bool`, `is_deleted bool` | update | 3 K |
-| `loyalty_ledger` | `entry_id` | `customer_id`, `txn_id`, `points int` (+earn / −redeem / −expire), `entry_type` | append | 90 K |
-| `campaigns` | `campaign_id` | `name`, `channel` (`EMAIL`/`SMS`), `segment`, `sent_at`, `cost numeric(12,2)` | update | 30 |
-| `campaign_responses` | `campaign_id, customer_id` | `opened bool`, `converted_txn_id` | append | 45 K |
-| `service_tickets` | `ticket_id` | `customer_id`, `store_id`, `channel`, `reason` (`RETURN`, `COMPLAINT`, `DELIVERY`), `opened_at`, `resolved_at`, `csat int` (1–5) | update | 5 K |
+| Table | Key | Important columns | Load |
+|---|---|---|---|
+| `customers` | `customer_id` | `full_name`, `email`, `phone`, `birth_date` (**PII**), `home_store_id`, `city`, `tier` (`BASIC`/`SILVER`/`GOLD`), `joined_at`, `consent_marketing bool`, `is_deleted bool` | update |
+| `loyalty_ledger` | `entry_id` | `customer_id`, `txn_id`, `points int` (+earn / −redeem / −expire), `entry_type` | append |
+| `campaigns` | `campaign_id` | `name`, `channel` (`EMAIL`/`SMS`), `segment`, `sent_at`, `cost numeric(12,2)` | update |
+| `campaign_responses` | `campaign_id, customer_id` | `opened bool`, `converted_txn_id` | append |
+| `service_tickets` | `ticket_id` | `customer_id`, `store_id`, `channel`, `reason` (`RETURN`, `COMPLAINT`, `DELIVERY`), `opened_at`, `resolved_at`, `csat int` (1–5) | update |
 
 ### `inventory` (owner: inventory, incl. loss prevention)
 
-| Table | Key | Important columns | Load | Rows |
-|---|---|---|---|---|
-| `stock_movements` **changed** | `movement_id` | `location_id` (store or DC; replaces `store_id`), `product_id`, `movement_type`, `quantity int`, `business_date`, `source_ref`. **Types**: `OPENING`, `SALE`, `RETURN`, `RECEIPT` (now = store GR of an SCM DO, `source_ref = do_id`), `DC_RECEIPT` (supplier GR), `DC_ISSUE` (goods issue), `SHRINK`, `DAMAGE`, `COUNT_ADJ` (new). `SALE`/`RETURN` become **one row per location, product and day** (today: one per POS line) | append | 200 K |
-| `stock_on_hand` **changed** | `location_id, product_id` | `quantity int`, `on_order int` (new), `last_movement_date` | update | 400 |
-| `stock_counts` **new** | `count_id` | `location_id`, `product_id`, `count_date`, `system_qty`, `counted_qty` | append | 5 K |
-| `lost_sales` **new** | `store_id, product_id, business_date` | `lost_units int` (demand the simulator could not serve because stock was 0) | append | 10 K |
+| Table | Key | Important columns | Load |
+|---|---|---|---|
+| `stock_movements` **changed** | `movement_id` | `location_id` (store or DC; replaces `store_id`), `product_id`, `movement_type`, `quantity int`, `business_date`, `source_ref`. **Types**: `OPENING`, `SALE`, `RETURN`, `RECEIPT` (now = store GR of an SCM DO, `source_ref = do_id`), `DC_RECEIPT` (supplier GR), `DC_ISSUE` (goods issue), `SHRINK`, `DAMAGE`, `COUNT_ADJ` (new). `SALE`/`RETURN` become **one row per location, product and day** (today: one per POS line) | append |
+| `stock_on_hand` **changed** | `location_id, product_id` | `quantity int`, `on_order int` (new), `last_movement_date` | update |
+| `stock_counts` **new** | `count_id` | `location_id`, `product_id`, `count_date`, `system_qty`, `counted_qty` | append |
+| `lost_sales` **new** | `store_id, product_id, business_date` | `lost_units int` (demand the simulator could not serve because stock was 0) | append |
 
 ### `scm` (new schema, owner: scm)
 
-| Table | Key | Important columns | Load | Rows |
-|---|---|---|---|---|
-| `sla` | `process, step` | `target_hours numeric`, `valid_from` | update | 25 |
-| `targets` | `dc_id, brand_id, month` | `target_qty`, `output_per_hour`, `budget numeric(14,2)`, `capacity_units` | update | 200 |
-| `purchase_orders` | `po_id` | `supplier_id`, `dc_id`, `created_at`, `released_at`, `expected_at`, `status` | update | 450 |
-| `po_lines` | `po_id, line_no` | `product_id`, `po_qty`, `checked_qty`, `received_qty`, `gr_at` | update | 6 K |
-| `inbound_events` | `event_id` | `po_id`, `step` (1 PO created … 8 GR), `event_ts`, `qty` (steps 2, 5, 7) | append | 45 K |
-| `store_orders` (STO) | `sto_id` | `store_id`, `dc_id`, `created_at`, `reason` (`REPLENISH`/`ONLINE`) | update | 1.2 K |
-| `delivery_orders` (DO) | `do_id` | `sto_id`, `transporter_id`, `eta`, `ata`, `gi_at`, `store_gr_at`, `pod_back_at`, `status` (`OPEN`, `GI`, `IN_TRANSIT`, `PENDING_GR`, `PENDING_POD`, `COMPLETED`), `transport_cost numeric(12,2)` | update | 1.2 K |
-| `do_lines` | `do_id, line_no` | `product_id`, `ordered_qty`, `picked_qty`, `shipped_qty`, `received_qty` | update | 45 K |
-| `outbound_events` | `event_id` | `do_id`, `step` (1 STO … 8 GI, 9 departure, 10 arrival, 11 GR + POD), `event_ts` | append | 13 K |
-| `fulfillment_orders` | `order_id` (= `pos.transactions.txn_id`) | `fulfilled_from` (`DC`/store), `promised_at`, `picked_at`, `shipped_at`, `delivered_at`, `status` | update | 20 K |
-| `store_feedback` | `feedback_id` | `do_id`, `product_id`, `type` (`SHORTAGE`, `MISMATCH`, `OVER`, `DAMAGED`), `qty` | append | 2 K |
-| `manpower_shifts` | `dc_id, work_date, area, brand_id` | `area` (`INBOUND`/`OUTBOUND`), `hours numeric`, `output_qty`, `cost numeric(12,2)` | append | 6 K |
+| Table | Key | Important columns | Load |
+|---|---|---|---|
+| `sla` | `process, step` | `target_hours numeric`, `valid_from` | update |
+| `targets` | `dc_id, brand_id, month` | `target_qty`, `output_per_hour`, `budget numeric(14,2)`, `capacity_units` | update |
+| `purchase_orders` | `po_id` | `supplier_id`, `dc_id`, `created_at`, `released_at`, `expected_at`, `status` | update |
+| `po_lines` | `po_id, line_no` | `product_id`, `po_qty`, `checked_qty`, `received_qty`, `gr_at` | update |
+| `inbound_events` | `event_id` | `po_id`, `step` (1 PO created … 8 GR), `event_ts`, `qty` (steps 2, 5, 7) | append |
+| `store_orders` (STO) | `sto_id` | `store_id`, `dc_id`, `created_at`, `reason` (`REPLENISH`/`ONLINE`) | update |
+| `delivery_orders` (DO) | `do_id` | `sto_id`, `transporter_id`, `eta`, `ata`, `gi_at`, `store_gr_at`, `pod_back_at`, `status` (`OPEN`, `GI`, `IN_TRANSIT`, `PENDING_GR`, `PENDING_POD`, `COMPLETED`), `transport_cost numeric(12,2)` | update |
+| `do_lines` | `do_id, line_no` | `product_id`, `ordered_qty`, `picked_qty`, `shipped_qty`, `received_qty` | update |
+| `outbound_events` | `event_id` | `do_id`, `step` (1 STO … 8 GI, 9 departure, 10 arrival, 11 GR + POD), `event_ts` | append |
+| `fulfillment_orders` | `order_id` (= `pos.transactions.txn_id`) | `fulfilled_from` (`DC`/store), `promised_at`, `picked_at`, `shipped_at`, `delivered_at`, `status` | update |
+| `store_feedback` | `feedback_id` | `do_id`, `product_id`, `type` (`SHORTAGE`, `MISMATCH`, `OVER`, `DAMAGED`), `qty` | append |
+| `manpower_shifts` | `dc_id, work_date, area, brand_id` | `area` (`INBOUND`/`OUTBOUND`), `hours numeric`, `output_qty`, `cost numeric(12,2)` | append |
 
 ### `hr` (new schema, owner: store_ops)
 
-| Table | Key | Important columns | Load | Rows |
-|---|---|---|---|---|
-| `employees` | `employee_id` | `full_name`, `email`, `phone` (**PII**), `location_id`, `role`, `contract` (`FULL`/`PART`), `hourly_rate numeric(8,2)` (**confidential**), `hired_at`, `left_at` | update | 150 |
-| `shifts` | `shift_id` | `employee_id`, `location_id`, `work_date`, `planned_start`, `planned_end`, `actual_start`, `actual_end`, `status` (`WORKED`, `ABSENT`, `SICK`), `overtime_hours` | update | 50 K |
-| `trainings` | `training_id` | `employee_id`, `course`, `completed_at` | append | 500 |
+| Table | Key | Important columns | Load |
+|---|---|---|---|
+| `employees` | `employee_id` | `full_name`, `email`, `phone` (**PII**), `location_id`, `role`, `contract` (`FULL`/`PART`), `hourly_rate numeric(8,2)` (**confidential**), `hired_at`, `left_at` | update |
+| `shifts` | `shift_id` | `employee_id`, `location_id`, `work_date`, `planned_start`, `planned_end`, `actual_start`, `actual_end`, `status` (`WORKED`, `ABSENT`, `SICK`), `overtime_hours` | update |
+| `trainings` | `training_id` | `employee_id`, `course`, `completed_at` | append |
 
 ### `finance` (owner: finance)
 
-| Table | Key | Important columns | Load | Rows |
-|---|---|---|---|---|
-| `store_expenses` **changed** | `store_id, expense_month, category` | categories `RENT`, `UTILITIES`, `MARKETING` (**`STAFF` removed**: staff cost now comes from `hr` shifts × rate) | update | 450 |
-| `dc_expenses` **new** | `dc_id, expense_month, category` | `RENT`, `UTILITIES` (labour and transport come from `scm`) | update | 70 |
-| `sales_budget` | `store_id, budget_month` | `budget_net_sales` | update | 140 |
-
-Lakehouse (phase 12.4): no new source table. The store P&L adds shrink, damage and scrap cost from
-inventory `fct_inventory_loss_day` (write-offs, not in sales COGS; `gross_margin` and `operating_profit`
-keep their meaning, `*_after_losses` subtract the losses). `fct_finance_company_month` adds DC scrap
-(`fct_inventory_dc_stock_day`) and rafaksi received (`fct_merchandising_supplier_claim`, settled amount by
-`settled_month`). Finance runs at 07:10 UTC, after inventory (06:30) and merchandising (06:50).
+| Table | Key | Important columns | Load |
+|---|---|---|---|
+| `store_expenses` **changed** | `store_id, expense_month, category` | categories `RENT`, `UTILITIES`, `MARKETING` (**`STAFF` removed**: staff cost now comes from `hr` shifts × rate) | update |
+| `dc_expenses` **new** | `dc_id, expense_month, category` | `RENT`, `UTILITIES` (labour and transport come from `scm`) | update |
+| `sales_budget` | `store_id, budget_month` | `budget_net_sales` | update |
 
 ### Phase 12 sources (migrations V010-V020)
 
@@ -178,13 +168,6 @@ subtracted) x `rafaksi_terms.support_pct`. Claims for last month are submitted o
 are rejected, approved = 90-100 % of claimed, settled 15-60 days after approval and now and then
 in part. The row is updated on those days, so `settled_amount <= approved_amount <= claimed_amount`
 always holds.
-
-Lakehouse (phase 12.3, merchandising): `rafaksi_terms`, `supplier_claims` and `product_terms` are
-ingested (update by `updated_at`). The PROMO entitlement reuses `promo_funding` of
-`fct_merchandising_promo_product_day` (stores) and applies the same rule to online promoted sales;
-the MARKDOWN entitlement is (list - markdown price) x net units x `support_pct`, 0 for consignment
-products. Leakage = entitlement - claimed, counted once the month's claims are due (10th of the next
-month). All rafaksi amounts are `sensitivity = confidential`.
 
 **`pos`** (owner: sales)
 
@@ -336,23 +319,10 @@ demand effects are derived from the `mdm.holidays` rows and the lakehouse should
   `comparable_date_ly` = same fiscal week and weekday last fiscal year, 364 days back (371 after
   a 53-week year, e.g. 2027-01-04 -> 2025-12-29); it is NULL in week 53.
 
-### Size check (Neon free storage ≈ 0.5 GB)
+### Size gate
 
-| | Rows | Avg bytes per row incl. indexes | Size |
-|---|---|---|---|
-| `pos.transaction_lines` | 480 K | 180 | 86 MB |
-| `pos.transactions` | 220 K | 200 | 44 MB |
-| `inventory.stock_movements` | 200 K | 170 | 34 MB |
-| `crm.loyalty_ledger` + `campaign_responses` | 135 K | 150 | 20 MB |
-| `hr.shifts` | 50 K | 220 | 11 MB |
-| `scm` (events, lines, orders, fulfillment) | 140 K | 180 | 25 MB |
-| everything else | ~50 K | 200 | 10 MB |
-| **Total** | **~1.3 M** | | **≈ 230 MB** (~45 % of 0.5 GB) |
-
-Two choices keep it there: daily `SALE`/`RETURN` stock movements per product (instead of one
-per POS line, which alone would add ~80 MB) and order-level SCM step logs. **Gate:** the seed
-runs on the local Postgres first; `pg_database_size` must stay **≤ 300 MB** before seeding
-Neon, otherwise reduce history or members.
+Neon free storage is about 0.5 GB. CI runs a full seed on a throw-away Postgres and fails above 300 MB
+(`python -m simulator size --max-full-mb 300`). The source grows about 0.37 MB per simulated day.
 
 ## 3. The daily simulation loop
 
@@ -401,39 +371,27 @@ same rows (`ON CONFLICT DO NOTHING`).
   metric-view window measures: the spike showed they return only the last month for a
   multi-month range.
 
-**Gold per domain**
+**Gold and semantic tables of each domain** are listed in its project README:
+[core](../projects/core/README.md), [sales](../projects/sales/README.md),
+[inventory](../projects/inventory/README.md), [scm](../projects/scm/README.md),
+[merchandising](../projects/merchandising/README.md), [store_ops](../projects/store_ops/README.md),
+[crm](../projects/crm/README.md), [finance](../projects/finance/README.md),
+[forecasting](../projects/forecasting/README.md) and [retail_overview](../projects/retail_overview/README.md).
 
-| Domain | Tables (grain → key) |
-|---|---|
-| core | `dim_store` (SCD2, with `dc_id`, `is_virtual`, `store_type`), `dim_product` (SCD2, with `subcategory`, `brand_id`, `case_size`, `shelf_life_days`, `is_perishable`) (both read from `mdm` since phase 3; built with `dim_date`), `dim_brand`, `dim_supplier`, `dim_dc`, `dim_transporter`, `dim_customer` (pseudonymous, no PII), `dim_date` (`ly_date`, `retail_week`, holiday, peak) |
-| sales | `fct_sales_store_day` (store, date, channel), `fct_sales_product_day` (store, product, date, channel); phase 2.2 builds `fct_sales_store_day` (with `channel`, since phase 3), `fct_sales_store_month` and `fct_sales_category_month`. The month facts read the `STORE` channel only (store KPIs and SSSG keep their meaning; online sales stay in the day fact) and are kept to hold the like-for-like last year (`*_py`, same days) and the comparable-store rule (`is_comparable`), which a daily fact cannot express in a metric view |
-| merchandising | `fct_merchandising_promo_product_day` (promo, store, product, date: actual vs forecast baseline), `fct_merchandising_price_change` (product, valid_from), `fct_merchandising_assortment_month` (store, product, month), **phase 12.3 (rafaksi):** `fct_merchandising_rafaksi_item` (month, supplier, claim type, promotion or product: entitlement, claimed, approved, rejected, settled, unclaimed, outstanding; amounts confidential), `fct_merchandising_rafaksi_month` (month, supplier, claim type, with `*_py`), `fct_merchandising_supplier_claim` (claim: status, dates, days to settle, ageing bucket; `settled_month` and `settled_amount` give the rafaksi received per month for the finance P&L) |
-| crm | `fct_crm_customer_month` (customer, month: spend, visits, RFM), `fct_crm_campaign` (campaign), `fct_crm_service_ticket` (ticket) |
-| inventory | `fct_inventory_stock_day` (store, product, date: stores only; DC stock is `fct_inventory_dc_stock_day`, which also holds DC `scrap_units` and `scrap_cost`), **built (phase 8):** `fct_inventory_loss_day` (store, product, date: shrink, damage, **scrap** (phase 12: `scrap_units`, `scrap_cost` confidential, `scrap_retail`, `received_units`, `is_perishable`), count adjustments, cycle counts, lost sales, in-stock flag; one fact instead of the planned `fct_inventory_adjustment`, `fct_inventory_count` and `fct_inventory_lost_sales_day`, so every KPI has last year on one calendar) |
-| scm | **built (phase 4):** `fct_scm_inbound_day` (dc, supplier, product, PO day), `fct_scm_outbound_day` (dc, store, transporter, order day), `fct_scm_journey_step_day` (process, step, dc, day), `fct_scm_fulfillment_day` (location, type, order day), `fct_scm_productivity_day` (dc, area, brand, day). Planned order-level grains (PO line, DO, order) became **day grains** so last year can be compared; the order grain stays in silver. DC stock: `fct_inventory_dc_stock_day` (inventory project), read by the scm metric view `scm_dc_stock_metrics` |
-| store_ops | **built (phase 7):** `fct_store_ops_shift_day` (store, role, day), `fct_store_ops_labour_location_day` (store, day: labour hours and cost next to net sales, receipts and traffic from `fct_sales_store_day`), `fct_store_ops_headcount_month` (store, month). The planned employee-level grain is **not built**: gold stays at store/role level so no person is identifiable |
-| finance | `fct_finance_store_month` (store, month: full P&L; **phase 12.4:** shrink, damage and scrap cost, `inventory_loss_cost`, `gross_margin_after_losses`, `operating_profit_after_losses`, all confidential), **`fct_finance_company_month`** (month: store P&L rolled up, pre-opening store losses, DC scrap, rafaksi received, `company_operating_profit` = store operating profit − pre-opening losses − DC scrap + rafaksi received; no region, all values confidential), `fct_finance_dc_month` (dc, month), `fct_finance_working_capital_month` (location, month) |
-| forecasting | **built (phase 9):** `fct_forecasting_week` (as-of week, store, channel, category, target week; one block per run, with model version), `fct_forecasting_accuracy_week` (store, channel, category, target week, horizon). Planned `fct_forecast_product_week` became store × channel × category × week (category from `dim_product`); the target is demand = `fct_sales_product_day.units_sold` + `fct_inventory_loss_day.lost_units`; product grain is not built |
+**Order of the daily PROD batch.** A domain job starts after the domains it reads
+([task order](../projects/orchestration/README.md)):
 
-**Orchestrator `retail_daily`** (bundle `orchestrator`, `run_job` tasks; each domain job also
-runs alone). At most 3 tasks run at once (Free Edition allows 5):
+![Orchestrator job flow](diagrams/orchestration-flow.svg)
 
-```text
-core ──┬──▶ sales ──┬──▶ inventory ──┐
-       │            ├──▶ crm ────────┤
-       │            └──▶ forecasting ┴──▶ merchandising ──┐
-       ├──▶ scm ──────────────────────────────────────────┼──▶ finance ──▶ governance ──▶ retail_overview
-       └──▶ store_ops ────────────────────────────────────┘
-```
-
-Each domain job starts with a freshness check: the gold tables it reads must be updated
-today, otherwise it stops with a clear message instead of building on stale data.
+Same-store sales growth counts **physical stores only** (`channel = 'STORE'`); online orders without a
+fulfilling store go to the virtual store `S900 Online`, which is never comparable.
 
 ## 5. Access (ABAC)
 
 | Tag | Columns | Effect |
 |---|---|---|
-| `row_scope = region` | `region` on every `dim_store`, every fact and `dim_customer` (home store's region) | users see only their regions |
+| `row_scope = region` | `region` of the tables without a `store_id` column (customer level, location-keyed facts) | users see only their regions |
+| `row_scope = store_region` + `row_scope = store` | `region` and `store_id` of `dim_store` and every store-level fact | region users see their regions; a store manager sees only their store(s) |
 | `sensitivity = confidential` | costs and profit: `cogs`, `unit_cost`, `gross_margin`, `opex`, `operating_profit`, `stock_value`, `transport_cost`, `manpower_cost`, `labour_cost`, `hourly_rate`, `markdown_cost`, `promo_funding`, `campaign_cost`, and every `*_py` of them | empty without `can_see_cost` |
 
 Personal data (`full_name`, `email`, `phone`, `birth_date` of customers and employees) stays
@@ -441,30 +399,7 @@ in bronze: silver leaves those columns out and gold carries only IDs, so dashboa
 never show personal data. There is no `pii` tag; `shared/tests/test_projects.py` fails if a
 silver or gold SQL file reads one of those columns.
 
-## Decisions and open questions
-
-1. **Decided:** same-store sales growth counts **physical stores only** (`channel = 'STORE'`).
-   Online orders without a fulfilling store go to the virtual store `S900 Online`, which is
-   never comparable.
-2. **Decided:** forecasting trains and scores **weekly**.
-3. **Decided:** business users are granted only `semantic` (checked in PROD with a second
-   account in phase 2.3); `gold` is revoked from them.
-
-## Deviations in the built CRM project (phase 6)
-
-- `dim_customer` is built by `crm`, not `core`: a project ingests one Neon schema and core's
-  job reads only `mdm`. It stays pseudonymous (no name, e-mail, phone or birth date); it moves
-  to core together with its ingestion when core can read a second schema.
-- Personal data stays in bronze: `silver.crm_customers` carries no `full_name`, `email`,
-  `phone` or `birth_date` (no `pii` tag is needed).
-- `sales` adds `fct_sales_member_txn` (one row per member receipt), so crm reads sales gold only.
-- crm facts differ from the plan: `fct_crm_customer_month` (customer, month: sales, visits,
-  points; RFM scores are not built), `fct_crm_store_month` (member vs total sales),
-  `fct_crm_campaign` and `fct_crm_campaign_month` (campaign results), `fct_crm_service_month`
-  (tickets per store, month, channel, reason; month grain for last year).
-- Campaign results exist when the 7-day window closes. Attributed sales are not incremental.
-
-## Deviations in the built simulator
+## Notes on the source: where it differs from the tables above
 
 - `scm.purchase_orders` and `scm.store_orders` name the order time `ordered_at` (not
   `created_at`), because `created_at` is the row-load watermark on every table.
@@ -472,12 +407,11 @@ silver or gold SQL file reads one of those columns.
   so one delivery order or PO can carry many products with `source_ref = do_id / po_id`.
   `SALE` / `RETURN` use the date as `source_ref`.
 - Signs: `OPENING`, `RECEIPT`, `DC_RECEIPT`, `RETURN` are positive; `SALE`, `DC_ISSUE`,
-  `SHRINK`, `DAMAGE`, `SCRAP` (phase 12) negative; `COUNT_ADJ` either.
+  `SHRINK`, `DAMAGE`, `SCRAP` negative; `COUNT_ADJ` either.
 - `scm.store_orders.reason = 'ONLINE'` is not produced; online orders are served directly
   from DC or store stock and every one has a `scm.fulfillment_orders` row.
-- Merchandising (phase 5): `fct_merchandising_sales_day` (store, product, day: promotion and markdown sales, closing stock, `*_py`) is added next to the three planned facts, because promo share, markdown % and GMROI need every sales day and last year. `fct_merchandising_price_change` is price-list level (no store, so no `region`). The tables use the project name as prefix (`merchandising_`, `fct_merchandising_`). Sales are read from `gold.fct_sales_product_day` (STORE channel: units, gross, discounts, returns, net sales, cogs, `promo_*`), never from sales silver; net sales and cogs are net of returns, as in the sales project. List-price sales and markdowns are approximated as units sold × the list price in force (price history) against the average price charged; promo funding = promo discounts × the funding % of the calendar promotion (deepest discount when promotions overlap). The promotion fact has one row per store, product and day and the baseline is a 28-day average until the forecast arrives (`forecast_baseline_units`).
-- Phase 8: `inventory.lost_sales.store_id` is the **selling** store, so lost units of online orders shipped from a DC are booked to `S900`; `fct_inventory_loss_day` (physical stores) leaves them out. Counts: `counted_qty - system_qty` equals the `COUNT_ADJ` movement booked for the line (`source_ref = count_id`); lines are 0 or 1 per store, product and day. `fct_sales_product_day` is not zero-filled (rows only where there was a sale or return).
-- **Phase 7 (hr, store_ops, finance).** `hr.shifts` and `hr.employees` also hold DC staff
+- `inventory.lost_sales.store_id` is the **selling** store, so lost units of online orders shipped from a DC are booked to `S900`; `fct_inventory_loss_day` (physical stores) leaves them out. Counts: `counted_qty - system_qty` equals the `COUNT_ADJ` movement booked for the line (`source_ref = count_id`); lines are 0 or 1 per store, product and day. `fct_sales_product_day` is not zero-filled (rows only where there was a sale or return).
+- **hr and finance.** `hr.shifts` and `hr.employees` also hold DC staff
   (`location_id` is a DC); store_ops joins them out (DC labour is `scm.manpower_shifts`).
   `hr` has no `is_deleted`: a leaver keeps the row with `left_at`. `hr.trainings` has no hours,
   so the KPI is trainings per employee. `finance.store_expenses` **still has the `STAFF` rows**

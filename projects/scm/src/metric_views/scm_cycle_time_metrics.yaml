@@ -1,0 +1,119 @@
+# Unity Catalog metric view: order cycle time of purchase orders (INBOUND) and delivery orders
+# (OUTBOUND), one row per order. Published as <catalog>.<semantic_schema>.scm_cycle_time_metrics.
+# Cycle = first to last step of the process (inbound: PO created to goods receipt at the DC; outbound:
+# store order created to store goods receipt), completed orders only. Inbound and outbound orders are
+# not linked one to one, so end-to-end time = inbound average + outbound average (PO created to
+# received at the DC, then store order to received at the store). Percentiles are approximate (P90).
+# Region = the store's region (outbound only): a region-restricted user sees outbound orders only.
+version: 1.1
+comment: >-
+  Order cycle time in days: average and P90 for inbound (PO to DC), outbound (store order to store
+  goods receipt) and end to end, with the average days of each stage (supplier, DC dock, DC
+  processing, transit, store receiving).
+source: ${catalog}.${gold_schema}.fct_scm_order_cycle
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+  - name: dc
+    source: ${catalog}.${gold_schema}.dim_dc
+    "on": source.dc_id = dc.dc_id
+
+dimensions:
+  - name: start_date
+    expr: start_date
+    display_name: Day
+    comment: Day the order was created (first step).
+  - name: month
+    expr: month
+    display_name: Month
+  - name: process
+    expr: process
+    display_name: Process
+  - name: region
+    expr: region
+    display_name: Region
+  - name: dc_name
+    expr: dc.dc_name
+    display_name: DC
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  # ---- base measures
+  - name: orders
+    expr: COUNT(1)
+    display_name: Orders
+  - name: completed_orders
+    expr: COUNT(CASE WHEN is_complete THEN 1 END)
+    display_name: Completed orders
+  - name: completion_pct
+    expr: MEASURE(completed_orders) / NULLIF(MEASURE(orders), 0)
+    display_name: Orders completed
+  # ---- cycle time (days)
+  - name: avg_cycle_days
+    expr: AVG(cycle_hours) / 24
+    display_name: Average cycle time (days)
+    comment: First to last step of the process, completed orders.
+  - name: p90_cycle_days
+    expr: PERCENTILE_APPROX(cycle_hours, 0.9) / 24
+    display_name: P90 cycle time (days)
+    comment: 9 in 10 completed orders are done within this many days.
+  - name: inbound_cycle_days
+    expr: AVG(CASE WHEN process = 'INBOUND' THEN cycle_hours END) / 24
+    display_name: Inbound cycle time (days)
+    comment: PO created to goods receipt at the DC.
+  - name: p90_inbound_cycle_days
+    expr: PERCENTILE_APPROX(CASE WHEN process = 'INBOUND' THEN cycle_hours END, 0.9) / 24
+    display_name: Inbound cycle time P90 (days)
+  - name: outbound_cycle_days
+    expr: AVG(CASE WHEN process = 'OUTBOUND' THEN cycle_hours END) / 24
+    display_name: Outbound cycle time (days)
+    comment: Store order created to store goods receipt.
+  - name: p90_outbound_cycle_days
+    expr: PERCENTILE_APPROX(CASE WHEN process = 'OUTBOUND' THEN cycle_hours END, 0.9) / 24
+    display_name: Outbound cycle time P90 (days)
+  - name: end_to_end_days
+    expr: MEASURE(inbound_cycle_days) + MEASURE(outbound_cycle_days)
+    display_name: End-to-end cycle time (days)
+    comment: >-
+      PO created, received at the DC, shipped to the store, received at the store: the inbound average
+      plus the outbound average (the two processes are not linked order by order).
+  - name: p90_end_to_end_days
+    expr: MEASURE(p90_inbound_cycle_days) + MEASURE(p90_outbound_cycle_days)
+    display_name: End-to-end cycle time P90 (days)
+    comment: Sum of the inbound and outbound P90, an upper bound of the P90 of the sum.
+  # ---- stages (days)
+  - name: avg_supplier_days
+    expr: AVG(supplier_hours) / 24
+    display_name: Supplier stage (days)
+    comment: PO created to arrival at the DC.
+  - name: p90_supplier_days
+    expr: PERCENTILE_APPROX(supplier_hours, 0.9) / 24
+    display_name: Supplier stage P90 (days)
+  - name: avg_dock_days
+    expr: AVG(dock_hours) / 24
+    display_name: DC receiving stage (days)
+    comment: Arrival at the DC to goods receipt.
+  - name: avg_dc_processing_days
+    expr: AVG(dc_processing_hours) / 24
+    display_name: DC processing stage (days)
+    comment: Store order created to goods issue (pick, pack, load).
+  - name: p90_dc_processing_days
+    expr: PERCENTILE_APPROX(dc_processing_hours, 0.9) / 24
+    display_name: DC processing stage P90 (days)
+  - name: avg_transit_days
+    expr: AVG(transit_hours) / 24
+    display_name: Transit stage (days)
+    comment: Goods issue to arrival at the store.
+  - name: p90_transit_days
+    expr: PERCENTILE_APPROX(transit_hours, 0.9) / 24
+    display_name: Transit stage P90 (days)
+  - name: avg_store_receiving_days
+    expr: AVG(store_receiving_hours) / 24
+    display_name: Store receiving stage (days)
+    comment: Arrival at the store to store goods receipt.

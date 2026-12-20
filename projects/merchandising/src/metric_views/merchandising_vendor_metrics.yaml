@@ -1,0 +1,140 @@
+# Unity Catalog metric view: vendor scorecard per supplier and month, with last year.
+# Published as <catalog>.<semantic_schema>.merchandising_vendor_metrics.
+# Chain level (no store, so no region filter). Sales and margin of the supplier's brands, delivery
+# (supply chain gold: fill rate, on time, in full), rafaksi (read from the rafaksi fact, not
+# recomputed) and supplier income (listing fees, display fees, volume rebates; never rafaksi).
+# Back margin = supplier income + settled rafaksi, so nothing is counted twice. Costs, margins,
+# income and rafaksi amounts are confidential (ABAC mask); delivery rates stay visible.
+version: 1.1
+comment: >-
+  Vendor scorecard per supplier and month: net sales, margin, fill rate, on-time and in-full
+  delivery, rafaksi recovery, supplier income (listing fee, display fee, volume rebate) and total
+  back margin (income plus settled rafaksi). Money values are confidential.
+source: ${catalog}.${gold_schema}.fct_merchandising_vendor_month
+joins:
+  - name: supplier
+    source: ${catalog}.${gold_schema}.dim_supplier
+    "on": source.supplier_id = supplier.supplier_id
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+  - name: supplier_name
+    expr: supplier.supplier_name
+    display_name: Supplier
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: vendor_net_sales
+    expr: SUM(net_sales)
+    compare: yoy
+    display_name: Net sales
+  - name: vendor_cogs
+    expr: SUM(cogs)
+    compare: yoy
+    display_name: Cost of goods sold
+  - name: vendor_gross_margin
+    expr: MEASURE(vendor_net_sales) - MEASURE(vendor_cogs)
+    compare: yoy
+    display_name: Gross margin
+  - name: vendor_margin_pct
+    expr: MEASURE(vendor_gross_margin) / NULLIF(MEASURE(vendor_net_sales), 0)
+    compare: yoy_pts
+    display_name: Gross margin %
+  - name: vendor_closed_lines
+    expr: SUM(closed_lines)
+    compare: yoy
+    display_name: PO lines received
+  - name: vendor_on_time_lines
+    expr: SUM(on_time_lines)
+    compare: yoy
+    display_name: PO lines on time
+  - name: vendor_in_full_lines
+    expr: SUM(in_full_lines)
+    compare: yoy
+    display_name: PO lines in full
+  - name: vendor_otif_lines
+    expr: SUM(otif_lines)
+    compare: yoy
+    display_name: PO lines on time and in full
+  - name: vendor_po_qty_closed
+    expr: SUM(po_qty_closed)
+    compare: yoy
+    display_name: Quantity ordered (received lines)
+  - name: vendor_received_qty
+    expr: SUM(received_qty)
+    compare: yoy
+    display_name: Quantity received
+  - name: vendor_fill_rate
+    expr: MEASURE(vendor_received_qty) / NULLIF(MEASURE(vendor_po_qty_closed), 0)
+    compare: yoy_pts
+    display_name: Fill rate
+    comment: Quantity received / quantity ordered on the goods-received PO lines.
+  - name: vendor_on_time_pct
+    expr: MEASURE(vendor_on_time_lines) / NULLIF(MEASURE(vendor_closed_lines), 0)
+    compare: yoy_pts
+    display_name: On-time delivery
+  - name: vendor_otif_pct
+    expr: MEASURE(vendor_otif_lines) / NULLIF(MEASURE(vendor_closed_lines), 0)
+    compare: yoy_pts
+    display_name: On time and in full
+  - name: vendor_due_entitlement
+    expr: SUM(due_entitlement_amount)
+    compare: yoy
+    display_name: Rafaksi entitlement (claims due)
+  - name: vendor_rafaksi_settled
+    expr: SUM(settled_amount)
+    compare: yoy
+    display_name: Rafaksi settled
+  - name: vendor_rafaksi_recovery
+    expr: MEASURE(vendor_rafaksi_settled) / NULLIF(MEASURE(vendor_due_entitlement), 0)
+    compare: yoy_pts
+    display_name: Rafaksi recovery rate
+  - name: vendor_listing_fees
+    expr: SUM(listing_fee_amount)
+    compare: yoy
+    display_name: Listing fees
+  - name: vendor_display_fees
+    expr: SUM(display_fee_amount)
+    compare: yoy
+    display_name: Display fees
+  - name: vendor_volume_rebates
+    expr: SUM(volume_rebate_amount)
+    compare: yoy
+    display_name: Volume rebates
+  - name: vendor_income
+    expr: SUM(income_amount)
+    compare: yoy
+    display_name: Supplier income
+    comment: Listing fees, display fees and volume rebates invoiced, by the month their period ends. Never rafaksi.
+  - name: vendor_income_settled
+    expr: SUM(income_settled_amount)
+    compare: yoy
+    display_name: Supplier income settled
+  - name: vendor_back_margin
+    expr: SUM(back_margin_amount)
+    compare: yoy
+    display_name: Back margin
+    comment: Supplier income + settled rafaksi.
+  - name: vendor_back_margin_pct
+    expr: MEASURE(vendor_back_margin) / NULLIF(MEASURE(vendor_net_sales), 0)
+    compare: yoy_pts
+    display_name: Back margin % of net sales
+  - name: vendor_total_margin
+    expr: MEASURE(vendor_gross_margin) + MEASURE(vendor_back_margin)
+    compare: yoy
+    display_name: Gross margin incl. back margin
+  - name: vendor_total_margin_pct
+    expr: MEASURE(vendor_total_margin) / NULLIF(MEASURE(vendor_net_sales), 0)
+    compare: yoy_pts
+    display_name: Margin % incl. back margin
+  - name: vendor_agreed_rebate_pct
+    expr: MAX(agreed_rebate_pct)
+    display_name: Agreed rebate %
+    comment: Volume rebate agreed for the year (applies to quarterly purchases above the threshold).
+  - name: vendor_rebate_threshold
+    expr: MAX(rebate_threshold)
+    display_name: Rebate threshold (per quarter)

@@ -29,3 +29,26 @@ tables:
     keys: [store_id, budget_month]
     watermark: updated_at
     comment: Net-sales budget per store and month from Neon (last year actual +5 %, set once).
+
+  # ------------------------------------------------------------------ phase 13.8: opex budget, capex, depreciation
+  # All three are insert-only (created_at), written by simulator/steps/s12_finance.py.
+  - source: opex_budget
+    target: finance_opex_budget
+    load: append
+    keys: [store_id, budget_month, category]
+    watermark: created_at
+    comment: Operating expense budget per store, month and category (RENT, STAFF, UTILITIES, MARKETING) from Neon; insert-only, appended by created_at.
+
+  - source: store_capex
+    target: finance_store_capex
+    load: append
+    keys: [capex_id]
+    watermark: created_at
+    comment: Store capital expenditure from Neon (opening fit-outs and refurbishments by asset type, amount and useful life in months); insert-only, appended by created_at.
+
+  - source: depreciation
+    target: finance_depreciation
+    load: append
+    keys: [capex_id, depreciation_month]
+    watermark: created_at
+    comment: Straight-line monthly depreciation per capex item from Neon (charge starts the month after the capex date; net book value after the charge); insert-only, appended by created_at.

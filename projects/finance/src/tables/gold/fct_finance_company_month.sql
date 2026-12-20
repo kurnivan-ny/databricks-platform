@@ -13,6 +13,11 @@
 --                              that month); the store P&L has no row for it, so it is booked here
 --   company_operating_profit = store_operating_profit - preopening_loss_cost - dc_scrap_cost
 --                              + rafaksi_received
+--   dc_manpower_cost         (phase 13.8) = DC labour cost (inbound and outbound) of the month, from scm gold
+--                              fct_scm_productivity_day. It is the supply-chain cost this project can see:
+--                              transport has no cost source (truck trips carry distance only) and DC rent is
+--                              not ingested. It is NOT inside company_operating_profit (no double count).
+--   company_profit_after_supply_chain = company_operating_profit - dc_manpower_cost
 -- Net sales are the STORE channel (as in the store P&L); the online channel is added in phase 10.
 -- Months: every month of the store P&L, DC scrap or rafaksi received.
 -- *_py: store lines are the store P&L's last year summed; DC scrap is the inventory fact's own
@@ -63,6 +68,11 @@ rafaksi AS (
   WHERE settled_month IS NOT NULL
   GROUP BY settled_month
 ),
+scm AS (
+  SELECT month, SUM(manpower_cost) AS dc_manpower_cost
+  FROM ${catalog}.${gold_schema}.fct_scm_productivity_day
+  GROUP BY month
+),
 months AS (
   SELECT month FROM store
   UNION
@@ -84,6 +94,7 @@ joined AS (
     COALESCE(p.preopening_loss_cost, 0) AS preopening_loss_cost,
     COALESCE(d.dc_scrap_cost, 0) AS dc_scrap_cost,
     COALESCE(r.rafaksi_received, 0) AS rafaksi_received,
+    COALESCE(m2.dc_manpower_cost, 0) AS dc_manpower_cost,
     s.net_sales_py,
     s.cogs_py,
     s.gross_margin_py,
@@ -95,13 +106,17 @@ joined AS (
     CASE WHEN s.store_operating_profit_py IS NOT NULL THEN COALESCE(d.dc_scrap_cost_py, 0) END
       AS dc_scrap_cost_py,
     CASE WHEN s.store_operating_profit_py IS NOT NULL THEN COALESCE(ly.rafaksi_received, 0) END
-      AS rafaksi_received_py
+      AS rafaksi_received_py,
+    CASE WHEN s.store_operating_profit_py IS NOT NULL THEN COALESCE(m2ly.dc_manpower_cost, 0) END
+      AS dc_manpower_cost_py
   FROM months AS m
   LEFT JOIN store AS s ON s.month = m.month
   LEFT JOIN dc AS d ON d.month = m.month
   LEFT JOIN preopening AS p ON p.month = m.month
   LEFT JOIN rafaksi AS r ON r.month = m.month
   LEFT JOIN rafaksi AS ly ON ly.month = add_months(m.month, -12)
+  LEFT JOIN scm AS m2 ON m2.month = m.month
+  LEFT JOIN scm AS m2ly ON m2ly.month = add_months(m.month, -12)
 )
 SELECT
   month,
@@ -116,6 +131,9 @@ SELECT
   CAST(rafaksi_received AS DECIMAL(18, 2)) AS rafaksi_received,
   CAST(store_operating_profit - preopening_loss_cost - dc_scrap_cost + rafaksi_received AS DECIMAL(18, 2))
     AS company_operating_profit,
+  CAST(dc_manpower_cost AS DECIMAL(18, 2)) AS dc_manpower_cost,
+  CAST(store_operating_profit - preopening_loss_cost - dc_scrap_cost + rafaksi_received - dc_manpower_cost
+    AS DECIMAL(18, 2)) AS company_profit_after_supply_chain,
   CAST(net_sales_py AS DECIMAL(18, 2)) AS net_sales_py,
   CAST(cogs_py AS DECIMAL(18, 2)) AS cogs_py,
   CAST(gross_margin_py AS DECIMAL(18, 2)) AS gross_margin_py,
@@ -129,5 +147,10 @@ SELECT
     store_operating_profit_py - preopening_loss_cost_py - dc_scrap_cost_py + rafaksi_received_py
     AS DECIMAL(18, 2)
   ) AS company_operating_profit_py,
+  CAST(dc_manpower_cost_py AS DECIMAL(18, 2)) AS dc_manpower_cost_py,
+  CAST(
+    store_operating_profit_py - preopening_loss_cost_py - dc_scrap_cost_py + rafaksi_received_py
+      - dc_manpower_cost_py AS DECIMAL(18, 2)
+  ) AS company_profit_after_supply_chain_py,
   month = (SELECT MAX(month) FROM store) AS is_current_month
 FROM joined

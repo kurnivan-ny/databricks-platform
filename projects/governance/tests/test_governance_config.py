@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from platform_common.governance import REQUIRED_TAGS
+from platform_common.governance import ALTERNATIVE_TAGS, REQUIRED_TAGS
 from platform_common.tables import load_registry
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -50,6 +50,9 @@ def _output_columns(sql: str) -> set[str]:
     return aliases | bare
 
 
+CHAIN_LEVEL = {"fct_merchandising_category_month"}
+
+
 def test_every_gold_cost_and_region_column_is_tagged():
     """The job refuses to grant if a tag is missing; catch it before deploying."""
     checked = 0
@@ -58,10 +61,13 @@ def test_every_gold_cost_and_region_column_is_tagged():
         for table in (t for t in registry.tables if t.layer == "gold"):
             columns = _output_columns((registry.base_dir / table.sql).read_text("utf-8"))
             for (key, value), patterns in REQUIRED_TAGS.items():
+                accepted = {value, *(v for (k, v) in ALTERNATIVE_TAGS.get((key, value), ()))}
                 for name in sorted(columns):
+                    if table.name in CHAIN_LEVEL and name == "store_id":
+                        continue  # store_id only inside a CTE: the regex below sees it
                     if any(_like(p).match(name) for p in patterns):
                         checked += 1
-                        assert table.column_tags.get(name, {}).get(key) == value, (
+                        assert table.column_tags.get(name, {}).get(key) in accepted, (
                             path.parent.parent.parent.name,
                             table.name,
                             name,
@@ -114,7 +120,7 @@ def test_verify_checks_policies_tags_and_access_table_when_enforced():
 
     def query(sql):
         if sql.startswith("SHOW POLICIES"):
-            return [["mask_confidential"], ["filter_by_region"]]
+            return [["mask_confidential"], ["filter_by_region"], ["filter_by_store"]]
         if sql.startswith("SHOW GRANTS ON SCHEMA `prod`.`semantic`"):
             return [["account users", "USE SCHEMA", "SCHEMA", "prod.semantic"]]
         if sql.startswith("SELECT c.table_schema"):
@@ -135,7 +141,7 @@ def test_verify_passes_when_account_users_read_the_semantic_schema():
 
     def query(sql):
         if sql.startswith("SHOW POLICIES"):
-            return [["mask_confidential"], ["filter_by_region"]]
+            return [["mask_confidential"], ["filter_by_region"], ["filter_by_store"]]
         if sql.startswith("SHOW GRANTS ON SCHEMA `prod`.`semantic`"):
             return [
                 ["account users", "USE SCHEMA", "SCHEMA", "prod.semantic"],
@@ -157,7 +163,7 @@ def test_verify_fails_while_account_users_still_read_gold():
 
     def query(sql):
         if sql.startswith("SHOW POLICIES"):
-            return [["mask_confidential"], ["filter_by_region"]]
+            return [["mask_confidential"], ["filter_by_region"], ["filter_by_store"]]
         if sql.startswith("SHOW GRANTS"):
             return [
                 ["account users", "USE SCHEMA", "SCHEMA", "x"],
@@ -169,6 +175,26 @@ def test_verify_fails_while_account_users_still_read_gold():
 
     results = verify.checks(Settings(catalog="prod"), True, query)
     assert [ok for ok, _ in results] == [True, True, False, True, True]
+
+
+def test_store_tags_come_in_pairs_and_match_a_real_store_column():
+    """A table tags region=store_region together with store_id=store (and never one without the
+    other), so exactly one row-filter policy matches each table."""
+    stores = 0
+    for path in sorted((REPO / "projects").glob("*/src/tables/tables.yml")):
+        registry = load_registry(path)
+        for table in (t for t in registry.tables if t.layer == "gold"):
+            tags = table.column_tags
+            region = tags.get("region", {}).get("row_scope")
+            store = tags.get("store_id", {}).get("row_scope")
+            assert (region == "store_region") == (store == "store"), table.name
+            if store:
+                stores += 1
+                columns = _output_columns((registry.base_dir / table.sql).read_text("utf-8"))
+                assert "store_id" in columns or "*" in (registry.base_dir / table.sql).read_text(
+                    "utf-8"
+                ), table.name
+    assert stores >= 30
 
 
 def test_verify_expects_no_policies_when_not_enforced():

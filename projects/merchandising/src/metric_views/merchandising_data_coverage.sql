@@ -17,6 +17,11 @@ SELECT 8, 'Stores and products',
               CAST(COUNT(DISTINCT product_id) AS STRING), ' products')
 FROM ${catalog}.${gold_schema}.fct_merchandising_sales_day
 UNION ALL
-SELECT 9, 'Refresh schedule', 'Daily at 06:50 UTC (job merchandising_daily), after sales_daily and inventory_daily'
+SELECT 9, 'Refresh schedule', 'Daily at 06:50 UTC (job merchandising_daily), after sales_daily, inventory_daily and scm_daily'
 UNION ALL
-SELECT 10, 'Source', 'merchandising_metrics, merchandising_promo_metrics, merchandising_range_metrics, merchandising_price_metrics (metric views, semantic schema)'
+SELECT 10, 'Source', 'merchandising_metrics, merchandising_promo_metrics, merchandising_range_metrics, merchandising_price_metrics, merchandising_rafaksi_metrics, merchandising_product_metrics, merchandising_category_metrics, merchandising_competitor_metrics, merchandising_vendor_metrics (metric views, semantic schema)'
+UNION ALL
+SELECT 11, 'Competitor checks and suppliers',
+       concat(CAST(COUNT(1) AS STRING), ' price checks, ',
+              CAST(COUNT(DISTINCT product_id) AS STRING), ' products')
+FROM ${catalog}.${gold_schema}.fct_merchandising_competitor_week

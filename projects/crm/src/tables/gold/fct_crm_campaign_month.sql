@@ -3,7 +3,8 @@
 -- per-campaign fact keeps the campaign list.
 --   Counts are sums of members, so a campaign sent to several regions is not double
 --   counted. A campaign still inside its 7-day response window has no responses yet:
---   closed_cost is the cost of campaigns with a closed window (the base of return on spend).
+--   closed_cost is the cost of campaigns with a closed window (the base of return on spend and
+--   of the CAC). acquired = responders whose converted purchase was their first ever.
 -- *_py: campaigns sent on the same calendar days one year earlier (like-for-like for the
 -- running month); NULL = less than a year of data.
 WITH campaigns AS (
@@ -25,6 +26,7 @@ monthly AS (
     SUM(opened) AS opened,
     SUM(responded) AS responded,
     SUM(attributed_net_sales) AS attributed_net_sales,
+    SUM(acquired) AS acquired,
     SUM(cost_allocated) AS cost_allocated,
     SUM(CASE WHEN window_closed THEN cost_allocated ELSE 0 END) AS closed_cost
   FROM campaigns
@@ -40,6 +42,7 @@ ly AS (
     SUM(c.opened) AS opened_py,
     SUM(c.responded) AS responded_py,
     SUM(c.attributed_net_sales) AS attributed_net_sales_py,
+    SUM(c.acquired) AS acquired_py,
     SUM(c.cost_allocated) AS cost_allocated_py,
     SUM(CASE WHEN c.window_closed THEN c.cost_allocated ELSE 0 END) AS closed_cost_py
   FROM monthly AS m
@@ -61,12 +64,14 @@ SELECT
   m.opened,
   m.responded,
   m.attributed_net_sales,
+  m.acquired,
   m.cost_allocated,
   m.closed_cost,
   CASE WHEN m.month >= ADD_MONTHS(b.first_month, 12) THEN COALESCE(l.contacted_py, 0) END AS contacted_py,
   CASE WHEN m.month >= ADD_MONTHS(b.first_month, 12) THEN COALESCE(l.opened_py, 0) END AS opened_py,
   CASE WHEN m.month >= ADD_MONTHS(b.first_month, 12) THEN COALESCE(l.responded_py, 0) END AS responded_py,
   CASE WHEN m.month >= ADD_MONTHS(b.first_month, 12) THEN COALESCE(l.attributed_net_sales_py, 0) END AS attributed_net_sales_py,
+  CASE WHEN m.month >= ADD_MONTHS(b.first_month, 12) THEN COALESCE(l.acquired_py, 0) END AS acquired_py,
   CASE WHEN m.month >= ADD_MONTHS(b.first_month, 12) THEN COALESCE(l.cost_allocated_py, 0) END AS cost_allocated_py,
   CASE WHEN m.month >= ADD_MONTHS(b.first_month, 12) THEN COALESCE(l.closed_cost_py, 0) END AS closed_cost_py,
   m.month = MAX(m.month) OVER () AS is_current_month

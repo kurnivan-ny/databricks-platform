@@ -46,6 +46,10 @@ dimensions:
     expr: category
     display_name: Category
     comment: Product category (Unknown when a product has no category).
+  - name: series
+    expr: concat(source.store_id, ' | ', channel, ' | ', category)
+    display_name: Series
+    comment: One forecast series = store, channel and category.
   - name: horizon_label
     expr: concat('+', CAST(horizon_weeks AS STRING), ' wk')
     display_name: Horizon
@@ -121,3 +125,83 @@ measures:
     expr: AVG(abs_pct_error)
     display_name: Mean absolute percentage error
     comment: Plain average of the weekly errors (weeks with no sales excluded).
+  # ---- forecast value added (FVA): what the model adds over the seasonal-naive benchmark
+  - name: forecast_value_added
+    expr: MEASURE(benchmark_mape) - MEASURE(forecast_mape)
+    display_name: Forecast value added (pts)
+    comment: >-
+      Benchmark WAPE minus model WAPE, in WAPE points. Positive = the model adds value over last
+      year's number; negative = the model is worse than the naive forecast.
+    synonyms: [fva, value added]
+  - name: fva_pct
+    expr: MEASURE(forecast_value_added) / NULLIF(MEASURE(benchmark_mape), 0)
+    display_name: FVA %
+    comment: Forecast value added as a share of the benchmark's error (equals the improvement vs benchmark).
+  # ---- tracking signal: is the forecast biased over time?
+  - name: tracking_signal
+    expr: SUM(error) / NULLIF(AVG(abs_error), 0)
+    display_name: Tracking signal
+    comment: >-
+      Cumulative signed error divided by the mean absolute deviation (MAD) of the selected rows.
+      Exact for one series over all weeks (dimension Series); a pooled value for wider slices.
+      Above +4 = forecast too high for too long, below -4 = too low.
+    synonyms: [ts]
+  - name: tracked_series_weeks
+    expr: COUNT(source.tracking_signal)
+    display_name: Series-weeks tracked
+    comment: Series-weeks with a tracking signal (at least 4 weeks of history and non-zero error).
+  - name: biased_series_weeks
+    expr: COUNT(CASE WHEN is_biased THEN 1 END)
+    display_name: Biased series-weeks
+    comment: Series-weeks where the tracking signal is above 4 in absolute value.
+  - name: biased_series
+    expr: COUNT(DISTINCT CASE WHEN is_biased THEN concat(source.store_id, '|', channel, '|', category) END)
+    display_name: Biased series
+    comment: Series flagged as biased in at least one selected week.
+  - name: biased_share
+    expr: MEASURE(biased_series_weeks) / NULLIF(MEASURE(tracked_series_weeks), 0)
+    display_name: Share of series biased
+    comment: Biased series-weeks as a share of tracked series-weeks. For one week it is the share of series flagged that week.
+  # ---- service level: how often did the forecast cover demand?
+  - name: service_level
+    expr: COALESCE(AVG(CASE WHEN actual_units <= forecast_units THEN 1.0 ELSE 0.0 END), 0)
+    display_name: Service level
+    comment: >-
+      Share of series-weeks where the forecast covered demand (actual units at or below forecast).
+      A forecast-based proxy: stock is not compared. Higher = fewer stockout risks, but a
+      high-biased forecast also scores high.
+    synonyms: [forecast coverage]
+  - name: benchmark_service_level
+    expr: COALESCE(AVG(CASE WHEN actual_units <= benchmark_units THEN 1.0 ELSE 0.0 END), 0)
+    display_name: Benchmark service level
+  - name: covered_demand_pct
+    expr: SUM(LEAST(actual_units, forecast_units)) / NULLIF(MEASURE(actual_units), 0)
+    display_name: Demand covered by forecast
+    comment: Units of actual demand that the forecast covered (the smaller of the two per series-week) as a share of actual units.
+  - name: benchmark_covered_demand_pct
+    expr: SUM(LEAST(actual_units, benchmark_units)) / NULLIF(MEASURE(actual_units), 0)
+    display_name: Demand covered by benchmark
+  # ---- replenishment vs forecast (phase 13.6): units the DC shipped to the store against its forecast
+  - name: replenished_units
+    expr: SUM(replenished_units)
+    display_name: Replenishment units shipped
+    comment: >-
+      Units the DC shipped to the store for the category in the week (scm goods issue); on STORE rows
+      only, empty for weeks scm has no data.
+  - name: replenishment_forecast_units
+    expr: SUM(replenishment_forecast_units)
+    display_name: Forecast units (replenishment basis)
+    comment: STORE and ONLINE forecast of the store and category, on the rows that have shipped units.
+  - name: replenishment_abs_error
+    expr: COALESCE(SUM(ABS(replenished_units - replenishment_forecast_units)), 0)
+    display_name: Replenishment absolute error (units)
+  - name: replenishment_accuracy
+    expr: 1 - MEASURE(replenishment_abs_error) / NULLIF(MEASURE(replenishment_forecast_units), 0)
+    display_name: Replenishment accuracy
+    comment: One minus the weighted error of the units shipped against the forecast.
+  - name: replenishment_bias
+    expr: >-
+      (MEASURE(replenished_units) - MEASURE(replenishment_forecast_units))
+      / NULLIF(MEASURE(replenishment_forecast_units), 0)
+    display_name: Replenishment bias
+    comment: Positive = the DC shipped more than the forecast, negative = less.

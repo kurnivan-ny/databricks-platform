@@ -216,6 +216,31 @@ def test_source_query_reads_after_watermark_and_before_the_lag():
         source_query(config, spec, "2026-12-03' OR 1=1 --")
 
 
+def test_a_table_can_read_from_another_source_schema():
+    """store_ops reads hr.* and pos.cash_counts in one source file: `schema` on a table wins."""
+    config = parse_sources(
+        {
+            "source": {"system": "neon", "schema": "hr"},
+            "tables": [
+                {"source": "a", "target": "ta", "load": "overwrite"},
+                {"source": "b", "target": "tb", "load": "overwrite", "schema": "pos"},
+            ],
+        }
+    )
+    assert validate_sources(config) == []
+    assert [source_query(config, t, None) for t in config.tables] == [
+        "SELECT * FROM hr.a",
+        "SELECT * FROM pos.b",
+    ]
+    bad = parse_sources(
+        {
+            "source": {"system": "neon", "schema": "hr"},
+            "tables": [{"source": "b", "target": "tb", "load": "overwrite", "schema": "x;y"}],
+        }
+    )
+    assert any("schema" in p for p in validate_sources(bad))
+
+
 def test_overwrite_reads_the_whole_table():
     config = SourceConfig("neon", "pos", ())
     assert source_query(config, SourceTable("stores", "s", "overwrite"), "x") == (

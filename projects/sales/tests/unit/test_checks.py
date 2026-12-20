@@ -75,3 +75,45 @@ def test_build_checks_targets_catalog_and_metric_views():
         "online_metric_view_matches_gold",
     } <= {c.name for c in checks}
     assert "dev" not in sql
+
+
+# ------------------------------------------------------------------ phase 13.2
+def test_phase_13_2_checks_are_registered_once_and_read_the_new_views():
+    checks = build_checks("prod", "silver", "gold")
+    names = [c.name for c in checks]
+    assert len(set(names)) == len(names)
+    assert {
+        "hourly_equals_store_day_totals",
+        "payment_mix_equals_net_sales",
+        "gift_card_sales_are_not_receipts",
+        "giftcard_balance_equals_ledger",
+        "o2o_counts_equal_silver",
+        "cancelled_orders_never_in_sales",
+        "void_day_equals_silver_voids",
+        "calendar_day_equals_store_day",
+    } <= set(names)
+    sql = "\n".join(c.sql for c in checks)
+    for view in ("sales_hourly_metrics", "sales_payment_metrics", "sales_o2o_metrics"):
+        assert f"`prod`.`semantic`.`{view}`" in sql
+
+
+def test_ratio_checks_pass_and_fail():
+    from sales.checks import RATIO_SPECS, evaluate_ratios
+
+    spec = next(s for s in RATIO_SPECS if "sales_per_hour" in s.kpis)
+    n_group = len(spec.group)
+    bases = {
+        "net_sales": 200.0,
+        "transactions": 10.0,
+        "active_hours": 4.0,
+        "peak_hour_net_sales": 50.0,
+    }
+    values = [bases[b] for b in spec.bases]
+    shown = {"sales_per_hour": 50.0, "transactions_per_hour": 2.5, "peak_hour_share": 0.25}
+    group = ["2026-10-01"] * n_group
+    ok = evaluate_ratios(spec)([[*group, *values, *(shown[k] for k in spec.kpis)]])
+    assert ok[0] is True
+    shown["sales_per_hour"] = 99.0
+    bad = evaluate_ratios(spec)([[*group, *values, *(shown[k] for k in spec.kpis)]])
+    assert bad[0] is False and "sales_per_hour" in bad[1]
+    assert evaluate_ratios(spec)([])[0] is False

@@ -1,0 +1,86 @@
+# Unity Catalog metric view: till exceptions (voids) against receipts by store and day (phase 13.2).
+# Published by publish_metric_views as <catalog>.<semantic_schema>.sales_void_metrics.
+# Fact: gold.fct_sales_void_day (physical store x day, STORE channel). Void rate = voids / sale receipts, a
+# ratio of sums at any level. Who is behind the voids: sales_void_cashier_metrics.
+# Last year: `compare:` generates *_py (same store and calendar day one year earlier), *_yoy and *_yoy_pts.
+version: 1.1
+comment: >-
+  Voids per store and day: line voids, receipt cancels, no-sales and refunds without receipt, their value,
+  the void rate against sale receipts and the value rate against gross sales, with prior-year values.
+source: ${catalog}.${gold_schema}.fct_sales_void_day
+
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: business_date
+    expr: business_date
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+    comment: First day of the calendar month.
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: region
+    expr: store.region
+    display_name: Region
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: store_id
+    expr: source.store_id
+    display_name: Store ID
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+
+measures:
+  - name: voids
+    expr: SUM(voids)
+    compare: yoy
+    display_name: Voids
+    comment: All till exceptions (line voids, receipt cancels, no-sales, refunds without receipt).
+  - name: void_amount
+    expr: SUM(void_amount)
+    compare: yoy
+    display_name: Void value
+    comment: Value of the voids (a no-sale is 0).
+  - name: void_receipts
+    expr: SUM(receipts)
+    compare: yoy
+    py_expr: SUM(receipts_py)
+    display_name: Sale receipts (till)
+    comment: Sale receipts of the physical stores, the denominator of the void rate.
+  - name: void_gross_sales
+    expr: SUM(gross_sales)
+    compare: py
+    display_name: Gross sales (till)
+  - name: line_voids
+    expr: SUM(line_voids)
+    display_name: Line voids
+  - name: receipt_cancels
+    expr: SUM(receipt_cancels)
+    display_name: Receipt cancels
+  - name: no_sales
+    expr: SUM(no_sales)
+    display_name: No-sales
+    comment: Drawer opened without a sale.
+  - name: refunds_no_receipt
+    expr: SUM(refunds_no_receipt)
+    display_name: Refunds without receipt
+
+  - name: void_rate
+    expr: MEASURE(voids) / NULLIF(MEASURE(void_receipts), 0)
+    compare: yoy_pts
+    display_name: Void rate
+    comment: Voids divided by sale receipts.
+    synonyms: [voids per receipt]
+  - name: void_value_rate
+    expr: MEASURE(void_amount) / NULLIF(MEASURE(void_gross_sales), 0)
+    compare: yoy_pts
+    display_name: Void value rate
+    comment: Void value divided by gross sales.

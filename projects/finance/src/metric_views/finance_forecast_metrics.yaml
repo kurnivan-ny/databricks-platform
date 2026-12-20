@@ -1,0 +1,66 @@
+# Unity Catalog metric view: rolling sales forecast against budget (phase 13.8), by store and
+# month. Published as <catalog>.<semantic_schema>.finance_forecast_metrics.
+# Method (placeholder): the forecast of a month is the 3-month run rate - the average net sales
+# of the 3 closed months before it; open months (running month and the 2 after it) are flat at
+# the last 3 closed months. Source fct_finance_forecast_month. Values are confidential.
+version: 1.1
+comment: >-
+  Rolling sales forecast (3-month run rate) against budget and actual per store and month:
+  forecast vs budget, forecast error and accuracy. Values are confidential.
+source: ${catalog}.${gold_schema}.fct_finance_forecast_month
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: month_phase
+    expr: CASE WHEN is_open_month THEN 'Open (forecast)' ELSE 'Closed' END
+    display_name: Month phase
+
+measures:
+  - name: sales_actual
+    expr: SUM(net_sales_actual)
+    display_name: Net sales (closed months)
+  - name: sales_forecast
+    expr: SUM(forecast_net_sales)
+    display_name: Forecast net sales
+  - name: sales_budget
+    expr: SUM(budget_net_sales)
+    display_name: Budget
+  - name: forecast_budgeted
+    expr: COALESCE(SUM(forecast_net_sales) FILTER (WHERE budget_net_sales IS NOT NULL), 0)
+    display_name: Forecast (budgeted months)
+  - name: forecast_vs_budget
+    expr: MEASURE(forecast_budgeted) - MEASURE(sales_budget)
+    display_name: Forecast vs budget
+  - name: forecast_vs_budget_pct
+    expr: MEASURE(forecast_vs_budget) / NULLIF(MEASURE(sales_budget), 0)
+    display_name: Forecast vs budget %
+  - name: forecast_abs_error
+    expr: SUM(abs_forecast_error)
+    display_name: Absolute forecast error
+  - name: actual_with_forecast
+    expr: COALESCE(SUM(net_sales_actual) FILTER (WHERE abs_forecast_error IS NOT NULL), 0)
+    display_name: Net sales of forecast months
+  - name: forecast_wape
+    expr: MEASURE(forecast_abs_error) / NULLIF(MEASURE(actual_with_forecast), 0)
+    display_name: Forecast error % (WAPE)
+  - name: forecast_accuracy_pct
+    expr: 1 - MEASURE(forecast_wape)
+    display_name: Forecast accuracy %

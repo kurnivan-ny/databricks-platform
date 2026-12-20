@@ -1,0 +1,125 @@
+# Unity Catalog metric view: payment mix by store and day (phase 13.2).
+# Published by publish_metric_views as <catalog>.<semantic_schema>.sales_payment_metrics.
+# Fact: gold.fct_sales_payment_day (store x day x channel x payment method). The mix is the share of the
+# value of the SALE receipts paid by each method (GIFT_CARD is a method: a redemption). Over the methods,
+# sale value minus refunds equals net sales; a gift card SALE is never a receipt, so never in these figures.
+# Last year: `compare:` generates *_py (same store, channel, method and calendar day one year earlier),
+# *_yoy and *_yoy_pts (platform_common.metric_views).
+version: 1.1
+comment: >-
+  Payment mix per store and day: value and receipts by payment method (cash, debit, credit, QRIS,
+  e-wallet, gift card) and the share of each, with prior-year values and changes in points.
+source: ${catalog}.${gold_schema}.fct_sales_payment_day
+
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: business_date
+    expr: business_date
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+    comment: First day of the calendar month.
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: channel
+    expr: channel
+    display_name: Channel
+    comment: STORE (till) or ONLINE (no cash online).
+  - name: payment_method
+    expr: payment_method
+    display_name: Payment method
+  - name: region
+    expr: store.region
+    display_name: Region
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: store_id
+    expr: source.store_id
+    display_name: Store ID
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+
+measures:
+  - name: payment_sales
+    expr: SUM(sale_amount)
+    compare: yoy
+    display_name: Sales by payment method
+    comment: Value (gross - discounts, excl. VAT) of the sale receipts, before returns; group by payment method for the mix.
+  - name: payment_receipts
+    expr: SUM(receipts)
+    compare: yoy
+    display_name: Receipts by payment method
+  - name: payment_refunds
+    expr: SUM(refund_amount)
+    compare: py
+    display_name: Refunds by payment method
+    comment: Value of the return receipts, paid back the way the sale was paid.
+  - name: payment_net
+    expr: SUM(net_amount)
+    compare: yoy
+    display_name: Net amount by payment method
+    comment: Sales minus refunds; over all methods it equals net sales.
+  - name: cash_sales
+    expr: SUM(sale_amount) FILTER (WHERE payment_method = 'CASH')
+    compare: py
+    py_expr: SUM(sale_amount_py) FILTER (WHERE payment_method = 'CASH')
+    display_name: Cash sales
+    comment: Value of the sale receipts paid in cash, excluding VAT.
+  - name: card_sales
+    expr: SUM(sale_amount) FILTER (WHERE payment_method IN ('DEBIT', 'CREDIT'))
+    compare: py
+    py_expr: SUM(sale_amount_py) FILTER (WHERE payment_method IN ('DEBIT', 'CREDIT'))
+    display_name: Card sales
+    comment: Value of the sale receipts paid by debit or credit card, excluding VAT.
+  - name: qris_sales
+    expr: SUM(sale_amount) FILTER (WHERE payment_method = 'QRIS')
+    compare: py
+    py_expr: SUM(sale_amount_py) FILTER (WHERE payment_method = 'QRIS')
+    display_name: QRIS sales
+    comment: Value of the sale receipts paid by QRIS, excluding VAT.
+  - name: ewallet_sales
+    expr: SUM(sale_amount) FILTER (WHERE payment_method = 'EWALLET')
+    compare: py
+    py_expr: SUM(sale_amount_py) FILTER (WHERE payment_method = 'EWALLET')
+    display_name: E-wallet sales
+    comment: Value of the sale receipts paid by e-wallet, excluding VAT.
+  - name: gift_card_tender
+    expr: SUM(sale_amount) FILTER (WHERE payment_method = 'GIFT_CARD')
+    compare: py
+    py_expr: SUM(sale_amount_py) FILTER (WHERE payment_method = 'GIFT_CARD')
+    display_name: Gift card sales
+    comment: Value of the sale receipts paid with a gift card or store credit, excluding VAT.
+
+  - name: cash_share
+    expr: MEASURE(cash_sales) / NULLIF(MEASURE(payment_sales), 0)
+    compare: yoy_pts
+    display_name: Cash share
+    comment: Share of the sale value paid this way (payment mix).
+  - name: card_share
+    expr: MEASURE(card_sales) / NULLIF(MEASURE(payment_sales), 0)
+    compare: yoy_pts
+    display_name: Card share
+    comment: Share of the sale value paid this way (payment mix).
+  - name: qris_share
+    expr: MEASURE(qris_sales) / NULLIF(MEASURE(payment_sales), 0)
+    compare: yoy_pts
+    display_name: QRIS share
+    comment: Share of the sale value paid this way (payment mix).
+  - name: ewallet_share
+    expr: MEASURE(ewallet_sales) / NULLIF(MEASURE(payment_sales), 0)
+    compare: yoy_pts
+    display_name: E-wallet share
+    comment: Share of the sale value paid this way (payment mix).
+  - name: gift_card_share
+    expr: MEASURE(gift_card_tender) / NULLIF(MEASURE(payment_sales), 0)
+    compare: yoy_pts
+    display_name: Gift card share
+    comment: Share of the sale value paid this way (payment mix).

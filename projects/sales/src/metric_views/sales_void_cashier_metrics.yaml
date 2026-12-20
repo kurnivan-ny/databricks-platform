@@ -1,0 +1,62 @@
+# Unity Catalog metric view: voids by employee (cashier), the loss-prevention view (phase 13.2).
+# Published by publish_metric_views as <catalog>.<semantic_schema>.sales_void_cashier_metrics.
+# Fact: gold.fct_sales_void_cashier_day (store x day x employee x void type; void rows only). Receipts are
+# not attributed to cashiers, so a rate per cashier is not possible; compare voids per active day with the
+# store's other cashiers (the dashboard table does). employee_id is a pseudonymous hr key, no name.
+version: 1.1
+comment: >-
+  Voids per employee: count, value and active days, for outlier detection against the same store's peers.
+source: ${catalog}.${gold_schema}.fct_sales_void_cashier_day
+
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: business_date
+    expr: business_date
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+    comment: First day of the calendar month.
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: employee_id
+    expr: employee_id
+    display_name: Employee ID
+  - name: void_type
+    expr: void_type
+    display_name: Void type
+  - name: region
+    expr: store.region
+    display_name: Region
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: store_id
+    expr: source.store_id
+    display_name: Store ID
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+
+measures:
+  - name: cashier_voids
+    expr: SUM(voids)
+    display_name: Voids
+  - name: cashier_void_amount
+    expr: SUM(void_amount)
+    display_name: Void value
+  - name: void_days
+    expr: COUNT(DISTINCT business_date)
+    display_name: Days with voids
+  - name: voiding_employees
+    expr: COUNT(DISTINCT employee_id)
+    display_name: Employees with voids
+  - name: voids_per_active_day
+    expr: MEASURE(cashier_voids) / NULLIF(MEASURE(void_days), 0)
+    display_name: Voids per active day
+    comment: Voids divided by the days the employee had at least one void.

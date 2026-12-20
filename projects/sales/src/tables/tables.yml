@@ -16,14 +16,15 @@ settings:
 
 tables:
   # Bronze is loaded from Neon over JDBC by the ingest task (src/ingestion/sources.yml),
-  # not by this registry: sales_pos_store_traffic, _transactions, _transaction_lines.
+  # not by this registry: sales_pos_store_traffic, _transactions, _transaction_lines and (phase 13.2)
+  # _voids, _web_sessions_day, _online_order_cancellations, _gift_cards, _gift_card_ledger.
   # Stores and products belong to the core project: read gold.dim_store / gold.dim_product
   # (built by core_daily at 05:45 UTC, before this job).
 
   # ------------------------------------------------------------------ silver (clean)
   - name: sales_transaction_lines
     layer: silver
-    comment: One row per receipt line; amounts are positive for sales and returns, txn_type tells them apart. Carries channel (STORE or ONLINE; online without a store books to S900), customer_id, fulfillment_type and promo_id.
+    comment: One row per receipt line; amounts are positive for sales and returns, txn_type tells them apart. Carries channel (STORE or ONLINE; online without a store books to S900), customer_id, fulfillment_type, promo_id and (phase 13.2) payment_method, order_origin, ordering_store_id, ordering_employee_id and return_channel.
     sql: silver/sales_transaction_lines.sql
     write: merge
     keys: [txn_id, line_no]
@@ -35,6 +36,11 @@ tables:
       positive_quantity: quantity > 0
       valid_discount: discount_amount BETWEEN 0 AND gross_amount
       return_has_original: txn_type <> 'RETURN' OR original_txn_id IS NOT NULL
+      # Phase 13.2: the lists equal the bronze quality lists (sales_pos_transactions); NULL is allowed
+      # (receipts written before the migration, and rows the column does not apply to).
+      valid_payment_method: payment_method IS NULL OR payment_method IN ('CASH', 'DEBIT', 'CREDIT', 'QRIS', 'EWALLET', 'GIFT_CARD')
+      valid_order_origin: order_origin IS NULL OR order_origin IN ('WEB', 'APP', 'ENDLESS_AISLE')
+      valid_return_channel: return_channel IS NULL OR return_channel IN ('IN_STORE', 'BORIS', 'COURIER', 'NOT_COLLECTED')
 
   - name: sales_store_traffic
     layer: silver
@@ -47,6 +53,69 @@ tables:
       business_date_present: business_date IS NOT NULL
       visitors_non_negative: visitors >= 0
 
+  - name: sales_voids
+    layer: silver
+    comment: Till exceptions, one row per void (LINE_VOID, RECEIPT_CANCEL, NO_SALE, REFUND_NO_RECEIPT) with the employee, the product when there is one and the amount (0 for a no-sale).
+    sql: silver/sales_voids.sql
+    write: merge
+    keys: [void_id]
+    expect_or_drop:
+      void_id_present: void_id IS NOT NULL
+      store_id_present: store_id IS NOT NULL
+      employee_present: employee_id IS NOT NULL
+      valid_void_type: void_type IN ('LINE_VOID', 'RECEIPT_CANCEL', 'NO_SALE', 'REFUND_NO_RECEIPT')
+      amount_non_negative: amount >= 0
+
+  - name: sales_web_sessions_day
+    layer: silver
+    comment: Web funnel per day, device and traffic source (sessions, views, add to cart, checkouts, orders placed and cancelled).
+    sql: silver/sales_web_sessions_day.sql
+    write: merge
+    keys: [business_date, device, source]
+    expect_or_drop:
+      key_present: business_date IS NOT NULL AND device IS NOT NULL AND source IS NOT NULL
+      valid_device: device IN ('MOBILE', 'DESKTOP', 'TABLET')
+      counts_non_negative: sessions >= 0 AND product_views >= 0 AND add_to_cart >= 0 AND checkouts_started >= 0 AND orders >= 0 AND cancelled_orders >= 0
+      funnel_narrows: add_to_cart >= checkouts_started AND checkouts_started >= orders AND orders >= cancelled_orders
+
+  - name: sales_online_cancellations
+    layer: silver
+    comment: Cancelled online orders with the reason (CUSTOMER, OUT_OF_STOCK, PAYMENT_FAILED), fulfillment type, units and the value of the basket. A cancelled order is never a receipt.
+    sql: silver/sales_online_cancellations.sql
+    write: merge
+    keys: [order_id]
+    expect_or_drop:
+      order_id_present: order_id IS NOT NULL
+      store_id_present: store_id IS NOT NULL
+      valid_reason: reason IN ('CUSTOMER', 'OUT_OF_STOCK', 'PAYMENT_FAILED')
+      valid_fulfillment_type: fulfillment_type IN ('DELIVERY', 'CLICK_COLLECT')
+      value_not_negative: order_value >= 0 AND units >= 0
+
+  - name: sales_gift_cards
+    layer: silver
+    comment: Gift cards and store credit, one row per card with type, issuing store and channel, value, expiry date and status (ACTIVE, REDEEMED, EXPIRED).
+    sql: silver/sales_gift_cards.sql
+    write: merge
+    keys: [card_id]
+    expect_or_drop:
+      card_id_present: card_id IS NOT NULL
+      store_id_present: issuing_store_id IS NOT NULL
+      valid_card_type: card_type IN ('GIFT_CARD', 'STORE_CREDIT')
+      valid_status: status IN ('ACTIVE', 'REDEEMED', 'EXPIRED')
+      valid_channel: issuing_channel IN ('STORE', 'ONLINE')
+      positive_value: initial_value > 0
+
+  - name: sales_gift_card_ledger
+    layer: silver
+    comment: Gift card ledger, one signed entry per ISSUE, REDEEM, EXPIRE or ADJUST (the balance of a card is the sum of its entries).
+    sql: silver/sales_gift_card_ledger.sql
+    write: merge
+    keys: [entry_id]
+    expect_or_drop:
+      entry_id_present: entry_id IS NOT NULL AND card_id IS NOT NULL AND entry_date IS NOT NULL
+      valid_entry_type: entry_type IN ('ISSUE', 'REDEEM', 'EXPIRE', 'ADJUST')
+      sign_matches_type: (entry_type = 'ISSUE' AND amount > 0) OR (entry_type IN ('REDEEM', 'EXPIRE') AND amount < 0) OR entry_type = 'ADJUST'
+
   # ------------------------------------------------------------------ gold (base measures)
   # Additive measures only. KPI ratios live in the metric views (src/metric_views).
   # column_tags are the ABAC attributes (platform_common.governance): region columns are
@@ -57,7 +126,8 @@ tables:
     sql: gold/fct_sales_store_day.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       cogs: {sensitivity: confidential}
     expect_or_fail:
       net_sales_reconciles: abs(net_sales - (gross_sales - discounts - returns)) < 0.005
@@ -70,7 +140,8 @@ tables:
     sql: gold/fct_sales_product_day.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       cogs: {sensitivity: confidential}
     expect_or_fail:
       net_sales_reconciles: abs(net_sales - (gross_sales - discounts - returns)) < 0.005
@@ -82,7 +153,8 @@ tables:
     sql: gold/fct_sales_channel_month.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
     expect_or_fail:
       channel_present: channel IN ('STORE', 'ONLINE')
 
@@ -92,7 +164,8 @@ tables:
     sql: gold/fct_sales_store_month.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       cogs: {sensitivity: confidential}
       cogs_py: {sensitivity: confidential}
     expect_or_fail:
@@ -105,7 +178,8 @@ tables:
     sql: gold/fct_sales_category_month.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
       cogs: {sensitivity: confidential}
       cogs_py: {sensitivity: confidential}
 
@@ -115,7 +189,140 @@ tables:
     sql: gold/fct_sales_member_txn.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
     expect_or_fail:
       txn_id_present: txn_id IS NOT NULL AND customer_id IS NOT NULL
       net_sales_reconciles: abs(net_sales - (gross_sales - discounts - returns)) < 0.005
+
+  # ------------------------------------------------------------------ gold: phase 13.2
+  # Hours, baskets, payments, voids, online and omnichannel, gift cards and the holiday calendar.
+  # Region is the row-scope tag everywhere a store is on the row; there is no cost here, so nothing
+  # is confidential (sales amounts follow the convention of the other sales facts).
+  - name: fct_sales_calendar_day
+    layer: gold
+    comment: Net sales per physical store and day (STORE channel) with the holiday calendar (season, Ramadan, Lebaran, payday window), the comparable-store flag and two last years, same weekday and Lebaran-aligned (the day with the same offset from Idul Fitri inside the Ramadan and Lebaran window, else the same weekday). Existing facts and their LY columns are unchanged.
+    sql: gold/fct_sales_calendar_day.sql
+    write: replace
+    column_tags:
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
+    expect_or_fail:
+      ly_basis_known: ly_basis IN ('LEBARAN_ALIGNED', 'SAME_WEEKDAY')
+
+  - name: fct_sales_store_hour
+    layer: gold
+    comment: Sales per physical store, business day and hour of the day (STORE channel) for peak-hour analysis, with the peak hour flag and last year (same weekday). Hourly traffic does not exist, only the daily door counter.
+    sql: gold/fct_sales_store_hour.sql
+    write: replace
+    column_tags:
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
+    expect_or_fail:
+      net_sales_reconciles: abs(net_sales - (gross_sales - discounts - returns)) < 0.005
+      hour_valid: hour BETWEEN 0 AND 23
+
+  - name: fct_sales_basket_month
+    layer: gold
+    comment: Basket structure per store, month and channel from sale receipts (receipts, units, value, single-item and multi-category receipts, categories per basket) with like-for-like last year.
+    sql: gold/fct_sales_basket_month.sql
+    write: replace
+    column_tags:
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
+
+  - name: fct_sales_basket_category_month
+    layer: gold
+    comment: Category penetration per store, month, channel and product category (receipts with the category over all sale receipts; every category has a row in every store-month) with like-for-like last year.
+    sql: gold/fct_sales_basket_category_month.sql
+    write: replace
+    column_tags:
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
+    expect_or_fail:
+      penetration_at_most_100pct: receipts_with_category <= receipts_total
+
+  - name: fct_sales_basket_pair_month
+    layer: gold
+    comment: Product category pairs bought together per region and month (all pairs, ranked), with the receipts of each category and in total, for attach rate and lift. The NULL-region rows are online orders shipped from a DC.
+    sql: gold/fct_sales_basket_pair_month.sql
+    write: replace
+    column_tags:
+      region: {row_scope: region}
+    expect_or_fail:
+      pair_is_ordered: category_a < category_b
+      pair_within_each_category: receipts_with_both <= receipts_with_a AND receipts_with_both <= receipts_with_b
+
+  - name: fct_sales_payment_day
+    layer: gold
+    comment: Payment mix per store, day, channel and payment method (CASH, DEBIT, CREDIT, QRIS, EWALLET, GIFT_CARD) with receipts, sale and refund amounts and last year. Over the methods, net amount equals net sales; a gift card sale itself is never in it.
+    sql: gold/fct_sales_payment_day.sql
+    write: replace
+    column_tags:
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
+    expect_or_fail:
+      net_amount_reconciles: abs(net_amount - (sale_amount - refund_amount)) < 0.005
+
+  - name: fct_sales_void_day
+    layer: gold
+    comment: Till exceptions per physical store and day (voids, their value and kinds) next to the sale receipts of the day and gross sales, for the void rate, with last year.
+    sql: gold/fct_sales_void_day.sql
+    write: replace
+    column_tags:
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
+    expect_or_fail:
+      void_kinds_add_up: voids = line_voids + receipt_cancels + no_sales + refunds_no_receipt
+
+  - name: fct_sales_void_cashier_day
+    layer: gold
+    comment: Till exceptions per store, day, employee (cashier) and void type with count and value, for loss prevention.
+    sql: gold/fct_sales_void_cashier_day.sql
+    write: replace
+    column_tags:
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
+
+  - name: fct_sales_web_day
+    layer: gold
+    comment: Web funnel per day, device and traffic source (sessions, product views, add to cart, checkouts, orders placed, cancelled and completed) with last year. Not store-level.
+    sql: gold/fct_sales_web_day.sql
+    write: replace
+    expect_or_fail:
+      funnel_narrows: add_to_cart >= checkouts_started AND checkouts_started >= orders AND orders >= cancelled_orders
+
+  - name: fct_sales_online_day
+    layer: gold
+    comment: Completed and cancelled online orders per store, day and fulfillment type (DELIVERY, CLICK_COLLECT) with cancellations by reason (CUSTOMER, OUT_OF_STOCK, PAYMENT_FAILED) and last year. Cancelled orders are never sales.
+    sql: gold/fct_sales_online_day.sql
+    write: replace
+    column_tags:
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
+    expect_or_fail:
+      cancel_reasons_add_up: cancelled_orders = cancelled_customer + cancelled_out_of_stock + cancelled_payment_failed
+
+  - name: fct_sales_o2o_day
+    layer: gold
+    comment: Online-to-offline per store and day, BORIS returns (online order returned in store), uncollected click and collect orders, endless-aisle orders and sales by the ordering store, and online orders fulfilled by a store or a DC, with last year.
+    sql: gold/fct_sales_o2o_day.sql
+    write: replace
+    column_tags:
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
+    expect_or_fail:
+      fulfilment_adds_up: online_orders = store_fulfilled_orders + dc_fulfilled_orders
+      click_collect_within_orders: click_collect_orders <= online_orders
+
+  - name: fct_sales_giftcard_day
+    layer: gold
+    comment: Gift card and store credit ledger per issuing store and day (gift card sales, store credit issued, redemptions, expired = breakage, adjustments) with the running outstanding balance and last year. Gift card sales are a liability, never net sales.
+    sql: gold/fct_sales_giftcard_day.sql
+    write: replace
+    column_tags:
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
+    expect_or_fail:
+      redeemed_and_expired_not_negative: redeemed_value >= 0 AND expired_value >= 0
+      balance_not_negative: closing_balance >= -0.005

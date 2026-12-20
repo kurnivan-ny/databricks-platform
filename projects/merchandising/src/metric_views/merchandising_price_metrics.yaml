@@ -3,6 +3,10 @@
 # Prices are set for the whole chain, so this view has no store or region (the sales-side
 # markdown value and markdown % are in merchandising_metrics). A change event has no
 # last-year twin, so there are no *_py measures.
+# Phase 13.4: price elasticity (median over the changes of at least 2 %, units per day 28 days
+# after against 28 days before, chain-wide, indicative) and markdown effectiveness (for markdown
+# starts: units sold in the markdown window against the stock at its start, and the margin of
+# those sales). Cogs of the markdown window is confidential.
 version: 1.1
 comment: >-
   Shelf price changes per product and month: list price changes (up and down), markdown
@@ -29,6 +33,9 @@ dimensions:
   - name: month_status
     expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
     display_name: Month status
+  - name: markdown_status
+    expr: CASE WHEN is_ongoing THEN 'Ongoing' ELSE 'Ended' END
+    display_name: Markdown status
 
 measures:
   - name: price_change_count
@@ -52,3 +59,34 @@ measures:
   - name: avg_markdown_depth_pct
     expr: AVG(markdown_depth_pct) FILTER (WHERE is_markdown_start)
     display_name: Average markdown depth
+  - name: price_elasticity
+    expr: PERCENTILE_APPROX(elasticity, 0.5)
+    display_name: Price elasticity (median)
+    comment: Median over price changes of at least 2 percent of (change in units per day, 28 days after against 28 days before) / (price change). Negative = units fall when the price rises. Indicative, not seasonally adjusted.
+  - name: elasticity_events
+    expr: COUNT(elasticity)
+    display_name: Price changes with an elasticity
+  - name: markdown_measured
+    expr: COUNT(1) FILTER (WHERE is_markdown_start AND md_stock_units_at_start > 0)
+    display_name: Markdowns measured
+    comment: Markdown starts with stock on hand the day before.
+  - name: markdown_units_sold
+    expr: COALESCE(SUM(md_units) FILTER (WHERE is_markdown_start AND md_stock_units_at_start > 0), 0)
+    display_name: Units sold in markdown
+  - name: markdown_start_stock
+    expr: COALESCE(SUM(md_stock_units_at_start) FILTER (WHERE is_markdown_start AND md_stock_units_at_start > 0), 0)
+    display_name: Stock at markdown start
+  - name: markdown_sell_through
+    expr: MEASURE(markdown_units_sold) / NULLIF(MEASURE(markdown_start_stock), 0)
+    display_name: Markdown sell-through
+    comment: Units sold during the markdown / chain stock the day before it started. A running markdown is still selling.
+  - name: markdown_window_sales
+    expr: COALESCE(SUM(md_net_sales) FILTER (WHERE is_markdown_start AND md_stock_units_at_start > 0), 0)
+    display_name: Net sales in markdown
+  - name: markdown_window_cogs
+    expr: COALESCE(SUM(markdown_cogs) FILTER (WHERE is_markdown_start AND md_stock_units_at_start > 0), 0)
+    display_name: Cogs in markdown
+  - name: markdown_margin_pct
+    expr: (MEASURE(markdown_window_sales) - MEASURE(markdown_window_cogs)) / NULLIF(MEASURE(markdown_window_sales), 0)
+    display_name: Margin after markdown
+    comment: Gross margin % of the sales made during markdowns.

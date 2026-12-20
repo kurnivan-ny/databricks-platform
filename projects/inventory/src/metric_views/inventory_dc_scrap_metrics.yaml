@@ -1,0 +1,52 @@
+# Unity Catalog metric view: DC scrap (expired goods thrown away at distribution centres) by month,
+# DC, category and product (phase 13.3). Published by publish_metric_views as <catalog>.
+# <semantic_schema>.inventory_dc_scrap_metrics. Fact: gold.fct_inventory_dc_stock_day (the same fact
+# the SCM view scm_dc_stock_metrics reads); this view lets the inventory dashboard show DC scrap
+# next to the store scrap without reading another project's view. Network-level (no region).
+# Scrap cost is confidential (masked by ABAC unless the user may see costs).
+# Last year: `compare:` generates *_py (same DC, product and calendar day one year earlier),
+# *_yoy and *_yoy_pts (platform_common.metric_views).
+version: 1.1
+comment: >-
+  DC scrap per DC, category, product and day: units of expired goods thrown away at distribution
+  centres and their cost. Cost is confidential.
+source: ${catalog}.${gold_schema}.fct_inventory_dc_stock_day
+joins:
+  - name: dc
+    source: ${catalog}.${gold_schema}.dim_dc
+    "on": source.dc_id = dc.dc_id
+  - name: product
+    source: ${catalog}.${gold_schema}.dim_product
+    "on": source.product_id = product.product_id AND product.is_current
+
+dimensions:
+  - name: business_date
+    expr: business_date
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+  - name: dc_name
+    expr: dc.dc_name
+    display_name: DC
+  - name: category
+    expr: product.category
+    display_name: Category
+  - name: product_name
+    expr: product.product_name
+    display_name: Product
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: dc_scrapped_units
+    expr: SUM(scrap_units)
+    compare: yoy
+    display_name: DC scrap units
+    comment: Units of expired goods thrown away at distribution centres (SCRAP movements).
+  - name: dc_scrapped_cost
+    expr: SUM(scrap_cost)
+    compare: yoy
+    display_name: DC scrap (cost)
+    comment: DC scrap at current unit cost. Confidential.

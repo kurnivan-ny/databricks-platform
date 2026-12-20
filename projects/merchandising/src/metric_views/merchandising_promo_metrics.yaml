@@ -5,6 +5,7 @@
 # Uplift = units sold on promotion days against the baseline (the product's average units
 # per day in the store over the 28 days before the promotion; days under another promotion
 # left out). A promotion never repeats exactly, so there is no last-year value.
+# Phase 13.4: promo ROI = incremental margin / promo cost (see the fact for the definitions).
 # Phase 9: fct_merchandising_promo_product_day.forecast_baseline_units takes over as the baseline
 # through the measures below (the COALESCE in baseline_units); nothing else changes.
 version: 1.1
@@ -80,3 +81,21 @@ measures:
     expr: SUM(promo_discounts)
     display_name: Promo discounts (promotion days)
     comment: Discounts on promoted sales on the days of the calendar promotion; the chain-wide measure is promo_discounts in merchandising_metrics.
+  - name: promo_inc_margin
+    expr: SUM(incremental_margin)
+    display_name: Incremental margin
+    comment: Units above the baseline x the day's margin per unit, on promotion days with a baseline and sales. Confidential.
+  - name: promo_cost
+    expr: SUM(baselined_promo_cost)
+    display_name: Promo cost (net of funding)
+    comment: Promo discounts less the supplier's funding share, on the same days. Confidential.
+  - name: promo_roi
+    expr: MEASURE(promo_inc_margin) / NULLIF(MEASURE(promo_cost), 0)
+    display_name: Promo ROI
+    comment: Incremental margin / promo cost. Above 1 = the promotion earned back more than it cost.
+  - name: promo_discounts_baselined
+    expr: COALESCE(SUM(promo_discounts) FILTER (WHERE incremental_margin IS NOT NULL), 0)
+    display_name: Promo discounts (baselined days)
+  - name: promo_roi_before_funding
+    expr: MEASURE(promo_inc_margin) / NULLIF(MEASURE(promo_discounts_baselined), 0)
+    display_name: Promo ROI before supplier funding

@@ -1,0 +1,116 @@
+# Unity Catalog metric view: net sales with the holiday calendar (phase 13.2): season breakdown,
+# Lebaran-aligned last year and new vs comparable stores.
+# Published by publish_metric_views as <catalog>.<semantic_schema>.sales_calendar_metrics.
+# Fact: gold.fct_sales_calendar_day (physical store x day, STORE channel). Lebaran moves about 11 days
+# earlier every year, so inside the Ramadan / Lebaran window last year is the day with the same offset
+# from Idul Fitri (dim_date.lebaran_aligned_date_ly), else the same weekday (comparable_date_ly).
+# The store metric view keeps its calendar-day last year; this view adds the aligned and same-weekday
+# variants. A measure that compares with last year counts only the days that have a last-year
+# value, so growth is like-for-like (2025 has none: the source has no 2024 calendar).
+# Last year: `compare:` generates *_py, *_yoy (platform_common.metric_views).
+version: 1.1
+comment: >-
+  Net sales by season and holiday with Lebaran-aligned and same-weekday last year, aligned and
+  comparable-store growth, and the split between comparable and new stores.
+source: ${catalog}.${gold_schema}.fct_sales_calendar_day
+
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: business_date
+    expr: business_date
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+    comment: First day of the calendar month.
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: season
+    expr: season
+    display_name: Season
+    comment: NORMAL, RAMADAN, LEBARAN (Idul Fitri day 1 to 7), POST_LEBARAN (day 8 to 21), HARBOLNAS or DECEMBER.
+  - name: holiday_name
+    expr: COALESCE(holiday_name, 'No holiday')
+    display_name: Holiday
+  - name: ly_basis
+    expr: ly_basis
+    display_name: Last-year basis
+    comment: LEBARAN_ALIGNED (same offset from Idul Fitri) inside the Ramadan and Lebaran window, else SAME_WEEKDAY.
+  - name: payday_window
+    expr: CASE WHEN is_payday_window THEN 'Payday window (25th to 5th)' ELSE 'Other days' END
+    display_name: Payday window
+  - name: day_type
+    expr: CASE WHEN is_weekend THEN 'Weekend' ELSE 'Weekday' END
+    display_name: Day type
+  - name: comparable_status
+    expr: CASE WHEN is_comparable THEN 'Comparable' ELSE 'Non-comparable' END
+    display_name: Comparable status
+    comment: Comparable once the store has traded 12 full months before the month; the others are new stores.
+  - name: region
+    expr: store.region
+    display_name: Region
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: store_id
+    expr: source.store_id
+    display_name: Store ID
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+
+measures:
+  - name: net_sales
+    expr: SUM(net_sales)
+    display_name: Net sales
+    comment: Gross sales minus discounts minus returns, excluding VAT, physical stores.
+  - name: aligned_net_sales
+    expr: SUM(net_sales) FILTER (WHERE net_sales_py_aligned IS NOT NULL)
+    compare: yoy
+    py_expr: SUM(net_sales_py_aligned)
+    display_name: Net sales (Lebaran-aligned last year)
+    comment: Net sales of the days that have a last-year value; last year is the Lebaran-aligned day inside the Ramadan and Lebaran window, else the same weekday.
+    synonyms: [holiday-aligned net sales, Lebaran-aligned sales]
+  - name: weekday_net_sales
+    expr: SUM(net_sales) FILTER (WHERE net_sales_py_weekday IS NOT NULL)
+    compare: yoy
+    py_expr: SUM(net_sales_py_weekday)
+    display_name: Net sales (same-weekday last year)
+    comment: Net sales of the days that have a last-year value; last year is the same fiscal week and weekday, whatever the holiday.
+  - name: aligned_transactions
+    expr: SUM(transactions) FILTER (WHERE transactions_py_aligned IS NOT NULL)
+    compare: yoy
+    py_expr: SUM(transactions_py_aligned)
+    display_name: Transactions (Lebaran-aligned last year)
+  - name: weekday_transactions
+    expr: SUM(transactions) FILTER (WHERE transactions_py_weekday IS NOT NULL)
+    compare: yoy
+    py_expr: SUM(transactions_py_weekday)
+    display_name: Transactions (same-weekday last year)
+  - name: comp_store_weekday_net_sales
+    expr: SUM(net_sales) FILTER (WHERE is_comparable AND net_sales_py_weekday IS NOT NULL)
+    compare: yoy
+    py_expr: SUM(net_sales_py_weekday) FILTER (WHERE is_comparable)
+    display_name: Comparable-store net sales (same weekday)
+    comment: Net sales of comparable stores against the same weekday last year; the change is plain same-store sales growth by day.
+  - name: comp_store_net_sales
+    expr: SUM(net_sales) FILTER (WHERE is_comparable AND net_sales_py_aligned IS NOT NULL)
+    compare: yoy
+    py_expr: SUM(net_sales_py_aligned) FILTER (WHERE is_comparable)
+    display_name: Comparable-store net sales (aligned)
+    comment: Net sales of comparable stores against their Lebaran-aligned last year; the change is aligned same-store sales growth.
+  - name: new_store_net_sales
+    expr: COALESCE(SUM(net_sales) FILTER (WHERE NOT is_comparable), 0)
+    display_name: New-store net sales
+    comment: Net sales of stores that are not yet comparable (open for less than 12 full months before the month).
+  - name: comparable_net_sales
+    expr: SUM(net_sales) FILTER (WHERE is_comparable)
+    display_name: Comparable-store net sales
+  - name: new_store_share
+    expr: MEASURE(new_store_net_sales) / NULLIF(MEASURE(net_sales), 0)
+    display_name: New-store share of net sales

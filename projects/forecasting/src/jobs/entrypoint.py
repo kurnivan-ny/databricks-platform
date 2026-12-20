@@ -55,7 +55,7 @@ def _context(args, project: Path):
     from forecasting import pipeline
 
     config = pipeline.load_config(project / "src" / "config.yml")
-    names = pipeline.Names(args.catalog, args.silver_schema, args.gold_schema)
+    names = pipeline.Names(args.catalog, args.silver_schema, args.gold_schema, args.semantic_schema)
     return pipeline, config, names
 
 

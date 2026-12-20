@@ -5,7 +5,8 @@
 # Cross-project reads (declared, tested), gold only: core's gold.dim_store (current
 # version: home-store region) and the sales facts gold.fct_sales_store_day and
 # gold.fct_sales_member_txn (member receipts: net sales, visits). The job runs after core
-# and sales_daily.
+# and sales_daily. The RFM fact also reads gold.fct_sales_store_day (net sales and cogs per
+# region, for the gross margin % behind the CLV).
 #
 # gold.dim_customer is built here, not in core: the data contract puts it in core, but a
 # project ingests one Neon schema and core's job reads only mdm. It moves to core with its
@@ -24,7 +25,7 @@ settings:
 tables:
   # Bronze is loaded from Neon over JDBC by the ingest task (src/ingestion/sources.yml):
   # crm_customers, crm_loyalty_ledger, crm_campaigns, crm_campaign_responses,
-  # crm_service_tickets (Neon schema crm).
+  # crm_service_tickets, crm_nps_responses (Neon schema crm).
 
   # ------------------------------------------------------------------ silver (clean)
   - name: crm_customers
@@ -98,6 +99,18 @@ tables:
       resolved_after_opened: resolved_at IS NULL OR resolved_at >= opened_at
       valid_csat: csat IS NULL OR csat BETWEEN 1 AND 5
 
+  - name: crm_nps_responses
+    layer: silver
+    comment: One row per NPS survey answer (0-10 score) on a sales receipt, with the selling store and channel; customer_id is empty for an anonymous respondent. A response without a store books to the virtual store S900.
+    sql: silver/crm_nps_responses.sql
+    write: merge
+    keys: [response_id]
+    expect_or_drop:
+      response_id_present: response_id IS NOT NULL
+      valid_channel: channel IN ('STORE', 'ONLINE')
+      valid_score: score BETWEEN 0 AND 10
+      response_date_present: response_date IS NOT NULL
+
   # ------------------------------------------------------------------ gold
   # column_tags are the ABAC attributes (platform_common.governance): region rows are
   # filtered by the user's regions, money-like columns masked unless the user may see costs.
@@ -130,13 +143,14 @@ tables:
     sql: gold/fct_crm_store_month.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
     expect_or_fail:
       key_present: store_id IS NOT NULL AND month IS NOT NULL AND channel IS NOT NULL
 
   - name: fct_crm_campaign
     layer: gold
-    comment: Campaign results per campaign and region of the home store of the contacted members - contacted, opened, responded, attributed net sales and allocated cost. A campaign inside its 7-day response window has no contacted members yet.
+    comment: Campaign results per campaign and region of the home store of the contacted members - contacted, opened, responded, attributed net sales, members acquired (first purchase ever) and allocated cost. A campaign inside its 7-day response window has no contacted members yet.
     sql: gold/fct_crm_campaign.sql
     write: replace
     column_tags:
@@ -148,7 +162,7 @@ tables:
 
   - name: fct_crm_campaign_month
     layer: gold
-    comment: Campaign results per month sent, region, channel and segment (contacted, opened, responded, attributed net sales, cost) rolled up from fct_crm_campaign, with like-for-like last year.
+    comment: Campaign results per month sent, region, channel and segment (contacted, opened, responded, attributed net sales, members acquired, cost) rolled up from fct_crm_campaign, with like-for-like last year.
     sql: gold/fct_crm_campaign_month.sql
     write: replace
     column_tags:
@@ -167,7 +181,34 @@ tables:
     sql: gold/fct_crm_service_month.sql
     write: replace
     column_tags:
-      region: {row_scope: region}
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
     expect_or_fail:
       key_present: store_id IS NOT NULL AND month IS NOT NULL
       resolved_within_tickets: resolved_tickets <= tickets
+
+  # ------------------------------------------------------------------ gold: phase 13.5
+  - name: fct_crm_nps_month
+    layer: gold
+    comment: NPS answers per selling store, month and channel - responses, promoters (9-10), passives (7-8), detractors (0-6) and answers from members, with like-for-like last year. Source of NPS = promoters minus detractors over responses.
+    sql: gold/fct_crm_nps_month.sql
+    write: replace
+    column_tags:
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
+    expect_or_fail:
+      key_present: store_id IS NOT NULL AND month IS NOT NULL AND channel IS NOT NULL
+      classes_add_up: promoters + passives + detractors = responses
+
+  - name: fct_crm_member_rfm_month
+    layer: gold
+    comment: One row per member who has bought and month from the first-purchase month - RFM scores (1-5) and segment (New, Champions, Loyal, At risk, Hibernating, Potential), cohort month and age, bought in the month, re-activation after 3 or more idle months, purchase intervals, omnichannel use and 12-month gross margin (confidential, for CLV), with last-year flags. Pseudonymous; aggregated by the crm_rfm_metrics view.
+    sql: gold/fct_crm_member_rfm_month.sql
+    write: replace
+    column_tags:
+      region: {row_scope: region}
+      gross_margin_12m: {sensitivity: confidential}
+    expect_or_fail:
+      customer_id_present: customer_id IS NOT NULL AND month IS NOT NULL
+      valid_scores: r_score BETWEEN 1 AND 5 AND f_score BETWEEN 1 AND 5 AND m_score BETWEEN 1 AND 5
+      cohort_not_after_month: cohort_month <= month

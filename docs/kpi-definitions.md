@@ -1,13 +1,23 @@
-# Sales KPI definitions
+# KPI definitions
 
-Business definitions agreed for the `sales` project. They are implemented **once**, in the
-Unity Catalog metric views under `projects/sales/src/metric_views/`. The dashboard and any
-SQL or Genie user get the same numbers from there. `projects/sales/src/sales/kpis.py`
-restates the formulas in Python. Unit tests pin them, and the job's quality checks compare
-the metric views against them on every run.
+For: anyone who needs the exact formula of a KPI. The [KPI catalog](kpi-catalog.md) lists every KPI with
+its owner, direction and target; this page explains the formulas and rules behind them. Every KPI is
+implemented **once**, in a Unity Catalog metric view (`projects/<project>/src/metric_views/`), so dashboards,
+SQL and Genie return the same numbers. Sales KPIs are also restated in Python
+(`projects/sales/src/sales/kpis.py`); unit tests pin them and the job's quality checks compare them with the
+metric views on every run. All data is synthetic.
 
-> All data is synthetic: the OLTP simulator writes it into Neon and the job ingests it. No
-> real or production data is used.
+| Section | Project |
+|---|---|
+| [Sales](#base-measures-gold-tables-additive) (base measures, comparable-store rule, prior year) | sales |
+| [Merchandising](#merchandising-kpis-metric-views-merchandising_) | merchandising |
+| [CRM](#crm-and-customer-service) | crm |
+| [Supply chain](#supply-chain-kpis-scm-project) | scm |
+| [Online and omnichannel](#online--omnichannel-kpis-sales-project-phase-8), [hours, baskets, payments, calendar](#hours-baskets-payments-voids-omnichannel-and-calendar-kpis-sales-project-phase-132) | sales |
+| [Loss prevention](#loss-prevention-and-availability-kpis-inventory-project-phase-8), [stock health](#stock-health-and-near-expiry-kpis-inventory-project-phase-133) | inventory |
+| [Store operations and HR](#store-operations-and-hr-kpis-store_ops-project) | store_ops |
+| [Finance](#finance-kpis-finance-project-phase-138) | finance |
+| [Forecast](#forecast-kpis-forecasting-project) | forecasting |
 
 ## Base measures (gold tables, additive)
 
@@ -97,10 +107,31 @@ days before the promotion started, leaving out days under any promotion; empty w
 than 14 days exist. It ignores season, weekday and stockouts. The weekly forecast of phase 9
 fills `forecast_baseline_units` and the metric view uses it first.
 
+### Phase 13.4: assortment, price, promo ROI, vendors and open-to-buy
+
+Metric views `merchandising_product_metrics` (fact `fct_merchandising_product_month`: product and month, chain-wide, STORE channel), `merchandising_competitor_metrics` (`fct_merchandising_competitor_week`: Monday, product, competitor), `merchandising_vendor_metrics` (`fct_merchandising_vendor_month`: supplier and month) and `merchandising_category_metrics` (`fct_merchandising_category_month`: category and month); promo ROI extends `merchandising_promo_metrics`, elasticity and markdown effectiveness extend `merchandising_price_metrics`. These facts are chain-level (no store, so no region filter). Cogs, margins, stock value, budgets and supplier income are **confidential**. Thresholds marked *placeholder* are not agreed targets.
+
+| KPI | Measure | Formula |
+|---|---|---|
+| Sell-through | `sell_through_pct` | units sold ÷ (opening stock + units received), stock ledger of `fct_inventory_stock_day` (SALE movements; OPENING and RECEIPT as received; opening = closing stock of the previous month). Over several months the ratio of the sums |
+| ABC class | dimension `abc_class` | products ranked by net sales of the month and the two before; A = the products making the first 80 % of net sales (the product crossing 80 % included), B = to 95 %, C = the rest and products without sales (80 / 15 / 5, the usual Pareto cut-offs; a product can change class) |
+| Class A share | `class_a_sales_share`, `class_a_skus` | net sales of class A ÷ net sales; products in class A |
+| New-product index | `new_product_index` | (net sales ÷ products selling, products first sold in the last 90 days) ÷ (the same for established products), in the same selection. The original range (first sale on the first sales day) is not new |
+| Own brand | `own_brand_share`, `own_brand_margin_pct`, `own_brand_margin_share` | own-brand net sales ÷ net sales; own-brand (net sales − cogs) ÷ own-brand net sales; own-brand ÷ total gross margin. Own brand = current brand flag of core |
+| Consignment vs outright | `consignment_share`, `consignment_margin_share`, `consignment_gmroi`, `outright_gmroi`, dimension `purchase_model` | purchase type from the product terms in force at month end; GMROI = gross margin ÷ average stock value at cost (consignment stock belongs to the supplier, so its GMROI is indicative) |
+| Price index | `price_index`, `weighted_price_index`, `kvi_price_index`, `dearer_share` | our list price in force on the check Monday ÷ competitor price (100 % = same price); weighted by the product's net sales that week; KVI = ABC class A of the month; dearer share = checks with ratio above 1 ÷ checks |
+| Price elasticity | `price_elasticity` | median over price changes of at least 2 % of ((units per day in the 28 days after ÷ units per day in the 28 days before) − 1) ÷ price change %, chain-wide, at least 14 days on each side; empty for products without such a change. Indicative: seasonality, promotions and range changes are not removed |
+| Markdown effectiveness | `markdown_sell_through`, `markdown_margin_pct` | for markdown starts: units sold from the start to the day before the next price change ÷ chain closing stock the day before the start; (net sales − cogs) ÷ net sales of the same window |
+| Promo ROI | `promo_roi`, `promo_inc_margin`, `promo_cost`, `promo_roi_before_funding` | incremental margin = (units − baseline) × the day's margin per unit ((net sales − cogs) ÷ units), on promotion days with a baseline and sales; promo cost = promo discounts − supplier funding; ROI = incremental margin ÷ promo cost (above 1 = earned back). The baseline is the 28-day average before the promotion; `forecast_baseline_units` stays reserved: the forecast is per store, channel, category and week, too coarse for a product baseline |
+| Halo / cannibalisation | `promo_halo_index`, `halo_units` | units of non-promoted products on days when the category has a promoted product in the store ÷ the same number of days at the store's usual units of non-promoted products on plain days (month and its neighbours) − 1; below 0 = cannibalisation |
+| Open-to-buy | `otb_budget`, `otb_committed`, `otb_remaining`, `otb_used_pct`, `otb_received`, `otb_received_pct` | budget = `merch.otb_plan` at cost; committed = PO lines placed in the month (po_qty × current unit cost, `fct_scm_inbound_day`), consignment excluded; remaining = budget − committed; received = quantity received on those lines × unit cost |
+| Vendor delivery | `vendor_fill_rate`, `vendor_on_time_pct`, `vendor_otif_pct` | goods-received PO lines of `fct_scm_inbound_day` by PO month and supplier: received ÷ ordered quantity; lines on time ÷ lines; lines on time and in full ÷ lines |
+| Back margin | `vendor_income`, `vendor_back_margin`, `vendor_back_margin_pct`, `vendor_total_margin_pct` | supplier income = listing fee + display fee + volume rebate invoices (`merch.supplier_income`, by the month the period ends; never rafaksi) ; back margin = supplier income + settled rafaksi (`fct_merchandising_rafaksi_month`, read once, so nothing is counted twice); % = ÷ net sales; total margin % = (gross margin + back margin) ÷ net sales |
+
 ## CRM and customer service
 
 Metric views `crm_member_metrics`, `crm_store_metrics`, `crm_campaign_metrics`,
-`crm_service_metrics` (project `crm`). Customers appear only as pseudonymous IDs. Money is USD.
+`crm_service_metrics`, `crm_nps_metrics`, `crm_rfm_metrics` (project `crm`). Customers appear only as pseudonymous IDs. Money is USD.
 
 | KPI | Definition |
 |---|---|
@@ -118,6 +149,16 @@ Metric views `crm_member_metrics`, `crm_store_metrics`, `crm_campaign_metrics`,
 | Tickets, resolution time | tickets opened in the month; hours from opening to resolution, resolved tickets only |
 | Resolved within SLA | resolved tickets closed in 48 hours or less (placeholder SLA) ÷ resolved tickets |
 | CSAT | rated tickets scored 4 or 5 ÷ rated tickets (target 90 %) |
+| NPS | 100 × (promoters − detractors) ÷ answers; promoters score 9-10, detractors 0-6. Per selling store and channel; online orders without a fulfilling store book to S900 |
+| Points breakage | points expired ÷ points earned in the same period (an approximation: expired points were earned earlier) |
+| Member penetration | member net sales ÷ net sales (`member_sales_share`) and member receipts ÷ receipts (`member_transaction_share`), per selling store |
+| CAC | cost of campaigns with a closed response window ÷ members whose first-ever purchase is the purchase that answered the campaign. Attributed, not incremental |
+| RFM score, segment | per month, among members who have bought: recency (days since last purchase), frequency (receipts in 12 months) and monetary value (net sales in 12 months), each 1-5 by position (equal values share a score). **New** = first purchase in the last 3 months, **Champions** R, F, M all 4-5, **Loyal** R and F 3-5, **At risk** R 1-2 and F 3-5, **Hibernating** R and F 1-2, **Potential** R 3-5 and F 1-2 |
+| Cohort retention | cohort = month of the first purchase; share of the cohort that bought in month 0, 1, 2 ... after it |
+| Re-activated members, rate | members who bought after 3 or more full months without a purchase; rate = ÷ members whose previous purchase was 4 or more months back |
+| Days between purchases | days between two consecutive purchase days of a member, booked to the later month; sum of days ÷ number of intervals |
+| Omnichannel buyers | members with a store and an online receipt in the same month ÷ members who bought |
+| CLV | (net sales of the last 12 months × the region's gross margin % of those months ÷ months in the window, max 12) per active member × expected lifetime in months = 1 ÷ monthly churn rate, at most 36. Gross margin from the sales fact (cogs), so it is confidential |
 
 * **Tier in month** is rebuilt from the net points earned in the 12 months before the month
   (SILVER from 1,250, GOLD from 2,900), because the source keeps only today's tier.
@@ -128,11 +169,8 @@ Metric views `crm_member_metrics`, `crm_store_metrics`, `crm_campaign_metrics`,
 
 ## Changing a definition
 
-1. Change the measure in the metric view YAML.
-2. Change the matching function in `src/sales/kpis.py` and its unit test.
-3. Update this page.
-
-The quality checks fail the job if the metric view and the Python reference disagree.
+Steps: [runbook](runbook.md#change-tables-kpis-or-the-dashboard). For sales, also update `src/sales/kpis.py` and
+its unit test; the quality checks fail the job if the metric view and the Python reference disagree.
 
 ## Supply chain KPIs (scm project)
 
@@ -167,6 +205,11 @@ purchase orders, DC stock and DC labour are network-level.
 | | Productivity vs target (`productivity_achievement_pct`) | units processed ÷ (hours × the month's target output per hour) |
 | | Order achievement (`order_achievement_pct`) | units shipped (DC labour log, OUTBOUND) ÷ the monthly plan spread over its days |
 | | DC stock, days of cover, stockout rate (`dc_stock`, `dc_days_of_cover`, `dc_stockout_rate`) | latest-day stock; average stock ÷ average units out per day; DC-product-days with no stock ÷ all |
+| Cycle time (phase 13.6, `scm_cycle_time_metrics`) | Inbound / outbound / end-to-end cycle (`inbound_cycle_days`, `outbound_cycle_days`, `end_to_end_days`) and P90 (`p90_*`) | average (P90 = `PERCENTILE_APPROX` 0.9) of last minus first step time of completed orders: PO created to goods receipt at the DC; store order to store goods receipt. Purchase and delivery orders are not linked order by order, so end to end = inbound average + outbound average, and its P90 = the sum of the two P90 (upper bound). Stages: supplier (PO to arrival), DC receiving (arrival to receipt), DC processing (store order to goods issue), transit (issue to store arrival), store receiving |
+| Capacity (`scm_dc_capacity_metrics`) | DC capacity use (`capacity_utilisation_pct`), days over 90 / 100 % | Σ units handled ÷ Σ daily capacity, where units handled = DC labour units received + shipped (online orders from the DC included) and capacity = `scm.dc_capacity.capacity_units_day` of the month; working day = a day with labour rows. Days over 90 % / 100 % count working days above that share |
+| Trucks (`scm_truck_metrics`) | Fill rate (`fill_rate_units_pct`, `fill_rate_m3_pct`), average trip fill, trips under 60 %, stops, km, units per km | Σ loaded ÷ Σ capacity (units or m3); trips with fill < 60 % ÷ trips; Σ stops ÷ trips; Σ distance ÷ trips; Σ loaded units ÷ Σ km |
+| Online cost (`scm_online_cost_metrics`, confidential) | Online cost per order (`online_cost_per_order`) | estimate: DC-fulfilled online orders × units per online order (units ÷ receipts of the virtual online store S900) × the DC's outbound labour cost per unit of the month, ÷ orders. Picking and packing labour only: no courier, packaging or last-mile cost in the data |
+| Replenishment (`scm_replenishment_metrics`) | Units shipped and fill | goods-issue units of `REPLENISH` store orders per store, category and week; the forecast comparison is in the forecasting views (`replenishment_accuracy`, `replenishment_bias`) |
 
 ## Online / omnichannel KPIs (sales project, phase 8)
 
@@ -187,8 +230,39 @@ same store, channel and calendar days one year earlier.
 | Click & collect share (`click_collect_share`) | online orders with `fulfillment_type = CLICK_COLLECT` ÷ online orders |
 | Online return rate (`online_return_rate`) | online returns ÷ online gross sales |
 
-Not built yet: web sessions, online conversion and online cancel rate (no cancellations in the
-source).
+Web sessions, online conversion and online cancel rate arrive in phase 13.2 (below).
+
+## Hours, baskets, payments, voids, omnichannel and calendar KPIs (sales project, phase 13.2)
+
+One metric view per fact (`sales_hourly_metrics`, `sales_basket_*`, `sales_payment_metrics`,
+`sales_void_*`, `sales_web_metrics`, `sales_online_order_metrics`, `sales_o2o_metrics`,
+`sales_giftcard_metrics`, `sales_calendar_metrics`). Hours, voids and the calendar read physical
+stores; baskets and payments include online. Last year is the same store and calendar day one year
+earlier (same weekday for hours). A gift card sold is a liability, never net sales.
+
+| KPI (measure) | Formula |
+|---|---|
+| Sales per hour (`sales_per_hour`) | net sales ÷ store-hours with a sale receipt |
+| Peak-hour share (`peak_hour_share`) | net sales in each store-day's busiest hour ÷ net sales |
+| Items per basket / basket value | units ÷ receipts; (gross − discounts) ÷ receipts |
+| Categories per basket, multi-category share | distinct categories per receipt; receipts with 2+ categories ÷ receipts |
+| Category penetration (`category_penetration`) | receipts with the category ÷ receipts |
+| Attach rate (`attach_rate`), pair lift | receipts with A and B ÷ receipts with A; lift = both × all ÷ (A × B) |
+| Payment share (`cash_share`, `card_share`, `qris_share`, `ewallet_share`, `gift_card_share`) | sale value paid by the method ÷ sale value; sales − refunds = net sales |
+| Void rate (`void_rate`), void value rate | voids ÷ sale receipts; void value ÷ gross sales |
+| Web conversion (`online_conversion_rate`) | completed web/app orders ÷ web sessions |
+| Online cancel rate (`online_cancel_rate`) | cancelled ÷ (completed + cancelled) orders; reasons customer, out of stock, payment failed |
+| BORIS share (`boris_share`) | online returns made in store ÷ (store + courier returns) |
+| Uncollected rate (`uncollected_rate`) | click & collect orders never picked up ÷ click & collect orders |
+| Endless-aisle sales (`endless_aisle_sales`) | sales of online orders placed by store staff, booked to the ordering store |
+| Store-fulfilled share (`store_fulfilled_share`) | online orders fulfilled by a store ÷ online orders |
+| Gift card sales / redemptions / breakage / outstanding | ledger ISSUE of cards / −REDEEM / −EXPIRE / issued − redeemed − expired (latest day; month-end by month) |
+| Aligned net sales (`aligned_net_sales`) | net sales vs the day with the same Idul Fitri offset last year inside the Ramadan and Lebaran window, else the same weekday; only days with a last-year value count |
+| Same-weekday net sales, comparable (aligned), new-store share | same against `comparable_date_ly`; comparable stores only; net sales of stores not yet comparable ÷ net sales |
+
+Existing `_py` and YoY measures stay unchanged; the aligned ones are extra. Void rate per employee
+is not a KPI: receipts are not attributed to cashiers, so employees are ranked by their voids
+against the store average (dashboard scorecard).
 
 ## Loss prevention and availability KPIs (inventory project, phase 8)
 
@@ -211,10 +285,30 @@ year's count day.
 Lost units of online orders shipped from a DC are booked to `S900` and are not store stockouts,
 so they are not in this view.
 
+## Stock health and near-expiry KPIs (inventory project, phase 13.3)
+
+Implemented once in the metric views `inventory_health_metrics` (fact `fct_inventory_health_day`, store, product, day: the stock-day calendar), `inventory_expiry_metrics` and `inventory_dc_expiry_metrics` (facts `fct_inventory_expiry_week`, `fct_inventory_dc_expiry_week`: one row per location, perishable product and weekly Monday check) and `inventory_dc_scrap_metrics` (DC scrap from `fct_inventory_dc_stock_day`). Stock is a level: `*_now` measures read the latest day or latest check; shares over a period are ratios of sums over the days or checks. Values at cost are confidential. All thresholds are **placeholders**. Last year = same calendar day (health) or same Monday, 364 days earlier (expiry).
+
+| KPI (measure) | Formula |
+|---|---|
+| Days since last sale | days from the last day with units sold (SALE movements) to the day; a pair that never sold counts from its first movement |
+| Aged stock (`aged_units_90_now`, `aged_value_90_now`, `aged_unit_share_90_now`, `aged_share_90_now`; also 60 and 180 days) | closing stock > 0 with days since last sale over 90 (60, 180); value at current unit cost; share = aged ÷ stock on hand (units or value), latest day. Over a period (`aged_unit_share_90`, `aged_share_90`) = Σ aged ÷ Σ stock over the days |
+| Overstock (`overstock_units_now`, `overstock_value_now`, `overstock_unit_share_now`) | closing stock of store-products whose days of cover exceed 60: closing stock ÷ (units sold in the last 28 days ÷ 28). Needs 28 days of history and sales in them (a pair with no sale in 28 days is aged stock, not overstock). The units are the whole closing stock of such a store-product, not only the part above 60 days |
+| Core SKU (`core_sku`) | per store and category the best sellers (units sold, last 90 days up to the latest day) that together make 80 % of the category's units, the product crossing 80 % included; one flag per store and product, applied to every day |
+| Core-SKU availability (`core_availability`) | core store-product-days with closing stock > 0 ÷ core store-product-days |
+| Negative stock days (`negative_stock_days`) | store-product-days with closing stock < 0 (more sold than the ledger holds). A warn rule on the stock facts and a data quality signal for loss prevention; normally 0 |
+| Stock-to-sales ratio (`stock_to_sales`) | Σ stock value ÷ (Σ sales at cost × 30) over the days = average stock value ÷ monthly sales at cost; sales at cost = units sold × current unit cost. 1.0 = one month of sales in stock |
+| Near expiry (`expiring_7d_units_now`, `expiring_30d_units_now`, `expiring_30d_value_now`, shares) | units expiring within 7 / 30 days (30 includes 7) at the latest weekly check, at current unit cost, ÷ the stock of the checked products on the check day. Per week, `expiring_*_units` sums the checks of the period |
+| Scrapped vs at risk (`scrap_vs_at_risk`) | scrap units from the check day to six days after ÷ units expiring within 7 days at the check, for checks with 7 complete days. Indicative: the ledger has no batches, so the units are not the same ones |
+| DC near expiry and scrap (`dc_expiring_30d_units_now`, `dc_scrapped_units`) | the same for distribution centres; `dc_scrapped_units` equals `dc_scrap_units` of the SCM view |
+| Purchase type (`purchase_type`) | OUTRIGHT or CONSIGNMENT of the product's current terms (`merch.product_terms`); a dimension of the stock health, near-expiry and loss measures, so stock value, shrink and scrap can be split. Unknown = OUTRIGHT |
+
 ## Store operations and HR KPIs (store_ops project)
 
-Implemented once in the metric views `store_ops_shift_metrics`, `store_ops_staffing_metrics` and
-`store_ops_headcount_metrics` (`projects/store_ops/src/metric_views/`). Every ratio is a ratio of
+Implemented once in the metric views `store_ops_shift_metrics`, `store_ops_staffing_metrics`,
+`store_ops_headcount_metrics` and (phase 13.7) `store_ops_staffing_hour_metrics`,
+`store_ops_audit_metrics`, `store_ops_safety_metrics`, `store_ops_safety_mix_metrics` and
+`store_ops_cash_metrics` (`projects/store_ops/src/metric_views/`). Every ratio is a ratio of
 sums, and every KPI with `compare` has a last-year (`*_py`) and a change (`*_yoy` or `*_yoy_pts`)
 measure for the same store, role and calendar day (headcount: the same month). Stores only; DC
 labour is in the supply chain KPIs. Labour cost is confidential.
@@ -235,6 +329,44 @@ labour is in the supply chain KPIs. Labour cost is confidential.
 | | Joiners / leavers (`joiners`, `leavers`) | employees whose `hired_at` / `left_at` falls in the month |
 | | Staff turnover (`staff_turnover_pct`) | leavers x 12 ÷ the sum of the monthly average headcounts (annualised) |
 | | Trainings per employee (`trainings_per_employee`) | completed training courses ÷ headcount (the source has no training hours) |
+| Productivity (13.7) | Sales per FTE (`sales_per_fte`) | net sales ÷ (labour hours ÷ 173.33); 173.33 = 40 hours a week × 52 ÷ 12 (placeholder), so the result is the sales of one full-time month and a part month compares with a full one |
+| Staffing by hour (13.7, `store_ops_staffing_hour_metrics`) | Required staff hours | per store, day and trading hour: GREATEST(1, receipts ÷ 1.5). 1.5 receipts per staff hour and the minimum of one person are **placeholder standards**. Receipts come from the sales hour fact (STORE channel); trading hours are the hours that fact has |
+| | Scheduled / present staff hours | the part of each planned shift (every status) / of each worked shift (actual times) that falls inside the clock hour; staff time outside the trading hours is not counted |
+| | Staffing gap (`gap_staff_hours`, `staffing_gap_pct`) | scheduled − required staff hours; ÷ required |
+| | Understaffed / overstaffed hours (`understaffed_pct`, `overstaffed_pct`) | store-hours with scheduled < required / scheduled > 1.5 × required, over all store-hours (placeholder targets 10 % and 20 %) |
+| | Staffing coverage, receipts per staff hour | scheduled ÷ required; receipts ÷ scheduled staff hours |
+| Audits (13.7) | Average audit score (`avg_audit_score`) | Σ scores ÷ audits (every audit counts once; target 80 is a placeholder), by store, audit type (`STORE_STANDARDS`, `SAFETY_COMPLIANCE`, `CLEANLINESS`) and month |
+| | Failed item rate, audits below 80 | Σ failed ÷ Σ checklist items; audits with score < 80 ÷ audits |
+| Safety (13.7) | Incident rate (`incident_rate`) | store incidents × 200,000 ÷ hours worked by store staff (the OSHA basis). DC incidents are counted but have no hours in this project, so the rate covers stores only |
+| | Lost-time hours / cases, near-miss share | Σ lost-time hours; incidents with lost time × 200,000 ÷ hours; near misses ÷ incidents. Severity mix and type mix in `store_ops_safety_mix_metrics` |
+| Cash control (13.7, confidential amounts) | Counts that balance, short counts | count with \|difference\| < 1 ÷ counts; difference ≤ −1 ÷ counts. difference = counted − expected; expected = opening float + cash sales − cash refunds |
+| | Cash over/short, absolute difference | Σ difference (negative = short); Σ \|difference\|, also as a share of expected cash |
+| | Repeated shorts (`repeat_short_cashiers`) | cashiers with 3 or more short counts in a month (placeholder rule), counted once per month |
+| | Voids per cashier day, shorts-voids correlation | till voids (sales `fct_sales_void_cashier_day`) ÷ cash counts; `CORR(short counts, voids)` over cashier-months |
+
+## Finance KPIs (finance project, phase 13.8)
+
+Metric views `finance_metrics` (extended), `finance_company_metrics` (extended), `finance_budget_metrics`,
+`finance_capex_metrics`, `finance_forecast_metrics` and `finance_working_capital_metrics`
+(`projects/finance/src/metric_views/`). New Neon sources: `finance.opex_budget`, `finance.store_capex`,
+`finance.depreciation` (insert-only).
+
+| Group | KPI | Definition |
+|---|---|---|
+| Four-wall and EBITDA | Four-wall profit = EBITDA (`four_wall_profit`, `ebitda`) | `operating_profit_after_losses`: net sales − COGS − inventory losses − rent, staff, utilities, marketing. No head-office cost is allocated to stores and the P&L carries **no depreciation**, so this is the profit before depreciation. Margins ÷ net sales |
+| | Depreciation, EBIT | straight-line charge from the capex items (starts the month after the spend); EBIT = EBITDA − depreciation, so EBITDA = EBIT + depreciation |
+| | Occupancy cost % (`occupancy_cost_pct`) | (rent + utilities) ÷ net sales |
+| | Breakeven sales (`breakeven_sales`), sales above breakeven | operating expenses ÷ gross margin after losses % (all four expense lines are treated as fixed, an approximation: marketing is 2 % of sales); cushion = 1 − breakeven ÷ net sales |
+| | Store ranking | dashboard scorecard: `RANK()` of the four-wall profit of the filtered months |
+| Payback (`fct_finance_store_payback`) | Payback period (`payback_years`) | capex to date ÷ EBITDA of the last 12 closed months. Only with 12 months of history and positive EBITDA: otherwise **placeholder** status (no number) |
+| Budget (`fct_finance_opex_budget_month`) | Expense variance, variance % | actual − budget per store, month and category over rows that have a budget; positive = overspend |
+| Forecast (`fct_finance_forecast_month`) | Forecast net sales | **placeholder method**: 3-month run rate (average net sales of the 3 closed months before the month; the running month and the next two reuse the last 3 closed months). The forecasting project is not used: its forecast is weekly units per category, not a store money total |
+| | Forecast accuracy | 1 − Σ\|actual − forecast\| ÷ Σ actual over closed months with a forecast; forecast vs budget over months with a budget |
+| Working capital (`fct_finance_working_capital_month`) | DIO (`dio_days`) | average month-end stock value at current unit cost (stores + DCs) ÷ (COGS ÷ days in the period); month-end snapshots are averaged, never summed |
+| | DIO of owned stock | outright store stock ÷ outright cost of sales per day; consignment stock is the supplier's until sold. The split by purchase type is available for stock and cost of sales only: the sales and merchandising gold carry no purchase type, so a **margin split by purchase type could not be built** |
+| | Cash conversion cycle (placeholder) | DIO − DPO; DPO is a **placeholder of 30 days** (no supplier invoice or payment-term data in any gold table); sales are paid at the till, so receivable days are 0 |
+| | Gift card liability | outstanding gift card and store credit balance at month end (sales `fct_sales_giftcard_day`), averaged over the period |
+| Supply chain (company P&L) | DC labour cost, profit after supply chain | scm `fct_scm_productivity_day` manpower cost; profit after supply chain = company operating profit − DC labour cost. Transport has no cost source and DC rent (`finance.dc_expenses`) is not ingested, so those are not included |
 
 
 ## Forecast KPIs (forecasting project)
@@ -252,5 +384,11 @@ with the forecast made before it (as-of), once per horizon, so pick one horizon 
 | Forecast bias (`forecast_bias`) | (Σ forecast − Σ actual) ÷ Σ actual; positive = too high |
 | Benchmark error (`benchmark_mape`) | the same error for the seasonal-naive forecast (units of the same week last year; the recent 4-week average for series younger than a year) |
 | Improvement vs benchmark (`forecast_improvement_pct`) | 1 − `forecast_mape` ÷ `benchmark_mape` |
+| Forecast value added (`forecast_value_added`, `fva_pct`) | `benchmark_mape` − `forecast_mape` in WAPE points; FVA % = that ÷ `benchmark_mape` (the same number as the improvement vs benchmark). Negative = the model is worse than last year's number |
+| Tracking signal (`tracking_signal`) | per series (store, channel, category) and horizon: cumulative (forecast − actual) ÷ MAD, over the weeks seen so far, from week 4. \|TS\| > 4 = biased. In the metric view it is Σ error ÷ mean \|error\| of the selected rows, exact for one series over all weeks |
+| Biased series (`biased_series`, `biased_share`) | series flagged in at least one selected week; share = biased series-weeks ÷ series-weeks with a signal |
+| Service level (`service_level`, `benchmark_service_level`) | share of series-weeks where actual units ≤ forecast units. A forecast-based proxy: stock on hand is not compared, so a forecast that is always too high scores 100 % (read it with the bias) |
+| Demand covered (`covered_demand_pct`) | Σ min(actual, forecast) ÷ Σ actual |
 | Forecast units, net sales (`forecast_units`, `forecast_net_sales`) | Σ forecast units; forecast units × the series' average net price per unit over its last 13 weeks |
+| Replenishment accuracy / bias (`replenishment_accuracy`, `replenishment_bias`) | units the DC shipped to a store for a category in the week (`fct_scm_replenishment_week`) against the store forecast of the same category and week (STORE + ONLINE channels, one stock); 1 − Σ\|shipped − forecast\| ÷ Σ forecast; (Σ shipped − Σ forecast) ÷ Σ forecast. Product grain is not available (the forecast is per category); weeks outside the scm history stay empty |
 | Mean APE (`mean_ape`) | plain average of \|error\| ÷ actual per store, channel and week (weeks with no sales skipped) |

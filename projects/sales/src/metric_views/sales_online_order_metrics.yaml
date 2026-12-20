@@ -1,0 +1,83 @@
+# Unity Catalog metric view: completed and cancelled online orders by store and day (phase 13.2).
+# Published by publish_metric_views as <catalog>.<semantic_schema>.sales_online_order_metrics.
+# Fact: gold.fct_sales_online_day (store x day x fulfillment type). A cancelled order is never a receipt, so it
+# is never in net sales. Cancel rate = cancelled / placed (completed + cancelled). Orders shipped from a DC
+# book to the virtual store S900 Online (no region).
+# Last year: `compare:` generates *_py (same store, fulfillment type and calendar day last year), *_yoy.
+version: 1.1
+comment: >-
+  Online orders placed, completed and cancelled per store and day, cancellations by reason (customer,
+  out of stock, payment failed) and the cancellation rate, with prior-year values and changes in points.
+source: ${catalog}.${gold_schema}.fct_sales_online_day
+
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: business_date
+    expr: business_date
+    display_name: Day
+  - name: month
+    expr: month
+    display_name: Month
+    comment: First day of the calendar month.
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: fulfillment_type
+    expr: fulfillment_type
+    display_name: Fulfillment
+    comment: DELIVERY or CLICK_COLLECT.
+  - name: region
+    expr: store.region
+    display_name: Region
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: store_id
+    expr: source.store_id
+    display_name: Store ID
+  - name: store_name
+    expr: store.store_name
+    display_name: Store
+
+measures:
+  - name: completed_orders
+    expr: SUM(orders)
+    compare: yoy
+    display_name: Completed orders
+    comment: Online sale receipts.
+  - name: cancelled_orders
+    expr: SUM(cancelled_orders)
+    compare: yoy
+    display_name: Cancelled orders
+  - name: placed_orders
+    expr: SUM(placed_orders)
+    compare: yoy
+    display_name: Orders placed
+    comment: Completed plus cancelled.
+  - name: cancelled_value
+    expr: SUM(cancelled_value)
+    display_name: Cancelled order value
+    comment: Value of the baskets the customers wanted (never sales).
+  - name: cancelled_customer
+    expr: SUM(cancelled_customer)
+    display_name: Cancelled by customer
+  - name: cancelled_out_of_stock
+    expr: SUM(cancelled_out_of_stock)
+    display_name: Cancelled out of stock
+  - name: cancelled_payment_failed
+    expr: SUM(cancelled_payment_failed)
+    display_name: Cancelled, payment failed
+
+  - name: online_cancel_rate
+    expr: MEASURE(cancelled_orders) / NULLIF(MEASURE(placed_orders), 0)
+    compare: yoy_pts
+    display_name: Online cancel rate
+    comment: Cancelled orders divided by orders placed.
+  - name: out_of_stock_cancel_rate
+    expr: MEASURE(cancelled_out_of_stock) / NULLIF(MEASURE(placed_orders), 0)
+    display_name: Out-of-stock cancel rate
+    comment: Orders cancelled for lack of stock divided by orders placed.

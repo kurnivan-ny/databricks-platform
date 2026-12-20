@@ -58,3 +58,21 @@ measures:
     expr: MEASURE(rafaksi_received) / NULLIF(MEASURE(company_net_sales), 0)
     compare: yoy_pts
     display_name: Rafaksi received % of sales
+
+  # Phase 13.8: supply-chain cost = DC labour cost (scm gold); transport has no cost source.
+  - name: dc_manpower_cost
+    expr: SUM(dc_manpower_cost)
+    compare: yoy
+    display_name: DC labour cost (supply chain)
+  - name: supply_chain_cost_pct
+    expr: MEASURE(dc_manpower_cost) / NULLIF(MEASURE(company_net_sales), 0)
+    compare: yoy_pts
+    display_name: Supply-chain cost % of sales
+  - name: profit_after_supply_chain
+    expr: SUM(company_profit_after_supply_chain)
+    compare: yoy
+    display_name: Profit after supply chain
+  - name: profit_after_supply_chain_pct
+    expr: MEASURE(profit_after_supply_chain) / NULLIF(MEASURE(company_net_sales), 0)
+    compare: yoy_pts
+    display_name: Profit after supply chain %

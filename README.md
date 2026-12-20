@@ -1,89 +1,52 @@
-# Databricks CI/CD platform
+# Databricks retail lakehouse
 
-A local-first CI/CD platform built on **Databricks Free Edition**, **Databricks
-Asset Bundles** and **GitHub Actions**.
-
-* Every project under `projects/` is an independent bundle, deployed separately: `core` (shared dimensions), eight
-  business projects (`sales`, `inventory`, `finance`, `scm`, `merchandising`, `store_ops`, `crm`, `forecasting`, one dashboard each), `governance`
-  (access control) and `platform_ops` (monitoring).
-* DEV and PROD run in two Databricks Free Edition workspaces (catalogs `dev` and `prod`; the
-  500-table limit of one metastore does not fit both). See the [runbook](docs/runbook.md#dev-workspace).
-* Business users can ask the sales metric views questions in plain language (Genie space).
-* PROD data is protected by attribute-based access control (governed tags, row filter, column
-  mask) driven by an access table.
-* A pull request deploys its changed projects to DEV (on a frozen copy of PROD bronze)
-  once CI passes. Merging to `main` deploys to PROD after a manual approval.
-* Job failures and SQL alerts (stale tables, failing quality rules, unusual volume) email the
-  deploying user; a weekly workflow warns before tokens expire; old ops rows are trimmed
-  weekly.
+A retail data platform built on **Databricks Free Edition**, **Databricks Asset Bundles** and
+**GitHub Actions**. A simulated retail business writes to Neon PostgreSQL; Databricks loads it into
+bronze, silver and gold tables, publishes KPIs as Unity Catalog metric views and serves them in
+dashboards. All data is synthetic.
 
 ![Platform architecture](docs/diagrams/architecture.svg)
 
-*Code moves from a laptop to GitHub. GitHub Actions deploys and runs each bundle in the
-Databricks workspace using a personal access token held in GitHub Secrets. The sales data
-comes from a simulated point-of-sale database in Neon PostgreSQL, ingested over JDBC.*
+*Laptop to GitHub to Databricks. A pull request deploys the changed projects to DEV once CI passes;
+a merge to `main` deploys to PROD after a manual approval. Each environment has its own Free Edition
+workspace (catalogs `dev` and `prod`). DEV bronze is a frozen copy of PROD bronze, shared through Delta
+Sharing (`prod_bronze` to `prod_share`).*
 
-## Documentation
+## Projects
 
-New here? Read **[How it works](docs/how-it-works.md)** to understand the platform, then the
-**[Setup guide](docs/setup.md)** to install it.
+Each folder in `projects/` is one bundle that deploys on its own.
 
-| Document | Read it for |
-|---|---|
-| [Setup guide](docs/setup.md) | **Start here to install:** laptop, Databricks, Neon, secret scope, GitHub secrets and environments, first run |
-| [How it works](docs/how-it-works.md) | Beginner guide: the big picture, DEV vs PROD, what each bundle file does, every resource type a bundle can deploy |
-| [Architecture](docs/architecture.md) | Design decisions, Free Edition constraints, workspace layout, limitations |
-| [Runbook](docs/runbook.md) | Local setup, deploy/run/verify, rollback, Neon source, ingestion, data quality, troubleshooting |
-| [Secrets](docs/secrets.md) | Every credential: where it lives, how to check and rotate it, what to do if one leaks |
-| [Dashboard guide](docs/dashboards.md) | How to read the Sales, Inventory, Finance, Supply Chain, Merchandising and Store Operations dashboards (cards, filters, access) and how to change them |
-| [Target architecture](docs/target-architecture.md) | **Next:** all retail domains in one connected loop, the refactor, spike results, roadmap |
-| [Data contracts](docs/data-contracts.md) | Planned source tables per domain, the daily simulation loop, gold facts, job DAG, ABAC tags |
-| [KPI catalog](docs/kpi-catalog.md) | Every KPI (existing and planned) with owner, target and KPI tree; source: `catalog/kpis.yml` |
-| [KPI definitions](docs/kpi-definitions.md) | Formulas for net sales, SSSG, gross margin, sales/m², traffic, conversion, ATV, UPT, ASP, … |
-| [Core project](projects/core/README.md) | Shared dimensions: store, product, brand, supplier, DC, transporter, date |
-| [Sales project](projects/sales/README.md) | What the `sales` bundle contains |
-| [Finance project](projects/finance/README.md) | Store P&L: net sales vs budget, margins, operating expenses and profit |
-| [Merchandising project](projects/merchandising/README.md) | Promotion sales and uplift, markdowns, price changes, range breadth and GMROI from the Neon `merch` schema, the till and the stock |
-| [CRM project](projects/crm/README.md) | Members, loyalty points, campaigns and customer service: the Customer & Loyalty dashboard |
-| [Inventory project](projects/inventory/README.md) | Stock on hand, days of cover, stockouts and turnover from the Neon back-office stock movements |
-| [SCM project](projects/scm/README.md) | Supply chain: inbound, outbound and transport, online fulfilment, DC labour and DC stock |
-| [Store Operations project](projects/store_ops/README.md) | Store labour, attendance, headcount and the P&L staff cost from the Neon `hr` schema |
-| [Forecasting project](projects/forecasting/README.md) | Weekly demand forecast per store (MLflow, Unity Catalog model) and its accuracy |
-| [Governance project](projects/governance/README.md) | ABAC on `prod`: region row filter, cost mask, access table |
-| [Platform Ops project](projects/platform_ops/README.md) | The Platform Ops dashboard (ingestion, data quality, access & usage), SQL alerts, retention |
+| Project | What it answers | Dashboard |
+|---|---|---|
+| [core](projects/core/README.md) | Shared dimensions: store, product, brand, supplier, DC, transporter, date | none |
+| [sales](projects/sales/README.md) | How much do we sell, in stores and online? | Sales & Store Performance |
+| [inventory](projects/inventory/README.md) | Is the stock right? Shrink, scrap, near expiry | Inventory |
+| [finance](projects/finance/README.md) | Do stores make money and are we on budget? | Finance |
+| [scm](projects/scm/README.md) | Do suppliers and DCs deliver on time? | Supply Chain |
+| [merchandising](projects/merchandising/README.md) | Do promotions, prices and range pay off? Rafaksi | Merchandising & Pricing |
+| [store_ops](projects/store_ops/README.md) | Are stores staffed right? Audits, safety, cash | Store Operations |
+| [crm](projects/crm/README.md) | Members, loyalty, campaigns, customer service | Customer & Loyalty |
+| [forecasting](projects/forecasting/README.md) | Weekly demand forecast per store and category, and its accuracy | Demand Forecast |
+| [retail_overview](projects/retail_overview/README.md) | How is the whole business doing? Health score, alerts, company P&L | Retail Overview |
+| [orchestration](projects/orchestration/README.md) | Job `retail_daily`: runs every project job in order (PROD, 05:45 UTC) | none |
+| [governance](projects/governance/README.md) | Who sees which rows and costs (ABAC on `prod`) | none |
+| [platform_ops](projects/platform_ops/README.md) | Are jobs, loads and data rules healthy? Cost, usage, audit. SQL alerts | Platform Ops, Platform Usage & Governance |
 
-## Repository layout
+Business users can also ask the sales metric views questions in plain language (Genie space in `sales`).
 
-```text
-.github/workflows/    ci.yml · deploy-dev.yml · deploy-prod.yml · _deploy.yml (reusable) · oltp-simulator.yml · token-expiry.yml
-projects/<project>/   one Databricks Asset Bundle per project (databricks.yml)
-  resources/          __init__.py: the daily job (shared Python factory) · dashboard.yml
-  src/ingestion/      sources.yml: JDBC source tables and their load types
-  src/quality/        dq_checks.yml: DQX data-quality rules
-  src/tables/         tables.yml registry + SQL SELECT files
-  src/metric_views/   Unity Catalog metric views (KPI formulas)
-  src/<package>/      project Python (KPI reference, checks)
-  src/jobs/           entrypoint.py: finds the code, runs platform_common.job_entrypoint
-                      (+ the project's own commands)
-  dashboards/         dashboard specs (*.spec.yml) and the generated AI/BI templates
-  tests/              the project's own business tests (platform rules: shared/tests)
-simulator/            the Neon OLTP simulator (migrations in simulator/sql)
-shared/python/        platform_common: job factory (bundle.py), job entrypoint, JDBC ingestion +
-                      ops log, table builder, metric views, DQX, governance, retention, checks,
-                      dashboard library
-templates/project/    skeleton of a new project (scripts/new_project.sh <name>)
-scripts/              CI-agnostic tooling (bundle.sh, build_dashboards.py, changed_projects.py, ...)
-docs/                 documentation and SVG diagrams
-```
+## Get started
 
-## Quick start
+**Read the code and run the tests** (no workspace needed):
 
 ```bash
 python -m venv .venv
 .venv/Scripts/python -m pip install -r requirements-dev.txt    # macOS/Linux: .venv/bin/python
-.venv/Scripts/python -m pytest                                  # unit tests, no workspace needed
+.venv/Scripts/python -m pytest
+```
 
-export DATABRICKS_CONFIG_PROFILE=free-edition                   # first time: docs/setup.md
+**Deploy a project to DEV** (after the one-time [setup](docs/setup.md); profile `dev`):
+
+```bash
 bash scripts/bundle.sh sales dev validate
 bash scripts/bundle.sh sales dev deploy
 bash scripts/bundle.sh sales dev run
@@ -91,3 +54,35 @@ bash scripts/bundle.sh sales dev verify
 ```
 
 PROD is deployed by GitHub Actions only.
+
+## Documentation
+
+| I want to... | Read |
+|---|---|
+| Understand the platform in 15 minutes | [How it works](docs/how-it-works.md) |
+| Install everything from zero | [Setup guide](docs/setup.md) |
+| Deploy, run, roll back, grant access, fix an error | [Runbook](docs/runbook.md) |
+| Know where every credential lives and how to rotate it | [Secrets](docs/secrets.md) |
+| See the design decisions and Free Edition limits | [Architecture](docs/architecture.md) |
+| Read or change a dashboard | [Dashboard guide](docs/dashboards.md) |
+| Look up a source table, a gold table or the daily simulation | [Data contracts](docs/data-contracts.md) |
+| Look up a KPI | [KPI catalog](docs/kpi-catalog.md) (list, generated) and [KPI definitions](docs/kpi-definitions.md) (formulas) |
+| See how it would run on a paid Databricks account | [Production on a paid account](docs/production-paid-databricks.md) |
+| Change a diagram | [Diagram style](docs/diagrams/README.md) |
+
+## Repository layout
+
+```text
+.github/workflows/    ci.yml, deploy-dev.yml, deploy-prod.yml, _deploy.yml, oltp-simulator.yml, token-expiry.yml
+projects/<project>/   one bundle: databricks.yml, resources/, src/, dashboards/, tests/
+  src/ingestion/      sources.yml: JDBC source tables and load types
+  src/tables/         tables.yml registry + SELECT files (silver, gold)
+  src/quality/        dq_checks.yml: DQX rules
+  src/metric_views/   Unity Catalog metric views (the KPI formulas)
+simulator/            Neon OLTP simulator and its SQL migrations
+shared/python/        platform_common: job factory, ingestion, table builder, DQX, governance, dashboards
+templates/project/    skeleton for a new project (scripts/new_project.sh <name>)
+scripts/              CI-agnostic tooling (bundle.sh, build_dashboards.py, build_kpi_docs.py, ...)
+catalog/kpis.yml      the one list of KPIs; docs/kpi-catalog.md is generated from it
+docs/                 documentation and SVG diagrams
+```

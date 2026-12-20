@@ -378,3 +378,190 @@ tables:
         criticality: error
         enforce: true
         check: {function: sql_expression, arguments: {expression: "(ageing_bucket IS NOT NULL) = is_open", msg: ageing bucket and open status disagree}}
+
+  # ------------------------------------------------------------------ phase 13.4: bronze
+  - table: merchandising_competitor_prices
+    layer: bronze
+    checks:
+      - name: check_unique
+        description: One price per Monday, product and competitor
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [price_week, product_id, competitor]}}
+      - name: valid_competitor
+        description: Competitor is one of the three known competitors
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: "competitor IN ('Competitor A', 'Competitor B', 'Competitor C')", msg: unknown competitor}}
+      - name: price_positive
+        description: A competitor price is above zero
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: competitor_price > 0, msg: price is not above zero}}
+
+  - table: merchandising_otb_plan
+    layer: bronze
+    checks:
+      - name: category_month_unique
+        description: One budget per category and month
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [category, plan_month]}}
+      - name: budget_not_negative
+        description: The budget is not negative
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: otb_budget_cost >= 0, msg: negative budget}}
+
+  - table: merchandising_supplier_terms
+    layer: bronze
+    checks:
+      - name: supplier_year_unique
+        description: One set of terms per supplier and year
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [supplier_id, year]}}
+      - name: rebate_between_0_and_100
+        description: Rebate percent is between 0 and 100
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: rebate_pct BETWEEN 0 AND 100, msg: rebate percent out of range}}
+      - name: rates_not_negative
+        description: Fees and threshold are not negative
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: listing_fee_per_sku >= 0 AND display_fee_per_promo >= 0 AND rebate_threshold >= 0, msg: negative fee or threshold}}
+
+  - table: merchandising_supplier_income
+    layer: bronze
+    checks:
+      - name: income_id_unique
+        description: Each supplier invoice appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [income_id]}}
+      - name: valid_income_type
+        description: Income type is LISTING_FEE, DISPLAY_FEE or VOLUME_REBATE
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: "income_type IN ('LISTING_FEE', 'DISPLAY_FEE', 'VOLUME_REBATE')", msg: unknown income type}}
+      - name: valid_status
+        description: Status is INVOICED or SETTLED
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: "status IN ('INVOICED', 'SETTLED')", msg: unknown status}}
+      - name: valid_settlement_method
+        description: Settlement method is invoice deduction or credit note (when set)
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: "settlement_method IS NULL OR settlement_method IN ('INVOICE_DEDUCTION', 'CREDIT_NOTE')", msg: unknown settlement method}}
+      - name: amount_not_negative
+        description: The invoice amount is not negative
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: amount >= 0, msg: negative amount}}
+      - name: settled_has_method
+        description: A settled invoice carries its settlement method and date
+        dimension: completeness
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: "status <> 'SETTLED' OR (settlement_method IS NOT NULL AND settled_date IS NOT NULL)", msg: "settled invoice without method or date"}}
+
+  # ------------------------------------------------------------------ phase 13.4: silver
+  - table: merchandising_competitor_prices
+    layer: silver
+    checks:
+      - name: check_unique
+        description: One price per Monday, product and competitor after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [price_week, product_id, competitor]}}
+      - name: product_exists
+        description: Every price check is for a known product
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [product_id], ref_columns: [product_id], ref_table: "${catalog}.${gold_schema}.dim_product"}
+
+  - table: merchandising_supplier_income
+    layer: silver
+    checks:
+      - name: income_id_unique
+        description: One row per supplier invoice after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [income_id]}}
+      - name: supplier_exists
+        description: Every invoice is for a known supplier
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [supplier_id], ref_columns: [supplier_id], ref_table: "${catalog}.${gold_schema}.dim_supplier"}
+
+  - table: merchandising_supplier_terms
+    layer: silver
+    checks:
+      - name: supplier_exists
+        description: Every set of terms is for a known supplier
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [supplier_id], ref_columns: [supplier_id], ref_table: "${catalog}.${gold_schema}.dim_supplier"}
+
+  # ------------------------------------------------------------------ phase 13.4: gold
+  - table: fct_merchandising_product_month
+    layer: gold
+    checks:
+      - name: product_month_unique
+        description: One row per product and month
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [month, product_id]}}
+      - name: sell_through_not_above_one
+        description: A product does not sell more units than were available (negative stock or a missing receipt otherwise)
+        dimension: accuracy
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: "ledger_units_sold <= opening_units + received_units", msg: sold more than available}}
+
+  - table: fct_merchandising_category_month
+    layer: gold
+    checks:
+      - name: category_month_unique
+        description: One row per category and month
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [month, category]}}
+
+  - table: fct_merchandising_competitor_week
+    layer: gold
+    checks:
+      - name: week_product_competitor_unique
+        description: One row per Monday, product and competitor
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [price_week, product_id, competitor]}}
+      - name: own_price_available
+        description: Most checks find our list price in force (a check before the first price does not)
+        dimension: completeness
+        criticality: warn
+        check: {function: sql_expression, arguments: {expression: own_price IS NOT NULL, msg: no list price on the check day}}
+
+  - table: fct_merchandising_vendor_month
+    layer: gold
+    checks:
+      - name: month_supplier_unique
+        description: One row per month and supplier
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [month, supplier_id]}}

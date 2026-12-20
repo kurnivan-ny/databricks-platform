@@ -49,7 +49,7 @@ resources:
           subscriptions:
             - user_email: ${workspace.current_user.userName}
       schedule:
-        quartz_cron_schedule: "0 30 7 * * ?"
+        quartz_cron_schedule: "0 30 8 * * ?"
         timezone_id: UTC
         pause_status: ${var.alert_pause_status}
 
@@ -83,7 +83,7 @@ resources:
           subscriptions:
             - user_email: ${workspace.current_user.userName}
       schedule:
-        quartz_cron_schedule: "0 30 7 * * ?"
+        quartz_cron_schedule: "0 30 8 * * ?"
         timezone_id: UTC
         pause_status: ${var.alert_pause_status}
 
@@ -148,6 +148,6 @@ resources:
           subscriptions:
             - user_email: ${workspace.current_user.userName}
       schedule:
-        quartz_cron_schedule: "0 30 7 * * ?"
+        quartz_cron_schedule: "0 30 8 * * ?"
         timezone_id: UTC
         pause_status: ${var.alert_pause_status}

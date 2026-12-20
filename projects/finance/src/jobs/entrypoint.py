@@ -6,7 +6,8 @@ Shared commands (ingest, build-tables, data-quality, publish-metric-views) live 
 ``platform_common.job_entrypoint``. This file only finds the code and adds the commands
 that belong to finance:
 
-  quality-checks        reconcile revenue with the sales project and expenses with the source
+  quality-checks        reconcile revenue with the sales project, and expenses, budget,
+                        capex and working capital with their sources
 
 The same file runs locally (repo checkout) and in a serverless job, where the bundle
 syncs ``projects/finance`` and ``shared/python`` under ``${workspace.file_path}``.
@@ -106,6 +107,7 @@ def build_checks(catalog: str, silver_schema: str, gold_schema: str) -> list:
         ),
     ]
     checks += _loss_and_company_checks(catalog, gold_schema, gold)
+    checks += _phase138_checks(catalog, silver_schema, gold_schema, gold)
     return checks
 
 
@@ -172,6 +174,94 @@ def _loss_and_company_checks(catalog: str, gold_schema: str, store_pnl: str) -> 
             f" - (SELECT SUM(operating_profit_after_losses) FROM {store_pnl}))",
             expect_at_most(0.05),
             "company net sales, COGS, store losses, opex and store profit = the store P&L sums",
+        ),
+    ]
+
+
+def _phase138_checks(catalog: str, silver_schema: str, gold_schema: str, store_pnl: str) -> list:
+    """Phase 13.8: depreciation, budget, forecast, payback, working capital and DC labour cost
+    against the facts and tables they come from."""
+    from platform_common.identifiers import qualified_name
+    from platform_common.quality import Check, expect_at_most, expect_positive
+
+    budget = qualified_name(catalog, gold_schema, "fct_finance_opex_budget_month")
+    payback = qualified_name(catalog, gold_schema, "fct_finance_store_payback")
+    forecast = qualified_name(catalog, gold_schema, "fct_finance_forecast_month")
+    wc = qualified_name(catalog, gold_schema, "fct_finance_working_capital_month")
+    company = qualified_name(catalog, gold_schema, "fct_finance_company_month")
+    dep = qualified_name(catalog, silver_schema, "finance_depreciation")
+    capex = qualified_name(catalog, silver_schema, "finance_store_capex")
+    opex_budget = qualified_name(catalog, silver_schema, "finance_opex_budget")
+    scm = qualified_name(catalog, gold_schema, "fct_scm_productivity_day")
+    dc_stock = qualified_name(catalog, gold_schema, "fct_inventory_dc_stock_day")
+    gift = qualified_name(catalog, gold_schema, "fct_sales_giftcard_day")
+    return [
+        Check("budget_fact_not_empty", f"SELECT COUNT(*) FROM {budget}", expect_positive()),
+        Check(
+            "depreciation_equals_booked_charges",
+            f"SELECT ABS((SELECT SUM(depreciation) FROM {store_pnl})"
+            f" - (SELECT COALESCE(SUM(d.amount), 0) FROM {dep} AS d JOIN "
+            f"(SELECT DISTINCT store_id, month FROM {store_pnl}) AS g "
+            "ON g.store_id = d.store_id AND g.month = d.depreciation_month))",
+            expect_at_most(0.01),
+            "P&L depreciation = the booked charges of the months the P&L covers",
+        ),
+        Check(
+            "budget_actual_equals_store_pnl",
+            f"SELECT ABS((SELECT SUM(actual_cost) FROM {budget})"
+            f" - (SELECT SUM(opex) FROM {store_pnl}))",
+            expect_at_most(0.05),
+            "budget fact actual expenses = the store P&L operating expenses",
+        ),
+        Check(
+            "budget_equals_source_budget",
+            f"SELECT ABS((SELECT COALESCE(SUM(budget_cost), 0) FROM {budget})"
+            f" - (SELECT COALESCE(SUM(b.budget_amount), 0) FROM {opex_budget} AS b JOIN "
+            f"(SELECT DISTINCT store_id, month FROM {store_pnl}) AS g "
+            "ON g.store_id = b.store_id AND g.month = b.budget_month))",
+            expect_at_most(0.01),
+            "budget fact budget = finance.opex_budget for the months the P&L covers",
+        ),
+        Check(
+            "payback_capex_equals_source_capex",
+            f"SELECT ABS((SELECT COALESCE(SUM(capex_total), 0) FROM {payback})"
+            f" - (SELECT COALESCE(SUM(c.amount), 0) FROM {capex} AS c JOIN {payback} AS p "
+            "ON p.store_id = c.store_id WHERE c.capex_date <= last_day(p.as_of_month)))",
+            expect_at_most(0.01),
+            "payback capex = finance.store_capex up to the as-of month, for the stores listed",
+        ),
+        Check(
+            "forecast_actuals_equal_store_pnl",
+            f"SELECT ABS((SELECT COALESCE(SUM(net_sales_actual), 0) FROM {forecast})"
+            f" - (SELECT COALESCE(SUM(net_sales), 0) FROM {store_pnl} WHERE NOT is_current_month))",
+            expect_at_most(0.05),
+            "forecast fact actuals = net sales of the closed months of the store P&L",
+        ),
+        Check(
+            "dc_labour_equals_scm_gold",
+            f"SELECT ABS((SELECT SUM(dc_manpower_cost) FROM {company})"
+            f" - (SELECT SUM(m.manpower_cost) FROM {scm} AS m "
+            f"WHERE m.month IN (SELECT month FROM {company})))",
+            expect_at_most(0.01),
+            "company DC labour cost = scm fct_scm_productivity_day, months of the company P&L",
+        ),
+        Check(
+            "working_capital_dc_stock_equals_inventory_gold",
+            f"SELECT ABS((SELECT stock_value_dc FROM {wc} WHERE is_current_month)"
+            f" - (SELECT SUM(stock_value) FROM {dc_stock} "
+            f"WHERE business_date = (SELECT MAX(business_date) FROM {dc_stock})))",
+            expect_at_most(0.01),
+            "running-month DC stock value = the latest day of inventory fct_inventory_dc_stock_day",
+        ),
+        Check(
+            "working_capital_gift_cards_equal_sales_gold",
+            f"SELECT ABS((SELECT gift_card_liability FROM {wc} WHERE is_current_month)"
+            f" - (SELECT SUM(closing_balance) FROM {gift} WHERE business_date = "
+            f"(SELECT MAX(business_date) FROM {gift} WHERE business_date <= "
+            f"(SELECT MAX(business_date) FROM {dc_stock}))))",
+            expect_at_most(0.01),
+            "running-month gift card liability = sales fct_sales_giftcard_day balance at the last "
+            "gift card day up to the latest stock day",
         ),
     ]
 
