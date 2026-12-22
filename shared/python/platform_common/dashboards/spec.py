@@ -13,6 +13,7 @@ from typing import Any
 
 import yaml
 
+from platform_common import kpi_catalog
 from platform_common.dashboards import filters, widgets
 from platform_common.dashboards.sql import parameter, query_lines
 from platform_common.dashboards.status import data_status_datasets
@@ -25,6 +26,7 @@ PAGE_TYPES = {"canvas": "PAGE_TYPE_CANVAS", "filters": "PAGE_TYPE_GLOBAL_FILTERS
 
 BUILDERS: dict[str, Callable[..., dict[str, Any]]] = {
     "text": widgets.text,
+    "kpi_definitions": widgets.text,
     "owner": widgets.owner,
     "freshness": widgets.freshness,
     "status": widgets.status_table,
@@ -78,13 +80,31 @@ def _widget(entry: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
         if key in args:
             value = args[key]
             args[key] = [colour(c) for c in value] if isinstance(value, list) else colour(value)
+    if kind == "kpi_definitions":
+        # The definitions come from catalog/kpis.yml: the KPIs this dashboard reads.
+        args["markdown"] = kpi_catalog.about_markdown(spec)
     if kind == "freshness":
         args.setdefault("schedule", spec["schedule"])
     if kind == "owner":
         args.setdefault("project", spec["project"])
     widget = BUILDERS[kind](**args)
     x, y, width, height = entry["at"]
+    if height == "auto":
+        height = kpi_catalog.estimate_height(args["markdown"], width)
     return {"widget": widget, "position": {"x": x, "y": y, "width": width, "height": height}}
+
+
+def _flow(widgets_: list[dict[str, Any]], page: dict[str, Any]) -> list[dict[str, Any]]:
+    """Move the widgets below an auto-height widget down by the rows it grew.
+
+    The spec places later widgets as if an auto widget took one row (`at: [.., y, .., auto]`)."""
+    for entry, built in zip(page["widgets"], widgets_, strict=True):
+        if entry["at"][3] == "auto":
+            grow = built["position"]["height"] - 1
+            for other in widgets_:
+                if other["position"]["y"] > built["position"]["y"]:
+                    other["position"]["y"] += grow
+    return widgets_
 
 
 def _expand_datasets(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -113,7 +133,7 @@ def build(spec: dict[str, Any]) -> dict[str, Any]:
         }
         if spec.get("layout_version"):
             built["layoutVersion"] = spec["layout_version"]
-        built["layout"] = [_widget(w, spec) for w in page["widgets"]]
+        built["layout"] = _flow([_widget(w, spec) for w in page["widgets"]], page)
         pages.append(built)
     return {
         "datasets": [_dataset(d) for d in _expand_datasets(spec["datasets"])],

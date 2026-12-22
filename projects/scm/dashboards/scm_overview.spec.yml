@@ -1259,60 +1259,19 @@ pages:
       - **Ratios** are ratios of sums, right at any level. Orders are counted on the day they were created.
       - **CY vs LY:** every KPI card shows the current value, last year (**LY**) and the change %. LY means the same DC, store and calendar days one year earlier.
       - **Access:** you see only your regions; transport cost, labour cost and DC stock value need cost access (ABAC).
-  - type: text
-    name: about_kpis_inbound
-    at: [0, 8, 4, 5]
-    markdown: |
-      ### KPI definitions: inbound
-
-      - **Inbound lead time:** days from PO release to goods receipt.
-      - **Inbound on time:** received lines by the date the supplier promised ÷ received lines.
-      - **Supplier OTIF:** received on time and in full (received ≥ ordered) ÷ received lines.
-      - **Shortage rate:** ordered units not received ÷ ordered units.
-      - **Dock-to-stock:** hours from arrival at the DC to goods receipt.
-  - type: text
-    name: about_kpis_outbound
-    at: [4, 8, 4, 5]
-    markdown: |
-      ### KPI definitions: outbound
-
-      - **Fill rate:** shipped ÷ ordered units on issued delivery orders.
-      - **Outbound lead time:** days from store order to goods issue.
-      - **Delivery on time:** arrived by the ETA ÷ arrived deliveries.
-      - **Store OTIF:** on time and received in full ÷ deliveries received by the store.
-      - **Perfect order:** OTIF with no store feedback.
-      - **Transit time:** days from goods issue to store receipt.
-  - type: text
-    name: about_kpis_online
-    at: [8, 8, 4, 5]
-    markdown: |
-      ### KPI definitions: online and DC
-
-      - **Online fulfilment:** hours from order to dispatch (delivery) or ready for pickup. The order time is the promise minus 24 hours.
-      - **Promise kept:** delivered or collected within 24 hours of the order.
-      - **DC days of cover:** average DC stock ÷ average units out per day (issued to stores plus sold online).
-      - **Productivity vs target:** units processed ÷ units at the target output per hour.
-  - type: text
-    name: about_kpis_transport
-    at: [0, 13, 12, 6]
-    markdown: |
-      ### KPI definitions: transport, capacity and cycle time
-
-      - **Truck fill rate:** loaded ÷ capacity, in units or in m³, summed over the trips. **Average trip fill** gives each trip the same weight. **Trips under 60 %:** trips with a fill rate below 60 % ÷ trips.
-      - **Stops per trip, km per trip, units per km:** stops ÷ trips, round-trip distance ÷ trips, loaded units ÷ distance.
-      - **DC capacity use:** units handled (received plus shipped, from the DC labour log, online orders included) ÷ the daily capacity of the month, over working days. **Days over 90 %** counts days above 90 % of capacity.
-      - **Order cycle time:** days from the first to the last step of a completed order. Inbound = PO created to goods receipt at the DC; outbound = store order to store goods receipt. **End to end** = inbound average + outbound average (orders are not linked one to one). **P90** = 9 in 10 orders are done within it; the end-to-end P90 is the sum of the two, an upper bound.
-      - **Online cost per order (estimate):** online orders shipped from a DC × units per online order × the DC's outbound labour cost per unit, ÷ orders. Picking and packing labour only; there is no courier or packaging cost in the data.
+  - type: kpi_definitions
+    name: about_kpis
+    at: [0, 8, 12, auto]
   - type: text
     name: about_lineage
-    at: [0, 19, 12, 2]
+    at: [0, 9, 12, 2]
     markdown: |
       ### Where the data comes from
 
       Back-office supply-chain tables in Neon (purchase orders, delivery orders, step logs, online fulfilment, DC labour) and stock movements → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (one fact per process with the shared store, DC, supplier and transporter data) → **metric views** (`scm_*_metrics`) → this dashboard. Every run checks each gold fact against silver.
   - type: owner
     name: about_owner
-    at: [0, 21, 12, 2]
+    at: [0, 11, 12, 2]
 - name: filters
   title: Filters
   type: filters

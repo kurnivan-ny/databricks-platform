@@ -9393,46 +9393,55 @@
         },
         {
           "widget": {
-            "name": "about_kpis_members",
+            "name": "about_kpis",
             "multilineTextboxSpec": {
               "lines": [
-                "### KPI definitions: members and sales\n",
+                "### KPI definitions\n",
                 "\n",
-                "- **Members:** joined and not erased. **Active:** bought in the last 12 months. **Repeat rate:** active members with 2+ receipts in those months.\n",
-                "- **Churn (monthly):** active members of last month who are no longer active (no purchase for 12 months, or erased) ÷ last month's active members.\n",
-                "- **Member sales share:** member net sales ÷ net sales (the sales project's number). **ATV:** net sales ÷ transactions.\n",
-                "- **Points liability:** earned − redeemed − expired − reversed points × 0.01.\n"
+                "- **Active members:** Members who bought in the last 12 months (average month-end count over the period). Formula: SUM(members with a purchase in 12 months) ÷ months. Direction: higher is better.\n",
+                "- **New members:** Members who signed up in the period. Formula: SUM(members joined in the month). Direction: higher is better.\n",
+                "- **Members:** Loyalty members at month end (average month-end count over the period; erased members leave). Formula: SUM(members at month end) ÷ months. Direction: higher is better.\n",
+                "- **Member sales share:** Share of net sales made by members. Formula: net_sales of members ÷ net_sales. Direction: higher is better.\n",
+                "- **Repeat rate:** Share of active members who bought at least twice in the last 12 months. Formula: members with ≥ 2 receipts in 12 months ÷ active members. Direction: higher is better.\n",
+                "- **Churn rate (monthly):** Share of the previous month's active members who dropped out this month (no purchase for 12 months or erased); a monthly proxy: the yearly rate needs 24 months of history. Formula: lost members ÷ active members a month earlier. Direction: lower is better.\n",
+                "- **Customer lifetime value:** Expected gross margin from a member (average monthly gross margin of an active member over the last 12 months × expected lifetime in months). Formula: monthly gross margin per active member × MIN(36, 1 ÷ monthly churn rate). Direction: higher is better. Needs cost access.\n",
+                "- **Points liability:** Value of loyalty points not yet redeemed (average month-end balance over the period; assumed 1 point = 0.01). Formula: SUM(points earned − redeemed − expired − reversed) × 0.01. Direction: neutral. Needs cost access.\n",
+                "- **Campaign response:** Share of contacted members who bought inside the 7-day response window. Formula: responders ÷ contacted members. Direction: higher is better.\n",
+                "- **Service tickets:** Complaints and questions opened. Formula: COUNT(tickets). Direction: lower is better.\n",
+                "- **Resolution time:** Average hours to close a ticket. Formula: AVG(closed_at − opened_at) of closed tickets. Direction: lower is better.\n",
+                "- **CSAT:** Share of satisfied ticket ratings (4–5 of 5). Formula: ratings ≥ 4 ÷ ratings. Direction: higher is better. Target: 90 % (placeholder).\n",
+                "- **Resolved within SLA:** Share of resolved tickets closed within 48 hours (placeholder SLA). Formula: tickets resolved in ≤ 48 h ÷ tickets resolved. Direction: higher is better.\n",
+                "- **Member net sales:** Net sales of receipts with a member (same definition as net sales). Formula: SUM(net sales of member receipts). Direction: higher is better.\n",
+                "- **Member ATV:** Average transaction value of member receipts. Formula: member net sales ÷ member transactions. Direction: higher is better.\n",
+                "- **Non-member ATV:** Average transaction value of receipts without a member. Formula: (net sales − member net sales) ÷ (transactions − member transactions). Direction: higher is better.\n",
+                "- **Points earned:** Loyalty points credited on purchases. Formula: SUM(points) of EARN entries. Direction: higher is better.\n",
+                "- **Points redeemed:** Loyalty points spent by members. Formula: SUM(-points) of REDEEM entries. Direction: neutral.\n",
+                "- **Campaign return on spend:** Net sales of responders' first purchase inside the window per dollar of campaign cost (attributed, not incremental). Formula: attributed net sales ÷ campaign cost. Direction: higher is better. Needs cost access.\n",
+                "- **NPS:** Net Promoter Score: share of promoters (score 9-10) minus share of detractors (0-6) among survey answers, in points (-100 to +100). Formula: 100 × (promoters − detractors) ÷ responses. Direction: higher is better.\n",
+                "- **NPS survey answers:** Survey answers (0-10 score) given on sales receipts, about 1.5 % of receipts. Formula: COUNT(responses). Direction: neutral.\n",
+                "- **Promoter share:** Share of survey answers with a score of 9 or 10. Formula: promoters ÷ responses. Direction: higher is better.\n",
+                "- **Detractor share:** Share of survey answers with a score of 0 to 6. Formula: detractors ÷ responses. Direction: lower is better.\n",
+                "- **Points breakage:** Loyalty points that expired unused, as a share of the points issued in the same period. Formula: points expired ÷ points earned. Direction: neutral.\n",
+                "- **Member transaction share:** Share of receipts that carry a loyalty member (member penetration by transactions; sales share is member_sales_share). Formula: member transactions ÷ transactions. Direction: higher is better.\n",
+                "- **Cost per new buyer (CAC):** Cost of campaigns with a closed response window per member whose first-ever purchase was a campaign response. Formula: closed campaign cost ÷ members acquired. Direction: lower is better. Needs cost access.\n",
+                "- **Scored members:** Members who have bought at least once and get an RFM score (average month-end count over the period). Formula: SUM(scored members) ÷ months. Direction: higher is better.\n",
+                "- **Champions share:** Share of scored members with a recency, frequency and monetary score of 4 or 5 each (segment Champions). Formula: champion members ÷ scored members. Direction: higher is better.\n",
+                "- **Members who bought:** Members with at least one sale receipt in the month. Formula: COUNT(members with a receipt in the month). Direction: higher is better.\n",
+                "- **Cohort retention:** Share of a first-purchase cohort that bought again in a given month of age (cohort = month of the first purchase). Formula: members of the cohort who bought in the month ÷ members of the cohort. Direction: higher is better.\n",
+                "- **Re-activated members:** Members who bought this month after at least 3 full months without a purchase. Formula: COUNT(members idle 3+ months who bought). Direction: higher is better.\n",
+                "- **Re-activation rate:** Re-activated members over members with no purchase in the 3 months before the month. Formula: re-activated members ÷ members idle for 3+ months. Direction: higher is better.\n",
+                "- **Days between purchases:** Average number of days between two consecutive purchase days of a member. Formula: SUM(days between consecutive purchase days) ÷ intervals. Direction: lower is better.\n",
+                "- **Omnichannel buyers:** Share of buying members who bought both in a store and online in the month. Formula: omnichannel members ÷ members who bought. Direction: higher is better.\n",
+                "\n",
+                "From the KPI catalog (`catalog/kpis.yml`). A target marked placeholder is a stand-in, not agreed with the KPI owner.\n"
               ]
             }
           },
           "position": {
             "x": 0,
             "y": 8,
-            "width": 6,
-            "height": 3
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_campaigns",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: campaigns and service\n",
-                "\n",
-                "- **Response rate:** members who bought within 7 days ÷ members contacted. **Attributed sales** are that first purchase, not incremental sales.\n",
-                "- **Return on spend:** attributed net sales ÷ campaign cost (closed campaigns).\n",
-                "- **Resolution time:** hours from opening to resolution. **Within SLA:** resolved in 48 hours or less.\n",
-                "- **CSAT:** share of rated tickets scored 4 or 5 (target 90 %).\n",
-                "- **NPS:** % promoters (score 9-10) − % detractors (0-6), in points. **Points breakage:** expired ÷ earned points. **CAC:** cost of closed campaigns ÷ members whose first purchase was a campaign response.\n",
-                "- **RFM:** recency, frequency (12 months) and monetary value (12 months) scored 1-5 against all members of the month. **Re-activated:** bought after 3+ months without a purchase. **CLV:** monthly gross margin per active member × expected lifetime (1 ÷ monthly churn, max 36 months).\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 6,
-            "y": 8,
-            "width": 6,
-            "height": 5
+            "width": 12,
+            "height": 25
           }
         },
         {
@@ -9448,7 +9457,7 @@
           },
           "position": {
             "x": 0,
-            "y": 13,
+            "y": 33,
             "width": 12,
             "height": 2
           }
@@ -9468,7 +9477,7 @@
           },
           "position": {
             "x": 0,
-            "y": 15,
+            "y": 35,
             "width": 12,
             "height": 2
           }

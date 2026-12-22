@@ -5339,14 +5339,37 @@
               "lines": [
                 "### KPI definitions\n",
                 "\n",
-                "- **Net sales vs budget, gross margin after losses %, operating profit after losses:** finance definitions (store P&L); margin after losses = (net sales - COGS - shrink, damage and scrap cost) ÷ net sales.\n",
-                "- **On-shelf availability:** store-product days with stock ÷ all store-product days (inventory). **Shrink + scrap %:** (shrink + damage + scrap at retail) ÷ net sales.\n",
-                "- **NPS:** 100 × (promoters - detractors) ÷ responses (crm). **Audit score:** average store audit score. **Understaffing gap:** staff hours short of the required hours ÷ required hours (store_ops).\n",
-                "- **Cash counts short:** short counts ÷ cash counts. **Voids per receipt:** voids ÷ receipts (sales).\n",
-                "- **Store days of inventory:** month-end stock at cost ÷ daily COGS, stores only (finance reports the company DIO including DCs).\n",
-                "- **Forecast accuracy:** 1 - absolute forecast error ÷ actual units, one week ahead (forecasting).\n",
-                "- **Replenishment suggestion:** forecast for next week - stock on hand - open orders (open orders are spread over a store's categories by forecast). **Markdown candidates:** stock unsold for over 90 days (30 % off; 50 % beyond 180 days) and stock expiring within 7 days (40 %) or 30 days (20 %).\n",
-                "- **Online contribution:** online net sales - COGS - estimated pick and pack cost, before delivery and marketing; **profit incl. online** adds it to the finance company operating profit.\n"
+                "- **Net sales:** Revenue excluding VAT after discounts and returns. Formula: gross_sales − discounts − returns. Direction: higher is better. Target: per month (finance.sales_budget), agreed.\n",
+                "- **Void rate:** Till exceptions per sale receipt (line voids, receipt cancels, no-sales, refunds without receipt). Formula: voids ÷ sale receipts. Direction: lower is better.\n",
+                "- **On-shelf availability:** Share of store-product-days with stock on hand. Formula: in-stock store-product-days ÷ store-product-days (1 − stockout rate). Direction: higher is better.\n",
+                "- **DC scrap (cost):** DC scrap at current unit cost. Formula: SUM(scrap units × unit cost). Direction: lower is better. Needs cost access.\n",
+                "- **Budget:** Net sales budget (last year's month × 1.05). Formula: SUM(budget_net_sales). Direction: neutral.\n",
+                "- **Operating expenses:** Rent, staff, utilities and marketing. Formula: rent + staff_cost + utilities + marketing. Direction: lower is better. Needs cost access.\n",
+                "- **Forecast units:** Units the model expected to be demanded (sold + lost to stockouts) per store, channel and category. Formula: SUM(forecast_units). Direction: neutral.\n",
+                "- **Forecast accuracy:** One minus the weighted MAPE. Formula: 1 − forecast_mape. Direction: higher is better. Target: 75 % (placeholder).\n",
+                "- **Gross margin after losses %:** Gross margin after losses as a share of net sales. Formula: gross_margin_after_losses ÷ net_sales. Direction: higher is better. Needs cost access.\n",
+                "- **Store operating profit:** Operating profit of all stores after their inventory losses. Formula: net sales − COGS − store losses − opex, summed over stores. Direction: higher is better. Needs cost access.\n",
+                "- **Pre-opening losses (cost):** Stock of a store that expired or was lost in a month before the store traded (no store P&L row). Formula: SUM(shrink + damage + scrap cost) of store-months without sales. Direction: lower is better. Needs cost access.\n",
+                "- **Rafaksi received:** Supplier compensation for promotion and markdown price adjustments, by the month the supplier paid. Formula: SUM(settled_amount) by settled month. Direction: higher is better. Needs cost access.\n",
+                "- **Company operating profit:** Store operating profit minus pre-opening losses and DC scrap, plus rafaksi received. Formula: store_operating_profit − preopening_loss_cost − dc_scrap_cost + rafaksi_received. Direction: higher is better. Needs cost access.\n",
+                "- **Short counts:** Share of cash counts short by 1 dollar or more (counted below expected). Formula: short counts ÷ cash counts. Direction: lower is better. Target: 5 % (placeholder).\n",
+                "- **NPS:** Net Promoter Score: share of promoters (score 9-10) minus share of detractors (0-6) among survey answers, in points (-100 to +100). Formula: 100 × (promoters − detractors) ÷ responses. Direction: higher is better.\n",
+                "- **Store health score:** Weighted 0-100 score of eight store components (sales growth vs LY, margin after losses, availability, shrink + scrap, NPS, audits, staffing, cash counts); weights, floors and targets are PLACEHOLDERS in kpi_targets.yml. Formula: average of fct_retail_overview_store_month.health_score. Direction: higher is better.\n",
+                "- **Stores below the health target:** Stores whose health score is under the PLACEHOLDER target. Formula: distinct stores with health_score < target. Direction: lower is better.\n",
+                "- **Store days of inventory:** Month-end store stock at cost in days of COGS (stores only; the finance DIO includes DCs); target is a PLACEHOLDER. Formula: stock_value_days ÷ cogs. Direction: lower is better. Needs cost access.\n",
+                "- **Shrink + scrap % of sales:** Shrink, damage and scrap at retail as a share of net sales; target is a PLACEHOLDER. Formula: loss_retail ÷ net_sales. Direction: lower is better.\n",
+                "- **Understaffing gap:** Staff hours short of the required hours; target is a PLACEHOLDER. Formula: under_gap_hours ÷ required_staff_hours. Direction: lower is better.\n",
+                "- **Store audit score:** Average store audit score 0-100; alert thresholds are PLACEHOLDERS. Formula: audit_points ÷ audits. Direction: higher is better.\n",
+                "- **Critical alerts:** Business alerts at critical severity in the last 90 days of data; thresholds are PLACEHOLDERS. Formula: COUNT(alerts WHERE severity = CRITICAL). Direction: lower is better.\n",
+                "- **Alerts, last 7 days:** Business alerts (all severities) in the last 7 days of data. Formula: COUNT(alerts WHERE is_recent). Direction: lower is better.\n",
+                "- **Units to order:** Replenishment suggestion = forecast for next week minus stock on hand minus open orders (open orders spread over categories by forecast). Formula: SUM(GREATEST(forecast - stock - open orders, 0)). Direction: neutral.\n",
+                "- **Markdown candidates:** Store-products with dead stock (unsold over 90 days) or stock expiring within 30 days, with a suggested discount band (PLACEHOLDER bands). Formula: COUNT(markdown recommendations). Direction: lower is better.\n",
+                "- **Dead stock value at cost:** Cost of stock unsold for over 90 days that is a markdown candidate. Formula: SUM(stock_value_at_cost) WHERE MARKDOWN_DEAD_STOCK. Direction: lower is better. Needs cost access.\n",
+                "- **Near-expiry value at cost:** Cost of stock expiring within 30 days that is a markdown candidate. Formula: SUM(stock_value_at_cost) WHERE MARKDOWN_NEAR_EXPIRY. Direction: lower is better. Needs cost access.\n",
+                "- **Online contribution:** Online net sales - COGS - estimated pick and pack cost; before delivery and marketing (no data). Formula: net_sales_online - cogs_online - pick_pack_cost. Direction: higher is better. Needs cost access.\n",
+                "- **Company operating profit incl. online:** Finance company operating profit plus the online contribution. Formula: company_operating_profit + online_contribution. Direction: higher is better. Needs cost access.\n",
+                "\n",
+                "From the KPI catalog (`catalog/kpis.yml`). A target marked placeholder is a stand-in, not agreed with the KPI owner.\n"
               ]
             }
           },
@@ -5354,7 +5377,7 @@
             "x": 0,
             "y": 8,
             "width": 12,
-            "height": 7
+            "height": 24
           }
         },
         {
@@ -5370,7 +5393,7 @@
           },
           "position": {
             "x": 0,
-            "y": 15,
+            "y": 32,
             "width": 12,
             "height": 3
           }
@@ -5390,7 +5413,7 @@
           },
           "position": {
             "x": 0,
-            "y": 18,
+            "y": 35,
             "width": 12,
             "height": 2
           }

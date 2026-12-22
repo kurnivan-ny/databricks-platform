@@ -983,30 +983,19 @@ pages:
       - **Alerts** compare one signal with a warning and a critical threshold; cash counts are checked per month.
       - **Daily flash:** subscribe to this dashboard from the Schedule button to get the Overview page by e-mail (project README).
       - **Access:** you see only your regions; cost-based values need cost access.
-  - type: text
+  - type: kpi_definitions
     name: about_kpis
-    at: [0, 8, 12, 7]
-    markdown: |
-      ### KPI definitions
-
-      - **Net sales vs budget, gross margin after losses %, operating profit after losses:** finance definitions (store P&L); margin after losses = (net sales - COGS - shrink, damage and scrap cost) ÷ net sales.
-      - **On-shelf availability:** store-product days with stock ÷ all store-product days (inventory). **Shrink + scrap %:** (shrink + damage + scrap at retail) ÷ net sales.
-      - **NPS:** 100 × (promoters - detractors) ÷ responses (crm). **Audit score:** average store audit score. **Understaffing gap:** staff hours short of the required hours ÷ required hours (store_ops).
-      - **Cash counts short:** short counts ÷ cash counts. **Voids per receipt:** voids ÷ receipts (sales).
-      - **Store days of inventory:** month-end stock at cost ÷ daily COGS, stores only (finance reports the company DIO including DCs).
-      - **Forecast accuracy:** 1 - absolute forecast error ÷ actual units, one week ahead (forecasting).
-      - **Replenishment suggestion:** forecast for next week - stock on hand - open orders (open orders are spread over a store's categories by forecast). **Markdown candidates:** stock unsold for over 90 days (30 % off; 50 % beyond 180 days) and stock expiring within 7 days (40 %) or 30 days (20 %).
-      - **Online contribution:** online net sales - COGS - estimated pick and pack cost, before delivery and marketing; **profit incl. online** adds it to the finance company operating profit.
+    at: [0, 8, 12, auto]
   - type: text
     name: about_lineage
-    at: [0, 15, 12, 3]
+    at: [0, 9, 12, 3]
     markdown: |
       ### Where the data comes from
 
       **gold** facts of every division (sales, inventory, finance, crm, store_ops, scm, forecasting) plus the KPI target file → **overview facts** (`fct_retail_overview_store_month`, `_alert`, `_recommendation`, `_pnl_month`) → **metric views** (`retail_overview_*_metrics`) → this dashboard. The job `retail_overview_daily` runs after finance and forecasting (orchestrator `retail_daily`).
   - type: owner
     name: about_owner
-    at: [0, 18, 12, 2]
+    at: [0, 12, 12, 2]
 - name: filters
   title: Filters
   type: filters

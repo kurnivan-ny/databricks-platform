@@ -35,7 +35,7 @@ Filters page.
 3. **Trends:** blue is this year, grey is last year.
 4. **Breakdowns:** by region, store, category or product, to find *where* a change comes from.
 5. **Scorecard:** one row per store or product, to find *who*.
-6. **About:** data freshness, how to read the page, KPI formulas, lineage and owner.
+6. **About:** data freshness, how to read the page, KPI definitions (generated from the KPI catalog: `type: kpi_definitions` in the spec), lineage and owner.
 
 ### Filters
 

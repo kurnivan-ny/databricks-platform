@@ -1218,38 +1218,19 @@ pages:
       - **Campaigns** show results when the 7-day response window closes; newer campaigns are in the list without responses.
       - **Charts:** blue is this year, grey is last year. Money is USD, net of VAT.
       - **Access:** you see only your regions; points liability and campaign cost need cost access (ABAC).
-  - type: text
-    name: about_kpis_members
-    at: [0, 8, 6, 3]
-    markdown: |
-      ### KPI definitions: members and sales
-
-      - **Members:** joined and not erased. **Active:** bought in the last 12 months. **Repeat rate:** active members with 2+ receipts in those months.
-      - **Churn (monthly):** active members of last month who are no longer active (no purchase for 12 months, or erased) ÷ last month's active members.
-      - **Member sales share:** member net sales ÷ net sales (the sales project's number). **ATV:** net sales ÷ transactions.
-      - **Points liability:** earned − redeemed − expired − reversed points × 0.01.
-  - type: text
-    name: about_kpis_campaigns
-    at: [6, 8, 6, 5]
-    markdown: |
-      ### KPI definitions: campaigns and service
-
-      - **Response rate:** members who bought within 7 days ÷ members contacted. **Attributed sales** are that first purchase, not incremental sales.
-      - **Return on spend:** attributed net sales ÷ campaign cost (closed campaigns).
-      - **Resolution time:** hours from opening to resolution. **Within SLA:** resolved in 48 hours or less.
-      - **CSAT:** share of rated tickets scored 4 or 5 (target 90 %).
-      - **NPS:** % promoters (score 9-10) − % detractors (0-6), in points. **Points breakage:** expired ÷ earned points. **CAC:** cost of closed campaigns ÷ members whose first purchase was a campaign response.
-      - **RFM:** recency, frequency (12 months) and monetary value (12 months) scored 1-5 against all members of the month. **Re-activated:** bought after 3+ months without a purchase. **CLV:** monthly gross margin per active member × expected lifetime (1 ÷ monthly churn, max 36 months).
+  - type: kpi_definitions
+    name: about_kpis
+    at: [0, 8, 12, auto]
   - type: text
     name: about_lineage
-    at: [0, 13, 12, 2]
+    at: [0, 9, 12, 2]
     markdown: |
       ### Where the data comes from
 
       Members, points, campaigns, tickets and NPS answers in Neon → **bronze** (JDBC, incremental; personal data stays here) → **silver** (cleaned, pseudonymous, DQ gate) → **gold** (member and month, member RFM and cohort, store and month, campaign, service and NPS facts, with member receipts from the sales project) → **metric views** (`crm_member_metrics`, `crm_store_metrics`, `crm_campaign_metrics`, `crm_service_metrics`, `crm_nps_metrics`, `crm_rfm_metrics`) → this dashboard. Every run checks that member sales equal the sales project's member receipts and that points balances equal the ledger.
   - type: owner
     name: about_owner
-    at: [0, 15, 12, 2]
+    at: [0, 11, 12, 2]
 - name: filters
   title: Filters
   type: filters

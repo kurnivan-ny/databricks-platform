@@ -4304,15 +4304,21 @@
               "lines": [
                 "### KPI definitions\n",
                 "\n",
-                "- **Forecast error (MAPE):** weighted MAPE = sum of absolute errors ÷ sum of actual units. Lower is better; target 25 % (placeholder).\n",
-                "- **Forecast accuracy:** 1 − forecast error. Target 75 % (placeholder).\n",
-                "- **Forecast bias:** (forecast − actual) ÷ actual units. Positive = the forecast is too high, so stock builds up; negative = too low, so stock-outs.\n",
-                "- **Gain vs benchmark:** 1 − model error ÷ benchmark error. Positive = the model is better than last year's number.\n",
-                "- **Forecast value added (FVA):** benchmark error − model error, in WAPE points (Forecast quality page).\n",
-                "- **Tracking signal:** cumulative error ÷ mean absolute error per series; beyond ±4 = biased (shown from week 4).\n",
-                "- **Service level:** share of series-weeks where actual units ≤ forecast units. Stock is not compared.\n",
-                "- **Replenishment vs forecast:** units the DC shipped to a store for a category in the week (scm) against the store's forecast.\n",
-                "- **Forecast net sales:** forecast units at each store's average net price per unit over the last 13 weeks.\n"
+                "- **Forecast units:** Units the model expected to be demanded (sold + lost to stockouts) per store, channel and category. Formula: SUM(forecast_units). Direction: neutral.\n",
+                "- **Forecast net sales:** Net sales the forecast units are worth at each store's recent average price. Formula: SUM(forecast_units × average net price per unit of the last 13 weeks). Direction: neutral.\n",
+                "- **Forecast error (MAPE):** Average absolute error of the weekly store-category forecast (weighted MAPE). Formula: SUM(|actual − forecast|) ÷ SUM(actual). Direction: lower is better. Target: 25 % (placeholder).\n",
+                "- **Forecast bias:** Whether the forecast is too high or too low. Formula: SUM(forecast − actual) ÷ SUM(actual). Direction: neutral. Target: 0 % (placeholder).\n",
+                "- **Forecast accuracy:** One minus the weighted MAPE. Formula: 1 − forecast_mape. Direction: higher is better. Target: 75 % (placeholder).\n",
+                "- **Benchmark error (MAPE):** Weighted MAPE of the seasonal-naive forecast (same week last year) on the same weeks. Formula: SUM(|actual − benchmark|) ÷ SUM(actual). Direction: lower is better.\n",
+                "- **Improvement vs benchmark:** Share of the seasonal-naive forecast's error the model removes. Formula: 1 − forecast_mape ÷ benchmark_mape. Direction: higher is better.\n",
+                "- **Forecast value added (FVA):** Percentage points of weighted MAPE the model removes compared with the seasonal-naive forecast. Formula: benchmark_mape − forecast_mape. Direction: higher is better.\n",
+                "- **Tracking signal:** Cumulative forecast error in units of mean absolute deviation; beyond ±4 the forecast is biased. Formula: SUM(forecast − actual) ÷ AVG(|forecast − actual|). Direction: neutral. Target: 0 (placeholder).\n",
+                "- **Share of series biased:** Share of series-weeks whose tracking signal is beyond ±4. Formula: COUNT(|tracking signal| > 4) ÷ COUNT(tracking signal). Direction: lower is better.\n",
+                "- **Service level (forecast):** Share of series-weeks where the forecast covered demand (actual units at or below forecast); a forecast proxy, stock is not compared. Formula: COUNT(actual ≤ forecast) ÷ COUNT(series-weeks). Direction: higher is better.\n",
+                "- **Demand covered by forecast:** Share of actual units that the forecast covered. Formula: SUM(MIN(actual, forecast)) ÷ SUM(actual). Direction: higher is better.\n",
+                "- **Replenishment bias:** Whether the DC shipped more or less than the store forecast. Formula: (Σ shipped − Σ forecast) ÷ Σ forecast. Direction: neutral.\n",
+                "\n",
+                "From the KPI catalog (`catalog/kpis.yml`). A target marked placeholder is a stand-in, not agreed with the KPI owner.\n"
               ]
             }
           },
@@ -4320,7 +4326,7 @@
             "x": 0,
             "y": 8,
             "width": 12,
-            "height": 6
+            "height": 12
           }
         },
         {
@@ -4336,7 +4342,7 @@
           },
           "position": {
             "x": 0,
-            "y": 14,
+            "y": 20,
             "width": 12,
             "height": 2
           }
@@ -4356,7 +4362,7 @@
           },
           "position": {
             "x": 0,
-            "y": 16,
+            "y": 22,
             "width": 12,
             "height": 2
           }

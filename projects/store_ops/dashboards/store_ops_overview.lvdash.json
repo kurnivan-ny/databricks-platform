@@ -8864,104 +8864,56 @@
         },
         {
           "widget": {
-            "name": "about_kpis_labour",
+            "name": "about_kpis",
             "multilineTextboxSpec": {
               "lines": [
-                "### KPI definitions: labour & staffing\n",
+                "### KPI definitions\n",
                 "\n",
-                "- **Labour hours:** hours worked by store staff (actual end − actual start, overtime included).\n",
-                "- **Labour cost:** (hours worked + 0.5 × overtime hours) × hourly rate. This is the staff cost in the finance P&L.\n",
-                "- **Sales per labour hour:** net sales ÷ labour hours. **Labour cost %:** labour cost ÷ net sales.\n",
-                "- **Visitors per labour hour:** traffic ÷ labour hours. **Conversion:** transactions ÷ traffic.\n"
+                "- **Conversion rate:** Share of visitors who buy. Formula: transactions ÷ traffic. Direction: higher is better.\n",
+                "- **Labour hours:** Hours worked in stores. Formula: SUM(actual end - actual start) of worked shifts (overtime included). Direction: neutral.\n",
+                "- **Sales per labour hour:** Net sales per hour worked. Formula: net_sales ÷ labour_hours. Direction: higher is better.\n",
+                "- **Labour cost:** Store staff cost, the staff cost line of the finance P&L. Formula: SUM((hours worked + 0.5 × overtime hours) × hourly rate). Direction: lower is better. Needs cost access.\n",
+                "- **Labour cost % of sales:** Store staff cost as share of net sales. Formula: labour_cost ÷ net_sales. Direction: lower is better. Needs cost access.\n",
+                "- **Visitors per labour hour:** Door-counter visitors per hour worked. Formula: traffic ÷ labour_hours. Direction: neutral.\n",
+                "- **Schedule adherence:** Share of scheduled hours actually worked inside the planned window. Formula: worked scheduled hours ÷ scheduled hours (late start, early leave, absence reduce it; overtime does not count). Direction: higher is better. Target: 95 % (placeholder).\n",
+                "- **Absenteeism:** Share of scheduled shifts missed (absent or sick). Formula: (absent + sick shifts) ÷ scheduled shifts. Direction: lower is better. Target: 3 % (placeholder).\n",
+                "- **Overtime:** Overtime hours as share of hours worked. Formula: overtime hours ÷ labour_hours. Direction: lower is better.\n",
+                "- **Late arrivals:** Share of worked shifts that started after the planned start. Formula: late shifts ÷ worked shifts. Direction: lower is better.\n",
+                "- **Headcount:** Employees on the payroll, averaged over the days of each month and the months selected. Formula: SUM(monthly average headcount) ÷ months selected. Direction: neutral.\n",
+                "- **Staff turnover:** Annualised leavers as share of average headcount. Formula: leavers × 12 ÷ SUM(monthly average headcount). Direction: lower is better.\n",
+                "- **Trainings per employee:** Completed training courses per employee (the source has no training hours). Formula: SUM(trainings completed) ÷ headcount. Direction: higher is better.\n",
+                "- **Understaffed hours:** Share of store-hours with fewer scheduled staff hours than the receipts need (placeholder standard). Formula: understaffed store-hours ÷ store-hours. Direction: lower is better. Target: 10 % (placeholder).\n",
+                "- **Overstaffed hours:** Share of store-hours with more than 1.5 times the staff hours the receipts need. Formula: overstaffed store-hours ÷ store-hours. Direction: lower is better. Target: 20 % (placeholder).\n",
+                "- **Staffing coverage:** Scheduled staff hours against the staff hours the receipts need, trading hours only. Formula: scheduled staff hours ÷ required staff hours. Direction: neutral. Target: 100 % (placeholder).\n",
+                "- **Receipts per staff hour:** Sale receipts per scheduled staff hour; 1.5 is the placeholder standard behind the required staff hours. Formula: receipts ÷ scheduled staff hours. Direction: neutral. Target: 1.5 (placeholder).\n",
+                "- **Staff present vs scheduled:** Hours the staff really worked inside the trading hours over the hours they were scheduled. Formula: present staff hours ÷ scheduled staff hours. Direction: higher is better.\n",
+                "- **Sales per FTE:** Net sales per full-time-equivalent month (173.33 worked hours, 40 hours a week). Formula: net sales ÷ (labour hours ÷ 173.33). Direction: higher is better.\n",
+                "- **Average audit score:** Average score (0 to 100) of the store audits: standards, safety compliance and cleanliness. Formula: Σ audit scores ÷ audits. Direction: higher is better. Target: 80 (placeholder).\n",
+                "- **Failed item rate:** Failed checklist items over checked items in the store audits. Formula: Σ failed items ÷ Σ checklist items. Direction: lower is better.\n",
+                "- **Audits below 80:** Share of audits with a score under the placeholder target of 80. Formula: audits with score < 80 ÷ audits. Direction: lower is better.\n",
+                "- **Safety incidents:** Safety incidents at stores and DCs, near misses included. Formula: COUNT(incidents). Direction: lower is better.\n",
+                "- **Incident rate:** Store incidents per 200,000 hours worked (100 full-time staff for a year); DC hours are not in this project. Formula: store incidents × 200,000 ÷ hours worked by store staff. Direction: lower is better.\n",
+                "- **Lost-time hours:** Working hours lost to safety incidents. Formula: Σ lost-time hours. Direction: lower is better.\n",
+                "- **Near-miss share:** Share of incidents that were near misses; a high share shows incidents are reported early. Formula: near misses ÷ incidents. Direction: neutral.\n",
+                "- **Counts that balance:** Share of end-of-day cash counts within 1 dollar of the expected cash. Formula: balanced counts ÷ cash counts. Direction: higher is better. Target: 95 % (placeholder).\n",
+                "- **Short counts:** Share of cash counts short by 1 dollar or more (counted below expected). Formula: short counts ÷ cash counts. Direction: lower is better. Target: 5 % (placeholder).\n",
+                "- **Short count days:** Cash counts (cashier days) short by 1 dollar or more. Formula: COUNT(counts with difference ≤ −1). Direction: lower is better.\n",
+                "- **Cash over/short:** Counted cash minus expected cash; negative is short. Formula: Σ (counted − expected). Direction: neutral. Needs cost access.\n",
+                "- **Cash difference (absolute):** Sum of the absolute differences of every cash count. Formula: Σ |counted − expected|. Direction: lower is better. Needs cost access.\n",
+                "- **Absolute difference share:** Absolute cash difference over the expected cash. Formula: Σ |difference| ÷ Σ expected cash. Direction: lower is better. Target: 0.5 % (placeholder). Needs cost access.\n",
+                "- **Cashiers with repeated shorts:** Cashier-months with 3 or more short counts (placeholder rule). Formula: Σ cashiers with ≥ 3 short counts in the month. Direction: lower is better. Target: 0 (placeholder).\n",
+                "- **Voids per cashier day:** Till voids of the cashiers over their counted days. Formula: till voids ÷ cash counts. Direction: lower is better.\n",
+                "- **Understaffing gap:** Staff hours short of the required hours; target is a PLACEHOLDER. Formula: under_gap_hours ÷ required_staff_hours. Direction: lower is better.\n",
+                "\n",
+                "From the KPI catalog (`catalog/kpis.yml`). A target marked placeholder is a stand-in, not agreed with the KPI owner.\n"
               ]
             }
           },
           "position": {
             "x": 0,
             "y": 8,
-            "width": 6,
-            "height": 4
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_attendance",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: attendance & schedule\n",
-                "\n",
-                "- **Schedule adherence:** scheduled hours actually worked inside the planned window ÷ scheduled hours (target 95 %).\n",
-                "- **Absenteeism:** absent or sick shifts ÷ scheduled shifts (target 3 %).\n",
-                "- **Overtime:** overtime hours ÷ hours worked.\n",
-                "- **Late arrivals:** worked shifts that started after the planned start ÷ worked shifts.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 6,
-            "y": 8,
-            "width": 6,
-            "height": 4
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_people",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: people\n",
-                "\n",
-                "- **Headcount:** employees on the payroll, averaged over the days of each month and over the months selected. **Joiners / leavers:** hired / left in the months.\n",
-                "- **Staff turnover:** leavers × 12 ÷ the sum of the monthly average headcounts (annualised; the last 12 months give the usual annual rate).\n",
-                "- **Trainings per employee:** completed courses ÷ headcount. The source has no training hours.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 12,
             "width": 12,
-            "height": 3
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_hour",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: staffing by hour\n",
-                "\n",
-                "- **Scheduled staff hours:** the planned shift time inside each trading hour. **Required:** the larger of 1 and receipts ÷ 1.5 (placeholder standard of 1.5 receipts per staff hour).\n",
-                "- **Understaffed:** a store-hour with scheduled below required. **Overstaffed:** scheduled above 1.5 × required. Both are shares of all store-hours.\n",
-                "- **Sales per FTE:** net sales ÷ (hours worked ÷ 173.33), the sales of one full-time month. Trading hours only; opening and closing work is not in the hourly view.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 15,
-            "width": 6,
-            "height": 5
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_audits",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: audits, safety and cash\n",
-                "\n",
-                "- **Audit score:** average of the 0 to 100 scores (target 80). **Failed item rate:** failed ÷ checklist items.\n",
-                "- **Incident rate:** store incidents × 200,000 ÷ hours worked by store staff. DC incidents are counted, but the rate covers stores only. **Near-miss share:** near misses ÷ incidents.\n",
-                "- **Counts that balance:** cash counts within $1 of expected. **Short:** $1 or more under. **Repeated shorts:** 3 or more short counts by one cashier in a month. Cash amounts are confidential.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 6,
-            "y": 15,
-            "width": 6,
-            "height": 5
+            "height": 24
           }
         },
         {
@@ -8977,7 +8929,7 @@
           },
           "position": {
             "x": 0,
-            "y": 20,
+            "y": 32,
             "width": 12,
             "height": 3
           }
@@ -8997,7 +8949,7 @@
           },
           "position": {
             "x": 0,
-            "y": 23,
+            "y": 35,
             "width": 12,
             "height": 2
           }

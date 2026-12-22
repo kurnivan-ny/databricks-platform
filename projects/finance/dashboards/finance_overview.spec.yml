@@ -1025,7 +1025,7 @@ pages:
     dataset: fin_forecast_all
     series:
     - [sales_actual, Net sales]
-    - [sales_forecast, Forecast]
+    - [sales_forecast, Run-rate forecast]
     - [sales_budget, Budget]
     title: Net sales, rolling forecast and budget
     description: 'All months · blue: actual (closed months), grey: 3-month run-rate forecast, orange: budget · needs cost access'
@@ -1035,8 +1035,8 @@ pages:
     name: forecast_accuracy_trend
     at: [8, 18, 4, 6]
     dataset: fin_forecast_all
-    measure: [forecast_accuracy_pct, Forecast accuracy %]
-    title: Forecast accuracy by month
+    measure: [forecast_accuracy_pct, Run-rate forecast accuracy]
+    title: Run-rate forecast accuracy by month
     description: 1 − absolute error ÷ net sales
     format: pct
     colour: green
@@ -1224,59 +1224,19 @@ pages:
       - **CY vs LY:** every KPI card shows the current value, last year (**LY**) and the change %. LY sales are the same stores and calendar days one year earlier; LY costs are last year's booked month. *Net sales vs budget* compares with the budget instead.
       - **Charts:** blue is this year, grey is last year, orange is budget.
       - **Access:** you see only your regions; COGS, costs, margins and profit need cost access (ABAC).
-  - type: text
-    name: about_kpis_pnl
-    at: [0, 8, 6, 4]
-    markdown: |
-      ### KPI definitions: P&L
-
-      - **Net sales:** gross sales − discounts − returns, excl. VAT (the sales project's number).
-      - **Budget:** last year's net sales of the month × 1.05; the first year has none.
-      - **Gross margin %:** (net sales − COGS) ÷ net sales.
-      - **Operating profit:** gross margin − operating expenses (before inventory losses). **Operating margin %:** ÷ net sales.
-      - **Inventory losses:** shrink + damage + scrap (expired goods thrown away) at cost. They are not in COGS (COGS is the cost of units sold).
-      - **After losses:** gross margin and operating profit minus the inventory losses.
-  - type: text
-    name: about_kpis_costs
-    at: [6, 8, 6, 4]
-    markdown: |
-      ### KPI definitions: costs
-
-      - **Operating expenses:** rent + staff + utilities + marketing.
-      - **Rent:** 25 per m² per month. **Utilities:** 4 per m², higher in winter and summer.
-      - **Staff:** the store_ops labour cost: (hours worked + 0.5 × overtime) × hourly rate, from the shift roster. **Marketing:** 2 % of net sales.
-      - **Opex % / staff cost %:** the cost ÷ net sales.
-  - type: text
-    name: about_kpis_company
-    at: [0, 12, 12, 3]
-    markdown: |
-      ### KPI definitions: company P&L
-
-      - **Store operating profit:** net sales − COGS − inventory losses − operating expenses, all stores (store channel; the online channel joins in phase 10).
-      - **DC scrap:** expired goods thrown away at distribution centres, at cost. **Rafaksi received:** what suppliers paid for promotion and markdown price adjustments, in the month it was settled.
-      - **Company operating profit:** store operating profit − pre-opening losses (stock that expired before a store opened) − DC scrap + rafaksi received. Company level, so the region and store filters do not apply; budget stays per store.
-  - type: text
-    name: about_kpis_phase138
-    at: [0, 15, 12, 5]
-    markdown: |
-      ### KPI definitions: four-wall, budget and working capital
-
-      - **Four-wall profit = EBITDA:** gross margin − inventory losses − rent, staff, utilities and marketing. No head-office cost is allocated, and the P&L carries no depreciation, so EBIT = EBITDA − depreciation (straight line from the capex items).
-      - **Occupancy cost %:** (rent + utilities) ÷ net sales. **Breakeven sales:** operating expenses ÷ gross margin after losses % (all store costs treated as fixed). **Sales above breakeven:** 1 − breakeven ÷ net sales.
-      - **Payback (years):** capex to date ÷ EBITDA of the last 12 closed months; only stores with 12 months of history and positive EBITDA, the others show a placeholder status.
-      - **Budget variance:** actual − budget per expense category (positive = overspend), budgeted store-months only. **Rolling forecast:** 3-month run rate of net sales (placeholder method).
-      - **DIO:** average month-end stock at cost (stores + DCs) ÷ COGS per day; the owned version leaves out consignment stock. **Cash conversion cycle:** DIO − 30 payable days (placeholder, no supplier invoices). **Gift card liability:** outstanding balance at month end.
-      - **Supply-chain cost:** DC labour cost from the supply chain project (transport has no cost data); profit after supply chain = company operating profit − DC labour cost.
+  - type: kpi_definitions
+    name: about_kpis
+    at: [0, 8, 12, auto]
   - type: text
     name: about_lineage
-    at: [0, 20, 12, 2]
+    at: [0, 9, 12, 2]
     markdown: |
       ### Where the data comes from
 
       Back-office expenses and budgets in Neon (rent, utilities, marketing) plus the staff cost from the store_ops project's labour fact → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (P&L per store and month, with net sales and COGS from the sales project and inventory losses from the inventory project; company P&L per month with DC scrap and the rafaksi received from the merchandising project) → **metric views** (`finance_metrics`, `finance_company_metrics`) → this dashboard. Every run checks that finance revenue equals sales revenue, that operating expenses equal the booked expenses plus staff cost, that store_ops labour cost equals the booked staff expense, and that losses, DC scrap and rafaksi received equal their source facts.
   - type: owner
     name: about_owner
-    at: [0, 22, 12, 2]
+    at: [0, 11, 12, 2]
 - name: filters
   title: Filters
   type: filters

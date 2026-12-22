@@ -1232,63 +1232,19 @@ pages:
       - **Charts:** blue is this year, grey is last year.
       - **Ratios** are ratios of sums at the level you filter to, never averages of per-store ratios.
       - **Access:** you see only your regions; labour cost needs cost access (ABAC). Personal data (names, contacts) is not in this dashboard or in gold.
-  - type: text
-    name: about_kpis_labour
-    at: [0, 8, 6, 4]
-    markdown: |
-      ### KPI definitions: labour & staffing
-
-      - **Labour hours:** hours worked by store staff (actual end − actual start, overtime included).
-      - **Labour cost:** (hours worked + 0.5 × overtime hours) × hourly rate. This is the staff cost in the finance P&L.
-      - **Sales per labour hour:** net sales ÷ labour hours. **Labour cost %:** labour cost ÷ net sales.
-      - **Visitors per labour hour:** traffic ÷ labour hours. **Conversion:** transactions ÷ traffic.
-  - type: text
-    name: about_kpis_attendance
-    at: [6, 8, 6, 4]
-    markdown: |
-      ### KPI definitions: attendance & schedule
-
-      - **Schedule adherence:** scheduled hours actually worked inside the planned window ÷ scheduled hours (target 95 %).
-      - **Absenteeism:** absent or sick shifts ÷ scheduled shifts (target 3 %).
-      - **Overtime:** overtime hours ÷ hours worked.
-      - **Late arrivals:** worked shifts that started after the planned start ÷ worked shifts.
-  - type: text
-    name: about_kpis_people
-    at: [0, 12, 12, 3]
-    markdown: |
-      ### KPI definitions: people
-
-      - **Headcount:** employees on the payroll, averaged over the days of each month and over the months selected. **Joiners / leavers:** hired / left in the months.
-      - **Staff turnover:** leavers × 12 ÷ the sum of the monthly average headcounts (annualised; the last 12 months give the usual annual rate).
-      - **Trainings per employee:** completed courses ÷ headcount. The source has no training hours.
-  - type: text
-    name: about_kpis_hour
-    at: [0, 15, 6, 5]
-    markdown: |
-      ### KPI definitions: staffing by hour
-
-      - **Scheduled staff hours:** the planned shift time inside each trading hour. **Required:** the larger of 1 and receipts ÷ 1.5 (placeholder standard of 1.5 receipts per staff hour).
-      - **Understaffed:** a store-hour with scheduled below required. **Overstaffed:** scheduled above 1.5 × required. Both are shares of all store-hours.
-      - **Sales per FTE:** net sales ÷ (hours worked ÷ 173.33), the sales of one full-time month. Trading hours only; opening and closing work is not in the hourly view.
-  - type: text
-    name: about_kpis_audits
-    at: [6, 15, 6, 5]
-    markdown: |
-      ### KPI definitions: audits, safety and cash
-
-      - **Audit score:** average of the 0 to 100 scores (target 80). **Failed item rate:** failed ÷ checklist items.
-      - **Incident rate:** store incidents × 200,000 ÷ hours worked by store staff. DC incidents are counted, but the rate covers stores only. **Near-miss share:** near misses ÷ incidents.
-      - **Counts that balance:** cash counts within $1 of expected. **Short:** $1 or more under. **Repeated shorts:** 3 or more short counts by one cashier in a month. Cash amounts are confidential.
+  - type: kpi_definitions
+    name: about_kpis
+    at: [0, 8, 12, auto]
   - type: text
     name: about_lineage
-    at: [0, 20, 12, 3]
+    at: [0, 9, 12, 3]
     markdown: |
       ### Where the data comes from
 
       The staff schema in Neon (employees, shifts, trainings, audits, safety incidents) and the till cash counts → **bronze** (JDBC, incremental) → **silver** (cleaned, invalid rows quarantined, personal data dropped) → **gold** (shifts per store, role and day; labour against sales and traffic per store and day; headcount per store and month; staffing per store-hour; audits, safety and cash per month) → **metric views** (`store_ops_shift_metrics`, `store_ops_staffing_metrics`, `store_ops_headcount_metrics`, `store_ops_staffing_hour_metrics`, `store_ops_audit_metrics`, `store_ops_safety_metrics`, `store_ops_safety_mix_metrics`, `store_ops_cash_metrics`) → this dashboard. Sales, traffic, hourly receipts and till voids come from the sales project's gold facts. Every run checks gold against silver; finance reconciles labour cost with the booked staff expense.
   - type: owner
     name: about_owner
-    at: [0, 23, 12, 2]
+    at: [0, 12, 12, 2]
 - name: filters
   title: Filters
   type: filters

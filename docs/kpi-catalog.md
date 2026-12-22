@@ -13,7 +13,9 @@ generated from it (`python scripts/build_kpi_docs.py generate`); a test fails wh
 |---|---|
 | This page | generated from the catalog |
 | Metric views | each measure is written once with `compare:`; `_py` and `_yoy` (or `_yoy_pts` for rates) are generated. A test checks the catalog against the views. |
-| Dashboard specs, About pages, Genie | written by hand from the same wording; generating them from the catalog is a follow-up |
+| Dashboard About pages | the KPI definitions section is generated from the entries of the KPIs a dashboard reads (`type: kpi_definitions` in the spec; `build_dashboards.py generate`) |
+| Genie space (sales) | the KPI glossary in the instructions is generated from the sales entries (`build_kpi_docs.py generate`) |
+| Dashboard cards | titles and subtitles are still written in the spec |
 | ABAC | `confidential` marks the measures that need the cost mask (set on columns through `tables.yml`) |
 
 ## Fields in one minute
