@@ -78,6 +78,8 @@ class DayData:
     # every receipt of the day, visible at ``now`` or not (gift cards and cash counts must not
     # depend on the time of the run)
     day_txns: list[Txn] = field(default_factory=list)
+    # vouchers redeemed today (step 4): (voucher, receipt, discount), written by step 5
+    voucher_redemptions: list = field(default_factory=list)
     # DC work of the day for scm.manpower_shifts, filled by steps 8 and 10 and the DC shifts
     dc_units: dict[tuple[str, str, str], int] = field(default_factory=dict)  # (dc, area, brand)
     dc_hours: dict[tuple[str, str], float] = field(default_factory=dict)  # (dc, area)

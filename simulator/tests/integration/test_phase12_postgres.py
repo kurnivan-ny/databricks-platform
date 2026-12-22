@@ -23,7 +23,8 @@ NEW_TABLES = (
     "finance.opex_budget", "finance.store_capex", "finance.depreciation",
     "merch.product_terms", "merch.supplier_terms", "merch.supplier_income",
     "inventory.consignment_chargebacks", "pos.cash_counts", "pos.gift_cards",
-    "pos.gift_card_ledger", "mdm.holidays", "mdm.fiscal_calendar",
+    "pos.gift_card_ledger", "mdm.holidays", "mdm.fiscal_calendar", "crm.vouchers",
+    "crm.voucher_redemptions",
 )  # fmt: skip
 
 
@@ -552,3 +553,47 @@ def test_holiday_and_fiscal_calendars_fill_and_drive_the_closures(seeded):
         "SELECT count(*) FROM pos.transactions WHERE channel = 'ONLINE' AND business_date ="
         " DATE '2025-03-31'",
     )
+
+
+def test_vouchers_are_redeemed_on_the_receipt_they_discount(seeded):
+    assert scalar(seeded, "SELECT count(*) FROM crm.voucher_redemptions") > 0
+    # status follows the redemptions, one redemption per voucher, by the voucher's member
+    assert (
+        scalar(
+            seeded,
+            "SELECT count(*) FROM crm.vouchers v LEFT JOIN crm.voucher_redemptions r"
+            " USING (voucher_id) WHERE (v.status = 'REDEEMED') <> (r.voucher_id IS NOT NULL)",
+        )
+        == 0
+    )
+    assert (
+        scalar(
+            seeded,
+            "SELECT count(*) FROM crm.voucher_redemptions r JOIN crm.vouchers v USING (voucher_id)"
+            " JOIN pos.transactions t USING (txn_id) WHERE t.customer_id <> v.customer_id"
+            " OR t.txn_type <> 'SALE' OR t.channel <> r.redemption_channel"
+            " OR r.business_date <= v.issue_date OR r.business_date > v.expiry_date",
+        )
+        == 0
+    )
+    # the discount is part of the receipt's line discounts (promo-free lines)
+    assert (
+        scalar(
+            seeded,
+            "SELECT count(*) FROM crm.voucher_redemptions r WHERE r.discount_amount >"
+            " (SELECT coalesce(sum(discount_amount), 0) FROM pos.transaction_lines l"
+            "  WHERE l.txn_id = r.txn_id AND l.promo_id IS NULL)",
+        )
+        == 0
+    )
+    assert (
+        scalar(
+            seeded,
+            "SELECT count(*) FROM pos.transaction_lines"
+            " WHERE discount_amount > quantity * unit_price",
+        )
+        == 0
+    )
+    # the lakehouse role can read both tables, and a bad voucher is rejected
+    with pytest.raises(Exception, match="check"):
+        seeded.conn.execute("UPDATE crm.vouchers SET status = 'LOST'")

@@ -19,7 +19,7 @@ from __future__ import annotations
 import math
 from datetime import UTC, datetime, time, timedelta
 
-from simulator import campaigns, people, sales_ext, schedule
+from simulator import campaigns, people, sales_ext, schedule, vouchers
 from simulator.config import CLOSE_HOUR
 from simulator.model import DayContext, Txn
 
@@ -38,6 +38,7 @@ def run(ctx: DayContext) -> None:
     _campaigns(ctx)
     _tickets(ctx)
     _nps(ctx)
+    vouchers.run_day(ctx)
     if ctx.day.weekday() == 0:  # keep the conversion look-back small
         cutoff = ctx.day - timedelta(days=campaigns.RESPONSE_DAYS + 2)
         for cid in list(ctx.world.member_txns):

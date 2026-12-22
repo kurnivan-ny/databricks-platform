@@ -45,7 +45,7 @@ Install: `pip install -r simulator/requirements.txt`. Tests: `pytest simulator`
   overtime (x1.5) from `hr.shifts`.
 * History starts 2025-01-01 (about 710 days up to 2026-12-10).
 
-## Phase 12 sources (V010-V020)
+## Phase 12 sources (V010-V021)
 
 Source data for the next KPIs, all written inside the existing steps (no new step):
 
@@ -78,6 +78,12 @@ Source data for the next KPIs, all written inside the existing steps (no new ste
 * **Cash and gift cards** (step 4, `cash.py`, `giftcards.py`): `pos.cash_counts` per cashier and
   day (adds up to the CASH payments), `pos.gift_cards` and `pos.gift_card_ledger` (sales are not
   net sales, redemption is payment method `GIFT_CARD`, breakage on expiry).
+* **O2O vouchers** (steps 4 and 5, `vouchers.py`, V021): `crm.vouchers` (issued to members from
+  store receipts, online orders and a Monday app push; ACTIVE, REDEEMED or EXPIRED) and
+  `crm.voucher_redemptions` (one per redeemed voucher, with the receipt, channel and amount).
+  About 15 vouchers are issued and 3 redeemed a day; the amount is added to the line discounts of
+  the receipt (promo-free, non-consignment lines), so net sales stay equal to the sum of the lines.
+  Forward-only: nothing is backfilled, the tables fill from the first run of this version on.
 
 Everything is deterministic per (day, step, part); streams of the earlier steps are untouched,
 so only the stock and sales that scrap, cancellations and the ten new products change.

@@ -33,7 +33,18 @@ from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
-from simulator import cash, giftcards, o2o, people, rafaksi, sales_ext, schedule, scm, terms
+from simulator import (
+    cash,
+    giftcards,
+    o2o,
+    people,
+    rafaksi,
+    sales_ext,
+    schedule,
+    scm,
+    terms,
+    vouchers,
+)
 from simulator import reference as ref
 from simulator.config import CLOSE_HOUR, ONLINE_STORE_ID, OPEN_HOUR
 from simulator.demand import (
@@ -312,6 +323,7 @@ def _store(ctx: DayContext, day: _Day, store: ref.StoreRef) -> None:
             stock_location=store.store_id,
         )
         _basket(ctx, rng, day, txn, products, cum, store.store_id)
+        vouchers.redeem(ctx, txn)
         sales.append(txn)
     _voids(ctx, day, store, len(sales), products, cum)
     _record(ctx, _finish_day(ctx, rng, sales, f"{store.store_id}-{ctx.day:%Y%m%d}"))
@@ -384,6 +396,7 @@ def _online(ctx: DayContext, day: _Day) -> None:
         if not txn.lines:  # nothing the stock could serve
             _cancel(ctx, crng, txn, "OUT_OF_STOCK", [], [])
             continue
+        vouchers.redeem(ctx, txn)
         sales.append(txn)
     sales += _endless_aisle(ctx, day, len(customers))
     for sale in sales:

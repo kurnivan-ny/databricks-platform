@@ -96,7 +96,7 @@ def test_migrations_cover_every_new_table_and_never_edit_the_old_ones():
     for name in NEW_TABLES:
         assert f"CREATE TABLE {name} " in sql, name
     versions = [m.version for m in discover()]
-    assert versions == [f"{i:03d}" for i in range(1, 21)]
+    assert versions == [f"{i:03d}" for i in range(1, 22)]
     # every new table has the touch trigger and a watermark index
     for name in NEW_TABLES:
         table = name.split(".")[1]
