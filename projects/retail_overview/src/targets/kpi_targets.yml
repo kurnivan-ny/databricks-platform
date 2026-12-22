@@ -11,7 +11,8 @@
 #                  overrides the default without deleting it
 #   target         the value that earns the full health-score points (and the line on the KPI card)
 #   direction      up = higher is better, down = lower is better
-#   status         placeholder = a stand-in number nobody has agreed yet (shown as such)
+#   status         proposed    = a number derived from the data (see below), NOT yet agreed
+#                  placeholder = a stand-in number nobody has agreed yet (shown as such)
 #                  agreed      = signed off by the KPI owner
 #   health_weight  share of the store health score (0-1; the weights of a period add up to 1);
 #                  empty = the KPI is not part of the score
@@ -20,145 +21,160 @@
 #   alert_warning  value at which a WARNING alert starts (beyond it, in the bad direction)
 #   alert_critical value at which the alert becomes CRITICAL
 #
-# Every number below is a PLACEHOLDER chosen to look plausible for this synthetic retailer; the KPI
-# owners agree the real ones (docs/kpi-catalog.md lists them as placeholders).
+# Every number below is a DATA-DERIVED PROPOSAL (status: proposed), computed on 2026-12-22 from the
+# gold facts of this lakehouse (DEV, a copy of PROD; 6 stores in 2025, 8 in 2026). They wait for the KPI
+# owners' sign-off; when one agrees, change that row to status: agreed. The rules:
+#   target       the last full year (2025) actual of the KPI over all stores, improved a little: rates by
+#                about 5 % of their value, indexes (NPS, audit) by 2-3 points, margin and availability by
+#                0.1-0.5 point. Sales growth and forecast accuracy have no 2025 base (no last-year sales,
+#                the forecast starts in 2026): the comparable-store growth of 2026 (+12.9 %) and the
+#                2026 forecast accuracy (83.1 %) are the base.
+#   health_floor the 10th (or 90th) percentile of the 2025 store-month values: the worst tenth earns 0.
+#   alert_*      the 5th (95th) percentile of the daily values of the last 365 days for the warning, the
+#                1st (99th) for critical, so a rule fires on roughly 5 % / 1 % of the days. Audit scores
+#                and cash counts are coarse (few distinct values), so their thresholds are rounded.
+#   health_weight  unchanged judgement, no data can rank importance: sales and margin 35 %, supply
+#                (availability, shrink + scrap) 30 %, customer (NPS) 10 %, store operations (audit,
+#                staffing, cash counts) 25 %. They add up to 1.
+#   store_health_score target  the 25th percentile of the 2026 scores re-computed with these numbers (70):
+#                the weakest quarter of store-months is listed as needing attention.
 version: 1
 kpis:
   - kpi: sales_growth_vs_ly
     label: Net sales vs last year (rolling 7 days for the alert)
     scope: store
     period: default
-    target: 0.05
+    target: 0.10
     direction: up
-    status: placeholder
+    status: proposed
     health_weight: 0.15
-    health_floor: -0.20
+    health_floor: -0.05
     alert_rule: SALES_DROP_VS_LY
-    alert_warning: -0.10
-    alert_critical: -0.20
+    alert_warning: -0.11
+    alert_critical: -0.23
     note: Growth of store net sales on the same days last year (holiday-aligned). The alert looks at the last 7 days.
 
   - kpi: gm_after_losses_rate
     label: Gross margin after losses %
     scope: store
     period: default
-    target: 0.25
+    target: 0.47
     direction: up
-    status: placeholder
+    status: proposed
     health_weight: 0.20
-    health_floor: 0.10
+    health_floor: 0.45
     note: (net sales - COGS - shrink, damage and scrap cost) / net sales. Confidential inputs.
 
   - kpi: availability
     label: On-shelf availability
     scope: store
     period: default
-    target: 0.97
+    target: 0.992
     direction: up
-    status: placeholder
+    status: proposed
     health_weight: 0.15
-    health_floor: 0.85
+    health_floor: 0.975
     alert_rule: AVAILABILITY_DROP
-    alert_warning: 0.93
-    alert_critical: 0.90
+    alert_warning: 0.957
+    alert_critical: 0.929
     note: Share of store-product days with stock on hand. The alert looks at one store and one day.
 
   - kpi: shrink_scrap_rate
     label: Shrink + scrap % of sales
     scope: store
     period: default
-    target: 0.01
+    target: 0.0195
     direction: down
-    status: placeholder
+    status: proposed
     health_weight: 0.15
-    health_floor: 0.04
+    health_floor: 0.028
     note: (shrink + damage + scrap at retail) / net sales.
 
   - kpi: nps
     label: Net promoter score
     scope: store
     period: default
-    target: 40
+    target: 27
     direction: up
-    status: placeholder
+    status: proposed
     health_weight: 0.10
-    health_floor: -20
+    health_floor: -4
     note: 100 x (promoters - detractors) / responses; a store-month needs 10 responses to be scored.
 
   - kpi: audit_score
     label: Store audit score
     scope: store
     period: default
-    target: 90
+    target: 91
     direction: up
-    status: placeholder
+    status: proposed
     health_weight: 0.10
-    health_floor: 60
+    health_floor: 83
     alert_rule: QUALITY_FAILURE
-    alert_warning: 80
-    alert_critical: 70
+    alert_warning: 82
+    alert_critical: 80
     note: Average audit score of the month (0-100). The alert fires on a single audit below the threshold.
 
   - kpi: staffing_gap_rate
     label: Understaffing gap
     scope: store
     period: default
-    target: 0.05
+    target: 0.21
     direction: down
-    status: placeholder
+    status: proposed
     health_weight: 0.10
-    health_floor: 0.30
+    health_floor: 0.35
     note: Staff hours missing against the required hours, over the required hours (hours short only).
 
   - kpi: short_count_rate
     label: Cash counts short
     scope: store
     period: default
-    target: 0.02
+    target: 0.032
     direction: down
-    status: placeholder
+    status: proposed
     health_weight: 0.05
-    health_floor: 0.20
+    health_floor: 0.06
     alert_rule: CASH_SHORT
-    alert_warning: 0.10
-    alert_critical: 0.20
+    alert_warning: 0.06
+    alert_critical: 0.08
     note: Share of cash counts that came out short by 1 or more. The alert looks at a store-month (10 counts minimum).
 
   - kpi: void_rate
     label: Voids per receipt
     scope: store
     period: default
-    target: 0.01
+    target: 0.024
     direction: down
-    status: placeholder
+    status: proposed
     alert_rule: UNUSUAL_VOIDS
-    alert_warning: 0.03
-    alert_critical: 0.05
+    alert_warning: 0.073
+    alert_critical: 0.10
     note: Voided receipts and lines per receipt; the alert looks at one store and one day (20 receipts minimum).
 
   - kpi: store_health_score
     label: Store health score
     scope: store
     period: default
-    target: 75
+    target: 70
     direction: up
-    status: placeholder
+    status: proposed
     note: Weighted score 0-100 of the components above; a store under this is listed as needing attention.
 
   - kpi: store_dio_days
     label: Store days of inventory (DIO)
     scope: store
     period: default
-    target: 45
+    target: 11.4
     direction: down
-    status: placeholder
+    status: proposed
     note: Month-end stock value at cost over daily COGS. Stores only (finance reports the company DIO with DC stock).
 
   - kpi: forecast_accuracy
     label: Forecast accuracy (1 week ahead)
     scope: store
     period: default
-    target: 0.75
+    target: 0.85
     direction: up
-    status: placeholder
+    status: proposed
     note: 1 - sum of absolute errors / sum of actual units, store channel, forecast made one week before.

@@ -734,7 +734,7 @@ pages:
     markdown: |
       ## Staffing by hour
 
-      Are the right number of people on the floor at the right hour? The hours staff are scheduled are compared with the staff hours the receipts of each hour need. The standard is a placeholder: 1.5 receipts per staff hour, at least one person in every trading hour. Trading hours only.
+      Are the right number of people on the floor at the right hour? The hours staff are scheduled are compared with the staff hours the receipts of each hour need. The standard is a data-derived proposal: 1.2 receipts per staff hour (the best stores today), at least one person in every trading hour. Trading hours only.
   - type: freshness
     name: staffing_hour_freshness
     at: [9, 0, 3, 2]

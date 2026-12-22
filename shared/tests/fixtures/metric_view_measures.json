@@ -2233,7 +2233,7 @@
     "present_staff_hours": "SUM(present_staff_hours)",
     "receipts": "SUM(transactions)",
     "receipts_per_staff_hour": "MEASURE(receipts) / NULLIF(MEASURE(scheduled_staff_hours), 0)",
-    "receipts_per_staff_hour_standard": "MAX(1.5)",
+    "receipts_per_staff_hour_standard": "MAX(1.2)",
     "required_staff_hours": "SUM(required_staff_hours)",
     "scheduled_staff_hours": "SUM(scheduled_staff_hours)",
     "staffing_coverage_pct": "MEASURE(scheduled_staff_hours) / NULLIF(MEASURE(required_staff_hours), 0)",

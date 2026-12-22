@@ -19,11 +19,11 @@ tables:
         enforce: true
         check: {function: is_unique, arguments: {columns: [kpi_name, scope, period]}}
       - name: status_known
-        description: Status is placeholder or agreed
+        description: Status is proposed, placeholder or agreed
         dimension: validity
         criticality: error
         enforce: true
-        check: {function: sql_expression, arguments: {expression: "status IN ('placeholder', 'agreed')", msg: unknown target status}}
+        check: {function: sql_expression, arguments: {expression: "status IN ('proposed', 'placeholder', 'agreed')", msg: unknown target status}}
 
   - table: fct_retail_overview_store_month
     layer: gold

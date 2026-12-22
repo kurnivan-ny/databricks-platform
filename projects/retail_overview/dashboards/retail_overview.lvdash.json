@@ -534,7 +534,7 @@
               "lines": [
                 "## Retail Overview\n",
                 "\n",
-                "One page for the whole retail business: the KPIs of every division against their target, and the store health score. Targets are placeholders until the KPI owners agree them (About). Use the filter panel to narrow by month, region or store.\n"
+                "One page for the whole retail business: the KPIs of every division against their target, and the store health score. Targets are data-derived proposals until the KPI owners agree them (About). Use the filter panel to narrow by month, region or store.\n"
               ]
             }
           },
@@ -758,7 +758,7 @@
                 "showTitle": true,
                 "title": "Gross margin after losses %",
                 "showDescription": true,
-                "description": "Needs cost access · target is a placeholder"
+                "description": "Needs cost access · target is a proposal"
               }
             }
           },
@@ -1260,7 +1260,7 @@
                 "showTitle": true,
                 "title": "Store health score vs target",
                 "showDescription": true,
-                "description": "All months · blue: score, grey: target (placeholder)"
+                "description": "All months · blue: score, grey: target (proposal)"
               },
               "mark": {
                 "colors": [
@@ -1334,7 +1334,7 @@
                 "showTitle": true,
                 "title": "KPIs against their targets",
                 "showDescription": true,
-                "description": "Selected months and stores · every target is a placeholder until agreed"
+                "description": "Selected months and stores · every target is a data-derived proposal until agreed"
               }
             }
           },
@@ -1359,7 +1359,7 @@
               "lines": [
                 "## Store health\n",
                 "\n",
-                "One score per store and month, 0 to 100: eight components, each scored between its floor (0 points) and its target (full points), weighted. A store without data for a component is scored on the others. Weights, floors and targets are placeholders in one file (About).\n"
+                "One score per store and month, 0 to 100: eight components, each scored between its floor (0 points) and its target (full points), weighted. A store without data for a component is scored on the others. Weights, floors and targets are data-derived proposals in one file (About).\n"
               ]
             }
           },
@@ -2300,7 +2300,7 @@
               "lines": [
                 "## Business alerts\n",
                 "\n",
-                "Stores that crossed a warning or critical threshold in the last 90 days of data: sales drop against last year, availability drop, unusual voids, cash counts short and failed store audits. Thresholds are placeholders in one file (About). Filters here are region and store; the month filter does not apply.\n"
+                "Stores that crossed a warning or critical threshold in the last 90 days of data: sales drop against last year, availability drop, unusual voids, cash counts short and failed store audits. Thresholds are data-derived proposals in one file (About). Filters here are region and store; the month filter does not apply.\n"
               ]
             }
           },
@@ -5317,8 +5317,8 @@
                 "### How to read it\n",
                 "\n",
                 "- **Filters** (month, region, store, month status) sit in the filter panel. Business alerts and recommendations show the latest data and ignore the month filter.\n",
-                "- **Targets** come from one versioned file, `projects/retail_overview/src/targets/kpi_targets.yml`. Every target, weight and threshold is a **placeholder** until the KPI owner agrees it.\n",
-                "- **Store health score:** each of eight components is scored 0-100 between its floor and its target, then weighted (placeholder weights: sales growth 15 %, margin after losses 20 %, availability 15 %, shrink + scrap 15 %, NPS 10 %, audits 10 %, staffing 10 %, cash counts 5 %). Missing components are skipped and the weights re-normalised.\n",
+                "- **Targets** come from one versioned file, `projects/retail_overview/src/targets/kpi_targets.yml`. Every target, weight and threshold is a **data-derived proposal** until the KPI owner agrees it.\n",
+                "- **Store health score:** each of eight components is scored 0-100 between its floor and its target, then weighted (proposed weights: sales growth 15 %, margin after losses 20 %, availability 15 %, shrink + scrap 15 %, NPS 10 %, audits 10 %, staffing 10 %, cash counts 5 %). Missing components are skipped and the weights re-normalised.\n",
                 "- **Alerts** compare one signal with a warning and a critical threshold; cash counts are checked per month.\n",
                 "- **Daily flash:** subscribe to this dashboard from the Schedule button to get the Overview page by e-mail (project README).\n",
                 "- **Access:** you see only your regions; cost-based values need cost access.\n"
@@ -5354,12 +5354,12 @@
                 "- **Company operating profit:** Store operating profit minus pre-opening losses and DC scrap, plus rafaksi received. Formula: store_operating_profit − preopening_loss_cost − dc_scrap_cost + rafaksi_received. Direction: higher is better. Needs cost access.\n",
                 "- **Short counts:** Share of cash counts short by 1 dollar or more (counted below expected). Formula: short counts ÷ cash counts. Direction: lower is better. Target: 5 % (placeholder).\n",
                 "- **NPS:** Net Promoter Score: share of promoters (score 9-10) minus share of detractors (0-6) among survey answers, in points (-100 to +100). Formula: 100 × (promoters − detractors) ÷ responses. Direction: higher is better.\n",
-                "- **Store health score:** Weighted 0-100 score of eight store components (sales growth vs LY, margin after losses, availability, shrink + scrap, NPS, audits, staffing, cash counts); weights, floors and targets are PLACEHOLDERS in kpi_targets.yml. Formula: average of fct_retail_overview_store_month.health_score. Direction: higher is better.\n",
-                "- **Stores below the health target:** Stores whose health score is under the PLACEHOLDER target. Formula: distinct stores with health_score < target. Direction: lower is better.\n",
-                "- **Store days of inventory:** Month-end store stock at cost in days of COGS (stores only; the finance DIO includes DCs); target is a PLACEHOLDER. Formula: stock_value_days ÷ cogs. Direction: lower is better. Needs cost access.\n",
-                "- **Shrink + scrap % of sales:** Shrink, damage and scrap at retail as a share of net sales; target is a PLACEHOLDER. Formula: loss_retail ÷ net_sales. Direction: lower is better.\n",
-                "- **Understaffing gap:** Staff hours short of the required hours; target is a PLACEHOLDER. Formula: under_gap_hours ÷ required_staff_hours. Direction: lower is better.\n",
-                "- **Store audit score:** Average store audit score 0-100; alert thresholds are PLACEHOLDERS. Formula: audit_points ÷ audits. Direction: higher is better.\n",
+                "- **Store health score:** Weighted 0-100 score of eight store components (sales growth vs LY, margin after losses, availability, shrink + scrap, NPS, audits, staffing, cash counts); weights, floors and targets are data-derived PROPOSALS in kpi_targets.yml. Formula: average of fct_retail_overview_store_month.health_score. Direction: higher is better.\n",
+                "- **Stores below the health target:** Stores whose health score is under the proposed target. Formula: distinct stores with health_score < target. Direction: lower is better.\n",
+                "- **Store days of inventory:** Month-end store stock at cost in days of COGS (stores only; the finance DIO includes DCs); target is a data-derived proposal. Formula: stock_value_days ÷ cogs. Direction: lower is better. Needs cost access.\n",
+                "- **Shrink + scrap % of sales:** Shrink, damage and scrap at retail as a share of net sales; target is a data-derived proposal. Formula: loss_retail ÷ net_sales. Direction: lower is better.\n",
+                "- **Understaffing gap:** Staff hours short of the required hours; target is a data-derived proposal. Formula: under_gap_hours ÷ required_staff_hours. Direction: lower is better.\n",
+                "- **Store audit score:** Average store audit score 0-100; alert thresholds are data-derived proposals. Formula: audit_points ÷ audits. Direction: higher is better.\n",
                 "- **Critical alerts:** Business alerts at critical severity in the last 90 days of data; thresholds are PLACEHOLDERS. Formula: COUNT(alerts WHERE severity = CRITICAL). Direction: lower is better.\n",
                 "- **Alerts, last 7 days:** Business alerts (all severities) in the last 7 days of data. Formula: COUNT(alerts WHERE is_recent). Direction: lower is better.\n",
                 "- **Units to order:** Replenishment suggestion = forecast for next week minus stock on hand minus open orders (open orders spread over categories by forecast). Formula: SUM(GREATEST(forecast - stock - open orders, 0)). Direction: neutral.\n",

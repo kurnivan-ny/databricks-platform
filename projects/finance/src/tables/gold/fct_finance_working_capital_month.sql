@@ -15,7 +15,9 @@
 -- sources' own *_py columns; cogs_py of the company P&L; the same number of days). NULL without last year.
 -- payable_days_placeholder = 30: there is no supplier payable, invoice or payment-term data in any gold
 -- table, so days payable outstanding (DPO) cannot be measured. The constant is a PLACEHOLDER so that the
--- cash conversion cycle can be shown; replace it when supplier invoices exist.
+-- cash conversion cycle can be shown; replace it when supplier invoices exist. Checked 2026-12-22: the
+-- Neon sources have no payment terms either (merch.supplier_terms holds back-margin rates only), so a
+-- purchase-weighted DPO cannot be derived and the 30 days stay a placeholder.
 -- Stock columns are NULL for months before the stock history starts (no DIO then).
 WITH latest AS (
   SELECT MAX(business_date) AS latest_date FROM ${catalog}.${gold_schema}.fct_inventory_dc_stock_day

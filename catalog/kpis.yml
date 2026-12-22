@@ -2652,11 +2652,12 @@ kpis:
 - name: receipts_per_staff_hour
   domain: store_ops
   label: Receipts per staff hour
-  definition: "Sale receipts per scheduled staff hour; 1.5 is the placeholder standard behind the required staff hours"
+  definition: "Sale receipts per scheduled staff hour; 1.2 is the proposed standard (best stores, awaiting sign-off) behind the required staff hours"
   formula: "receipts ÷ scheduled staff hours"
   unit: ratio
   better: neutral
-  target: 1.5
+  target: 1.2
+  target_source: data_derived
   owner_role: Head of Store Operations
   status: existing
   views: [store_ops_staffing_hour_metrics]
@@ -3809,7 +3810,7 @@ kpis:
 - name: store_health_score
   domain: retail_overview
   label: Store health score
-  definition: Weighted 0-100 score of eight store components (sales growth vs LY, margin after losses, availability, shrink + scrap, NPS, audits, staffing, cash counts); weights, floors and targets are PLACEHOLDERS in kpi_targets.yml
+  definition: Weighted 0-100 score of eight store components (sales growth vs LY, margin after losses, availability, shrink + scrap, NPS, audits, staffing, cash counts); weights, floors and targets are data-derived PROPOSALS in kpi_targets.yml
   formula: average of fct_retail_overview_store_month.health_score
   unit: count
   better: up
@@ -3820,7 +3821,7 @@ kpis:
 - name: stores_below_health_target
   domain: retail_overview
   label: Stores below the health target
-  definition: Stores whose health score is under the PLACEHOLDER target
+  definition: Stores whose health score is under the proposed target
   formula: distinct stores with health_score < target
   unit: count
   better: down
@@ -3831,7 +3832,7 @@ kpis:
 - name: store_dio_days
   domain: retail_overview
   label: Store days of inventory
-  definition: Month-end store stock at cost in days of COGS (stores only; the finance DIO includes DCs); target is a PLACEHOLDER
+  definition: Month-end store stock at cost in days of COGS (stores only; the finance DIO includes DCs); target is a data-derived proposal
   formula: stock_value_days ÷ cogs
   unit: days
   better: down
@@ -3843,7 +3844,7 @@ kpis:
 - name: shrink_scrap_pct
   domain: retail_overview
   label: Shrink + scrap % of sales
-  definition: Shrink, damage and scrap at retail as a share of net sales; target is a PLACEHOLDER
+  definition: Shrink, damage and scrap at retail as a share of net sales; target is a data-derived proposal
   formula: loss_retail ÷ net_sales
   unit: pct
   better: down
@@ -3854,7 +3855,7 @@ kpis:
 - name: staffing_gap_pct
   domain: retail_overview
   label: Understaffing gap
-  definition: Staff hours short of the required hours; target is a PLACEHOLDER
+  definition: Staff hours short of the required hours; target is a data-derived proposal
   formula: under_gap_hours ÷ required_staff_hours
   unit: pct
   better: down
@@ -3865,7 +3866,7 @@ kpis:
 - name: audit_score
   domain: retail_overview
   label: Store audit score
-  definition: Average store audit score 0-100; alert thresholds are PLACEHOLDERS
+  definition: Average store audit score 0-100; alert thresholds are data-derived proposals
   formula: audit_points ÷ audits
   unit: count
   better: up

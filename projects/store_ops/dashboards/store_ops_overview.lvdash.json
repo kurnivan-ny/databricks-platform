@@ -4690,7 +4690,7 @@
               "lines": [
                 "## Staffing by hour\n",
                 "\n",
-                "Are the right number of people on the floor at the right hour? The hours staff are scheduled are compared with the staff hours the receipts of each hour need. The standard is a placeholder: 1.5 receipts per staff hour, at least one person in every trading hour. Trading hours only.\n"
+                "Are the right number of people on the floor at the right hour? The hours staff are scheduled are compared with the staff hours the receipts of each hour need. The standard is a data-derived proposal: 1.2 receipts per staff hour (the best stores today), at least one person in every trading hour. Trading hours only.\n"
               ]
             }
           },
@@ -8885,7 +8885,7 @@
                 "- **Understaffed hours:** Share of store-hours with fewer scheduled staff hours than the receipts need (placeholder standard). Formula: understaffed store-hours ÷ store-hours. Direction: lower is better. Target: 10 % (placeholder).\n",
                 "- **Overstaffed hours:** Share of store-hours with more than 1.5 times the staff hours the receipts need. Formula: overstaffed store-hours ÷ store-hours. Direction: lower is better. Target: 20 % (placeholder).\n",
                 "- **Staffing coverage:** Scheduled staff hours against the staff hours the receipts need, trading hours only. Formula: scheduled staff hours ÷ required staff hours. Direction: neutral. Target: 100 % (placeholder).\n",
-                "- **Receipts per staff hour:** Sale receipts per scheduled staff hour; 1.5 is the placeholder standard behind the required staff hours. Formula: receipts ÷ scheduled staff hours. Direction: neutral. Target: 1.5 (placeholder).\n",
+                "- **Receipts per staff hour:** Sale receipts per scheduled staff hour; 1.2 is the proposed standard (best stores, awaiting sign-off) behind the required staff hours. Formula: receipts ÷ scheduled staff hours. Direction: neutral. Target: 1.2 (data_derived).\n",
                 "- **Staff present vs scheduled:** Hours the staff really worked inside the trading hours over the hours they were scheduled. Formula: present staff hours ÷ scheduled staff hours. Direction: higher is better.\n",
                 "- **Sales per FTE:** Net sales per full-time-equivalent month (173.33 worked hours, 40 hours a week). Formula: net sales ÷ (labour hours ÷ 173.33). Direction: higher is better.\n",
                 "- **Average audit score:** Average score (0 to 100) of the store audits: standards, safety compliance and cleanliness. Formula: Σ audit scores ÷ audits. Direction: higher is better. Target: 80 (placeholder).\n",
@@ -8903,7 +8903,7 @@
                 "- **Absolute difference share:** Absolute cash difference over the expected cash. Formula: Σ |difference| ÷ Σ expected cash. Direction: lower is better. Target: 0.5 % (placeholder). Needs cost access.\n",
                 "- **Cashiers with repeated shorts:** Cashier-months with 3 or more short counts (placeholder rule). Formula: Σ cashiers with ≥ 3 short counts in the month. Direction: lower is better. Target: 0 (placeholder).\n",
                 "- **Voids per cashier day:** Till voids of the cashiers over their counted days. Formula: till voids ÷ cash counts. Direction: lower is better.\n",
-                "- **Understaffing gap:** Staff hours short of the required hours; target is a PLACEHOLDER. Formula: under_gap_hours ÷ required_staff_hours. Direction: lower is better.\n",
+                "- **Understaffing gap:** Staff hours short of the required hours; target is a data-derived proposal. Formula: under_gap_hours ÷ required_staff_hours. Direction: lower is better.\n",
                 "\n",
                 "From the KPI catalog (`catalog/kpis.yml`). A target marked placeholder is a stand-in, not agreed with the KPI owner.\n"
               ]

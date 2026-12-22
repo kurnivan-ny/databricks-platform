@@ -167,7 +167,7 @@ tables:
   # ---- phase 13.7: staffing by hour, audits, safety and cash control
   - name: fct_store_ops_staffing_hour
     layer: gold
-    comment: Staffing against receipts per store, day and trading hour (cells of the sales fact fct_sales_store_hour) with scheduled and present staff hours, required staff hours (placeholder standard 1.5 receipts per staff hour, at least 1) and the gap, plus under and overstaffed hour flags. No last year.
+    comment: Staffing against receipts per store, day and trading hour (cells of the sales fact fct_sales_store_hour) with scheduled and present staff hours, required staff hours (proposed standard 1.2 receipts per staff hour, at least 1) and the gap, plus under and overstaffed hour flags. No last year.
     sql: gold/fct_store_ops_staffing_hour.sql
     write: replace
     column_tags:

@@ -336,7 +336,7 @@ generated from it (`python scripts/build_kpi_docs.py generate`); a test fails wh
 | **Understaffed hours** `understaffed_pct` | Share of store-hours with fewer scheduled staff hours than the receipts need (placeholder standard) | understaffed store-hours ÷ store-hours | ↓ lower | 10 % (placeholder) |
 | **Overstaffed hours** `overstaffed_pct` | Share of store-hours with more than 1.5 times the staff hours the receipts need | overstaffed store-hours ÷ store-hours | ↓ lower | 20 % (placeholder) |
 | **Staffing coverage** `staffing_coverage_pct` | Scheduled staff hours against the staff hours the receipts need, trading hours only | scheduled staff hours ÷ required staff hours | – neutral | 100 % (placeholder) |
-| **Receipts per staff hour** `receipts_per_staff_hour` | Sale receipts per scheduled staff hour; 1.5 is the placeholder standard behind the required staff hours | receipts ÷ scheduled staff hours | – neutral | 1.5 (placeholder) |
+| **Receipts per staff hour** `receipts_per_staff_hour` | Sale receipts per scheduled staff hour; 1.2 is the proposed standard (best stores, awaiting sign-off) behind the required staff hours | receipts ÷ scheduled staff hours | – neutral | 1.2 (data_derived) |
 | **Staff present vs scheduled** `presence_pct` | Hours the staff really worked inside the trading hours over the hours they were scheduled | present staff hours ÷ scheduled staff hours | ↑ higher |  |
 | **Sales per FTE** `sales_per_fte` | Net sales per full-time-equivalent month (173.33 worked hours, 40 hours a week) | net sales ÷ (labour hours ÷ 173.33) | ↑ higher |  |
 | **Average audit score** `avg_audit_score` | Average score (0 to 100) of the store audits: standards, safety compliance and cleanliness | Σ audit scores ÷ audits | ↑ higher | 80 (placeholder) |
@@ -454,12 +454,12 @@ generated from it (`python scripts/build_kpi_docs.py generate`); a test fails wh
 | **Stockouts after late deliveries** `late_delivery_stockout_rate` *(planned)* | Stockout rate of store-products whose last delivery was late | stockout_rate WHERE last DO ATA > ETA | ↓ lower |  |
 | **Promo margin after markdown** `net_promo_margin` 🔒 *(planned)* | Gross margin of promotions minus promo and markdown cost | promo gross margin − promo cost − markdown_amount | ↑ higher |  |
 | **Member ATV index** `member_atv_index` *(planned)* | Member ATV versus non-member ATV | member atv ÷ non-member atv | ↑ higher |  |
-| **Store health score** `store_health_score` | Weighted 0-100 score of eight store components (sales growth vs LY, margin after losses, availability, shrink + scrap, NPS, audits, staffing, cash counts); weights, floors and targets are PLACEHOLDERS in kpi_targets.yml | average of fct_retail_overview_store_month.health_score | ↑ higher |  |
-| **Stores below the health target** `stores_below_health_target` | Stores whose health score is under the PLACEHOLDER target | distinct stores with health_score < target | ↓ lower |  |
-| **Store days of inventory** `store_dio_days` 🔒 | Month-end store stock at cost in days of COGS (stores only; the finance DIO includes DCs); target is a PLACEHOLDER | stock_value_days ÷ cogs | ↓ lower |  |
-| **Shrink + scrap % of sales** `shrink_scrap_pct` | Shrink, damage and scrap at retail as a share of net sales; target is a PLACEHOLDER | loss_retail ÷ net_sales | ↓ lower |  |
-| **Understaffing gap** `staffing_gap_pct` | Staff hours short of the required hours; target is a PLACEHOLDER | under_gap_hours ÷ required_staff_hours | ↓ lower |  |
-| **Store audit score** `audit_score` | Average store audit score 0-100; alert thresholds are PLACEHOLDERS | audit_points ÷ audits | ↑ higher |  |
+| **Store health score** `store_health_score` | Weighted 0-100 score of eight store components (sales growth vs LY, margin after losses, availability, shrink + scrap, NPS, audits, staffing, cash counts); weights, floors and targets are data-derived PROPOSALS in kpi_targets.yml | average of fct_retail_overview_store_month.health_score | ↑ higher |  |
+| **Stores below the health target** `stores_below_health_target` | Stores whose health score is under the proposed target | distinct stores with health_score < target | ↓ lower |  |
+| **Store days of inventory** `store_dio_days` 🔒 | Month-end store stock at cost in days of COGS (stores only; the finance DIO includes DCs); target is a data-derived proposal | stock_value_days ÷ cogs | ↓ lower |  |
+| **Shrink + scrap % of sales** `shrink_scrap_pct` | Shrink, damage and scrap at retail as a share of net sales; target is a data-derived proposal | loss_retail ÷ net_sales | ↓ lower |  |
+| **Understaffing gap** `staffing_gap_pct` | Staff hours short of the required hours; target is a data-derived proposal | under_gap_hours ÷ required_staff_hours | ↓ lower |  |
+| **Store audit score** `audit_score` | Average store audit score 0-100; alert thresholds are data-derived proposals | audit_points ÷ audits | ↑ higher |  |
 | **Critical alerts** `critical_alerts` | Business alerts at critical severity in the last 90 days of data; thresholds are PLACEHOLDERS | COUNT(alerts WHERE severity = CRITICAL) | ↓ lower |  |
 | **Alerts, last 7 days** `recent_alerts` | Business alerts (all severities) in the last 7 days of data | COUNT(alerts WHERE is_recent) | ↓ lower |  |
 | **Units to order** `units_to_order` | Replenishment suggestion = forecast for next week minus stock on hand minus open orders (open orders spread over categories by forecast) | SUM(GREATEST(forecast - stock - open orders, 0)) | – neutral |  |

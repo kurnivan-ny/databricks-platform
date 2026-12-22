@@ -236,7 +236,7 @@ def _phase_13_7_checks(s, g) -> list:
             f"WHERE h.store_id IN (SELECT store_id FROM {g('fct_store_ops_shift_day')}) "
             f"AND h.business_date >= (SELECT MIN(work_date) FROM {g('fct_store_ops_shift_day')}))) "
             f"+ ABS((SELECT SUM(required_staff_hours) FROM {g('fct_store_ops_staffing_hour')}) "
-            f"- (SELECT SUM(GREATEST(1.0, transactions / 1.5)) "
+            f"- (SELECT SUM(GREATEST(1.0, transactions / 1.2)) "
             f"FROM {g('fct_store_ops_staffing_hour')})) "
             f"+ ABS((SELECT SUM(gap_staff_hours) FROM {g('fct_store_ops_staffing_hour')}) "
             f"- (SELECT SUM(scheduled_staff_hours) - SUM(required_staff_hours) "

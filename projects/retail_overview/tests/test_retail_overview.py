@@ -15,10 +15,10 @@ def _rows(project_dir):
     return targets.load_file(project_dir / SEED)
 
 
-def test_seed_is_valid_and_all_placeholders(project_dir):
+def test_seed_is_valid_and_all_proposed(project_dir):
     rows = _rows(project_dir)
     assert targets.validate(rows) == []
-    assert {r["status"] for r in rows} == {"placeholder"}, "no target is agreed yet"
+    assert {r["status"] for r in rows} == {"proposed"}, "no target is agreed yet"
 
 
 def test_health_weights_add_up_to_one(project_dir):

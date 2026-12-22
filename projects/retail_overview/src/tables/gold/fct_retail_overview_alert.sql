@@ -1,6 +1,6 @@
 -- Business alerts (phase 10): one row per store, date and rule that breached its threshold, rebuilt on
 -- every run for the last 90 days of data. The rules, thresholds and severities are NOT here: they are the
--- alert_rule columns of gold.retail_overview_kpi_target (src/targets/kpi_targets.yml, placeholders). This
+-- alert_rule columns of gold.retail_overview_kpi_target (src/targets/kpi_targets.yml, data-derived proposals). This
 -- query only measures the five signals and compares them with the rule:
 --   SALES_DROP_VS_LY  net sales of the last 7 days over the same days last year (holiday-aligned) - 1,
 --                     per store and day (fct_sales_calendar_day); needs 7 days and a full last year
