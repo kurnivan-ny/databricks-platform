@@ -20,8 +20,8 @@ Needs `core` and `sales` first (it reads sales **gold**, never silver).
 
 | Table | Load |
 |---|---|
-| `customers`, `campaigns`, `service_tickets` | update by `updated_at` |
-| `loyalty_ledger`, `campaign_responses`, `nps_responses` | append by `created_at` |
+| `customers`, `campaigns`, `service_tickets`, `vouchers` | update by `updated_at` |
+| `loyalty_ledger`, `campaign_responses`, `nps_responses`, `voucher_redemptions` | append by `created_at` |
 
 Silver: the same tables typed and deduped (bad rows to `ops.quarantine`) plus `crm_customers_history` (SCD2).
 
@@ -36,13 +36,14 @@ Silver: the same tables typed and deduped (bad rows to `ops.quarantine`) plus `c
 | `fct_crm_service_month` | store, month, channel, reason: tickets, resolution, CSAT |
 | `fct_crm_nps_month` | store, channel, month: NPS |
 | `fct_crm_member_rfm_month` | member, month: RFM, cohort, re-activation, purchase intervals, omnichannel, CLV margin |
+| `fct_crm_voucher_month` | month issued, store, campaign, redemption channel: O2O vouchers issued, redeemed, expired, cross-channel, discount cost, basket uplift (forward-only) |
 
 Sales adds `fct_sales_member_txn` (one row per member receipt) for this project.
 
 ## Metric views (`semantic`)
 
 `crm_member_metrics`, `crm_store_metrics`, `crm_campaign_metrics`, `crm_campaign_detail_metrics`,
-`crm_service_metrics`, `crm_nps_metrics`, `crm_rfm_metrics`. Formulas:
+`crm_service_metrics`, `crm_nps_metrics`, `crm_rfm_metrics`, `crm_voucher_metrics`. Formulas:
 [KPI definitions](../../docs/kpi-definitions.md#crm-and-customer-service).
 
 ## Dashboard *Customer & Loyalty*
@@ -55,6 +56,7 @@ Sales adds `fct_sales_member_txn` (one row per member receipt) for this project.
 | Customer service | tickets opened and resolved, resolution time, resolved within SLA, CSAT |
 | RFM & retention | RFM segments, champions, cohort retention, re-activation, days between purchases, omnichannel buyers |
 | Loyalty & NPS | NPS, detractors, points breakage, member penetration, cost per new buyer |
+| O2O vouchers | vouchers issued and redeemed, redemption rate, cross-channel share (online to store, store to online), discount given, basket uplift |
 | About | freshness, how to read, KPI formulas, lineage, owner |
 
 Filters: month, region, store, month status, tier (member pages).

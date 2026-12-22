@@ -3978,3 +3978,185 @@ kpis:
   owner_role: CFO
   status: existing
   views: [retail_overview_pnl_metrics]
+- name: vouchers_issued
+  domain: crm
+  label: Vouchers issued
+  definition: "O2O vouchers given to members online (app, cart) or in store (checkout, loyalty), counted in the month issued"
+  formula: "COUNT(vouchers)"
+  unit: count
+  better: neutral
+  compare: yoy
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_voucher_metrics]
+- name: vouchers_redeemed
+  domain: crm
+  label: Vouchers redeemed
+  definition: "Vouchers used on a later sale receipt of the member, in either channel"
+  formula: "COUNT(redemptions)"
+  unit: count
+  better: up
+  compare: yoy
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_voucher_metrics]
+- name: vouchers_expired
+  domain: crm
+  label: Vouchers expired
+  definition: "Vouchers that ended unused on the day after their expiry date"
+  formula: "COUNT(status = EXPIRED, not redeemed)"
+  unit: count
+  better: neutral
+  compare: py
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_voucher_metrics]
+- name: vouchers_active
+  domain: crm
+  label: Vouchers still active
+  definition: "Vouchers neither redeemed nor expired yet; a young month is mostly active"
+  formula: "issued − redeemed − expired"
+  unit: count
+  better: neutral
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_voucher_metrics]
+- name: redemption_rate
+  domain: crm
+  label: Voucher redemption rate
+  definition: "Share of the vouchers issued that were redeemed; vouchers still active count as not redeemed yet"
+  formula: "vouchers redeemed ÷ vouchers issued"
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_voucher_metrics]
+- name: settled_redemption_rate
+  domain: crm
+  label: Voucher redemption rate of ended vouchers
+  definition: "Redemption rate of the vouchers whose life has ended (redeemed or expired), so a young month is not understated"
+  formula: "vouchers redeemed ÷ (redeemed + expired)"
+  unit: pct
+  better: up
+  compare: yoy_pts
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_voucher_metrics]
+- name: cross_channel_redeemed
+  domain: crm
+  label: Cross-channel redemptions
+  definition: "Vouchers redeemed in the other channel than they were issued (online to store, store to online)"
+  formula: "COUNT(redeemed where redemption channel ≠ issuing channel)"
+  unit: count
+  better: neutral
+  compare: py
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_voucher_metrics]
+- name: cross_channel_share
+  domain: crm
+  label: Cross-channel share of redemptions
+  definition: "Share of the redeemed vouchers used in the other channel than they were issued: how much the vouchers drive online-to-offline traffic"
+  formula: "cross-channel redemptions ÷ vouchers redeemed"
+  unit: pct
+  better: neutral
+  compare: yoy_pts
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_voucher_metrics]
+- name: online_to_store_redeemed
+  domain: crm
+  label: Online voucher redeemed in store
+  definition: "Vouchers issued online and redeemed on a store receipt"
+  formula: "COUNT(issued ONLINE, redeemed STORE)"
+  unit: count
+  better: neutral
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_voucher_metrics]
+- name: store_to_online_redeemed
+  domain: crm
+  label: Store voucher redeemed online
+  definition: "Vouchers issued in store and redeemed on an online order"
+  formula: "COUNT(issued STORE, redeemed ONLINE)"
+  unit: count
+  better: neutral
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_voucher_metrics]
+- name: voucher_discount_cost
+  domain: crm
+  label: Voucher discount cost
+  definition: "Discount given through redeemed vouchers; it is already inside the receipt's line discounts, so net sales are after it"
+  formula: "SUM(voucher discount)"
+  unit: usd
+  better: neutral
+  compare: yoy
+  confidential: true
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_voucher_metrics]
+- name: avg_voucher_discount
+  domain: crm
+  label: Average voucher discount
+  definition: "Discount given per redeemed voucher"
+  formula: "voucher discount cost ÷ vouchers redeemed"
+  unit: usd
+  better: neutral
+  compare: yoy
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_voucher_metrics]
+- name: voucher_net_sales
+  domain: crm
+  label: Net sales of voucher receipts
+  definition: "Net sales (after the voucher discount) of the receipts a voucher was redeemed on"
+  formula: "SUM(net sales of redeemed receipts)"
+  unit: usd
+  better: up
+  compare: yoy
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_voucher_metrics]
+- name: voucher_sales_per_discount
+  domain: crm
+  label: Net sales per voucher discount
+  definition: "Net sales of voucher receipts for each unit of discount given"
+  formula: "net sales of voucher receipts ÷ voucher discount cost"
+  unit: ratio
+  better: up
+  compare: yoy
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_voucher_metrics]
+- name: avg_days_to_redeem
+  domain: crm
+  label: Days from issue to redemption
+  definition: "Average days between a voucher being issued and redeemed"
+  formula: "SUM(days to redeem) ÷ vouchers redeemed"
+  unit: days
+  better: neutral
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_voucher_metrics]
+- name: incremental_net_sales
+  domain: crm
+  label: Basket uplift of voucher users
+  definition: "Net sales of voucher receipts above the member's own average basket of the 90 days before (receipts with a voucher left out); a before/after comparison, there is no holdout group"
+  formula: "SUM(receipt net sales − member baseline basket)"
+  unit: usd
+  better: up
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_voucher_metrics]
+- name: basket_uplift
+  domain: crm
+  label: Basket uplift %
+  definition: "Voucher receipt against the member's average basket of the 90 days before, in percent of that basket"
+  formula: "uplift ÷ baseline basket"
+  unit: pct
+  better: up
+  owner_role: Head of CRM
+  status: existing
+  views: [crm_voucher_metrics]

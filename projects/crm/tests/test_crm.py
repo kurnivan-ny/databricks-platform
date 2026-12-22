@@ -18,6 +18,7 @@ VIEWS = (
     "crm_service_metrics",
     "crm_nps_metrics",
     "crm_rfm_metrics",
+    "crm_voucher_metrics",
 )
 
 
@@ -78,6 +79,7 @@ def test_gold_facts_carry_region_and_tag_it(project_dir):
         "fct_crm_service_month",
         "fct_crm_nps_month",
         "fct_crm_member_rfm_month",
+        "fct_crm_voucher_month",
     }
     for table in gold:
         assert table.column_tags["region"] in (
@@ -94,6 +96,8 @@ def test_money_like_columns_are_confidential(project_dir):
         assert tags["fct_crm_campaign_month"][column] == {"sensitivity": "confidential"}
     for column in ("points_balance_end", "points_balance_end_py"):
         assert tags["fct_crm_customer_month"][column] == {"sensitivity": "confidential"}
+    for column in ("discount_cost", "discount_cost_py"):
+        assert tags["fct_crm_voucher_month"][column] == {"sensitivity": "confidential"}
     assert tags["fct_crm_member_rfm_month"]["gross_margin_12m"] == {"sensitivity": "confidential"}
 
 
@@ -151,6 +155,7 @@ def test_dashboard_fields_exist_in_the_metric_views(project_dir):
         "crm_service_metrics",
         "crm_nps_metrics",
         "crm_rfm_metrics",
+        "crm_voucher_metrics",
     }
     for page in board["pages"]:
         for item in page["layout"]:
@@ -189,10 +194,11 @@ def test_design_matches_the_sales_dashboard(project_dir, repo_root):
         "Customer service",
         "RFM & retention",
         "Loyalty & NPS",
+        "O2O vouchers",
         "About",
         "Filters",
     ]
-    for page in board["pages"][:6]:
+    for page in board["pages"][:7]:
         kpis = [i for i in page["layout"] if i["widget"]["name"].startswith("kpi_")]
         assert len(kpis) == 6, page["name"]  # a row of six cards, as on Sales
         for item in kpis:
@@ -244,3 +250,61 @@ def test_rfm_segments_and_nps_classes_follow_the_documented_rules(project_dir):
     clv = {m["name"]: m["expr"] for m in views["crm_rfm_metrics"]["measures"]}
     assert "LEAST(36" in clv["expected_lifetime_months"]
     assert clv["clv"] == "MEASURE(monthly_margin_per_member) * MEASURE(expected_lifetime_months)"
+
+
+def test_voucher_sources_are_silver_cleaned_and_value_lists_match(project_dir):
+    sources = yaml.safe_load((project_dir / "src" / "ingestion" / "sources.yml").read_text("utf-8"))
+    assert {"vouchers", "voucher_redemptions"} <= {t["source"] for t in sources["tables"]}
+    tables = {t.name: t for t in registry(project_dir).tables}
+    dq = yaml.safe_load((project_dir / "src" / "quality" / "dq_checks.yml").read_text("utf-8"))
+
+    def bronze(table, check):
+        return {
+            v.strip("'")
+            for t in dq["tables"]
+            if t["table"] == table and t["layer"] == "bronze"
+            for c in t["checks"]
+            if c["name"] == check
+            for v in c["check"]["arguments"]["allowed"]
+        }
+
+    def silver(table, rule):
+        return set(re.findall(r"'([A-Z_]+)'", tables[table].expect_or_drop[rule]))
+
+    pairs = (
+        ("crm_vouchers", "issuing_channel_known", "valid_issuing_channel", {"STORE", "ONLINE"}),
+        ("crm_vouchers", "voucher_type_known", "valid_voucher_type", {"FIXED", "PERCENT"}),
+        (
+            "crm_vouchers",
+            "status_known",
+            "valid_status",
+            {"ACTIVE", "REDEEMED", "EXPIRED"},
+        ),
+        (
+            "crm_voucher_redemptions",
+            "redemption_channel_known",
+            "valid_redemption_channel",
+            {"STORE", "ONLINE"},
+        ),
+    )
+    for table, check, rule, expected in pairs:
+        assert bronze(table, check) == silver(table, rule) == expected, (table, rule)
+
+
+def test_voucher_facts_follow_the_documented_definitions(project_dir):
+    gold = (project_dir / "src/tables/gold/fct_crm_voucher_month.sql").read_text("utf-8")
+    assert "r.redemption_channel <> v.issuing_channel" in gold  # cross-channel
+    assert "DATE_SUB(v.redeemed_date, 90)" in gold  # baseline basket window
+    views = metric_views(project_dir)
+    exprs = {m["name"]: m["expr"] for m in views["crm_voucher_metrics"]["measures"]}
+    assert exprs["redemption_rate"].startswith("MEASURE(vouchers_redeemed) / NULLIF(")
+    assert "vouchers_redeemed) + MEASURE(vouchers_expired)" in exprs["settled_redemption_rate"]
+    assert exprs["cross_channel_share"] == (
+        "MEASURE(cross_channel_redeemed) / NULLIF(MEASURE(vouchers_redeemed), 0)"
+    )
+
+
+def test_empty_until_data_accrues_datasets_say_so(project_dir):
+    spec = yaml.safe_load((project_dir / "dashboards" / "crm_overview.spec.yml").read_text("utf-8"))
+    (card,) = [d for d in spec["datasets"] if d.get("name") == "scorecard_vouchers"]
+    assert "-- verify: may be empty" in card["sql"]

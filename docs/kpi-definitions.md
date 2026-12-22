@@ -131,7 +131,7 @@ Metric views `merchandising_product_metrics` (fact `fct_merchandising_product_mo
 ## CRM and customer service
 
 Metric views `crm_member_metrics`, `crm_store_metrics`, `crm_campaign_metrics`,
-`crm_service_metrics`, `crm_nps_metrics`, `crm_rfm_metrics` (project `crm`). Customers appear only as pseudonymous IDs. Money is USD.
+`crm_service_metrics`, `crm_nps_metrics`, `crm_rfm_metrics`, `crm_voucher_metrics` (project `crm`). Customers appear only as pseudonymous IDs. Money is USD.
 
 | KPI | Definition |
 |---|---|
@@ -149,6 +149,7 @@ Metric views `crm_member_metrics`, `crm_store_metrics`, `crm_campaign_metrics`,
 | Tickets, resolution time | tickets opened in the month; hours from opening to resolution, resolved tickets only |
 | Resolved within SLA | resolved tickets closed in 48 hours or less (placeholder SLA) ÷ resolved tickets |
 | CSAT | rated tickets scored 4 or 5 ÷ rated tickets (target 90 %) |
+| Vouchers (O2O) | issued = vouchers given to members online or in store, counted in the month issued; redemption rate = redeemed ÷ issued (vouchers still active count as not redeemed; the ended-voucher rate uses redeemed ÷ (redeemed + expired)); cross-channel share = redeemed in the other channel than issued (online to store, store to online) ÷ redeemed; discount cost = voucher discount, already inside the receipt's line discounts so net sales are after it (confidential); basket uplift = voucher receipt vs the member's average basket of the 90 days before, a before/after comparison with no holdout group. Forward-only: no data before the source began |
 | NPS | 100 × (promoters − detractors) ÷ answers; promoters score 9-10, detractors 0-6. Per selling store and channel; online orders without a fulfilling store book to S900 |
 | Points breakage | points expired ÷ points earned in the same period (an approximation: expired points were earned earlier) |
 | Member penetration | member net sales ÷ net sales (`member_sales_share`) and member receipts ÷ receipts (`member_transaction_share`), per selling store |

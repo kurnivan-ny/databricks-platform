@@ -25,7 +25,7 @@ settings:
 tables:
   # Bronze is loaded from Neon over JDBC by the ingest task (src/ingestion/sources.yml):
   # crm_customers, crm_loyalty_ledger, crm_campaigns, crm_campaign_responses,
-  # crm_service_tickets, crm_nps_responses (Neon schema crm).
+  # crm_service_tickets, crm_nps_responses, crm_vouchers, crm_voucher_redemptions (Neon schema crm).
 
   # ------------------------------------------------------------------ silver (clean)
   - name: crm_customers
@@ -110,6 +110,33 @@ tables:
       valid_channel: channel IN ('STORE', 'ONLINE')
       valid_score: score BETWEEN 0 AND 10
       response_date_present: response_date IS NOT NULL
+
+  - name: crm_vouchers
+    layer: silver
+    comment: One row per O2O voucher issued to a member (online app or cart campaign, store checkout or loyalty campaign) with type (FIXED amount or PERCENT with a cap), minimum spend, validity and status (ACTIVE, REDEEMED, EXPIRED). Forward-only - starts on the day the source began.
+    sql: silver/crm_vouchers.sql
+    write: merge
+    keys: [voucher_id]
+    expect_or_drop:
+      voucher_id_present: voucher_id IS NOT NULL
+      customer_id_present: customer_id IS NOT NULL
+      valid_issuing_channel: issuing_channel IN ('STORE', 'ONLINE')
+      valid_voucher_type: voucher_type IN ('FIXED', 'PERCENT')
+      valid_status: status IN ('ACTIVE', 'REDEEMED', 'EXPIRED')
+      positive_value: discount_value > 0
+      expiry_not_before_issue: expiry_date >= issue_date
+
+  - name: crm_voucher_redemptions
+    layer: silver
+    comment: One row per redeemed voucher with the SALE receipt it was used on, the channel and store of that receipt and the discount amount, which is already part of the line discounts of the receipt (net sales are after it).
+    sql: silver/crm_voucher_redemptions.sql
+    write: merge
+    keys: [voucher_id]
+    expect_or_drop:
+      voucher_id_present: voucher_id IS NOT NULL
+      txn_id_present: txn_id IS NOT NULL
+      valid_redemption_channel: redemption_channel IN ('STORE', 'ONLINE')
+      positive_discount: discount_amount > 0
 
   # ------------------------------------------------------------------ gold
   # column_tags are the ABAC attributes (platform_common.governance): region rows are
@@ -212,3 +239,19 @@ tables:
       customer_id_present: customer_id IS NOT NULL AND month IS NOT NULL
       valid_scores: r_score BETWEEN 1 AND 5 AND f_score BETWEEN 1 AND 5 AND m_score BETWEEN 1 AND 5
       cohort_not_after_month: cohort_month <= month
+
+  # ------------------------------------------------------------------ gold: O2O vouchers
+  - name: fct_crm_voucher_month
+    layer: gold
+    comment: O2O vouchers per month issued, issuing store, campaign, voucher type and redemption channel (STORE, ONLINE or Not redeemed) - issued, redeemed, expired, active, cross-channel redemptions (online to store, store to online), voucher discount cost (confidential), redeemed net sales and the basket uplift of voucher users against their earlier baskets, with last-year columns. A cohort view; forward-only.
+    sql: gold/fct_crm_voucher_month.sql
+    write: replace
+    column_tags:
+      region: {row_scope: store_region}
+      store_id: {row_scope: store}
+      discount_cost: {sensitivity: confidential}
+      discount_cost_py: {sensitivity: confidential}
+    expect_or_fail:
+      key_present: store_id IS NOT NULL AND month IS NOT NULL AND campaign_id IS NOT NULL
+      classes_add_up: redeemed + expired + active = vouchers
+      cross_within_redeemed: redeemed_cross <= redeemed

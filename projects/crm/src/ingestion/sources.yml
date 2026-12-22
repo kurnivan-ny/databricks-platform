@@ -65,3 +65,18 @@ tables:
     keys: [response_id]
     watermark: created_at
     comment: NPS survey answers from Neon (0-10 score on about 1.5 % of sales receipts, insert-only, appended by created_at). customer_id is NULL for an anonymous respondent; store_id is the selling store (S900 for online orders not fulfilled by a store).
+
+  # O2O vouchers (simulator migration V021, forward-only: empty until the simulator runs it).
+  - source: vouchers
+    target: crm_vouchers
+    load: update
+    keys: [voucher_id]
+    watermark: updated_at
+    comment: O2O vouchers from Neon, issued to members online (app, cart) or in store (checkout, loyalty); status moves ACTIVE to REDEEMED or EXPIRED (merged by voucher_id). Forward-only, no history before the first simulator run of V021.
+
+  - source: voucher_redemptions
+    target: crm_voucher_redemptions
+    load: append
+    keys: [voucher_id]
+    watermark: created_at
+    comment: Voucher redemptions from Neon, one row per redeemed voucher with the SALE receipt, its channel and store and the discount, which is already part of the line discounts of the receipt (insert-only, appended by created_at).

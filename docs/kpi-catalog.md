@@ -211,6 +211,23 @@ generated from it (`python scripts/build_kpi_docs.py generate`); a test fails wh
 | **Re-activation rate** `reactivation_rate` | Re-activated members over members with no purchase in the 3 months before the month | re-activated members ÷ members idle for 3+ months | ↑ higher |  |
 | **Days between purchases** `avg_purchase_interval_days` | Average number of days between two consecutive purchase days of a member | SUM(days between consecutive purchase days) ÷ intervals | ↓ lower |  |
 | **Omnichannel buyers** `omnichannel_share` | Share of buying members who bought both in a store and online in the month | omnichannel members ÷ members who bought | ↑ higher |  |
+| **Vouchers issued** `vouchers_issued` | O2O vouchers given to members online (app, cart) or in store (checkout, loyalty), counted in the month issued | COUNT(vouchers) | – neutral |  |
+| **Vouchers redeemed** `vouchers_redeemed` | Vouchers used on a later sale receipt of the member, in either channel | COUNT(redemptions) | ↑ higher |  |
+| **Vouchers expired** `vouchers_expired` | Vouchers that ended unused on the day after their expiry date | COUNT(status = EXPIRED, not redeemed) | – neutral |  |
+| **Vouchers still active** `vouchers_active` | Vouchers neither redeemed nor expired yet; a young month is mostly active | issued − redeemed − expired | – neutral |  |
+| **Voucher redemption rate** `redemption_rate` | Share of the vouchers issued that were redeemed; vouchers still active count as not redeemed yet | vouchers redeemed ÷ vouchers issued | ↑ higher |  |
+| **Voucher redemption rate of ended vouchers** `settled_redemption_rate` | Redemption rate of the vouchers whose life has ended (redeemed or expired), so a young month is not understated | vouchers redeemed ÷ (redeemed + expired) | ↑ higher |  |
+| **Cross-channel redemptions** `cross_channel_redeemed` | Vouchers redeemed in the other channel than they were issued (online to store, store to online) | COUNT(redeemed where redemption channel ≠ issuing channel) | – neutral |  |
+| **Cross-channel share of redemptions** `cross_channel_share` | Share of the redeemed vouchers used in the other channel than they were issued: how much the vouchers drive online-to-offline traffic | cross-channel redemptions ÷ vouchers redeemed | – neutral |  |
+| **Online voucher redeemed in store** `online_to_store_redeemed` | Vouchers issued online and redeemed on a store receipt | COUNT(issued ONLINE, redeemed STORE) | – neutral |  |
+| **Store voucher redeemed online** `store_to_online_redeemed` | Vouchers issued in store and redeemed on an online order | COUNT(issued STORE, redeemed ONLINE) | – neutral |  |
+| **Voucher discount cost** `voucher_discount_cost` 🔒 | Discount given through redeemed vouchers; it is already inside the receipt's line discounts, so net sales are after it | SUM(voucher discount) | – neutral |  |
+| **Average voucher discount** `avg_voucher_discount` | Discount given per redeemed voucher | voucher discount cost ÷ vouchers redeemed | – neutral |  |
+| **Net sales of voucher receipts** `voucher_net_sales` | Net sales (after the voucher discount) of the receipts a voucher was redeemed on | SUM(net sales of redeemed receipts) | ↑ higher |  |
+| **Net sales per voucher discount** `voucher_sales_per_discount` | Net sales of voucher receipts for each unit of discount given | net sales of voucher receipts ÷ voucher discount cost | ↑ higher |  |
+| **Days from issue to redemption** `avg_days_to_redeem` | Average days between a voucher being issued and redeemed | SUM(days to redeem) ÷ vouchers redeemed | – neutral |  |
+| **Basket uplift of voucher users** `incremental_net_sales` | Net sales of voucher receipts above the member's own average basket of the 90 days before (receipts with a voucher left out); a before/after comparison, there is no holdout group | SUM(receipt net sales − member baseline basket) | ↑ higher |  |
+| **Basket uplift %** `basket_uplift` | Voucher receipt against the member's average basket of the 90 days before, in percent of that basket | uplift ÷ baseline basket | ↑ higher |  |
 
 ### Inventory & loss prevention
 
