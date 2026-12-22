@@ -23,6 +23,9 @@ UNION ALL
 SELECT 10, 'NPS answers through', CAST(MAX(month) AS STRING)
 FROM ${catalog}.${gold_schema}.fct_crm_nps_month
 UNION ALL
-SELECT 11, 'Refresh schedule', 'Daily at 07:00 UTC (job crm_daily), after sales_daily'
+SELECT 11, 'Vouchers issued since', COALESCE(CAST(MIN(month) AS STRING), 'no vouchers yet')
+FROM ${catalog}.${gold_schema}.fct_crm_voucher_month
 UNION ALL
-SELECT 12, 'Source', 'crm_member_metrics, crm_store_metrics, crm_campaign_metrics, crm_service_metrics, crm_nps_metrics and crm_rfm_metrics (metric views, semantic schema)'
+SELECT 12, 'Refresh schedule', 'Daily at 07:00 UTC (job crm_daily), after sales_daily'
+UNION ALL
+SELECT 13, 'Source', 'crm_member_metrics, crm_store_metrics, crm_campaign_metrics, crm_service_metrics, crm_nps_metrics, crm_rfm_metrics and crm_voucher_metrics (metric views, semantic schema)'

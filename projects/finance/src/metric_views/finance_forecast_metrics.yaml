@@ -39,7 +39,7 @@ measures:
     display_name: Net sales (closed months)
   - name: sales_forecast
     expr: SUM(forecast_net_sales)
-    display_name: Forecast net sales
+    display_name: Run-rate forecast net sales
   - name: sales_budget
     expr: SUM(budget_net_sales)
     display_name: Budget
@@ -63,4 +63,4 @@ measures:
     display_name: Forecast error % (WAPE)
   - name: forecast_accuracy_pct
     expr: 1 - MEASURE(forecast_wape)
-    display_name: Forecast accuracy %
+    display_name: Run-rate forecast accuracy

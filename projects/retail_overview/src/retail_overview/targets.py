@@ -1,7 +1,8 @@
 """The versioned KPI target file (``src/targets/kpi_targets.yml``) and its table.
 
-One row per KPI, scope and period holds the target, its status (``placeholder`` or ``agreed``), the
-store health-score weight and floor, and the alert thresholds. The ``load-targets`` job task
+One row per KPI, scope and period holds the target, its status (``proposed`` = derived from the
+data, ``placeholder`` or ``agreed``), the store health-score weight and floor, and the alert
+thresholds. The ``load-targets`` job task
 replaces ``gold.retail_overview_kpi_target`` with the file on every run, so Git is the history and
 the gold SQL joins the table instead of repeating numbers.
 """
@@ -18,7 +19,7 @@ import yaml
 from platform_common.identifiers import qualified_name, validate_identifier
 
 TABLE = "retail_overview_kpi_target"
-STATUSES = ("placeholder", "agreed")
+STATUSES = ("proposed", "placeholder", "agreed")
 SCOPES = ("store", "company")
 DIRECTIONS = ("up", "down")
 # date range a "default" period covers
@@ -44,7 +45,7 @@ COLUMNS: tuple[tuple[str, str], ...] = (
 COMMENT = (
     "KPI targets, store health-score weights and business-alert thresholds, loaded from the "
     "versioned file projects/retail_overview/src/targets/kpi_targets.yml on every run. One row per "
-    "KPI, scope and period; status placeholder = not yet agreed."
+    "KPI, scope and period; status proposed or placeholder = not yet agreed."
 )
 _KEYS = {
     "kpi",

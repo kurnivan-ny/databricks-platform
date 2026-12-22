@@ -49,7 +49,7 @@ Job `retail_overview_daily` has no schedule of its own: `retail_daily` starts it
 
 ## Targets and health-score weights
 
-One file: `src/targets/kpi_targets.yml`: one row per KPI, scope and period (`default`, a year or a month; the latest period starting on or before the month wins). Columns: target value, direction, `status` (`placeholder` or `agreed`), `health_weight` and `health_floor` (0 points at the floor, 100 at the target; weights per scope and period add up to 1) and an optional alert rule with warning and critical thresholds. **Every target is a placeholder** until the KPI owner agrees it: change the value, set `status: agreed`, merge. The job validates the file and replaces the table on every run. Targets that live in other projects (finance budget, scm and store_ops thresholds) are documented there.
+One file: `src/targets/kpi_targets.yml`: one row per KPI, scope and period (`default`, a year or a month; the latest period starting on or before the month wins). Columns: target value, direction, `status` (`proposed`, `placeholder` or `agreed`), `health_weight` and `health_floor` (0 points at the floor, 100 at the target; weights per scope and period add up to 1) and an optional alert rule with warning and critical thresholds. **Every target is a data-derived proposal** (`status: proposed`, basis in the file header and in [KPI definitions](../../docs/kpi-definitions.md#proposed-business-numbers)) until the KPI owner agrees it: change the value, set `status: agreed`, merge. The job validates the file and replaces the table on every run. Targets that live in other projects (finance budget, scm and store_ops thresholds) are documented there.
 
 ## Alerts
 

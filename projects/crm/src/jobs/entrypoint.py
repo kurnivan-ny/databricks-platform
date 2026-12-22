@@ -65,6 +65,7 @@ def build_checks(
     members, stores = gold("fct_crm_customer_month"), gold("fct_crm_store_month")
     campaigns, service = gold("fct_crm_campaign"), gold("fct_crm_service_month")
     nps, rfm = gold("fct_crm_nps_month"), gold("fct_crm_member_rfm_month")
+    vouchers, redemptions = gold("fct_crm_voucher_month"), silver("crm_voucher_redemptions")
     gap = lambda a, b: f"SELECT ABS(({a}) - ({b}))"  # noqa: E731
 
     checks = [
@@ -230,6 +231,43 @@ def build_checks(
             gap(
                 f"SELECT MEASURE(active_buyers) FROM {semantic('crm_rfm_metrics')}",
                 f"SELECT SUM(is_buyer) FROM {rfm}",
+            ),
+            expect_zero(),
+        ),
+        # O2O vouchers (forward-only: the tables may be empty, so these only compare totals)
+        Check(
+            "vouchers_equal_silver",
+            gap(
+                f"SELECT COALESCE(SUM(vouchers), 0) FROM {vouchers}",
+                f"SELECT COUNT(*) FROM {silver('crm_vouchers')}",
+            ),
+            expect_zero(),
+            "vouchers per month and campaign add up to the silver vouchers",
+        ),
+        Check(
+            "voucher_discount_equals_redemptions",
+            gap(
+                f"SELECT COALESCE(SUM(discount_cost), 0) FROM {vouchers}",
+                f"SELECT COALESCE(SUM(r.discount_amount), 0) FROM {redemptions} AS r "
+                f"JOIN {silver('crm_vouchers')} AS v ON v.voucher_id = r.voucher_id",
+            ),
+            expect_at_most(TOLERANCE),
+            "voucher discount cost = the discount of the redemptions",
+        ),
+        Check(
+            "voucher_discount_within_receipt_discount",
+            f"SELECT COUNT(*) FROM {redemptions} AS r "
+            f"JOIN {gold('fct_sales_member_txn')} AS t ON t.txn_id = r.txn_id "
+            "WHERE r.discount_amount > t.discounts + 0.005",
+            expect_zero(),
+            "a voucher discount is part of the discount of the receipt it was used on",
+        ),
+        Check(
+            "metric_view_vouchers_match_gold",
+            gap(
+                f"SELECT COALESCE(MEASURE(vouchers_issued), 0) "
+                f"FROM {semantic('crm_voucher_metrics')}",
+                f"SELECT COALESCE(SUM(vouchers), 0) FROM {vouchers}",
             ),
             expect_zero(),
         ),

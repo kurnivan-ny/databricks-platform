@@ -2,7 +2,7 @@
 #   python scripts/build_dashboards.py generate   (check: verify the JSON is up to date)
 # Widget types and keys: shared/python/platform_common/dashboards (docs/dashboards.md).
 # Same design as the Sales dashboard (theme, KPI cards, filters page). KPI cards compare with the target
-# (a placeholder from src/targets/kpi_targets.yml), the budget or last year, as each card says.
+# (a proposal from src/targets/kpi_targets.yml), the budget or last year, as each card says.
 project: retail_overview
 schedule: Daily, after finance and forecasting (orchestrator retail_daily)
 datasets:
@@ -282,7 +282,7 @@ pages:
     markdown: |
       ## Retail Overview
 
-      One page for the whole retail business: the KPIs of every division against their target, and the store health score. Targets are placeholders until the KPI owners agree them (About). Use the filter panel to narrow by month, region or store.
+      One page for the whole retail business: the KPIs of every division against their target, and the store health score. Targets are data-derived proposals until the KPI owners agree them (About). Use the filter panel to narrow by month, region or store.
   - type: freshness
     name: overview_freshness
     at: [9, 0, 3, 2]
@@ -303,7 +303,7 @@ pages:
     measure: gross_margin_after_losses_pct
     target: gross_margin_after_losses_pct_target
     title: Gross margin after losses %
-    description: Needs cost access · target is a placeholder
+    description: Needs cost access · target is a proposal
     format: pct
     target_label: Target
   - type: kpi
@@ -369,7 +369,7 @@ pages:
     - - store_health_score_target
       - Target
     title: Store health score vs target
-    description: 'All months · blue: score, grey: target (placeholder)'
+    description: 'All months · blue: score, grey: target (proposal)'
     format: one
   - type: scorecard
     name: kpi_target_table
@@ -385,7 +385,7 @@ pages:
     - - status
       - Status
     title: KPIs against their targets
-    description: Selected months and stores · every target is a placeholder until agreed
+    description: Selected months and stores · every target is a data-derived proposal until agreed
 - name: store_health
   title: Store health
   widgets:
@@ -395,7 +395,7 @@ pages:
     markdown: |
       ## Store health
 
-      One score per store and month, 0 to 100: eight components, each scored between its floor (0 points) and its target (full points), weighted. A store without data for a component is scored on the others. Weights, floors and targets are placeholders in one file (About).
+      One score per store and month, 0 to 100: eight components, each scored between its floor (0 points) and its target (full points), weighted. A store without data for a component is scored on the others. Weights, floors and targets are data-derived proposals in one file (About).
   - type: freshness
     name: health_freshness
     at: [9, 0, 3, 2]
@@ -538,7 +538,7 @@ pages:
     markdown: |
       ## Business alerts
 
-      Stores that crossed a warning or critical threshold in the last 90 days of data: sales drop against last year, availability drop, unusual voids, cash counts short and failed store audits. Thresholds are placeholders in one file (About). Filters here are region and store; the month filter does not apply.
+      Stores that crossed a warning or critical threshold in the last 90 days of data: sales drop against last year, availability drop, unusual voids, cash counts short and failed store audits. Thresholds are data-derived proposals in one file (About). Filters here are region and store; the month filter does not apply.
   - type: freshness
     name: alerts_freshness
     at: [9, 0, 3, 2]
@@ -978,35 +978,24 @@ pages:
       ### How to read it
 
       - **Filters** (month, region, store, month status) sit in the filter panel. Business alerts and recommendations show the latest data and ignore the month filter.
-      - **Targets** come from one versioned file, `projects/retail_overview/src/targets/kpi_targets.yml`. Every target, weight and threshold is a **placeholder** until the KPI owner agrees it.
-      - **Store health score:** each of eight components is scored 0-100 between its floor and its target, then weighted (placeholder weights: sales growth 15 %, margin after losses 20 %, availability 15 %, shrink + scrap 15 %, NPS 10 %, audits 10 %, staffing 10 %, cash counts 5 %). Missing components are skipped and the weights re-normalised.
+      - **Targets** come from one versioned file, `projects/retail_overview/src/targets/kpi_targets.yml`. Every target, weight and threshold is a **data-derived proposal** until the KPI owner agrees it.
+      - **Store health score:** each of eight components is scored 0-100 between its floor and its target, then weighted (proposed weights: sales growth 15 %, margin after losses 20 %, availability 15 %, shrink + scrap 15 %, NPS 10 %, audits 10 %, staffing 10 %, cash counts 5 %). Missing components are skipped and the weights re-normalised.
       - **Alerts** compare one signal with a warning and a critical threshold; cash counts are checked per month.
       - **Daily flash:** subscribe to this dashboard from the Schedule button to get the Overview page by e-mail (project README).
       - **Access:** you see only your regions; cost-based values need cost access.
-  - type: text
+  - type: kpi_definitions
     name: about_kpis
-    at: [0, 8, 12, 7]
-    markdown: |
-      ### KPI definitions
-
-      - **Net sales vs budget, gross margin after losses %, operating profit after losses:** finance definitions (store P&L); margin after losses = (net sales - COGS - shrink, damage and scrap cost) ÷ net sales.
-      - **On-shelf availability:** store-product days with stock ÷ all store-product days (inventory). **Shrink + scrap %:** (shrink + damage + scrap at retail) ÷ net sales.
-      - **NPS:** 100 × (promoters - detractors) ÷ responses (crm). **Audit score:** average store audit score. **Understaffing gap:** staff hours short of the required hours ÷ required hours (store_ops).
-      - **Cash counts short:** short counts ÷ cash counts. **Voids per receipt:** voids ÷ receipts (sales).
-      - **Store days of inventory:** month-end stock at cost ÷ daily COGS, stores only (finance reports the company DIO including DCs).
-      - **Forecast accuracy:** 1 - absolute forecast error ÷ actual units, one week ahead (forecasting).
-      - **Replenishment suggestion:** forecast for next week - stock on hand - open orders (open orders are spread over a store's categories by forecast). **Markdown candidates:** stock unsold for over 90 days (30 % off; 50 % beyond 180 days) and stock expiring within 7 days (40 %) or 30 days (20 %).
-      - **Online contribution:** online net sales - COGS - estimated pick and pack cost, before delivery and marketing; **profit incl. online** adds it to the finance company operating profit.
+    at: [0, 8, 12, auto]
   - type: text
     name: about_lineage
-    at: [0, 15, 12, 3]
+    at: [0, 9, 12, 3]
     markdown: |
       ### Where the data comes from
 
       **gold** facts of every division (sales, inventory, finance, crm, store_ops, scm, forecasting) plus the KPI target file → **overview facts** (`fct_retail_overview_store_month`, `_alert`, `_recommendation`, `_pnl_month`) → **metric views** (`retail_overview_*_metrics`) → this dashboard. The job `retail_overview_daily` runs after finance and forecasting (orchestrator `retail_daily`).
   - type: owner
     name: about_owner
-    at: [0, 18, 12, 2]
+    at: [0, 12, 12, 2]
 - name: filters
   title: Filters
   type: filters

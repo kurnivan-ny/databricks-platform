@@ -7239,7 +7239,7 @@
                     },
                     {
                       "fieldName": "sales_forecast",
-                      "displayName": "Forecast"
+                      "displayName": "Run-rate forecast"
                     },
                     {
                       "fieldName": "sales_budget",
@@ -7311,7 +7311,7 @@
                 },
                 "y": {
                   "fieldName": "forecast_accuracy_pct",
-                  "displayName": "Forecast accuracy %",
+                  "displayName": "Run-rate forecast accuracy",
                   "scale": {
                     "type": "quantitative"
                   },
@@ -7329,7 +7329,7 @@
               },
               "frame": {
                 "showTitle": true,
-                "title": "Forecast accuracy by month",
+                "title": "Run-rate forecast accuracy by month",
                 "showDescription": true,
                 "description": "1 − absolute error ÷ net sales"
               },
@@ -8825,89 +8825,74 @@
         },
         {
           "widget": {
-            "name": "about_kpis_pnl",
+            "name": "about_kpis",
             "multilineTextboxSpec": {
               "lines": [
-                "### KPI definitions: P&L\n",
+                "### KPI definitions\n",
                 "\n",
-                "- **Net sales:** gross sales − discounts − returns, excl. VAT (the sales project's number).\n",
-                "- **Budget:** last year's net sales of the month × 1.05; the first year has none.\n",
-                "- **Gross margin %:** (net sales − COGS) ÷ net sales.\n",
-                "- **Operating profit:** gross margin − operating expenses (before inventory losses). **Operating margin %:** ÷ net sales.\n",
-                "- **Inventory losses:** shrink + damage + scrap (expired goods thrown away) at cost. They are not in COGS (COGS is the cost of units sold).\n",
-                "- **After losses:** gross margin and operating profit minus the inventory losses.\n"
+                "- **Net sales:** Revenue excluding VAT after discounts and returns. Formula: gross_sales − discounts − returns. Direction: higher is better. Target: per month (finance.sales_budget), agreed.\n",
+                "- **Gross margin %:** Share of net sales kept as gross margin. Formula: gross_margin ÷ net_sales. Direction: higher is better. Needs cost access.\n",
+                "- **Scrap (cost):** Expired goods thrown away at stores, at current unit cost. Formula: SUM(scrap units × unit cost). Direction: lower is better. Needs cost access.\n",
+                "- **Total loss (cost):** Shrink, damage and scrap at current unit cost. Formula: SUM((shrink + damage + scrap units) × unit cost). Direction: lower is better. Needs cost access.\n",
+                "- **DC scrap (cost):** DC scrap at current unit cost. Formula: SUM(scrap units × unit cost). Direction: lower is better. Needs cost access.\n",
+                "- **Budget:** Net sales budget (last year's month × 1.05). Formula: SUM(budget_net_sales). Direction: neutral.\n",
+                "- **Budget attainment:** Net sales as a share of budget. Formula: net_sales of budgeted months ÷ budget_net_sales. Direction: higher is better. Target: 100 % (placeholder).\n",
+                "- **Rent:** Store rent. Formula: SUM(rent). Direction: lower is better. Needs cost access.\n",
+                "- **Staff cost:** Store staff cost. Formula: SUM(staff_cost). Direction: lower is better. Needs cost access.\n",
+                "- **Utilities:** Energy and water. Formula: SUM(utilities). Direction: lower is better. Needs cost access.\n",
+                "- **Marketing:** Marketing spend. Formula: SUM(marketing). Direction: neutral. Needs cost access.\n",
+                "- **Operating expenses:** Rent, staff, utilities and marketing. Formula: rent + staff_cost + utilities + marketing. Direction: lower is better. Needs cost access.\n",
+                "- **Opex % of sales:** Operating expenses as share of net sales. Formula: opex ÷ net_sales. Direction: lower is better. Needs cost access.\n",
+                "- **Staff cost % of sales:** Staff cost as share of net sales. Formula: staff_cost ÷ net_sales. Direction: lower is better. Needs cost access.\n",
+                "- **Operating profit:** Gross margin minus operating expenses. Formula: gross_margin − opex. Direction: higher is better. Needs cost access.\n",
+                "- **Operating margin %:** Operating profit as share of net sales. Formula: operating_profit ÷ net_sales. Direction: higher is better. Needs cost access.\n",
+                "- **Rent per m²:** Monthly rent per m² of selling area. Formula: rent ÷ selling_area_m2_months. Direction: lower is better. Needs cost access.\n",
+                "- **Shrink (cost):** Stock lost to theft and loss at cost, a write-off line of the store P&L (not in sales COGS). Formula: SUM(shrink units × unit cost). Direction: lower is better. Needs cost access.\n",
+                "- **Damage (cost):** Damaged stock written off at cost, a write-off line of the store P&L. Formula: SUM(damage units × unit cost). Direction: lower is better. Needs cost access.\n",
+                "- **Inventory losses % of sales:** Shrink, damage and scrap at cost as a share of net sales. Formula: total_loss_cost ÷ net_sales. Direction: lower is better. Needs cost access.\n",
+                "- **Operating profit after losses:** Store operating profit after shrink, damage and scrap write-offs. Formula: operating_profit − total_loss_cost. Direction: higher is better. Needs cost access.\n",
+                "- **Store operating profit:** Operating profit of all stores after their inventory losses. Formula: net sales − COGS − store losses − opex, summed over stores. Direction: higher is better. Needs cost access.\n",
+                "- **Pre-opening losses (cost):** Stock of a store that expired or was lost in a month before the store traded (no store P&L row). Formula: SUM(shrink + damage + scrap cost) of store-months without sales. Direction: lower is better. Needs cost access.\n",
+                "- **Rafaksi received:** Supplier compensation for promotion and markdown price adjustments, by the month the supplier paid. Formula: SUM(settled_amount) by settled month. Direction: higher is better. Needs cost access.\n",
+                "- **Company operating profit:** Store operating profit minus pre-opening losses and DC scrap, plus rafaksi received. Formula: store_operating_profit − preopening_loss_cost − dc_scrap_cost + rafaksi_received. Direction: higher is better. Needs cost access.\n",
+                "- **Company operating margin %:** Company operating profit as a share of store net sales. Formula: company_operating_profit ÷ company_net_sales. Direction: higher is better. Needs cost access.\n",
+                "- **Rafaksi received % of sales:** Rafaksi received as a share of store net sales. Formula: rafaksi_received ÷ company_net_sales. Direction: higher is better. Needs cost access.\n",
+                "- **Four-wall profit:** Store profit inside its own four walls: gross margin after losses minus rent, staff, utilities and marketing, before head office costs and depreciation. Formula: operating_profit_after_losses. Direction: higher is better. Needs cost access.\n",
+                "- **Four-wall margin %:** Four-wall profit as a share of net sales. Formula: four_wall_profit ÷ net_sales. Direction: higher is better. Needs cost access.\n",
+                "- **EBITDA:** Profit before depreciation; the store P&L carries no depreciation, so EBITDA equals the four-wall profit. Formula: operating_profit_after_losses. Direction: higher is better. Needs cost access.\n",
+                "- **EBITDA margin %:** EBITDA as a share of net sales. Formula: ebitda ÷ net_sales. Direction: higher is better. Needs cost access.\n",
+                "- **Depreciation:** Straight-line depreciation of the store capex, starting the month after the spend. Formula: SUM(depreciation). Direction: lower is better. Needs cost access.\n",
+                "- **EBIT:** EBITDA minus depreciation. Formula: ebitda − depreciation. Direction: higher is better. Needs cost access.\n",
+                "- **Occupancy cost %:** Occupancy cost as a share of net sales. Formula: occupancy_cost ÷ net_sales. Direction: lower is better. Needs cost access.\n",
+                "- **Breakeven sales:** Net sales at which the store covers its operating expenses (all treated as fixed) at the gross margin after losses %. Formula: opex ÷ gross_margin_after_losses_pct. Direction: neutral. Needs cost access.\n",
+                "- **Sales above breakeven:** Share of net sales above the breakeven sales; negative means below breakeven. Formula: 1 − breakeven_sales ÷ net_sales. Direction: higher is better. Needs cost access.\n",
+                "- **DC labour cost (supply chain):** DC inbound and outbound labour cost, the supply-chain cost with a source (transport has no cost data). Formula: SUM(dc_manpower_cost) of scm fct_scm_productivity_day. Direction: lower is better. Needs cost access.\n",
+                "- **Profit after supply chain:** Company operating profit minus the DC labour cost. Formula: company_operating_profit − dc_manpower_cost. Direction: higher is better. Needs cost access.\n",
+                "- **Budget expense:** Operating expense budget per store, month and category. Formula: SUM(budget_cost). Direction: neutral. Needs cost access.\n",
+                "- **Expense variance to budget:** Actual minus budget over the budgeted rows; positive is overspend. Formula: actual of budgeted rows − budget. Direction: lower is better. Needs cost access.\n",
+                "- **Expense variance %:** Expense variance as a share of the budget. Formula: opex_variance ÷ opex_budget. Direction: lower is better. Needs cost access.\n",
+                "- **Capex to date:** Capital expenditure of the store up to the latest closed month. Formula: SUM(capex_total). Direction: neutral. Needs cost access.\n",
+                "- **EBITDA, last 12 months:** EBITDA of the 12 months up to the latest closed month. Formula: SUM(ebitda_ttm). Direction: higher is better. Needs cost access.\n",
+                "- **Payback period:** Years for the EBITDA to repay the capex: capex to date ÷ EBITDA of the last 12 months; only stores with 12 months of history and positive EBITDA, others are placeholders. Formula: capex ÷ EBITDA of the last 12 months. Direction: lower is better. Needs cost access.\n",
+                "- **Run-rate forecast net sales:** 3-month run-rate forecast: the average net sales of the 3 closed months before the month (placeholder method). Formula: AVG(net sales of the 3 closed months before). Direction: neutral. Needs cost access.\n",
+                "- **Forecast vs budget %:** Forecast vs budget as a share of the budget. Formula: forecast_vs_budget ÷ sales_budget. Direction: higher is better. Needs cost access.\n",
+                "- **Run-rate forecast accuracy:** One minus the weighted absolute percentage error of the run-rate forecast over closed months. Formula: 1 − Σ|actual − forecast| ÷ Σ actual. Direction: higher is better. Needs cost access.\n",
+                "- **Days inventory outstanding:** Average month-end stock at cost (stores and DCs) over the COGS per day. Formula: average stock value ÷ (COGS ÷ days in the period). Direction: lower is better. Needs cost access.\n",
+                "- **DIO of owned stock:** Days inventory outstanding of the outright store stock only (consignment stock belongs to the supplier until sold). Formula: outright store stock ÷ (outright cost of sales ÷ days). Direction: lower is better. Needs cost access.\n",
+                "- **Inventory value:** Average month-end stock value at current unit cost, stores and DCs. Formula: AVG(store outright + store consignment + DC stock value). Direction: neutral. Needs cost access.\n",
+                "- **Consignment share of store stock:** Share of the store stock value on consignment terms. Formula: consignment ÷ (outright + consignment) store stock. Direction: neutral. Needs cost access.\n",
+                "- **Cash conversion cycle (placeholder DPO):** DIO minus days payable; DPO is a placeholder of 30 days because the data has no supplier payables, and sales are paid at the till (no receivables). Formula: dio_days − 30 payable days (placeholder). Direction: lower is better. Needs cost access.\n",
+                "- **Gift card liability:** Outstanding balance of gift cards and store credit at month end, averaged over the period. Formula: AVG(month-end closing_balance of the card ledger). Direction: neutral. Needs cost access.\n",
+                "\n",
+                "From the KPI catalog (`catalog/kpis.yml`). A target marked placeholder is a stand-in, not agreed with the KPI owner.\n"
               ]
             }
           },
           "position": {
             "x": 0,
             "y": 8,
-            "width": 6,
-            "height": 4
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_costs",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: costs\n",
-                "\n",
-                "- **Operating expenses:** rent + staff + utilities + marketing.\n",
-                "- **Rent:** 25 per m² per month. **Utilities:** 4 per m², higher in winter and summer.\n",
-                "- **Staff:** the store_ops labour cost: (hours worked + 0.5 × overtime) × hourly rate, from the shift roster. **Marketing:** 2 % of net sales.\n",
-                "- **Opex % / staff cost %:** the cost ÷ net sales.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 6,
-            "y": 8,
-            "width": 6,
-            "height": 4
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_company",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: company P&L\n",
-                "\n",
-                "- **Store operating profit:** net sales − COGS − inventory losses − operating expenses, all stores (store channel; the online channel joins in phase 10).\n",
-                "- **DC scrap:** expired goods thrown away at distribution centres, at cost. **Rafaksi received:** what suppliers paid for promotion and markdown price adjustments, in the month it was settled.\n",
-                "- **Company operating profit:** store operating profit − pre-opening losses (stock that expired before a store opened) − DC scrap + rafaksi received. Company level, so the region and store filters do not apply; budget stays per store.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 12,
             "width": 12,
-            "height": 3
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_phase138",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: four-wall, budget and working capital\n",
-                "\n",
-                "- **Four-wall profit = EBITDA:** gross margin − inventory losses − rent, staff, utilities and marketing. No head-office cost is allocated, and the P&L carries no depreciation, so EBIT = EBITDA − depreciation (straight line from the capex items).\n",
-                "- **Occupancy cost %:** (rent + utilities) ÷ net sales. **Breakeven sales:** operating expenses ÷ gross margin after losses % (all store costs treated as fixed). **Sales above breakeven:** 1 − breakeven ÷ net sales.\n",
-                "- **Payback (years):** capex to date ÷ EBITDA of the last 12 closed months; only stores with 12 months of history and positive EBITDA, the others show a placeholder status.\n",
-                "- **Budget variance:** actual − budget per expense category (positive = overspend), budgeted store-months only. **Rolling forecast:** 3-month run rate of net sales (placeholder method).\n",
-                "- **DIO:** average month-end stock at cost (stores + DCs) ÷ COGS per day; the owned version leaves out consignment stock. **Cash conversion cycle:** DIO − 30 payable days (placeholder, no supplier invoices). **Gift card liability:** outstanding balance at month end.\n",
-                "- **Supply-chain cost:** DC labour cost from the supply chain project (transport has no cost data); profit after supply chain = company operating profit − DC labour cost.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 15,
-            "width": 12,
-            "height": 5
+            "height": 36
           }
         },
         {
@@ -8923,7 +8908,7 @@
           },
           "position": {
             "x": 0,
-            "y": 20,
+            "y": 44,
             "width": 12,
             "height": 2
           }
@@ -8943,7 +8928,7 @@
           },
           "position": {
             "x": 0,
-            "y": 22,
+            "y": 46,
             "width": 12,
             "height": 2
           }

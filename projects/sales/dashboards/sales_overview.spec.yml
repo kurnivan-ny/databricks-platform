@@ -1387,90 +1387,12 @@ pages:
       - **Gift cards:** selling a gift card is a liability, never net sales. Paying with one is a payment method. Outstanding balance is a snapshot (latest day or month end).
       - **Money** is in USD, net of VAT.
       - **Ratios** are ratios of sums at the level you filter to, never averages of per-store ratios.
-  - type: text
-    name: about_kpis_sales
-    at: [0, 8, 6, 3]
-    markdown: |
-      ### KPI definitions: sales
-
-      - **Net sales:** gross sales − discounts − returns, excl. VAT.
-      - **Same-store sales growth (SSSG):** net sales of comparable stores ÷ their net sales on the same days last year − 1.
-      - **Gross margin %:** (net sales − COGS) ÷ net sales.
-      - **Sales per m²:** monthly net sales ÷ selling area (not annualised).
-      - **Return rate:** returns ÷ gross sales.
-      - **Discount rate:** discounts ÷ gross sales.
-  - type: text
-    name: about_kpis_store
-    at: [6, 8, 6, 3]
-    markdown: |
-      ### KPI definitions: store performance
-
-      - **Traffic:** visitors counted by the door counter.
-      - **Transactions:** sales receipts (returns excluded).
-      - **Conversion rate:** transactions ÷ traffic.
-      - **ATV:** net sales ÷ transactions.
-      - **UPT:** units sold ÷ transactions.
-      - **ASP:** net sales ÷ units sold, so ATV = UPT × ASP.
-  - type: text
-    name: about_kpis_online
-    at: [0, 11, 12, 3]
-    markdown: |
-      ### KPI definitions: online
-
-      - **Online net sales:** net sales of the online channel (orders and their returns), excl. VAT.
-      - **Online share:** online net sales ÷ net sales of all channels.
-      - **Online orders:** online sales receipts with lines (returns excluded).
-      - **Online AOV:** online net sales ÷ online orders.
-      - **Click & collect share:** online orders collected in store ÷ online orders (the rest are home deliveries).
-      - **Online return rate:** online returns ÷ online gross sales.
-      - Online sales stay out of the store KPIs (sales per m², conversion, ATV, UPT, ASP) and of same-store sales growth.
-  - type: text
-    name: about_kpis_hours
-    at: [0, 16, 6, 5]
-    markdown: |
-      ### KPI definitions: hours & baskets
-
-      - **Sales per hour:** net sales ÷ store-hours with at least one sale receipt.
-      - **Peak-hour share:** net sales of each store-day's busiest hour ÷ net sales.
-      - **Items per basket:** units ÷ sale receipts. **Basket value:** sale value before returns ÷ receipts.
-      - **Categories per basket:** distinct product categories per receipt. **Multi-category baskets:** receipts with 2+ categories ÷ receipts.
-      - **Category penetration:** receipts with the category ÷ all sale receipts.
-      - **Attach rate:** of the receipts with category A, the share that also has category B. **Lift** compares with buying them independently.
-  - type: text
-    name: about_kpis_calendar
-    at: [6, 16, 6, 5]
-    markdown: |
-      ### KPI definitions: calendar
-
-      - **Net sales vs aligned LY:** net sales ÷ net sales on the Lebaran-aligned (inside the Ramadan and Lebaran window) or same-weekday day last year − 1.
-      - **Same-weekday growth:** the same, always against the same fiscal week and weekday last year.
-      - **Comparable-store growth (aligned):** the same for comparable stores only (aligned SSSG).
-      - **New stores:** stores not yet comparable (open under 12 full months).
-      - **Season:** NORMAL, RAMADAN, LEBARAN (Idul Fitri day 1 to 7), POST_LEBARAN (day 8 to 21), HARBOLNAS, DECEMBER.
-  - type: text
-    name: about_kpis_payments
-    at: [0, 21, 6, 5]
-    markdown: |
-      ### KPI definitions: payments, gift cards & voids
-
-      - **Payment share:** value of the sale receipts paid by a method (cash, card = debit + credit, QRIS, e-wallet, gift card) ÷ all sale value. Over the methods, sales − refunds = net sales.
-      - **Void rate:** voids (line voids, receipt cancels, no-sales, refunds without receipt) ÷ sale receipts. **Outliers:** an employee's voids ÷ the store's average per employee with voids.
-      - **Gift card sales:** value of cards sold, a liability. **Redemptions:** value used to pay. **Breakage:** value expired unredeemed. **Outstanding balance:** issued − redeemed − expired.
-  - type: text
-    name: about_kpis_omni
-    at: [6, 21, 6, 5]
-    markdown: |
-      ### KPI definitions: omnichannel
-
-      - **Web conversion:** completed web and app orders ÷ web sessions. Cancelled orders are never sales.
-      - **Cancel rate:** cancelled ÷ orders placed (completed + cancelled), by reason: customer, out of stock, payment failed.
-      - **BORIS share:** online returns made in a store ÷ (in store + by courier). Uncollected orders are no customer return.
-      - **Uncollected rate:** click & collect orders never picked up (the sale is reversed at the pickup deadline) ÷ click & collect orders.
-      - **Endless-aisle sales:** online orders placed by store staff when the shelf is empty, attributed to the ordering store.
-      - **Store-fulfilled share:** online orders served by a store ÷ all online orders.
+  - type: kpi_definitions
+    name: about_kpis
+    at: [0, 8, 12, auto]
   - type: text
     name: about_lineage
-    at: [0, 26, 12, 3]
+    at: [0, 9, 12, 3]
     markdown: |
       ### Where the data comes from
 
@@ -1479,7 +1401,7 @@ pages:
       Every KPI is defined once, in the metric views, so this dashboard, SQL and Genie return the same numbers. Full definitions: `docs/kpi-definitions.md` in the [databricks-platform repository](https://github.com/kurnivan-ny/databricks-platform).
   - type: text
     name: about_owner
-    at: [0, 29, 12, 2]
+    at: [0, 12, 12, 2]
     markdown: |
       ### Owner & support
 

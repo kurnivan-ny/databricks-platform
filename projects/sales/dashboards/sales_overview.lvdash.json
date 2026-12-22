@@ -10619,160 +10619,69 @@
         },
         {
           "widget": {
-            "name": "about_kpis_sales",
+            "name": "about_kpis",
             "multilineTextboxSpec": {
               "lines": [
-                "### KPI definitions: sales\n",
+                "### KPI definitions\n",
                 "\n",
-                "- **Net sales:** gross sales − discounts − returns, excl. VAT.\n",
-                "- **Same-store sales growth (SSSG):** net sales of comparable stores ÷ their net sales on the same days last year − 1.\n",
-                "- **Gross margin %:** (net sales − COGS) ÷ net sales.\n",
-                "- **Sales per m²:** monthly net sales ÷ selling area (not annualised).\n",
-                "- **Return rate:** returns ÷ gross sales.\n",
-                "- **Discount rate:** discounts ÷ gross sales.\n"
+                "- **Net sales:** Revenue excluding VAT after discounts and returns. Formula: gross_sales − discounts − returns. Direction: higher is better. Target: per month (finance.sales_budget), agreed.\n",
+                "- **Same-store sales growth:** Net sales growth of physical stores open 12+ full months, same days last year; online channel excluded. Formula: SUM(comparable store-channel net_sales) ÷ SUM(their net_sales_py) − 1. Direction: higher is better.\n",
+                "- **Gross margin:** Net sales left after the cost of goods. Formula: net_sales − cogs. Direction: higher is better. Needs cost access.\n",
+                "- **Gross margin %:** Share of net sales kept as gross margin. Formula: gross_margin ÷ net_sales. Direction: higher is better. Needs cost access.\n",
+                "- **Sales per m²:** Monthly net sales per m² of selling area. Formula: net_sales ÷ selling_area_m2 (per store-month). Direction: higher is better.\n",
+                "- **Traffic:** Visitors counted by the door counters. Formula: SUM(visitors). Direction: higher is better.\n",
+                "- **Transactions:** Sale receipts (returns excluded). Formula: COUNT(sale receipts). Direction: higher is better.\n",
+                "- **Conversion rate:** Share of visitors who buy. Formula: transactions ÷ traffic. Direction: higher is better.\n",
+                "- **ATV:** Average transaction value. Formula: net_sales ÷ transactions. Direction: higher is better.\n",
+                "- **UPT:** Units per transaction. Formula: units_sold ÷ transactions. Direction: higher is better.\n",
+                "- **ASP:** Average selling price per unit (ATV = UPT × ASP). Formula: net_sales ÷ units_sold. Direction: higher is better.\n",
+                "- **Return rate:** Share of gross sales refunded. Formula: returns ÷ gross_sales. Direction: lower is better.\n",
+                "- **Discount rate:** Share of gross sales given as discount. Formula: discounts ÷ gross_sales. Direction: lower is better.\n",
+                "- **Online net sales:** Net sales of the online channel, excl. VAT. Formula: net_sales WHERE channel = 'ONLINE'. Direction: higher is better.\n",
+                "- **Online share:** Share of net sales sold online. Formula: online_net_sales ÷ net sales of all channels. Direction: higher is better.\n",
+                "- **Web sessions:** Visits to the web shop. Formula: SUM(sessions) of the web funnel. Direction: higher is better.\n",
+                "- **Online conversion:** Share of web sessions that end in a completed order (cancelled orders do not count). Formula: completed web orders ÷ web_sessions. Direction: higher is better.\n",
+                "- **Online AOV:** Average online order value. Formula: online_net_sales ÷ online orders. Direction: higher is better.\n",
+                "- **Online orders:** Online sales receipts with lines (returns excluded). Formula: COUNT(DISTINCT sale receipts WHERE channel = 'ONLINE'). Direction: higher is better.\n",
+                "- **Click & collect share:** Share of online orders collected in store. Formula: click and collect orders ÷ online orders. Direction: neutral.\n",
+                "- **Online return rate:** Share of online gross sales refunded. Formula: online returns ÷ online gross sales. Direction: lower is better.\n",
+                "- **Online cancel rate:** Share of online orders placed that were cancelled (a cancelled order is never a sale). Formula: cancelled orders ÷ orders placed (completed + cancelled). Direction: lower is better.\n",
+                "- **Sales per hour:** Net sales per trading hour (store-hours with at least one sale receipt). Formula: net sales ÷ trading hours. Direction: higher is better.\n",
+                "- **Peak-hour share:** Share of the day's net sales earned in its busiest hour. Formula: net sales of each store-day's peak hour ÷ net sales. Direction: neutral.\n",
+                "- **Items per basket:** Units per sale receipt. Formula: units ÷ sale receipts. Direction: higher is better.\n",
+                "- **Basket value:** Average value of a sale receipt, before returns. Formula: sale value (gross − discounts) ÷ sale receipts. Direction: higher is better.\n",
+                "- **Categories per basket:** Distinct product categories per sale receipt. Formula: Σ distinct categories per receipt ÷ sale receipts. Direction: higher is better.\n",
+                "- **Multi-category baskets:** Share of sale receipts with lines of two or more product categories. Formula: multi-category receipts ÷ sale receipts. Direction: higher is better.\n",
+                "- **Category penetration:** Share of sale receipts that contain a product category (group by category). Formula: receipts with the category ÷ sale receipts. Direction: neutral.\n",
+                "- **Attach rate:** Of the receipts with category A, the share that also contains category B. Formula: receipts with both ÷ receipts with A. Direction: higher is better.\n",
+                "- **Cash share:** Share of sale value paid in cash. Formula: sale value paid in cash ÷ sale value. Direction: neutral.\n",
+                "- **Card share:** Share of sale value paid by debit or credit card. Formula: sale value paid by card ÷ sale value. Direction: neutral.\n",
+                "- **QRIS share:** Share of sale value paid by QRIS. Formula: sale value paid by QRIS ÷ sale value. Direction: neutral.\n",
+                "- **E-wallet share:** Share of sale value paid by e-wallet. Formula: sale value paid by e-wallet ÷ sale value. Direction: neutral.\n",
+                "- **Gift card share:** Share of sale value paid with a gift card or store credit (a redemption). Formula: sale value paid with a gift card ÷ sale value. Direction: neutral.\n",
+                "- **Void rate:** Till exceptions per sale receipt (line voids, receipt cancels, no-sales, refunds without receipt). Formula: voids ÷ sale receipts. Direction: lower is better.\n",
+                "- **BORIS share:** Share of customer online returns made in a store (buy online, return in store). Formula: BORIS returns ÷ (BORIS + courier returns). Direction: neutral.\n",
+                "- **Uncollected rate:** Share of click and collect orders never picked up (reversed at the pickup deadline). Formula: uncollected orders ÷ click and collect orders. Direction: lower is better.\n",
+                "- **Endless-aisle saved sales:** Sales of online orders placed by store staff when the shelf was empty, attributed to the ordering store. Formula: SUM(gross − discounts) of endless-aisle orders. Direction: higher is better.\n",
+                "- **Store-fulfilled online share:** Share of online orders fulfilled by a store rather than shipped from a DC. Formula: store-fulfilled orders ÷ online orders. Direction: neutral.\n",
+                "- **Gift card sales:** Value of gift cards sold: a liability until redeemed, never net sales. Formula: SUM(ISSUE of GIFT_CARD cards) of the gift card ledger. Direction: higher is better.\n",
+                "- **Gift card redemptions:** Value of gift cards and store credit used to pay receipts. Formula: SUM(−REDEEM) of the gift card ledger. Direction: higher is better.\n",
+                "- **Gift card breakage:** Value of cards that expired unredeemed, written off the liability. Formula: SUM(−EXPIRE) of the gift card ledger. Direction: neutral.\n",
+                "- **Net sales vs Lebaran-aligned LY:** Net sales of the days with a last-year value; last year is the day with the same offset from Idul Fitri inside the Ramadan and Lebaran window, else the same weekday. Formula: net sales ÷ net sales on the aligned last-year day − 1. Direction: higher is better.\n",
+                "- **Net sales vs same-weekday LY:** Net sales of the days with a last-year value against the same fiscal week and weekday last year. Formula: net sales ÷ net sales on the same weekday last year − 1. Direction: higher is better.\n",
+                "- **Comparable-store net sales (aligned):** Net sales of comparable stores against their Lebaran-aligned last year; the change is aligned same-store growth. Formula: comparable net sales ÷ their aligned last year − 1. Direction: higher is better.\n",
+                "- **New-store net sales:** Net sales of stores that are not yet comparable (open under 12 full months). Formula: SUM(net sales) of non-comparable stores. Direction: neutral.\n",
+                "- **Online orders placed:** Online orders placed. Formula: COUNT(online orders). Direction: neutral.\n",
+                "\n",
+                "From the KPI catalog (`catalog/kpis.yml`). A target marked placeholder is a stand-in, not agreed with the KPI owner.\n"
               ]
             }
           },
           "position": {
             "x": 0,
             "y": 8,
-            "width": 6,
-            "height": 3
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_store",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: store performance\n",
-                "\n",
-                "- **Traffic:** visitors counted by the door counter.\n",
-                "- **Transactions:** sales receipts (returns excluded).\n",
-                "- **Conversion rate:** transactions ÷ traffic.\n",
-                "- **ATV:** net sales ÷ transactions.\n",
-                "- **UPT:** units sold ÷ transactions.\n",
-                "- **ASP:** net sales ÷ units sold, so ATV = UPT × ASP.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 6,
-            "y": 8,
-            "width": 6,
-            "height": 3
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_online",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: online\n",
-                "\n",
-                "- **Online net sales:** net sales of the online channel (orders and their returns), excl. VAT.\n",
-                "- **Online share:** online net sales ÷ net sales of all channels.\n",
-                "- **Online orders:** online sales receipts with lines (returns excluded).\n",
-                "- **Online AOV:** online net sales ÷ online orders.\n",
-                "- **Click & collect share:** online orders collected in store ÷ online orders (the rest are home deliveries).\n",
-                "- **Online return rate:** online returns ÷ online gross sales.\n",
-                "- Online sales stay out of the store KPIs (sales per m², conversion, ATV, UPT, ASP) and of same-store sales growth.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 11,
             "width": 12,
-            "height": 3
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_hours",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: hours & baskets\n",
-                "\n",
-                "- **Sales per hour:** net sales ÷ store-hours with at least one sale receipt.\n",
-                "- **Peak-hour share:** net sales of each store-day's busiest hour ÷ net sales.\n",
-                "- **Items per basket:** units ÷ sale receipts. **Basket value:** sale value before returns ÷ receipts.\n",
-                "- **Categories per basket:** distinct product categories per receipt. **Multi-category baskets:** receipts with 2+ categories ÷ receipts.\n",
-                "- **Category penetration:** receipts with the category ÷ all sale receipts.\n",
-                "- **Attach rate:** of the receipts with category A, the share that also has category B. **Lift** compares with buying them independently.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 16,
-            "width": 6,
-            "height": 5
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_calendar",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: calendar\n",
-                "\n",
-                "- **Net sales vs aligned LY:** net sales ÷ net sales on the Lebaran-aligned (inside the Ramadan and Lebaran window) or same-weekday day last year − 1.\n",
-                "- **Same-weekday growth:** the same, always against the same fiscal week and weekday last year.\n",
-                "- **Comparable-store growth (aligned):** the same for comparable stores only (aligned SSSG).\n",
-                "- **New stores:** stores not yet comparable (open under 12 full months).\n",
-                "- **Season:** NORMAL, RAMADAN, LEBARAN (Idul Fitri day 1 to 7), POST_LEBARAN (day 8 to 21), HARBOLNAS, DECEMBER.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 6,
-            "y": 16,
-            "width": 6,
-            "height": 5
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_payments",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: payments, gift cards & voids\n",
-                "\n",
-                "- **Payment share:** value of the sale receipts paid by a method (cash, card = debit + credit, QRIS, e-wallet, gift card) ÷ all sale value. Over the methods, sales − refunds = net sales.\n",
-                "- **Void rate:** voids (line voids, receipt cancels, no-sales, refunds without receipt) ÷ sale receipts. **Outliers:** an employee's voids ÷ the store's average per employee with voids.\n",
-                "- **Gift card sales:** value of cards sold, a liability. **Redemptions:** value used to pay. **Breakage:** value expired unredeemed. **Outstanding balance:** issued − redeemed − expired.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 21,
-            "width": 6,
-            "height": 5
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_omni",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: omnichannel\n",
-                "\n",
-                "- **Web conversion:** completed web and app orders ÷ web sessions. Cancelled orders are never sales.\n",
-                "- **Cancel rate:** cancelled ÷ orders placed (completed + cancelled), by reason: customer, out of stock, payment failed.\n",
-                "- **BORIS share:** online returns made in a store ÷ (in store + by courier). Uncollected orders are no customer return.\n",
-                "- **Uncollected rate:** click & collect orders never picked up (the sale is reversed at the pickup deadline) ÷ click & collect orders.\n",
-                "- **Endless-aisle sales:** online orders placed by store staff when the shelf is empty, attributed to the ordering store.\n",
-                "- **Store-fulfilled share:** online orders served by a store ÷ all online orders.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 6,
-            "y": 21,
-            "width": 6,
-            "height": 5
+            "height": 29
           }
         },
         {
@@ -10790,7 +10699,7 @@
           },
           "position": {
             "x": 0,
-            "y": 26,
+            "y": 37,
             "width": 12,
             "height": 3
           }
@@ -10810,7 +10719,7 @@
           },
           "position": {
             "x": 0,
-            "y": 29,
+            "y": 40,
             "width": 12,
             "height": 2
           }

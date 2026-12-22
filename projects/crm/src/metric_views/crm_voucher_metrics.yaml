@@ -1,0 +1,126 @@
+# Unity Catalog metric view: O2O vouchers by month issued, campaign, issuing channel, redemption
+# channel, issuing store and region.
+# Published by publish_metric_views as <catalog>.<semantic_schema>.crm_voucher_metrics.
+# Star schema over fct_crm_voucher_month; store name and city come from core's current dim_store.
+# A cohort view: a voucher counts in the month it was issued, with what happens to it later
+# (redeemed in store or online, expired, still active). The redemption rate of a young cohort is
+# low because its vouchers are still active: the settled rate (redeemed over redeemed plus
+# expired) only counts vouchers whose life has ended.
+# Cross-channel = redeemed in the other channel than it was issued (online to store, store to
+# online). The voucher discount cost is confidential: the ABAC mask empties it (and the ratios
+# built on it) for users without cost access. The discount is already part of the receipt's line
+# discounts, so net sales are after it and the cost is not subtracted a second time.
+# Basket uplift compares the receipt a voucher was used on with the member's average basket of
+# the 90 days before (without voucher receipts); it is a before/after comparison, not an
+# incremental-sales test: there is no holdout group.
+# Forward-only: the source starts on the day the simulator first ran the voucher migration.
+# Last year: `compare:` generates *_py (vouchers issued on the same calendar days one year
+# earlier; empty until a year of data exists), *_yoy = relative change and *_yoy_pts = change of a
+# rate in points (platform_common.metric_views).
+version: 1.1
+comment: >-
+  O2O vouchers issued, redeemed and expired, redemption rate, cross-channel redemption share
+  (online to store, store to online), voucher discount cost and basket uplift of voucher users by
+  month issued, campaign, channel and store. Discount cost is confidential. All data is
+  synthetic.
+source: ${catalog}.${gold_schema}.fct_crm_voucher_month
+joins:
+  - name: store
+    source: ${catalog}.${gold_schema}.dim_store
+    "on": source.store_id = store.store_id AND store.is_current
+
+dimensions:
+  - name: month
+    expr: month
+    display_name: Month issued
+  - name: year
+    expr: YEAR(month)
+    display_name: Year
+  - name: region
+    expr: region
+    display_name: Region
+  - name: store_name
+    expr: store.store_name
+    display_name: Issuing store
+  - name: city
+    expr: store.city
+    display_name: City
+  - name: campaign
+    expr: campaign_id
+    display_name: Campaign
+  - name: issuing_channel
+    expr: issuing_channel
+    display_name: Issued in
+  - name: redemption_channel
+    expr: redemption_channel
+    display_name: Redeemed in
+  - name: voucher_type
+    expr: voucher_type
+    display_name: Voucher type
+  - name: month_status
+    expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
+    display_name: Month status
+
+measures:
+  - name: vouchers_issued
+    expr: SUM(vouchers)
+    compare: yoy
+    display_name: Vouchers issued
+  - name: vouchers_redeemed
+    expr: SUM(redeemed)
+    compare: yoy
+    display_name: Vouchers redeemed
+  - name: vouchers_expired
+    expr: SUM(expired)
+    compare: py
+    display_name: Vouchers expired
+  - name: vouchers_active
+    expr: SUM(active)
+    display_name: Vouchers still active
+  - name: redemption_rate
+    expr: MEASURE(vouchers_redeemed) / NULLIF(MEASURE(vouchers_issued), 0)
+    compare: yoy_pts
+    display_name: Redemption rate
+  - name: settled_redemption_rate
+    expr: MEASURE(vouchers_redeemed) / NULLIF(MEASURE(vouchers_redeemed) + MEASURE(vouchers_expired), 0)
+    compare: yoy_pts
+    display_name: Redemption rate of ended vouchers
+  - name: cross_channel_redeemed
+    expr: SUM(redeemed_cross)
+    compare: py
+    display_name: Cross-channel redemptions
+  - name: cross_channel_share
+    expr: MEASURE(cross_channel_redeemed) / NULLIF(MEASURE(vouchers_redeemed), 0)
+    compare: yoy_pts
+    display_name: Cross-channel share of redemptions
+  - name: online_to_store_redeemed
+    expr: SUM(redeemed_online_to_store)
+    display_name: Online voucher redeemed in store
+  - name: store_to_online_redeemed
+    expr: SUM(redeemed_store_to_online)
+    display_name: Store voucher redeemed online
+  - name: voucher_discount_cost
+    expr: SUM(discount_cost)
+    compare: yoy
+    display_name: Voucher discount cost
+  - name: avg_voucher_discount
+    expr: MEASURE(voucher_discount_cost) / NULLIF(MEASURE(vouchers_redeemed), 0)
+    compare: yoy
+    display_name: Average voucher discount
+  - name: voucher_net_sales
+    expr: SUM(redeemed_net_sales)
+    compare: yoy
+    display_name: Net sales of voucher receipts
+  - name: voucher_sales_per_discount
+    expr: MEASURE(voucher_net_sales) / NULLIF(MEASURE(voucher_discount_cost), 0)
+    compare: yoy
+    display_name: Net sales per discount given
+  - name: avg_days_to_redeem
+    expr: SUM(days_to_redeem) / NULLIF(SUM(redeemed), 0)
+    display_name: Days from issue to redemption
+  - name: incremental_net_sales
+    expr: SUM(redeemed_net_sales_with_baseline) - SUM(baseline_basket_sales)
+    display_name: Basket uplift of voucher users
+  - name: basket_uplift
+    expr: (SUM(redeemed_net_sales_with_baseline) - SUM(baseline_basket_sales)) / NULLIF(SUM(baseline_basket_sales), 0)
+    display_name: Basket uplift %

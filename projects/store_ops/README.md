@@ -46,7 +46,7 @@ Silver: the same six, with **no names, e-mail or phone**. DC staff are in the sa
 `store_ops_safety_mix_metrics`, `store_ops_cash_metrics`. Formulas:
 [KPI definitions](../../docs/kpi-definitions.md#store-operations-and-hr-kpis-store_ops-project). Targets are
 placeholders from the catalog (schedule adherence 95 %, absenteeism 3 %, audit score 80, counts that balance
-95 %, understaffed hours 10 %, 1.5 receipts per staff hour).
+95 %, understaffed hours 10 %, 1.2 receipts per staff hour).
 
 ## Dashboard *Store Operations*
 
@@ -77,7 +77,7 @@ Job `store_ops_daily`, run by `retail_daily` after `sales` and before `finance`:
 * Schedule adherence counts the part of a worked shift inside its planned window (late start lowers it, overtime does not raise it; absent and sick count 0). Absenteeism = absent + sick shifts.
 * Headcount is the average over the days of each month; turnover is annualised (leavers x 12 / the sum of monthly average headcounts). The source has no training hours (KPI: trainings per employee) and no rate history.
 * Net sales, receipts and traffic use the `STORE` channel only.
-* **Staffing by hour:** required staff hours = the larger of 1 and receipts / 1.5 (placeholder standards); only trading hours of the sales hour fact are compared. Understaffed = scheduled below required; overstaffed = above 1.5 x required.
+* **Staffing by hour:** required staff hours = the larger of 1 and receipts / 1.2 (proposed standards, awaiting business sign-off); only trading hours of the sales hour fact are compared. Understaffed = scheduled below required; overstaffed = above 1.5 x required.
 * **Sales per FTE** = net sales / (labour hours / 173.33), the sales of one full-time month.
 * **Incident rate** = store incidents x 200,000 / hours worked by store staff; DC incidents are counted but have no hours here.
 * **Cash control:** a count balances within $1; repeated shorts = 3 or more short counts by one cashier in a month (placeholder). The shorts-voids correlation is an indication, not proof.

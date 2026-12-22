@@ -131,7 +131,7 @@ Metric views `merchandising_product_metrics` (fact `fct_merchandising_product_mo
 ## CRM and customer service
 
 Metric views `crm_member_metrics`, `crm_store_metrics`, `crm_campaign_metrics`,
-`crm_service_metrics`, `crm_nps_metrics`, `crm_rfm_metrics` (project `crm`). Customers appear only as pseudonymous IDs. Money is USD.
+`crm_service_metrics`, `crm_nps_metrics`, `crm_rfm_metrics`, `crm_voucher_metrics` (project `crm`). Customers appear only as pseudonymous IDs. Money is USD.
 
 | KPI | Definition |
 |---|---|
@@ -149,6 +149,7 @@ Metric views `crm_member_metrics`, `crm_store_metrics`, `crm_campaign_metrics`,
 | Tickets, resolution time | tickets opened in the month; hours from opening to resolution, resolved tickets only |
 | Resolved within SLA | resolved tickets closed in 48 hours or less (placeholder SLA) ÷ resolved tickets |
 | CSAT | rated tickets scored 4 or 5 ÷ rated tickets (target 90 %) |
+| Vouchers (O2O) | issued = vouchers given to members online or in store, counted in the month issued; redemption rate = redeemed ÷ issued (vouchers still active count as not redeemed; the ended-voucher rate uses redeemed ÷ (redeemed + expired)); cross-channel share = redeemed in the other channel than issued (online to store, store to online) ÷ redeemed; discount cost = voucher discount, already inside the receipt's line discounts so net sales are after it (confidential); basket uplift = voucher receipt vs the member's average basket of the 90 days before, a before/after comparison with no holdout group. Forward-only: no data before the source began |
 | NPS | 100 × (promoters − detractors) ÷ answers; promoters score 9-10, detractors 0-6. Per selling store and channel; online orders without a fulfilling store book to S900 |
 | Points breakage | points expired ÷ points earned in the same period (an approximation: expired points were earned earlier) |
 | Member penetration | member net sales ÷ net sales (`member_sales_share`) and member receipts ÷ receipts (`member_transaction_share`), per selling store |
@@ -330,7 +331,7 @@ labour is in the supply chain KPIs. Labour cost is confidential.
 | | Staff turnover (`staff_turnover_pct`) | leavers x 12 ÷ the sum of the monthly average headcounts (annualised) |
 | | Trainings per employee (`trainings_per_employee`) | completed training courses ÷ headcount (the source has no training hours) |
 | Productivity (13.7) | Sales per FTE (`sales_per_fte`) | net sales ÷ (labour hours ÷ 173.33); 173.33 = 40 hours a week × 52 ÷ 12 (placeholder), so the result is the sales of one full-time month and a part month compares with a full one |
-| Staffing by hour (13.7, `store_ops_staffing_hour_metrics`) | Required staff hours | per store, day and trading hour: GREATEST(1, receipts ÷ 1.5). 1.5 receipts per staff hour and the minimum of one person are **placeholder standards**. Receipts come from the sales hour fact (STORE channel); trading hours are the hours that fact has |
+| Staffing by hour (13.7, `store_ops_staffing_hour_metrics`) | Required staff hours | per store, day and trading hour: GREATEST(1, receipts ÷ 1.2). 1.2 receipts per staff hour is a **data-derived proposal** (median of the two best stores) and the minimum of one person a **placeholder standard**. Receipts come from the sales hour fact (STORE channel); trading hours are the hours that fact has |
 | | Scheduled / present staff hours | the part of each planned shift (every status) / of each worked shift (actual times) that falls inside the clock hour; staff time outside the trading hours is not counted |
 | | Staffing gap (`gap_staff_hours`, `staffing_gap_pct`) | scheduled − required staff hours; ÷ required |
 | | Understaffed / overstaffed hours (`understaffed_pct`, `overstaffed_pct`) | store-hours with scheduled < required / scheduled > 1.5 × required, over all store-hours (placeholder targets 10 % and 20 %) |
@@ -392,3 +393,44 @@ with the forecast made before it (as-of), once per horizon, so pick one horizon 
 | Forecast units, net sales (`forecast_units`, `forecast_net_sales`) | Σ forecast units; forecast units × the series' average net price per unit over its last 13 weeks |
 | Replenishment accuracy / bias (`replenishment_accuracy`, `replenishment_bias`) | units the DC shipped to a store for a category in the week (`fct_scm_replenishment_week`) against the store forecast of the same category and week (STORE + ONLINE channels, one stock); 1 − Σ\|shipped − forecast\| ÷ Σ forecast; (Σ shipped − Σ forecast) ÷ Σ forecast. Product grain is not available (the forecast is per category); weeks outside the scm history stay empty |
 | Mean APE (`mean_ape`) | plain average of \|error\| ÷ actual per store, channel and week (weeks with no sales skipped) |
+
+## Proposed business numbers
+
+These numbers were placeholders. On 2026-12-22 they were replaced by values derived from the data (DEV
+copy of PROD: 6 stores in 2025, 8 in 2026). They are **proposals and wait for business sign-off**; nobody
+has agreed them. When an owner agrees one, set `status: agreed` (targets file) or `target_source: agreed`
+(catalog). Rule for targets: the 2025 actual (last full year) improved a little. Floors: worst decile of
+store-months. Alert thresholds: 5th/95th percentile (warning) and 1st/99th (critical) of daily values over
+the last 365 days.
+
+Store health targets, floors and alerts (`projects/retail_overview/src/targets/kpi_targets.yml`):
+
+| Number | Was | Now | Basis |
+|---|---|---|---|
+| Sales growth vs LY target / floor | 5 % / -20 % | 10 % / -5 % | comparable-store growth 2026 is +12.9 % (2025 has no last year); floor = 7-day p10 |
+| Margin after losses target / floor | 25 % / 10 % | 47 % / 45 % | 2025 actual 46.6 % (+0.4 pt); p10 of store-months 45.1 % |
+| Availability target / floor | 97 % / 85 % | 99.2 % / 97.5 % | 2025 actual 99.07 %; p10 97.6 % |
+| Shrink + scrap target / floor | 1 % / 4 % | 1.95 % / 2.8 % | 2025 actual 2.05 % (-5 %); p90 2.77 % |
+| NPS target / floor | 40 / -20 | 27 / -4 | 2025 actual 23.5 (+3.5); p10 -3.6 |
+| Audit score target / floor | 90 / 60 | 91 / 83 | 2025 actual 88.6 (+2.4); p10 83.3 |
+| Understaffing gap target / floor | 5 % / 30 % | 21 % / 35 % | 2025 gap at the new 1.2 standard 22.6 % (-5 %); p90 35 % |
+| Cash counts short target / floor | 2 % / 20 % | 3.2 % / 6 % | 2025 actual 3.3 % (-5 %); p90 6.2 % |
+| Voids per receipt target | 1 % | 2.4 % | 2025 actual 2.5 % (-5 %) |
+| Store DIO target | 45 days | 11.4 days | 2025 actual 11.95 days (-5 %) |
+| Forecast accuracy target | 75 % | 85 % | 2026 actual 83.1 % (no 2025 forecast) |
+| Store health score target | 75 | 70 | 25th percentile of 2026 scores re-computed with these numbers |
+| Health weights | 15/20/15/15/10/10/10/5 % | unchanged | judgement: sales and margin 35 %, supply 30 %, customer 10 %, store operations 25 %; the data cannot rank importance |
+
+Alert thresholds (warning / critical): sales drop vs LY -10 % / -20 % became -11 % / -23 %; availability
+93 % / 90 % became 95.7 % / 92.9 %; voids per receipt 3 % / 5 % became 7.3 % / 10 % (the old 3 % was above the
+median day, so the rule fired constantly); audit 80 / 70 became 82 / 80; cash short 10 % / 20 % became 6 % / 8 %.
+
+Other standards:
+
+| Number | Was | Now | Basis |
+|---|---|---|---|
+| Staffing standard (receipts per staff hour) | 1.5 | 1.2 | median of the two best stores by receipts per scheduled staff hour (S004 1.21, S002 1.13); no store reaches 1.5. This raises the required hours, so the understaffing gap rises from 16.6 % to 22.6 % (2025) |
+| Minimum cover (1 person per trading hour) and overstaffed headroom (1.5 x) | placeholder | unchanged | no data to derive them from |
+| CRM service SLA | 48 h | 48 h | kept: 99.1 % of 4,949 resolved tickets met it (median 12.8 h, p95 33.5 h); a 24 h standard would be met by 82 % |
+| DC capacity, truck capacity | from source | unchanged | already source columns (`dc_capacity.capacity_units_day`, `truck_trips.capacity_units`), not constants |
+| Days payable outstanding (finance) | 30 days | 30 days, still a placeholder | the sources hold no supplier payment terms (`merch.supplier_terms` is back margin only), so a purchase-weighted DPO cannot be computed |

@@ -119,11 +119,11 @@ single-schema `pos` source.
 | `dc_expenses` **new** | `dc_id, expense_month, category` | `RENT`, `UTILITIES` (labour and transport come from `scm`) | update |
 | `sales_budget` | `store_id, budget_month` | `budget_net_sales` | update |
 
-### Phase 12 sources (migrations V010-V020)
+### Phase 12 sources (migrations V010-V021)
 
 New source data for later KPIs. Every table lives in the schema of its owner and follows the
 conventions above (`created_at`/`updated_at` with the `pos.touch_updated_at` trigger, an index on
-the watermark column, `SELECT` for `lakehouse_ro` by V016 and V019). **Load** is the way bronze should read
+the watermark column, `SELECT` for `lakehouse_ro` by V016, V019 and V021). **Load** is the way bronze should read
 it. Rows are for the full seed 2025-01-01 .. 2026-12-10. All new rows of a *day aggregate* are
 written once the day is over.
 
@@ -279,6 +279,26 @@ delivery order, so the trip tables always agree with `scm`.
   value of matured cards). A refund issued as store credit is a RETURN paid `GIFT_CARD` and a
   new `STORE_CREDIT` card (`ISSUE` with the return as `txn_id`). Balance = sum of a card's entries
   is never negative; the outstanding liability = the sum of balances of `ACTIVE` cards.
+
+#### O2O vouchers (V021, schema `crm`)
+
+| Table | Key / grain | Columns | Load |
+|---|---|---|---|
+| `crm.vouchers` | `voucher_id` | `customer_id`, `campaign_id` (`ONL-APP-10`, `ONL-CART-5`, `STO-RECEIPT-3`, `STO-LOYAL-5PCT`), `issuing_channel` (`STORE`, `ONLINE`), `issuing_store_id` (`S900` online), `voucher_type` (`FIXED`, `PERCENT`), `discount_value` (amount or percent), `max_discount` (cap of a PERCENT voucher), `min_spend`, `issue_date`, `issued_at`, `expiry_date`, `status` (`ACTIVE`, `REDEEMED`, `EXPIRED`) | update |
+| `crm.voucher_redemptions` | `voucher_id` (one redemption per voucher) | `txn_id` (the SALE receipt), `business_date`, `redeemed_at`, `redemption_channel` (`STORE`, `ONLINE`), `store_id`, `discount_amount` | append |
+
+* **Forward-only**: both tables are empty until the first simulator run of this version; there is
+  no history before that day (a reseed would fill them from the start of the history).
+* A member gets a voucher on a store receipt (about 10 %), after an online order (about 15 %) or
+  from a Monday app push (25 members); at most one a day. It is valid from the day after the issue
+  up to `expiry_date` (14-30 days) and expires the day after (`EXPIRED`). About 15 are issued and 3
+  redeemed a day.
+* A redemption is on a later SALE receipt of the same member, in either channel
+  (`redemption_channel` vs `issuing_channel` gives online to store and store to online), with a
+  receipt net of at least `min_spend`. `discount_amount` is **already part of the
+  `discount_amount` of that receipt's lines** (lines without `promo_id`, not consignment, so no
+  supplier claim): net sales, loyalty points and returns see it without joining the voucher tables.
+  `discount_amount` <= `discount_value` (FIXED) or <= `max_discount` (PERCENT).
 
 **Holidays, seasonality and fiscal calendar (migration V020, schema `mdm`).** Both tables are fixed
 master data for 2025-01-01 .. 2027-12-31, written once at the start of a run (compared with the

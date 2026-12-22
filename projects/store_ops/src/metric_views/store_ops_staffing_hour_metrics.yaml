@@ -112,7 +112,7 @@ measures:
     comment: Worked hours over scheduled hours inside the trading hours (absence, lateness, overtime).
   # ---- placeholder standards and targets (constants, shown as card targets)
   - name: receipts_per_staff_hour_standard
-    expr: MAX(1.5)
+    expr: MAX(1.2)
     display_name: Standard receipts per staff hour
     comment: Placeholder standard used for the required staff hours.
   - name: understaffed_target

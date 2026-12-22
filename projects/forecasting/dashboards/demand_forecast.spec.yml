@@ -611,31 +611,19 @@ pages:
       - **Next weeks** shows the latest run only. Earlier runs stay in the data so accuracy is measured on what was known then.
       - **Method** *model* = the champion model; *seasonal_naive* = no champion was available that week.
       - **Access:** you see only your regions.
-  - type: text
+  - type: kpi_definitions
     name: about_kpis
-    at: [0, 8, 12, 6]
-    markdown: |
-      ### KPI definitions
-
-      - **Forecast error (MAPE):** weighted MAPE = sum of absolute errors ÷ sum of actual units. Lower is better; target 25 % (placeholder).
-      - **Forecast accuracy:** 1 − forecast error. Target 75 % (placeholder).
-      - **Forecast bias:** (forecast − actual) ÷ actual units. Positive = the forecast is too high, so stock builds up; negative = too low, so stock-outs.
-      - **Gain vs benchmark:** 1 − model error ÷ benchmark error. Positive = the model is better than last year's number.
-      - **Forecast value added (FVA):** benchmark error − model error, in WAPE points (Forecast quality page).
-      - **Tracking signal:** cumulative error ÷ mean absolute error per series; beyond ±4 = biased (shown from week 4).
-      - **Service level:** share of series-weeks where actual units ≤ forecast units. Stock is not compared.
-      - **Replenishment vs forecast:** units the DC shipped to a store for a category in the week (scm) against the store's forecast.
-      - **Forecast net sales:** forecast units at each store's average net price per unit over the last 13 weeks.
+    at: [0, 8, 12, auto]
   - type: text
     name: about_lineage
-    at: [0, 14, 12, 2]
+    at: [0, 9, 12, 2]
     markdown: |
       ### Where the data comes from
 
       **gold** sales per store, day and channel (`fct_sales_store_day`) → closed weeks → features (recent level, same week last year, calendar) → gradient-boosted model (MLflow, Unity Catalog, alias *champion*) → **forecast** and **accuracy** facts → **metric views** (`forecast_*_metrics`) → this dashboard.
   - type: owner
     name: about_owner
-    at: [0, 16, 12, 2]
+    at: [0, 11, 12, 2]
 - name: filters
   title: Filters
   type: filters

@@ -10098,93 +10098,57 @@
         },
         {
           "widget": {
-            "name": "about_kpis_stock",
+            "name": "about_kpis",
             "multilineTextboxSpec": {
               "lines": [
-                "### KPI definitions: stock\n",
+                "### KPI definitions\n",
                 "\n",
-                "- **Stock on hand:** units in stock on the latest day.\n",
-                "- **Stock value:** stock on hand × current unit cost.\n",
-                "- **Average stock:** closing stock per day, averaged over the days.\n",
-                "- **Days of cover:** average stock ÷ average units sold per day.\n",
-                "- **Stockout rate:** store-product-days with no stock ÷ all store-product-days.\n"
+                "- **Units sold:** Units on sale receipts. Formula: SUM(quantity) of sale lines. Direction: higher is better.\n",
+                "- **Units received:** Units added by opening stock and deliveries. Formula: SUM(units_received). Direction: neutral.\n",
+                "- **Stock on hand:** Closing stock on the latest day. Formula: SUM(closing_stock) on the latest day. Direction: neutral.\n",
+                "- **Stock value:** Stock on hand at current unit cost. Formula: SUM(closing_stock × unit_cost) on the latest day. Direction: neutral. Needs cost access.\n",
+                "- **Average stock:** Daily closing stock averaged over the days. Formula: SUM(closing_stock) ÷ days. Direction: neutral.\n",
+                "- **Units sold per day:** Units sold per day on average. Formula: units_sold ÷ days. Direction: higher is better.\n",
+                "- **Days of cover:** Days the average stock lasts at current sales. Formula: avg_stock ÷ avg_daily_units_sold. Direction: neutral.\n",
+                "- **Stockout rate:** Share of store-product-days with no stock. Formula: store-product-days with closing_stock ≤ 0 ÷ store-product-days. Direction: lower is better.\n",
+                "- **Inventory turnover:** How often the average stock sells. Formula: units_sold ÷ avg_stock. Direction: higher is better.\n",
+                "- **On-shelf availability:** Share of store-product-days with stock on hand. Formula: in-stock store-product-days ÷ store-product-days (1 − stockout rate). Direction: higher is better.\n",
+                "- **Lost sales:** Retail value of demand lost because the shelf was empty. Formula: SUM(lost units × shelf price of the day). Direction: lower is better.\n",
+                "- **Shrinkage:** Stock value lost to theft, loss and damage, at cost. Formula: SUM((shrink + damage units) × unit cost). Direction: lower is better. Needs cost access.\n",
+                "- **Shrinkage % of sales:** Shrink and damage at retail as a share of net sales (store channel). Formula: SUM((shrink + damage units) × list price) ÷ net_sales. Direction: lower is better. Target: 1.5 % (placeholder).\n",
+                "- **Scrap units:** Units of expired goods thrown away at stores. Formula: SUM(SCRAP movement units). Direction: lower is better.\n",
+                "- **Scrap (cost):** Expired goods thrown away at stores, at current unit cost. Formula: SUM(scrap units × unit cost). Direction: lower is better. Needs cost access.\n",
+                "- **Scrap (retail):** Expired goods thrown away at stores, at current list price. Formula: SUM(scrap units × list price). Direction: lower is better.\n",
+                "- **Scrap % of sales:** Scrap at retail as a share of net sales (store channel). Formula: SUM(scrap units × list price) ÷ net_sales. Direction: lower is better.\n",
+                "- **Scrap rate:** Scrap units as a share of units received of perishable products. Formula: scrap units ÷ units received (perishable products). Direction: lower is better.\n",
+                "- **Total loss (retail):** Shrink, damage and scrap at current list price. Formula: SUM((shrink + damage + scrap units) × list price). Direction: lower is better.\n",
+                "- **Count accuracy:** Share of counted store-products where system stock matched the count. Formula: counted lines with counted = system ÷ counted lines. Direction: higher is better. Target: 97 % (placeholder).\n",
+                "- **Aged stock (units):** Share of units on hand with no sale for over 90 days, latest day. Formula: aged units (no sale over 90 days) ÷ stock on hand. Direction: lower is better.\n",
+                "- **Aged stock value:** Stock at cost with no sale for over 90 days, latest day. Formula: SUM(closing stock × unit cost) where days since last sale > 90. Direction: lower is better. Needs cost access.\n",
+                "- **Aged stock share (value):** Share of the stock value with no sale for over 90 days, latest day. Formula: aged value ÷ stock value. Direction: lower is better. Needs cost access.\n",
+                "- **Overstock (units):** Share of units on hand in store-products with more than 60 days of cover, latest day. Formula: overstock units ÷ stock on hand; cover = stock ÷ (units sold in 28 days ÷ 28). Direction: lower is better.\n",
+                "- **Core-SKU availability:** Share of store-product-days with stock for core SKUs (best sellers making 80 percent of a category's units). Formula: core in-stock store-product-days ÷ core store-product-days. Direction: higher is better.\n",
+                "- **Stock-to-sales ratio:** Months of sales held in stock. Formula: average stock value ÷ monthly sales at cost (30-day month). Direction: neutral. Needs cost access.\n",
+                "- **Negative stock days:** Store-product-days with closing stock below zero (data quality signal). Formula: COUNT of store-product-days with closing stock < 0. Direction: lower is better.\n",
+                "- **Units expiring in 7 days:** Units at stores expiring within 7 days at the latest weekly check. Formula: SUM(units expiring within 7 days), latest check. Direction: lower is better.\n",
+                "- **Units expiring in 30 days:** Units at stores expiring within 30 days at the latest weekly check (includes the 7-day units). Formula: SUM(units expiring within 30 days), latest check. Direction: lower is better.\n",
+                "- **Value expiring in 30 days:** Stock at cost expiring within 30 days at stores, latest weekly check. Formula: expiring units × unit cost, latest check. Direction: lower is better. Needs cost access.\n",
+                "- **Share expiring in 30 days:** Share of the perishable stock at stores that expires within 30 days, latest weekly check. Formula: units expiring in 30 days ÷ perishable stock on the check day. Direction: lower is better.\n",
+                "- **Scrapped vs at risk:** Scrap in the 7 days from a weekly check against the units expiring within 7 days at it (indicative). Formula: scrap units in 7 days from the check ÷ units expiring within 7 days. Direction: neutral.\n",
+                "- **DC units expiring in 30 days:** Units at distribution centres expiring within 30 days at the latest weekly check. Formula: SUM(units expiring within 30 days), latest check. Direction: lower is better.\n",
+                "- **DC scrap units (inventory):** Units of expired goods thrown away at distribution centres, from the DC stock fact. Formula: SUM(DC scrap units). Direction: lower is better.\n",
+                "- **Damaged units:** Units written off as damaged. Formula: SUM(units of DAMAGE movements). Direction: lower is better.\n",
+                "- **Lost sales % of demand:** Demand missed because shelves were empty. Formula: lost units ÷ (units sold + lost units). Direction: lower is better.\n",
+                "\n",
+                "From the KPI catalog (`catalog/kpis.yml`). A target marked placeholder is a stand-in, not agreed with the KPI owner.\n"
               ]
             }
           },
           "position": {
             "x": 0,
             "y": 8,
-            "width": 6,
-            "height": 3
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_flow",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: flow\n",
-                "\n",
-                "- **Units received:** opening stock and supplier deliveries (Mondays, last week's net sales in cases of 6).\n",
-                "- **Units sold:** units on sales receipts; returns are counted separately.\n",
-                "- **Inventory turnover:** units sold ÷ average stock in the period.\n",
-                "- **Negative stock** (more sold than in stock) is flagged on the Platform Ops data-quality page.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 6,
-            "y": 8,
-            "width": 6,
-            "height": 3
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_loss",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: loss prevention and availability\n",
-                "\n",
-                "- **Shrink % of sales:** (shrink + damage units × list price) ÷ net sales of the store channel. Target 1.5 % (placeholder). Count adjustments are shown separately.\n",
-                "- **Shrink and damage (cost):** the same units × current unit cost (cost access needed).\n",
-                "- **Count accuracy:** cycle-count lines where the count equalled system stock ÷ lines counted. Target 97 % (placeholder).\n",
-                "- **Lost sales:** units the shelf could not serve × the shelf price of the day. **Lost sales % of demand:** lost units ÷ (units sold + lost units).\n",
-                "- **On-shelf availability:** store-product-days with stock on hand ÷ all store-product-days (1 − stockout rate).\n",
-                "- **LY** on this page is the same store, product and weekday one year earlier (364 days). Online orders shipped from a DC are not store stockouts and are not included.\n",
-                "- **Scrap** (Scrap page): expired goods thrown away at stores. **Scrap % of sales:** scrap units × list price ÷ net sales of the store channel. **Scrap rate:** scrap units ÷ units received of perishable products (supplier deliveries, opening stock excluded). Scrap value at cost needs cost access.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 11,
             "width": 12,
-            "height": 3
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_health",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: stock health and near expiry\n",
-                "\n",
-                "- **Aged stock:** units (or value at cost) in stock with no sale for over 90 days (60 and 180 are also in the data); a product that never sold counts from its first movement. **Share** = aged ÷ stock on hand. Latest day.\n",
-                "- **Overstock:** days of cover above 60 (placeholder): stock ÷ average daily units sold of the last 28 days. Needs 28 days of history and some sales (no sales in 28 days is aged stock). Latest day.\n",
-                "- **Core-SKU availability:** store-product-days with stock for **core** SKUs ÷ all core store-product-days. Core = per store and category the best sellers that make 80 % of the units sold in the last 90 days (today's range is applied to every day).\n",
-                "- **Stock-to-sales:** average stock value ÷ monthly sales at cost (30-day month); 1.0 = one month of sales in stock.\n",
-                "- **Negative stock days:** store-product-days with closing stock below zero (more sold than the ledger holds): a data quality signal, normally 0.\n",
-                "- **Near expiry:** from the weekly Monday check: units expiring within 7 and 30 days (30 includes 7), at cost, and as a share of the perishable stock on the check day. **Scrapped vs at risk:** scrap in the 7 days from the check ÷ units expiring within 7 days (indicative: the ledger has no batches).\n",
-                "- **Outright vs consignment:** the purchase type of the product today (consignment stock belongs to the supplier; its losses are charged back).\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 14,
-            "width": 12,
-            "height": 4
+            "height": 24
           }
         },
         {
@@ -10200,7 +10164,7 @@
           },
           "position": {
             "x": 0,
-            "y": 18,
+            "y": 32,
             "width": 12,
             "height": 2
           }
@@ -10220,7 +10184,7 @@
           },
           "position": {
             "x": 0,
-            "y": 20,
+            "y": 34,
             "width": 12,
             "height": 2
           }

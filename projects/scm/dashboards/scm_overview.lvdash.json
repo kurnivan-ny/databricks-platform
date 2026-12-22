@@ -9043,90 +9043,62 @@
         },
         {
           "widget": {
-            "name": "about_kpis_inbound",
+            "name": "about_kpis",
             "multilineTextboxSpec": {
               "lines": [
-                "### KPI definitions: inbound\n",
+                "### KPI definitions\n",
                 "\n",
-                "- **Inbound lead time:** days from PO release to goods receipt.\n",
-                "- **Inbound on time:** received lines by the date the supplier promised ÷ received lines.\n",
-                "- **Supplier OTIF:** received on time and in full (received ≥ ordered) ÷ received lines.\n",
-                "- **Shortage rate:** ordered units not received ÷ ordered units.\n",
-                "- **Dock-to-stock:** hours from arrival at the DC to goods receipt.\n"
+                "- **Inbound lead time:** Days from PO release to goods receipt, closed PO lines. Formula: SUM(gr_at − released_at) ÷ closed lines. Direction: lower is better. Target: 3 (placeholder).\n",
+                "- **Inbound on time:** Closed PO lines received by the date the supplier promised. Formula: closed lines with gr_at ≤ expected_at ÷ closed lines. Direction: higher is better.\n",
+                "- **Dock-to-stock:** Hours from arrival at the DC to goods receipt. Formula: SUM(gr_at − arrival_at) ÷ closed lines with an arrival. Direction: lower is better.\n",
+                "- **Received qty:** Units received on closed PO lines. Formula: SUM(received_qty) of closed lines. Direction: neutral.\n",
+                "- **Quantity accuracy:** How closely received quantities match POs. Formula: 1 − SUM(|received_qty − po_qty|) ÷ SUM(po_qty), closed lines. Direction: higher is better. Target: 99 % (placeholder).\n",
+                "- **Shortage qty:** PO units not received on closed lines. Formula: SUM(MAX(po_qty − received_qty, 0)) of closed lines. Direction: lower is better.\n",
+                "- **Shortage rate:** Share of PO units not received on closed lines. Formula: shortage_qty ÷ SUM(po_qty) of closed lines. Direction: lower is better.\n",
+                "- **Supplier OTIF:** PO lines delivered on time and in full. Formula: closed lines on time AND received_qty ≥ po_qty ÷ closed lines. Direction: higher is better. Target: 95 % (placeholder).\n",
+                "- **Outbound lead time:** Days from STO created to goods issue. Formula: SUM(gi_at − sto ordered_at) ÷ issued DOs, in days. Direction: lower is better. Target: 2 (placeholder).\n",
+                "- **Fill rate:** Share of ordered units shipped to stores. Formula: SUM(shipped_qty) ÷ SUM(ordered_qty) of issued DOs. Direction: higher is better. Target: 98 % (placeholder).\n",
+                "- **Output per hour:** Units processed per manpower hour. Formula: output_qty ÷ manpower_hours. Direction: higher is better. Target: per month (scm.targets), agreed.\n",
+                "- **Productivity vs target:** Output per hour against the target per brand. Formula: output units ÷ (hours × target output per hour). Direction: higher is better. Target: 100 % (placeholder).\n",
+                "- **Delivery orders:** Delivery orders created. Formula: COUNT(DOs). Direction: neutral.\n",
+                "- **Shipped qty:** Units issued from the DC. Formula: SUM(shipped_qty). Direction: higher is better.\n",
+                "- **Delivery on time:** DOs arriving at the store by the ETA. Formula: DOs with ATA ≤ ETA ÷ DOs arrived. Direction: higher is better. Target: 97 % (placeholder).\n",
+                "- **Store OTIF:** DOs received by the store on time (ATA ≤ ETA) and in full. Formula: DOs on time AND store received_qty ≥ shipped_qty ÷ DOs received by the store. Direction: higher is better. Target: 95 % (placeholder).\n",
+                "- **Perfect order:** OTIF DOs with no store feedback. Formula: OTIF DOs without store feedback ÷ DOs received by the store. Direction: higher is better.\n",
+                "- **Store feedback:** DOs with shortage, mismatch, over or damage. Formula: COUNT(DISTINCT do_id) in store_feedback. Direction: lower is better.\n",
+                "- **Transit lead time:** Days from goods issue to store GR. Formula: AVG(store_gr_at − gi_at). Direction: lower is better.\n",
+                "- **Transport cost per unit:** Transport cost per unit delivered. Formula: transport_cost ÷ store_gr_qty. Direction: lower is better. Needs cost access.\n",
+                "- **Online fulfillment time:** Hours from online order to dispatch or ready for pickup. Formula: AVG(shipped_at or ready time − order time); order time = promised_at − 24 h. Direction: lower is better. Target: 24 (placeholder).\n",
+                "- **Online promise kept:** Delivered or collected online orders that met the 24-hour promise. Formula: orders with delivered_at ≤ promised_at ÷ delivered or collected orders. Direction: higher is better.\n",
+                "- **DC stock on hand:** Closing stock of the distribution centres on the latest day. Formula: SUM(closing_stock) on the latest day. Direction: neutral.\n",
+                "- **DC stock value:** DC stock on hand at current unit cost. Formula: SUM(closing_stock × unit_cost) on the latest day. Direction: neutral. Needs cost access.\n",
+                "- **Units issued to stores:** Units issued from the DCs to stores. Formula: SUM(units_issued). Direction: neutral.\n",
+                "- **DC days of cover:** Days the DC stock lasts at the current outflow. Formula: average DC stock ÷ average units out per day. Direction: neutral.\n",
+                "- **DC stockout rate:** Share of DC-product-days with no stock. Formula: DC-product-days with stock ≤ 0 ÷ all DC-product-days. Direction: lower is better.\n",
+                "- **End-to-end cycle time:** Days from PO created to received at the DC, plus store order to received at the store (average of completed orders). Formula: inbound_cycle_days + outbound_cycle_days. Direction: lower is better.\n",
+                "- **End-to-end cycle time P90:** Sum of the inbound and outbound P90 in days (an upper bound of the P90 of the whole chain). Formula: p90_inbound_cycle_days + p90_outbound_cycle_days. Direction: lower is better.\n",
+                "- **Inbound cycle time:** Days from PO created to goods receipt at the DC, completed purchase orders. Formula: AVG(goods receipt time − PO created time). Direction: lower is better.\n",
+                "- **Outbound cycle time:** Days from store order created to store goods receipt, completed delivery orders. Formula: AVG(store goods receipt time − STO created time). Direction: lower is better.\n",
+                "- **DC capacity use:** Units handled (received plus shipped) against the daily capacity of the month, over working days. Formula: Σ units handled ÷ Σ daily capacity. Direction: neutral. Target: 85 % (placeholder).\n",
+                "- **Days over 90% of capacity:** Working days with units handled above 90 percent of the DC capacity. Formula: SUM(days with units handled > 0.9 × capacity). Direction: lower is better.\n",
+                "- **Days over capacity:** Working days with units handled above the DC capacity. Formula: SUM(days with units handled > capacity). Direction: lower is better. Target: 0 (placeholder).\n",
+                "- **Truck fill rate (units):** Units loaded against the vehicle capacity in units, over the trips. Formula: Σ loaded units ÷ Σ capacity units. Direction: higher is better. Target: 80 % (placeholder).\n",
+                "- **Truck fill rate (m3):** Volume loaded against the vehicle capacity in m3, over the trips. Formula: Σ loaded m3 ÷ Σ capacity m3. Direction: higher is better. Target: 80 % (placeholder).\n",
+                "- **Trips under 60% full:** Share of truck trips with a fill rate below 60 percent. Formula: trips with fill < 60 % ÷ trips. Direction: lower is better. Target: 10 % (placeholder).\n",
+                "- **Stops per trip:** Delivery stops per truck trip. Formula: Σ stops ÷ trips. Direction: higher is better.\n",
+                "- **Km per trip:** Round-trip distance per truck trip. Formula: Σ distance km ÷ trips. Direction: neutral.\n",
+                "- **Units per km:** Units delivered per km driven. Formula: Σ loaded units ÷ Σ distance km. Direction: higher is better.\n",
+                "- **Online cost per order (estimate):** Estimated pick and pack labour cost per online order shipped from a DC; no courier or packaging cost in the data. Formula: Σ (orders × units per order × outbound labour cost per unit) ÷ orders. Direction: lower is better. Needs cost access.\n",
+                "\n",
+                "From the KPI catalog (`catalog/kpis.yml`). A target marked placeholder is a stand-in, not agreed with the KPI owner.\n"
               ]
             }
           },
           "position": {
             "x": 0,
             "y": 8,
-            "width": 4,
-            "height": 5
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_outbound",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: outbound\n",
-                "\n",
-                "- **Fill rate:** shipped ÷ ordered units on issued delivery orders.\n",
-                "- **Outbound lead time:** days from store order to goods issue.\n",
-                "- **Delivery on time:** arrived by the ETA ÷ arrived deliveries.\n",
-                "- **Store OTIF:** on time and received in full ÷ deliveries received by the store.\n",
-                "- **Perfect order:** OTIF with no store feedback.\n",
-                "- **Transit time:** days from goods issue to store receipt.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 4,
-            "y": 8,
-            "width": 4,
-            "height": 5
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_online",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: online and DC\n",
-                "\n",
-                "- **Online fulfilment:** hours from order to dispatch (delivery) or ready for pickup. The order time is the promise minus 24 hours.\n",
-                "- **Promise kept:** delivered or collected within 24 hours of the order.\n",
-                "- **DC days of cover:** average DC stock ÷ average units out per day (issued to stores plus sold online).\n",
-                "- **Productivity vs target:** units processed ÷ units at the target output per hour.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 8,
-            "y": 8,
-            "width": 4,
-            "height": 5
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_transport",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: transport, capacity and cycle time\n",
-                "\n",
-                "- **Truck fill rate:** loaded ÷ capacity, in units or in m³, summed over the trips. **Average trip fill** gives each trip the same weight. **Trips under 60 %:** trips with a fill rate below 60 % ÷ trips.\n",
-                "- **Stops per trip, km per trip, units per km:** stops ÷ trips, round-trip distance ÷ trips, loaded units ÷ distance.\n",
-                "- **DC capacity use:** units handled (received plus shipped, from the DC labour log, online orders included) ÷ the daily capacity of the month, over working days. **Days over 90 %** counts days above 90 % of capacity.\n",
-                "- **Order cycle time:** days from the first to the last step of a completed order. Inbound = PO created to goods receipt at the DC; outbound = store order to store goods receipt. **End to end** = inbound average + outbound average (orders are not linked one to one). **P90** = 9 in 10 orders are done within it; the end-to-end P90 is the sum of the two, an upper bound.\n",
-                "- **Online cost per order (estimate):** online orders shipped from a DC × units per online order × the DC's outbound labour cost per unit, ÷ orders. Picking and packing labour only; there is no courier or packaging cost in the data.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 13,
             "width": 12,
-            "height": 6
+            "height": 28
           }
         },
         {
@@ -9142,7 +9114,7 @@
           },
           "position": {
             "x": 0,
-            "y": 19,
+            "y": 36,
             "width": 12,
             "height": 2
           }
@@ -9162,7 +9134,7 @@
           },
           "position": {
             "x": 0,
-            "y": 21,
+            "y": 38,
             "width": 12,
             "height": 2
           }

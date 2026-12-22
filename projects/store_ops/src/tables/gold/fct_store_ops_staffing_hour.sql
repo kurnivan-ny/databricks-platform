@@ -8,9 +8,11 @@
 --   present_staff_hours    the same for the ACTUAL times of WORKED shifts: who really was there
 --   transactions           sale receipts of the hour (from the sales fact)
 --   required_staff_hours   staff hours the receipts need = GREATEST(min cover, transactions / the
---                          standard of transactions per staff hour). PLACEHOLDER STANDARDS, kept in
+--                          standard of transactions per staff hour). PROPOSED STANDARDS, kept in
 --                          catalog/kpis.yml (txn_per_staff_hour_standard) and in the metric view:
---                          1.5 transactions per staff hour, at least 1 staff hour in every trading hour
+--                          1.2 transactions per staff hour (DATA-DERIVED PROPOSAL: median of the two best stores by
+--                          receipts per scheduled staff hour, S004 1.21 and S002 1.13, 2025-01 to 2026-12; awaits
+--                          business sign-off), at least 1 staff hour in every trading hour
 --   gap_staff_hours        scheduled - required (positive = more staff than needed)
 --   under_gap_hours / over_gap_hours   the negative and the positive part of the gap
 --   understaffed_hours     1 when scheduled < required (store-hour counted as short of staff)
@@ -63,7 +65,7 @@ cells AS (
     h.net_sales,
     COALESCE(p.scheduled_staff_hours, 0.0) AS scheduled_staff_hours,
     COALESCE(w.present_staff_hours, 0.0) AS present_staff_hours,
-    GREATEST(1.0, h.transactions / 1.5) AS required_staff_hours
+    GREATEST(1.0, h.transactions / 1.2) AS required_staff_hours
   FROM ${catalog}.${gold_schema}.fct_sales_store_hour AS h
   LEFT JOIN planned AS p
     ON p.store_id = h.store_id AND p.business_date = h.business_date AND p.hour = h.hour

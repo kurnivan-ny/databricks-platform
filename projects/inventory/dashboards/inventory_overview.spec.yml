@@ -1378,63 +1378,19 @@ pages:
       - **CY vs LY:** every KPI card shows the current value, last year (**LY**) and the change %. LY means the same stores, products and calendar days one year earlier.
       - **Charts:** blue is this year, grey is last year.
       - **Access:** you see only your regions; stock value needs cost access (ABAC).
-  - type: text
-    name: about_kpis_stock
-    at: [0, 8, 6, 3]
-    markdown: |
-      ### KPI definitions: stock
-
-      - **Stock on hand:** units in stock on the latest day.
-      - **Stock value:** stock on hand × current unit cost.
-      - **Average stock:** closing stock per day, averaged over the days.
-      - **Days of cover:** average stock ÷ average units sold per day.
-      - **Stockout rate:** store-product-days with no stock ÷ all store-product-days.
-  - type: text
-    name: about_kpis_flow
-    at: [6, 8, 6, 3]
-    markdown: |
-      ### KPI definitions: flow
-
-      - **Units received:** opening stock and supplier deliveries (Mondays, last week's net sales in cases of 6).
-      - **Units sold:** units on sales receipts; returns are counted separately.
-      - **Inventory turnover:** units sold ÷ average stock in the period.
-      - **Negative stock** (more sold than in stock) is flagged on the Platform Ops data-quality page.
-  - type: text
-    name: about_kpis_loss
-    at: [0, 11, 12, 3]
-    markdown: |
-      ### KPI definitions: loss prevention and availability
-
-      - **Shrink % of sales:** (shrink + damage units × list price) ÷ net sales of the store channel. Target 1.5 % (placeholder). Count adjustments are shown separately.
-      - **Shrink and damage (cost):** the same units × current unit cost (cost access needed).
-      - **Count accuracy:** cycle-count lines where the count equalled system stock ÷ lines counted. Target 97 % (placeholder).
-      - **Lost sales:** units the shelf could not serve × the shelf price of the day. **Lost sales % of demand:** lost units ÷ (units sold + lost units).
-      - **On-shelf availability:** store-product-days with stock on hand ÷ all store-product-days (1 − stockout rate).
-      - **LY** on this page is the same store, product and weekday one year earlier (364 days). Online orders shipped from a DC are not store stockouts and are not included.
-      - **Scrap** (Scrap page): expired goods thrown away at stores. **Scrap % of sales:** scrap units × list price ÷ net sales of the store channel. **Scrap rate:** scrap units ÷ units received of perishable products (supplier deliveries, opening stock excluded). Scrap value at cost needs cost access.
-  - type: text
-    name: about_kpis_health
-    at: [0, 14, 12, 4]
-    markdown: |
-      ### KPI definitions: stock health and near expiry
-
-      - **Aged stock:** units (or value at cost) in stock with no sale for over 90 days (60 and 180 are also in the data); a product that never sold counts from its first movement. **Share** = aged ÷ stock on hand. Latest day.
-      - **Overstock:** days of cover above 60 (placeholder): stock ÷ average daily units sold of the last 28 days. Needs 28 days of history and some sales (no sales in 28 days is aged stock). Latest day.
-      - **Core-SKU availability:** store-product-days with stock for **core** SKUs ÷ all core store-product-days. Core = per store and category the best sellers that make 80 % of the units sold in the last 90 days (today's range is applied to every day).
-      - **Stock-to-sales:** average stock value ÷ monthly sales at cost (30-day month); 1.0 = one month of sales in stock.
-      - **Negative stock days:** store-product-days with closing stock below zero (more sold than the ledger holds): a data quality signal, normally 0.
-      - **Near expiry:** from the weekly Monday check: units expiring within 7 and 30 days (30 includes 7), at cost, and as a share of the perishable stock on the check day. **Scrapped vs at risk:** scrap in the 7 days from the check ÷ units expiring within 7 days (indicative: the ledger has no batches).
-      - **Outright vs consignment:** the purchase type of the product today (consignment stock belongs to the supplier; its losses are charged back).
+  - type: kpi_definitions
+    name: about_kpis
+    at: [0, 8, 12, auto]
   - type: text
     name: about_lineage
-    at: [0, 18, 12, 2]
+    at: [0, 9, 12, 2]
     markdown: |
       ### Where the data comes from
 
       Back-office stock movements in Neon (opening, deliveries, sales, returns) → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (closing stock per store, product and day, with the sales project's store and product data) → **metric views** (`inventory_metrics`; `inventory_loss_metrics` from stock counts, lost sales, shrink movements and the sales project's product-day sales; `inventory_health_metrics` from the stock-day fact; `inventory_expiry_metrics` and `inventory_dc_expiry_metrics` from the weekly expiry checks; `inventory_dc_scrap_metrics`) → this dashboard. Every run checks the gold closing stock against the source's stock on hand.
   - type: owner
     name: about_owner
-    at: [0, 20, 12, 2]
+    at: [0, 11, 12, 2]
 - name: filters
   title: Filters
   type: filters

@@ -3,7 +3,7 @@
 # Fact: gold.fct_retail_overview_store_month - the cross-domain KPIs of every physical store (net sales,
 # gross margin and operating profit after losses, availability, shrink + scrap, stock days, NPS, audits,
 # staffing gap, cash counts, voids, forecast accuracy), the store health score (0-100: eight components,
-# weights, floors and targets in src/targets/kpi_targets.yml, all placeholders) and the target of each
+# weights, floors and targets in src/targets/kpi_targets.yml, all data-derived proposals) and the target of each
 # KPI next to its actual, so a card shows actual vs target. A few measures carry the name and formula of
 # the domain's own view (net_sales, availability_rate, nps, void_rate, forecast_accuracy ...): the overview
 # fact holds the same additive columns so the target can sit beside them; nothing is defined differently.
@@ -44,7 +44,7 @@ dimensions:
   - name: health_status
     expr: CASE WHEN health_score IS NULL THEN 'Not scored' WHEN health_score >= source.store_health_score_target THEN 'On target' WHEN health_score >= source.store_health_score_target - 15 THEN 'Watch' ELSE 'Needs attention' END
     display_name: "Health status"
-    comment: "On target = at or above the target; Watch = up to 15 points below; placeholder bands."
+    comment: "On target = at or above the target; Watch = up to 15 points below; proposed bands."
   - name: month_status
     expr: CASE WHEN is_current_month THEN 'Month to date' ELSE 'Closed month' END
     display_name: "Month status"
@@ -76,7 +76,7 @@ measures:
   - name: gross_margin_after_losses_pct_target
     expr: AVG(gm_after_losses_rate_target)
     display_name: "Gross margin after losses % target"
-    comment: "Placeholder target, kpi_targets.yml."
+    comment: "Proposed target (data-derived), kpi_targets.yml."
   - name: operating_profit_after_losses
     expr: SUM(operating_profit_after_losses)
     compare: yoy
@@ -101,7 +101,7 @@ measures:
   - name: availability_rate_target
     expr: AVG(availability_target)
     display_name: "Availability target"
-    comment: "Placeholder target."
+    comment: "Proposed target (data-derived)."
   - name: loss_retail
     expr: SUM(loss_retail)
     compare: py
@@ -113,7 +113,7 @@ measures:
   - name: shrink_scrap_pct_target
     expr: AVG(shrink_scrap_rate_target)
     display_name: "Shrink + scrap target"
-    comment: "Placeholder target."
+    comment: "Proposed target (data-derived)."
   - name: cogs
     expr: SUM(cogs)
     display_name: "COGS"
@@ -129,7 +129,7 @@ measures:
   - name: store_dio_days_target
     expr: AVG(store_dio_days_target)
     display_name: "Store DIO target"
-    comment: "Placeholder target."
+    comment: "Proposed target (data-derived)."
   - name: store_stock_value
     expr: SUM(stock_value) / NULLIF(COUNT(DISTINCT month), 0)
     display_name: "Store stock value (average month-end)"
@@ -153,7 +153,7 @@ measures:
   - name: nps_target
     expr: AVG(nps_target)
     display_name: "NPS target"
-    comment: "Placeholder target."
+    comment: "Proposed target (data-derived)."
   - name: audits
     expr: SUM(audits)
     display_name: "Store audits"
@@ -166,7 +166,7 @@ measures:
   - name: audit_score_target
     expr: AVG(audit_score_target)
     display_name: "Audit score target"
-    comment: "Placeholder target."
+    comment: "Proposed target (data-derived)."
   - name: audits_below_target
     expr: COALESCE(SUM(audits_below_target), 0)
     display_name: "Audits below 80"
@@ -182,7 +182,7 @@ measures:
   - name: staffing_gap_pct_target
     expr: AVG(staffing_gap_rate_target)
     display_name: "Understaffing target"
-    comment: "Placeholder target."
+    comment: "Proposed target (data-derived)."
   - name: cash_counts
     expr: SUM(cash_counts)
     display_name: "Cash counts"
@@ -195,7 +195,7 @@ measures:
   - name: short_count_pct_target
     expr: AVG(short_count_rate_target)
     display_name: "Cash counts short target"
-    comment: "Placeholder target."
+    comment: "Proposed target (data-derived)."
   - name: cash_short_amount
     expr: SUM(cash_short_amount)
     display_name: "Cash short amount"
@@ -215,7 +215,7 @@ measures:
   - name: void_rate_target
     expr: AVG(void_rate_target)
     display_name: "Void rate target"
-    comment: "Placeholder target."
+    comment: "Proposed target (data-derived)."
   - name: fc_actual_units
     expr: SUM(fc_actual_units)
     display_name: "Actual units (forecast check)"
@@ -231,7 +231,7 @@ measures:
   - name: forecast_accuracy_target
     expr: AVG(forecast_accuracy_target)
     display_name: "Forecast accuracy target"
-    comment: "Placeholder target."
+    comment: "Proposed target (data-derived)."
   - name: store_health_score
     expr: AVG(health_score)
     display_name: "Store health score"
@@ -239,7 +239,7 @@ measures:
   - name: store_health_score_target
     expr: AVG(store_health_score_target)
     display_name: "Store health score target"
-    comment: "Placeholder target."
+    comment: "Proposed target (data-derived)."
   - name: stores_scored
     expr: COUNT(DISTINCT CASE WHEN health_score IS NOT NULL THEN source.store_id END)
     display_name: "Stores scored"

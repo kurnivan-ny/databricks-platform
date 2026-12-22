@@ -112,6 +112,70 @@ tables:
         criticality: error
         check: {function: sql_expression, arguments: {expression: "score BETWEEN 0 AND 10", msg: NPS score outside 0-10}}
 
+  - table: crm_vouchers
+    layer: bronze
+    checks:
+      - name: voucher_id_unique
+        description: Each voucher appears once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [voucher_id]}}
+      - name: issuing_channel_known
+        description: A voucher is issued in the STORE or ONLINE channel
+        dimension: validity
+        criticality: warn
+        check:
+          function: is_in_list
+          arguments:
+            column: issuing_channel
+            allowed: ["'STORE'", "'ONLINE'"]
+      - name: voucher_type_known
+        description: A voucher is a FIXED amount or a PERCENT with a cap
+        dimension: validity
+        criticality: warn
+        check:
+          function: is_in_list
+          arguments:
+            column: voucher_type
+            allowed: ["'FIXED'", "'PERCENT'"]
+      - name: status_known
+        description: A voucher is ACTIVE, REDEEMED or EXPIRED
+        dimension: validity
+        criticality: warn
+        check:
+          function: is_in_list
+          arguments:
+            column: status
+            allowed: ["'ACTIVE'", "'REDEEMED'", "'EXPIRED'"]
+      - name: expiry_not_before_issue
+        description: A voucher never expires before it was issued
+        dimension: consistency
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: expiry_date >= issue_date, msg: voucher expires before it was issued}}
+
+  - table: crm_voucher_redemptions
+    layer: bronze
+    checks:
+      - name: voucher_id_unique
+        description: A voucher is redeemed once
+        dimension: uniqueness
+        criticality: error
+        check: {function: is_unique, arguments: {columns: [voucher_id]}}
+      - name: redemption_channel_known
+        description: The redemption is on a STORE or ONLINE receipt
+        dimension: validity
+        criticality: warn
+        check:
+          function: is_in_list
+          arguments:
+            column: redemption_channel
+            allowed: ["'STORE'", "'ONLINE'"]
+      - name: discount_positive
+        description: A redemption discounts the receipt
+        dimension: validity
+        criticality: error
+        check: {function: sql_expression, arguments: {expression: discount_amount > 0, msg: voucher discount is not positive}}
+
   # ------------------------------------------------------------------ silver: after cleaning
   - table: crm_nps_responses
     layer: silver
@@ -232,6 +296,42 @@ tables:
         dimension: accuracy
         criticality: warn
         check: {function: sql_expression, arguments: {expression: "resolution_hours IS NULL OR resolution_hours <= 240", msg: ticket open for more than 10 days}}
+
+  - table: crm_vouchers
+    layer: silver
+    checks:
+      - name: voucher_id_unique
+        description: One row per voucher after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [voucher_id]}}
+      - name: issuing_store_exists
+        description: Every voucher was issued in a known store (S900 for online)
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [issuing_store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
+
+  - table: crm_voucher_redemptions
+    layer: silver
+    checks:
+      - name: voucher_id_unique
+        description: One redemption per voucher after cleaning
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [voucher_id]}}
+      - name: store_exists
+        description: Every redemption is on a receipt of a known store
+        dimension: integrity
+        criticality: error
+        enforce: true
+        check:
+          function: foreign_key
+          arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
 
   # ------------------------------------------------------------------ gold: business sanity
   - table: dim_customer
@@ -372,6 +472,33 @@ tables:
         check: {function: sql_expression, arguments: {expression: is_omnichannel = 0 OR is_buyer = 1, msg: omnichannel member without a purchase}}
       - name: has_region
         description: Every member's home store has a region
+        dimension: completeness
+        criticality: warn
+        check: {function: is_not_null, arguments: {column: region}}
+
+  - table: fct_crm_voucher_month
+    layer: gold
+    checks:
+      - name: voucher_month_unique
+        description: One row per month, store, campaign, voucher type and redemption channel
+        dimension: uniqueness
+        criticality: error
+        enforce: true
+        check: {function: is_unique, arguments: {columns: [month, store_id, campaign_id, issuing_channel, voucher_type, redemption_channel]}}
+      - name: states_add_up
+        description: Redeemed, expired and active vouchers add up to the vouchers
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: redeemed + expired + active = vouchers, msg: voucher states do not add up}}
+      - name: cross_channel_within_redeemed
+        description: Cross-channel redemptions are part of the redeemed vouchers
+        dimension: consistency
+        criticality: error
+        enforce: true
+        check: {function: sql_expression, arguments: {expression: redeemed_cross <= redeemed AND redeemed_online_to_store + redeemed_store_to_online = redeemed_cross, msg: cross-channel redemptions above redeemed vouchers}}
+      - name: has_region
+        description: Every issuing store has a region
         dimension: completeness
         criticality: warn
         check: {function: is_not_null, arguments: {column: region}}

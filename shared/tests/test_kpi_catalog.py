@@ -82,7 +82,11 @@ def test_entries_have_only_known_fields():
 
 def test_targets_name_their_source():
     for kpi in CATALOG:
-        assert kpi.get("target_source", "placeholder") in ("placeholder", "agreed"), kpi["name"]
+        assert kpi.get("target_source", "placeholder") in (
+            "placeholder",
+            "data_derived",
+            "agreed",
+        ), kpi["name"]
         if "target_source" in kpi:
             assert "target" in kpi, f"{kpi['name']}: target_source without a target"
 

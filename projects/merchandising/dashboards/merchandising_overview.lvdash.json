@@ -12445,136 +12445,76 @@
         },
         {
           "widget": {
-            "name": "about_kpis_promo",
+            "name": "about_kpis",
             "multilineTextboxSpec": {
               "lines": [
-                "### KPI definitions: promotions\n",
+                "### KPI definitions\n",
                 "\n",
-                "- **Promo net sales:** gross sales minus discounts of the sales sold on promotion (before returns), from the sales fact.\n",
-                "- **Promo share:** promo net sales ÷ sales before returns (gross sales − discounts).\n",
-                "- **Promo discount rate:** discount ÷ gross sales of promo lines.\n",
-                "- **Supplier funding:** the supplier's share of the promo discount.\n",
-                "- **Promo uplift:** units sold on promotion days ÷ baseline units − 1. The baseline is the product's average units per day in the store over the 28 days before the promotion (days under another promotion left out). It is a plain average; the weekly forecast replaces it in a later phase.\n"
+                "- **Net sales:** Revenue excluding VAT after discounts and returns. Formula: gross_sales − discounts − returns. Direction: higher is better. Target: per month (finance.sales_budget), agreed.\n",
+                "- **Gross margin %:** Share of net sales kept as gross margin. Formula: gross_margin ÷ net_sales. Direction: higher is better. Needs cost access.\n",
+                "- **Units sold:** Units on sale receipts. Formula: SUM(quantity) of sale lines. Direction: higher is better.\n",
+                "- **Promo net sales:** Net sales of lines sold on promotion (store channel and before returns). Formula: SUM(gross - discount) of sale lines WHERE promo_id IS NOT NULL. Direction: neutral.\n",
+                "- **Promo share:** Share of sales before returns sold on promotion. Formula: promo_net_sales ÷ sales before returns. Direction: neutral.\n",
+                "- **Promo uplift:** Extra units sold during a promotion versus the baseline (average units per day of the 28 days before; the weekly forecast replaces it in phase 9). Formula: units sold on promo days ÷ baseline units − 1. Direction: higher is better.\n",
+                "- **Markdowns:** Value of permanent price reductions. Formula: SUM((list price − shelf price) × units sold during a markdown). Direction: lower is better. Needs cost access.\n",
+                "- **Markdown %:** Markdowns as a share of gross sales at list price. Formula: markdown_amount ÷ gross sales at list price. Direction: lower is better. Needs cost access.\n",
+                "- **Price changes:** Number of list-price changes. Formula: COUNT(list price changes; markdown starts and ends excluded). Direction: neutral.\n",
+                "- **Listed SKUs:** Products listed per store (average over the months). Formula: COUNT(listed store-product pairs at month end) ÷ store-months. Direction: neutral.\n",
+                "- **GMROI:** Gross margin earned per dollar of average stock at cost. Formula: gross margin (net sales − cogs, after returns) ÷ average stock value at cost (selected months and not annualised). Direction: higher is better. Needs cost access.\n",
+                "- **Promo discount rate:** Discount given on promotion lines as a share of their gross sales. Formula: promo_discounts ÷ promo gross sales. Direction: neutral.\n",
+                "- **Supplier funding:** Supplier share of the promotion discount. Formula: SUM(discount × funding %) of promotion lines. Direction: neutral. Needs cost access.\n",
+                "- **Active SKU rate:** Listed SKUs that sold at least one unit in the month. Formula: listed SKU-months that sold ÷ listed SKU-months. Direction: higher is better.\n",
+                "- **Range depth:** Average stock units held per listed SKU. Formula: average stock units of listed SKUs ÷ listed SKU-months. Direction: neutral.\n",
+                "- **Rafaksi entitlement:** What suppliers owe for price adjustments - promotion funding and the supplier share of markdowns. Formula: promo discounts x funding share + (list price - markdown price) x units x support share (not consignment). Direction: neutral. Needs cost access.\n",
+                "- **Rafaksi claimed:** Value of the claims submitted to suppliers. Formula: SUM(claimed_amount). Direction: higher is better. Needs cost access.\n",
+                "- **Rafaksi approved:** Value of the claims approved by suppliers. Formula: SUM(approved_amount). Direction: higher is better. Needs cost access.\n",
+                "- **Rafaksi settled:** Rafaksi paid by the supplier (invoice deduction or credit note). Formula: SUM(settled_amount). Direction: higher is better. Needs cost access.\n",
+                "- **Rafaksi unclaimed (leakage):** Entitlement that was never claimed, for months whose claims are due. Formula: SUM(entitlement - claimed) of months from the 10th of the next month. Direction: lower is better. Needs cost access.\n",
+                "- **Leakage %:** Share of the entitlement that was never claimed. Formula: rafaksi_unclaimed ÷ entitlement of months whose claims are due. Direction: lower is better. Needs cost access.\n",
+                "- **Recovery rate:** Share of the entitlement that suppliers paid. Formula: rafaksi_settled ÷ entitlement of months whose claims are due. Direction: higher is better. Needs cost access.\n",
+                "- **Approval rate:** Share of decided claims that suppliers did not reject. Formula: 1 - rejected claims ÷ decided claims. Direction: higher is better.\n",
+                "- **Days to settle:** Average days from submitting a claim to its settlement. Formula: SUM(settled date - submitted date) ÷ settled claims. Direction: lower is better.\n",
+                "- **Promo and markdown cost net of rafaksi:** Promotion discounts plus the markdown price drop, minus the rafaksi settled. Formula: SUM(adjustment_amount) - rafaksi_settled. Direction: lower is better. Needs cost access.\n",
+                "- **Sell-through %:** Share of the units available in the month (opening stock plus received) that were sold. Formula: units sold ÷ (opening stock + units received), stock ledger. Direction: higher is better.\n",
+                "- **Class A share of sales:** Net sales share of the class A products (ABC: first 80 percent of net sales). Formula: net sales of class A products ÷ net sales; class from net sales of the month and the two before. Direction: neutral.\n",
+                "- **Own-brand share of sales:** Net sales of own (private-label) brands as a share of net sales. Formula: own-brand net sales ÷ net sales. Direction: neutral.\n",
+                "- **Own-brand gross margin %:** Gross margin of own brands as a share of their net sales. Formula: (own-brand net sales − cogs) ÷ own-brand net sales. Direction: neutral. Needs cost access.\n",
+                "- **Consignment share of sales:** Net sales of consignment products as a share of net sales. Formula: consignment net sales ÷ net sales. Direction: neutral.\n",
+                "- **New-product success index:** Net sales per product first sold in the last 90 days against net sales per established product. Formula: (new-product net sales ÷ new products selling) ÷ (other net sales ÷ other products selling). Direction: higher is better.\n",
+                "- **Price index:** Our list price against competitor prices, simple average over the weekly checks (100 percent = same price). Formula: AVG(own list price ÷ competitor price). Direction: neutral.\n",
+                "- **Price index (sales-weighted):** Price index weighted by the net sales of the product in the check week. Formula: SUM(weight × ratio) ÷ SUM(weight). Direction: neutral.\n",
+                "- **KVI price index:** Sales-weighted price index of key-value items (ABC class A products). Formula: SUM(weight × ratio) ÷ SUM(weight) over class A products. Direction: neutral.\n",
+                "- **Checks where we are dearer:** Share of competitor price checks where our list price is above the competitor's. Formula: checks with ratio > 1 ÷ checks. Direction: lower is better.\n",
+                "- **Price elasticity (median):** Median change in units per day per 1 percent price change, 28 days after against 28 days before, changes of 2 percent or more (indicative). Formula: median((units per day after ÷ before − 1) ÷ price change %). Direction: neutral.\n",
+                "- **Markdown sell-through:** Units sold during a markdown against the chain stock the day before it started. Formula: units sold in the markdown window ÷ stock at start. Direction: higher is better.\n",
+                "- **Margin after markdown:** Gross margin % of the sales made during markdowns. Formula: (net sales − cogs) ÷ net sales in the markdown window. Direction: higher is better. Needs cost access.\n",
+                "- **Promo incremental margin:** Margin on the units sold above the baseline on promotion days. Formula: SUM((units − baseline) × margin per unit). Direction: higher is better. Needs cost access.\n",
+                "- **Promo cost (net of funding):** Promotion discount less the supplier funding share. Formula: SUM(promo discounts − promo funding). Direction: lower is better. Needs cost access.\n",
+                "- **Promo ROI:** Incremental margin per dollar of promotion cost (net of supplier funding). Formula: incremental margin ÷ promo cost. Direction: higher is better. Needs cost access.\n",
+                "- **Halo / cannibalisation:** Units of non-promoted products in the category on promotion days against their usual level; below 0 is cannibalisation. Formula: non-promoted units on promotion days ÷ usual units − 1. Direction: neutral.\n",
+                "- **OTB budget:** Open-to-buy budget at cost per category and month. Formula: SUM(otb_budget_cost). Direction: neutral. Needs cost access.\n",
+                "- **Purchases committed:** Purchase orders placed in the month at cost, consignment excluded. Formula: SUM(po_qty × unit cost). Direction: neutral. Needs cost access.\n",
+                "- **OTB remaining:** Budget minus purchase orders placed; below 0 is overspent. Formula: budget − committed. Direction: higher is better. Needs cost access.\n",
+                "- **Budget used:** Purchase orders placed as a share of the open-to-buy budget. Formula: committed ÷ budget. Direction: neutral. Needs cost access.\n",
+                "- **Committed purchases received:** Value received on the purchase orders placed in the month. Formula: received at cost ÷ committed at cost. Direction: higher is better. Needs cost access.\n",
+                "- **Vendor fill rate:** Quantity received against quantity ordered on goods-received PO lines, per supplier. Formula: received qty ÷ ordered qty (closed lines). Direction: higher is better.\n",
+                "- **Vendor on-time delivery:** Goods-received PO lines received by the promised date. Formula: on-time lines ÷ closed lines. Direction: higher is better.\n",
+                "- **Vendor on time and in full:** PO lines received on time and in full. Formula: OTIF lines ÷ closed lines. Direction: higher is better.\n",
+                "- **Supplier income:** Listing fees, display fees and volume rebates invoiced to suppliers (never rafaksi). Formula: SUM(amount) of supplier income invoices. Direction: higher is better. Needs cost access.\n",
+                "- **Back margin:** Total back margin: supplier income plus settled rafaksi. Formula: supplier income + settled rafaksi. Direction: higher is better. Needs cost access.\n",
+                "- **Back margin %:** Back margin as a share of net sales. Formula: back margin ÷ net sales. Direction: higher is better. Needs cost access.\n",
+                "- **Margin % incl. back margin:** Gross margin plus back margin as a share of net sales. Formula: (gross margin + back margin) ÷ net sales. Direction: higher is better. Needs cost access.\n",
+                "- **Vendor rafaksi recovery:** Rafaksi settled against the entitlement of months whose claims are due, per supplier. Formula: settled ÷ due entitlement. Direction: higher is better. Needs cost access.\n",
+                "\n",
+                "From the KPI catalog (`catalog/kpis.yml`). A target marked placeholder is a stand-in, not agreed with the KPI owner.\n"
               ]
             }
           },
           "position": {
             "x": 0,
             "y": 8,
-            "width": 6,
-            "height": 3
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_pricing",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: pricing and range\n",
-                "\n",
-                "- **Markdowns:** (list price − shelf price) × units sold while a seasonal markdown runs (list price from the price history × units sold; an approximation). **Markdown %:** markdowns ÷ gross sales at list price.\n",
-                "- **Gross margin %:** (net sales − cost of goods sold) ÷ net sales, both after returns: the same as in the sales dashboard.\n",
-                "- **GMROI:** gross margin ÷ average stock value at cost, for the selected months.\n",
-                "- **List price changes:** changes of a list price (markdown starts and ends are counted separately).\n",
-                "- **Listed SKUs per store:** products listed at month end, per physical store (average over the months). **Active SKU rate:** listed SKUs that sold in the month. **Depth:** average stock units per listed SKU.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 6,
-            "y": 8,
-            "width": 6,
-            "height": 3
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_rafaksi",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: rafaksi\n",
-                "\n",
-                "Rafaksi is the compensation a supplier pays for price adjustments: promotions and markdowns (not damaged goods).\n",
-                "\n",
-                "- **Entitlement:** promotions: the discount given (stores and online) × the promotion's supplier funding share. Markdowns: (list price − markdown price) × units sold net of returns × the supplier's markdown support share; consignment products get none. Claims are made per promotion and per markdown product, once a month for the month before.\n",
-                "- **Claimed / approved / settled:** the amounts of the claims for the month. A claim is submitted, then approved or rejected, then settled by invoice deduction or credit note (sometimes below the approved amount).\n",
-                "- **Leakage %:** (entitlement − claimed) ÷ entitlement, for months whose claims are due. **Recovery rate:** settled ÷ entitlement, same months.\n",
-                "- **Approval rate:** decided claims that were not rejected. **Days to settle:** submission to settlement, settled claims.\n",
-                "- **Cost net of rafaksi:** promo discounts plus markdowns (list price drop × units) minus rafaksi settled. It differs a little from *Markdowns* on the Pricing page, which approximates the drop from sales and the price list.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 11,
             "width": 12,
-            "height": 4
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_assortment",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: assortment and ABC\n",
-                "\n",
-                "- **Sell-through %:** units sold ÷ (opening stock + units received), from the stock ledger. A store's opening stock counts as received on its first day, so new stores start low. Over several months it is the ratio of the sums.\n",
-                "- **ABC class:** products ranked by net sales over the month and the two before; **A** = the products making the first 80 % of net sales, **B** = up to 95 %, **C** = the rest (and products without sales). A product can change class from month to month.\n",
-                "- **Own-brand share:** own-brand net sales (and gross margin) ÷ the total.\n",
-                "- **Consignment:** the supplier owns the stock until it sells; the retailer's margin is the commission. GMROI on consignment is indicative because the retailer does not own the stock.\n",
-                "- **New-product index:** net sales per product whose first sale was in the last 90 days ÷ net sales per established product in the same selection. 1.0 = on par.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 15,
-            "width": 6,
-            "height": 6
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_price",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: price, promo ROI and open-to-buy\n",
-                "\n",
-                "- **Price index:** our list price ÷ the competitor's price at the weekly check (100 % = same price). **Weighted** = by the product's net sales that week; **KVI** = only key-value items (ABC class A of the month).\n",
-                "- **Price elasticity:** median over list and markdown price changes of at least 2 %: (change in units per day, 28 days after against 28 days before) ÷ (price change). Indicative: seasonality and promotions are not removed. Empty for products without such a change.\n",
-                "- **Markdown sell-through:** units sold during a markdown ÷ chain stock the day before it started. **Margin after markdown:** gross margin of the sales made in that window.\n",
-                "- **Promo ROI:** incremental margin ÷ promo cost. Incremental margin = (units − baseline) × the day's margin per unit; promo cost = discount − supplier funding. Baseline: see Promotions.\n",
-                "- **Halo / cannibalisation:** units of non-promoted products in the category on promotion days against their usual level in the same stores (days without promotion, month and its neighbours). Below 0 = cannibalisation.\n",
-                "- **Open-to-buy:** budget at cost per category and month; committed = purchase orders placed (units × unit cost, consignment excluded); remaining = budget − committed.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 6,
-            "y": 15,
-            "width": 6,
-            "height": 6
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_vendor",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: vendors and back margin\n",
-                "\n",
-                "- **Fill rate:** quantity received ÷ quantity ordered on goods-received purchase-order lines. **On time:** lines received by the promised date; **on time and in full** adds received ≥ ordered.\n",
-                "- **Supplier income:** listing fees (per new SKU), display fees (per promotion) and volume rebates (quarterly purchases above a threshold), by the month the invoice period ends. It never includes rafaksi.\n",
-                "- **Back margin:** supplier income + settled rafaksi, so nothing is counted twice. **Back margin %** = back margin ÷ net sales; **margin incl. back margin** adds it to the gross margin.\n",
-                "- **Rafaksi recovery:** settled ÷ entitlement of months whose claims are due (see Rafaksi).\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 21,
-            "width": 12,
-            "height": 4
+            "height": 37
           }
         },
         {
@@ -12590,7 +12530,7 @@
           },
           "position": {
             "x": 0,
-            "y": 25,
+            "y": 45,
             "width": 12,
             "height": 3
           }
@@ -12610,7 +12550,7 @@
           },
           "position": {
             "x": 0,
-            "y": 28,
+            "y": 48,
             "width": 12,
             "height": 2
           }

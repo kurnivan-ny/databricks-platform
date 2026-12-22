@@ -66,6 +66,16 @@
       "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.crm_rfm_metrics"
     },
     {
+      "name": "vch_metrics",
+      "displayName": "O2O voucher metrics (metric view)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.crm_voucher_metrics"
+    },
+    {
+      "name": "vch_all_months",
+      "displayName": "O2O voucher metrics, all months (trends)",
+      "asset_name": "__CATALOG__.__SEMANTIC_SCHEMA__.crm_voucher_metrics"
+    },
+    {
       "name": "scorecard_sales_share",
       "displayName": "Member sales scorecard",
       "queryLines": [
@@ -560,6 +570,74 @@
         "  CASE WHEN detractor_share_yoy_pts IS NULL THEN '—' ELSE format_string('%+.1f pts', ROUND(CAST(detractor_share_yoy_pts AS DOUBLE) * 100, 1) + 0.0) END AS detractor_share_yoy_pts\n",
         "FROM per_store\n",
         "ORDER BY nps_responses DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "now-3M/M"
+              },
+              "max": {
+                "value": "now-1M/M"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "month_status",
+          "keyword": "month_status",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "scorecard_vouchers",
+      "displayName": "Voucher scorecard by campaign",
+      "queryLines": [
+        "-- verify: may be empty\n",
+        "WITH per_campaign AS (\n",
+        "  SELECT\n",
+        "    campaign,\n",
+        "    issuing_channel,\n",
+        "    region,\n",
+        "    MEASURE(vouchers_issued) AS vouchers_issued,\n",
+        "    MEASURE(vouchers_redeemed) AS vouchers_redeemed,\n",
+        "    MEASURE(redemption_rate) AS redemption_rate,\n",
+        "    MEASURE(settled_redemption_rate) AS settled_redemption_rate,\n",
+        "    MEASURE(cross_channel_share) AS cross_channel_share,\n",
+        "    MEASURE(avg_voucher_discount) AS avg_voucher_discount,\n",
+        "    MEASURE(voucher_sales_per_discount) AS voucher_sales_per_discount\n",
+        "  FROM crm_voucher_metrics\n",
+        "  WHERE month BETWEEN :period.min AND :period.max\n",
+        "    AND (size(:month_status) = 0 OR array_contains(:month_status, month_status))\n",
+        "  GROUP BY campaign, issuing_channel, region\n",
+        ")\n",
+        "SELECT\n",
+        "  campaign,\n",
+        "  issuing_channel,\n",
+        "  region,\n",
+        "  vouchers_issued,\n",
+        "  vouchers_redeemed,\n",
+        "  redemption_rate,\n",
+        "  settled_redemption_rate,\n",
+        "  cross_channel_share,\n",
+        "  avg_voucher_discount,\n",
+        "  voucher_sales_per_discount\n",
+        "FROM per_campaign\n",
+        "ORDER BY vouchers_issued DESC"
       ],
       "parameters": [
         {
@@ -9237,6 +9315,1482 @@
       ]
     },
     {
+      "name": "vouchers",
+      "displayName": "O2O vouchers",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "vouchers_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## O2O vouchers\n",
+                "\n",
+                "Vouchers members get online (app, cart) or in store (checkout, loyalty) and use in either channel. Data starts on the day voucher issuing began, so the running month is empty until you add **Month to date** in the month status filter, and last-year comparisons appear after a year. A voucher counts in the month it was issued.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "vouchers_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "data_freshness",
+                  "fields": [
+                    {
+                      "name": "hours_since_refresh",
+                      "expression": "`hours_since_refresh`"
+                    },
+                    {
+                      "name": "refreshed_label",
+                      "expression": "`refreshed_label`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "hours_since_refresh",
+                  "displayName": "Last updated",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{refreshed_label}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last updated",
+                "showDescription": true,
+                "description": "Daily, part of retail_daily from 05:45 UTC · status on About"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_vouchers_issued",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vch_metrics",
+                  "fields": [
+                    {
+                      "name": "vouchers_issued",
+                      "expression": "MEASURE(`vouchers_issued`)"
+                    },
+                    {
+                      "name": "vouchers_issued_py",
+                      "expression": "MEASURE(`vouchers_issued_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "vouchers_issued",
+                  "displayName": "Vouchers issued",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "vouchers_issued_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Vouchers issued",
+                "showDescription": true,
+                "description": "Online and store campaigns"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_vouchers_redeemed",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vch_metrics",
+                  "fields": [
+                    {
+                      "name": "vouchers_redeemed",
+                      "expression": "MEASURE(`vouchers_redeemed`)"
+                    },
+                    {
+                      "name": "vouchers_redeemed_py",
+                      "expression": "MEASURE(`vouchers_redeemed_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "vouchers_redeemed",
+                  "displayName": "Vouchers redeemed",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "vouchers_redeemed_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Vouchers redeemed",
+                "showDescription": true,
+                "description": "Used on a later receipt"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_redemption_rate",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vch_metrics",
+                  "fields": [
+                    {
+                      "name": "redemption_rate",
+                      "expression": "MEASURE(`redemption_rate`)"
+                    },
+                    {
+                      "name": "redemption_rate_py",
+                      "expression": "MEASURE(`redemption_rate_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "redemption_rate",
+                  "displayName": "Redemption rate",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "redemption_rate_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Redemption rate",
+                "showDescription": true,
+                "description": "Redeemed ÷ issued · young vouchers are still active"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_cross_channel",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vch_metrics",
+                  "fields": [
+                    {
+                      "name": "cross_channel_share",
+                      "expression": "MEASURE(`cross_channel_share`)"
+                    },
+                    {
+                      "name": "cross_channel_share_py",
+                      "expression": "MEASURE(`cross_channel_share_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "cross_channel_share",
+                  "displayName": "Cross-channel",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "cross_channel_share_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Cross-channel",
+                "showDescription": true,
+                "description": "Redeemed in the other channel"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_voucher_cost",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vch_metrics",
+                  "fields": [
+                    {
+                      "name": "voucher_discount_cost",
+                      "expression": "MEASURE(`voucher_discount_cost`)"
+                    },
+                    {
+                      "name": "voucher_discount_cost_py",
+                      "expression": "MEASURE(`voucher_discount_cost_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "voucher_discount_cost",
+                  "displayName": "Discount given",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "voucher_discount_cost_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#2563EB"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#2563EB"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Discount given",
+                "showDescription": true,
+                "description": "Voucher discount · needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_voucher_sales_per_discount",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vch_metrics",
+                  "fields": [
+                    {
+                      "name": "voucher_sales_per_discount",
+                      "expression": "MEASURE(`voucher_sales_per_discount`)"
+                    },
+                    {
+                      "name": "voucher_sales_per_discount_py",
+                      "expression": "MEASURE(`voucher_sales_per_discount_py`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "voucher_sales_per_discount",
+                  "displayName": "Sales per discount",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "target": {
+                  "fieldName": "voucher_sales_per_discount_py",
+                  "displayName": "LY",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "change": {
+                    "type": "percent",
+                    "style": {
+                      "rules": [
+                        {
+                          "condition": {
+                            "operator": ">"
+                          },
+                          "foreground": "#00A972"
+                        },
+                        {
+                          "condition": {
+                            "operator": "<"
+                          },
+                          "foreground": "#E5484D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Sales per discount",
+                "showDescription": true,
+                "description": "Net sales of voucher receipts ÷ discount · needs cost access"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "vouchers_by_state",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vch_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "vouchers_redeemed",
+                      "expression": "MEASURE(`vouchers_redeemed`)"
+                    },
+                    {
+                      "name": "vouchers_expired",
+                      "expression": "MEASURE(`vouchers_expired`)"
+                    },
+                    {
+                      "name": "vouchers_active",
+                      "expression": "MEASURE(`vouchers_active`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "vouchers_redeemed",
+                      "displayName": "Redeemed"
+                    },
+                    {
+                      "fieldName": "vouchers_expired",
+                      "displayName": "Expired"
+                    },
+                    {
+                      "fieldName": "vouchers_active",
+                      "displayName": "Still active"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Vouchers by outcome",
+                "showDescription": true,
+                "description": "All months · by month issued"
+              },
+              "mark": {
+                "layout": "stack"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "voucher_rates_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vch_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "redemption_rate",
+                      "expression": "MEASURE(`redemption_rate`)"
+                    },
+                    {
+                      "name": "settled_redemption_rate",
+                      "expression": "MEASURE(`settled_redemption_rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "redemption_rate",
+                      "displayName": "Redemption rate"
+                    },
+                    {
+                      "fieldName": "settled_redemption_rate",
+                      "displayName": "Ended vouchers"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Redemption rate",
+                "showDescription": true,
+                "description": "All months · ended vouchers = redeemed ÷ (redeemed + expired)"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#A3ADBB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "redemption_by_campaign",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vch_metrics",
+                  "fields": [
+                    {
+                      "name": "campaign",
+                      "expression": "`campaign`"
+                    },
+                    {
+                      "name": "redemption_rate",
+                      "expression": "MEASURE(`redemption_rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "redemption_rate",
+                  "displayName": "Redemption rate",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "campaign",
+                  "displayName": "Campaign",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Redemption rate by campaign",
+                "showDescription": true,
+                "description": "Highest first"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "cross_by_issuing_channel",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vch_metrics",
+                  "fields": [
+                    {
+                      "name": "issuing_channel",
+                      "expression": "`issuing_channel`"
+                    },
+                    {
+                      "name": "cross_channel_share",
+                      "expression": "MEASURE(`cross_channel_share`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "cross_channel_share",
+                  "displayName": "Cross-channel share",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "issuing_channel",
+                  "displayName": "Issued in",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Cross-channel by issue channel",
+                "showDescription": true,
+                "description": "Redeemed in the other channel"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 12,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "redeemed_by_channel",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vch_metrics",
+                  "fields": [
+                    {
+                      "name": "redemption_channel",
+                      "expression": "`redemption_channel`"
+                    },
+                    {
+                      "name": "vouchers_redeemed",
+                      "expression": "MEASURE(`vouchers_redeemed`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "vouchers_redeemed",
+                  "displayName": "Redeemed",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "redemption_channel",
+                  "displayName": "Redeemed in",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Where vouchers are redeemed",
+                "showDescription": true,
+                "description": "Store or online · Not redeemed = still active or expired"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 12,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "online_to_store_by_month",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vch_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "online_to_store_redeemed",
+                      "expression": "MEASURE(`online_to_store_redeemed`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "online_to_store_redeemed",
+                  "displayName": "Online voucher redeemed in store",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Online voucher redeemed in store",
+                "showDescription": true,
+                "description": "All months · online to store"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "store_to_online_by_month",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vch_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "store_to_online_redeemed",
+                      "expression": "MEASURE(`store_to_online_redeemed`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "store_to_online_redeemed",
+                  "displayName": "Store voucher redeemed online",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Store voucher redeemed online",
+                "showDescription": true,
+                "description": "All months · store to online"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 19,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "voucher_cost_by_month",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vch_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "voucher_discount_cost",
+                      "expression": "MEASURE(`voucher_discount_cost`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "voucher_discount_cost",
+                  "displayName": "Discount given",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Voucher discount by month",
+                "showDescription": true,
+                "description": "All months · needs cost access"
+              },
+              "mark": {
+                "colors": [
+                  "#F2A600"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 25,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "basket_uplift_by_month",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vch_all_months",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "basket_uplift",
+                      "expression": "MEASURE(`basket_uplift`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "basket_uplift",
+                  "displayName": "Basket uplift",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Basket uplift of voucher users",
+                "showDescription": true,
+                "description": "All months · receipt with a voucher vs the member's earlier basket"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 25,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "voucher_scorecard",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "scorecard_vouchers",
+                  "fields": [
+                    {
+                      "name": "campaign",
+                      "expression": "`campaign`"
+                    },
+                    {
+                      "name": "issuing_channel",
+                      "expression": "`issuing_channel`"
+                    },
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "vouchers_issued",
+                      "expression": "`vouchers_issued`"
+                    },
+                    {
+                      "name": "vouchers_redeemed",
+                      "expression": "`vouchers_redeemed`"
+                    },
+                    {
+                      "name": "redemption_rate",
+                      "expression": "`redemption_rate`"
+                    },
+                    {
+                      "name": "settled_redemption_rate",
+                      "expression": "`settled_redemption_rate`"
+                    },
+                    {
+                      "name": "cross_channel_share",
+                      "expression": "`cross_channel_share`"
+                    },
+                    {
+                      "name": "avg_voucher_discount",
+                      "expression": "`avg_voucher_discount`"
+                    },
+                    {
+                      "name": "voucher_sales_per_discount",
+                      "expression": "`voucher_sales_per_discount`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "campaign",
+                    "displayName": "Campaign"
+                  },
+                  {
+                    "fieldName": "issuing_channel",
+                    "displayName": "Issued in"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region"
+                  },
+                  {
+                    "fieldName": "vouchers_issued",
+                    "displayName": "Issued",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "vouchers_redeemed",
+                    "displayName": "Redeemed",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "redemption_rate",
+                    "displayName": "Redemption rate",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "settled_redemption_rate",
+                    "displayName": "Ended vouchers",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "cross_channel_share",
+                    "displayName": "Cross-channel",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "avg_voucher_discount",
+                    "displayName": "Avg discount",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "voucher_sales_per_discount",
+                    "displayName": "Sales per discount",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Voucher scorecard by campaign",
+                "showDescription": true,
+                "description": "Filtered months · no last year yet"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 31,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
       "name": "about",
       "displayName": "About",
       "pageType": "PAGE_TYPE_CANVAS",
@@ -9393,46 +10947,68 @@
         },
         {
           "widget": {
-            "name": "about_kpis_members",
+            "name": "about_kpis",
             "multilineTextboxSpec": {
               "lines": [
-                "### KPI definitions: members and sales\n",
+                "### KPI definitions\n",
                 "\n",
-                "- **Members:** joined and not erased. **Active:** bought in the last 12 months. **Repeat rate:** active members with 2+ receipts in those months.\n",
-                "- **Churn (monthly):** active members of last month who are no longer active (no purchase for 12 months, or erased) ÷ last month's active members.\n",
-                "- **Member sales share:** member net sales ÷ net sales (the sales project's number). **ATV:** net sales ÷ transactions.\n",
-                "- **Points liability:** earned − redeemed − expired − reversed points × 0.01.\n"
+                "- **Active members:** Members who bought in the last 12 months (average month-end count over the period). Formula: SUM(members with a purchase in 12 months) ÷ months. Direction: higher is better.\n",
+                "- **New members:** Members who signed up in the period. Formula: SUM(members joined in the month). Direction: higher is better.\n",
+                "- **Members:** Loyalty members at month end (average month-end count over the period; erased members leave). Formula: SUM(members at month end) ÷ months. Direction: higher is better.\n",
+                "- **Member sales share:** Share of net sales made by members. Formula: net_sales of members ÷ net_sales. Direction: higher is better.\n",
+                "- **Repeat rate:** Share of active members who bought at least twice in the last 12 months. Formula: members with ≥ 2 receipts in 12 months ÷ active members. Direction: higher is better.\n",
+                "- **Churn rate (monthly):** Share of the previous month's active members who dropped out this month (no purchase for 12 months or erased); a monthly proxy: the yearly rate needs 24 months of history. Formula: lost members ÷ active members a month earlier. Direction: lower is better.\n",
+                "- **Customer lifetime value:** Expected gross margin from a member (average monthly gross margin of an active member over the last 12 months × expected lifetime in months). Formula: monthly gross margin per active member × MIN(36, 1 ÷ monthly churn rate). Direction: higher is better. Needs cost access.\n",
+                "- **Points liability:** Value of loyalty points not yet redeemed (average month-end balance over the period; assumed 1 point = 0.01). Formula: SUM(points earned − redeemed − expired − reversed) × 0.01. Direction: neutral. Needs cost access.\n",
+                "- **Campaign response:** Share of contacted members who bought inside the 7-day response window. Formula: responders ÷ contacted members. Direction: higher is better.\n",
+                "- **Service tickets:** Complaints and questions opened. Formula: COUNT(tickets). Direction: lower is better.\n",
+                "- **Resolution time:** Average hours to close a ticket. Formula: AVG(closed_at − opened_at) of closed tickets. Direction: lower is better.\n",
+                "- **CSAT:** Share of satisfied ticket ratings (4–5 of 5). Formula: ratings ≥ 4 ÷ ratings. Direction: higher is better. Target: 90 % (placeholder).\n",
+                "- **Resolved within SLA:** Share of resolved tickets closed within 48 hours (placeholder SLA). Formula: tickets resolved in ≤ 48 h ÷ tickets resolved. Direction: higher is better.\n",
+                "- **Member net sales:** Net sales of receipts with a member (same definition as net sales). Formula: SUM(net sales of member receipts). Direction: higher is better.\n",
+                "- **Member ATV:** Average transaction value of member receipts. Formula: member net sales ÷ member transactions. Direction: higher is better.\n",
+                "- **Non-member ATV:** Average transaction value of receipts without a member. Formula: (net sales − member net sales) ÷ (transactions − member transactions). Direction: higher is better.\n",
+                "- **Points earned:** Loyalty points credited on purchases. Formula: SUM(points) of EARN entries. Direction: higher is better.\n",
+                "- **Points redeemed:** Loyalty points spent by members. Formula: SUM(-points) of REDEEM entries. Direction: neutral.\n",
+                "- **Campaign return on spend:** Net sales of responders' first purchase inside the window per dollar of campaign cost (attributed, not incremental). Formula: attributed net sales ÷ campaign cost. Direction: higher is better. Needs cost access.\n",
+                "- **NPS:** Net Promoter Score: share of promoters (score 9-10) minus share of detractors (0-6) among survey answers, in points (-100 to +100). Formula: 100 × (promoters − detractors) ÷ responses. Direction: higher is better.\n",
+                "- **NPS survey answers:** Survey answers (0-10 score) given on sales receipts, about 1.5 % of receipts. Formula: COUNT(responses). Direction: neutral.\n",
+                "- **Promoter share:** Share of survey answers with a score of 9 or 10. Formula: promoters ÷ responses. Direction: higher is better.\n",
+                "- **Detractor share:** Share of survey answers with a score of 0 to 6. Formula: detractors ÷ responses. Direction: lower is better.\n",
+                "- **Points breakage:** Loyalty points that expired unused, as a share of the points issued in the same period. Formula: points expired ÷ points earned. Direction: neutral.\n",
+                "- **Member transaction share:** Share of receipts that carry a loyalty member (member penetration by transactions; sales share is member_sales_share). Formula: member transactions ÷ transactions. Direction: higher is better.\n",
+                "- **Cost per new buyer (CAC):** Cost of campaigns with a closed response window per member whose first-ever purchase was a campaign response. Formula: closed campaign cost ÷ members acquired. Direction: lower is better. Needs cost access.\n",
+                "- **Scored members:** Members who have bought at least once and get an RFM score (average month-end count over the period). Formula: SUM(scored members) ÷ months. Direction: higher is better.\n",
+                "- **Champions share:** Share of scored members with a recency, frequency and monetary score of 4 or 5 each (segment Champions). Formula: champion members ÷ scored members. Direction: higher is better.\n",
+                "- **Members who bought:** Members with at least one sale receipt in the month. Formula: COUNT(members with a receipt in the month). Direction: higher is better.\n",
+                "- **Cohort retention:** Share of a first-purchase cohort that bought again in a given month of age (cohort = month of the first purchase). Formula: members of the cohort who bought in the month ÷ members of the cohort. Direction: higher is better.\n",
+                "- **Re-activated members:** Members who bought this month after at least 3 full months without a purchase. Formula: COUNT(members idle 3+ months who bought). Direction: higher is better.\n",
+                "- **Re-activation rate:** Re-activated members over members with no purchase in the 3 months before the month. Formula: re-activated members ÷ members idle for 3+ months. Direction: higher is better.\n",
+                "- **Days between purchases:** Average number of days between two consecutive purchase days of a member. Formula: SUM(days between consecutive purchase days) ÷ intervals. Direction: lower is better.\n",
+                "- **Omnichannel buyers:** Share of buying members who bought both in a store and online in the month. Formula: omnichannel members ÷ members who bought. Direction: higher is better.\n",
+                "- **Vouchers issued:** O2O vouchers given to members online (app, cart) or in store (checkout, loyalty), counted in the month issued. Formula: COUNT(vouchers). Direction: neutral.\n",
+                "- **Vouchers redeemed:** Vouchers used on a later sale receipt of the member, in either channel. Formula: COUNT(redemptions). Direction: higher is better.\n",
+                "- **Vouchers expired:** Vouchers that ended unused on the day after their expiry date. Formula: COUNT(status = EXPIRED, not redeemed). Direction: neutral.\n",
+                "- **Vouchers still active:** Vouchers neither redeemed nor expired yet; a young month is mostly active. Formula: issued − redeemed − expired. Direction: neutral.\n",
+                "- **Voucher redemption rate:** Share of the vouchers issued that were redeemed; vouchers still active count as not redeemed yet. Formula: vouchers redeemed ÷ vouchers issued. Direction: higher is better.\n",
+                "- **Voucher redemption rate of ended vouchers:** Redemption rate of the vouchers whose life has ended (redeemed or expired), so a young month is not understated. Formula: vouchers redeemed ÷ (redeemed + expired). Direction: higher is better.\n",
+                "- **Cross-channel share of redemptions:** Share of the redeemed vouchers used in the other channel than they were issued: how much the vouchers drive online-to-offline traffic. Formula: cross-channel redemptions ÷ vouchers redeemed. Direction: neutral.\n",
+                "- **Online voucher redeemed in store:** Vouchers issued online and redeemed on a store receipt. Formula: COUNT(issued ONLINE, redeemed STORE). Direction: neutral.\n",
+                "- **Store voucher redeemed online:** Vouchers issued in store and redeemed on an online order. Formula: COUNT(issued STORE, redeemed ONLINE). Direction: neutral.\n",
+                "- **Voucher discount cost:** Discount given through redeemed vouchers; it is already inside the receipt's line discounts, so net sales are after it. Formula: SUM(voucher discount). Direction: neutral. Needs cost access.\n",
+                "- **Average voucher discount:** Discount given per redeemed voucher. Formula: voucher discount cost ÷ vouchers redeemed. Direction: neutral.\n",
+                "- **Net sales per voucher discount:** Net sales of voucher receipts for each unit of discount given. Formula: net sales of voucher receipts ÷ voucher discount cost. Direction: higher is better.\n",
+                "- **Basket uplift %:** Voucher receipt against the member's average basket of the 90 days before, in percent of that basket. Formula: uplift ÷ baseline basket. Direction: higher is better.\n",
+                "\n",
+                "From the KPI catalog (`catalog/kpis.yml`). A target marked placeholder is a stand-in, not agreed with the KPI owner.\n"
               ]
             }
           },
           "position": {
             "x": 0,
             "y": 8,
-            "width": 6,
-            "height": 3
-          }
-        },
-        {
-          "widget": {
-            "name": "about_kpis_campaigns",
-            "multilineTextboxSpec": {
-              "lines": [
-                "### KPI definitions: campaigns and service\n",
-                "\n",
-                "- **Response rate:** members who bought within 7 days ÷ members contacted. **Attributed sales** are that first purchase, not incremental sales.\n",
-                "- **Return on spend:** attributed net sales ÷ campaign cost (closed campaigns).\n",
-                "- **Resolution time:** hours from opening to resolution. **Within SLA:** resolved in 48 hours or less.\n",
-                "- **CSAT:** share of rated tickets scored 4 or 5 (target 90 %).\n",
-                "- **NPS:** % promoters (score 9-10) − % detractors (0-6), in points. **Points breakage:** expired ÷ earned points. **CAC:** cost of closed campaigns ÷ members whose first purchase was a campaign response.\n",
-                "- **RFM:** recency, frequency (12 months) and monetary value (12 months) scored 1-5 against all members of the month. **Re-activated:** bought after 3+ months without a purchase. **CLV:** monthly gross margin per active member × expected lifetime (1 ÷ monthly churn, max 36 months).\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 6,
-            "y": 8,
-            "width": 6,
-            "height": 5
+            "width": 12,
+            "height": 33
           }
         },
         {
@@ -9442,13 +11018,13 @@
               "lines": [
                 "### Where the data comes from\n",
                 "\n",
-                "Members, points, campaigns, tickets and NPS answers in Neon → **bronze** (JDBC, incremental; personal data stays here) → **silver** (cleaned, pseudonymous, DQ gate) → **gold** (member and month, member RFM and cohort, store and month, campaign, service and NPS facts, with member receipts from the sales project) → **metric views** (`crm_member_metrics`, `crm_store_metrics`, `crm_campaign_metrics`, `crm_service_metrics`, `crm_nps_metrics`, `crm_rfm_metrics`) → this dashboard. Every run checks that member sales equal the sales project's member receipts and that points balances equal the ledger.\n"
+                "Members, points, campaigns, tickets, NPS answers and vouchers in Neon → **bronze** (JDBC, incremental; personal data stays here) → **silver** (cleaned, pseudonymous, DQ gate) → **gold** (member and month, member RFM and cohort, store and month, campaign, service, NPS and voucher facts, with member receipts from the sales project) → **metric views** (`crm_member_metrics`, `crm_store_metrics`, `crm_campaign_metrics`, `crm_service_metrics`, `crm_nps_metrics`, `crm_rfm_metrics`, `crm_voucher_metrics`) → this dashboard. Every run checks that member sales equal the sales project's member receipts and that points balances equal the ledger.\n"
               ]
             }
           },
           "position": {
             "x": 0,
-            "y": 13,
+            "y": 41,
             "width": 12,
             "height": 2
           }
@@ -9468,7 +11044,7 @@
           },
           "position": {
             "x": 0,
-            "y": 15,
+            "y": 43,
             "width": 12,
             "height": 2
           }
@@ -9554,6 +11130,19 @@
                 "name": "filter_month_rfm_metrics",
                 "query": {
                   "datasetName": "rfm_metrics",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_vch_metrics",
+                "query": {
+                  "datasetName": "vch_metrics",
                   "fields": [
                     {
                       "name": "month",
@@ -9666,6 +11255,19 @@
                   ],
                   "disaggregated": false
                 }
+              },
+              {
+                "name": "filter_month_scorecard_vouchers",
+                "query": {
+                  "datasetName": "scorecard_vouchers",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
               }
             ],
             "spec": {
@@ -9704,6 +11306,11 @@
                     "queryName": "filter_month_rfm_metrics"
                   },
                   {
+                    "fieldName": "month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_vch_metrics"
+                  },
+                  {
                     "parameterName": "period",
                     "queryName": "filter_month_scorecard_sales_share"
                   },
@@ -9734,6 +11341,10 @@
                   {
                     "parameterName": "period",
                     "queryName": "filter_month_scorecard_nps"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "filter_month_scorecard_vouchers"
                   }
                 ]
               },
@@ -9937,6 +11548,32 @@
                 }
               },
               {
+                "name": "filter_region_vch_metrics",
+                "query": {
+                  "datasetName": "vch_metrics",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_vch_all_months",
+                "query": {
+                  "datasetName": "vch_all_months",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_region_scorecard_sales_share",
                 "query": {
                   "datasetName": "scorecard_sales_share",
@@ -10018,6 +11655,19 @@
                 "name": "filter_region_scorecard_nps",
                 "query": {
                   "datasetName": "scorecard_nps",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_region_scorecard_vouchers",
+                "query": {
+                  "datasetName": "scorecard_vouchers",
                   "fields": [
                     {
                       "name": "region",
@@ -10114,6 +11764,16 @@
                   {
                     "fieldName": "region",
                     "displayName": "Region",
+                    "queryName": "filter_region_vch_metrics"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_vch_all_months"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
                     "queryName": "filter_region_scorecard_sales_share"
                   },
                   {
@@ -10145,6 +11805,11 @@
                     "fieldName": "region",
                     "displayName": "Region",
                     "queryName": "filter_region_scorecard_nps"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region",
+                    "queryName": "filter_region_scorecard_vouchers"
                   },
                   {
                     "parameterName": "region",
@@ -10290,6 +11955,32 @@
                 "name": "filter_store_rfm_all_months",
                 "query": {
                   "datasetName": "rfm_all_months",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_vch_metrics",
+                "query": {
+                  "datasetName": "vch_metrics",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_store_vch_all_months",
+                "query": {
+                  "datasetName": "vch_all_months",
                   "fields": [
                     {
                       "name": "store_name",
@@ -10449,6 +12140,16 @@
                   {
                     "fieldName": "store_name",
                     "displayName": "Store",
+                    "queryName": "filter_store_vch_metrics"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
+                    "queryName": "filter_store_vch_all_months"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store",
                     "queryName": "filter_store_scorecard_sales_share"
                   },
                   {
@@ -10592,6 +12293,19 @@
                 }
               },
               {
+                "name": "filter_month_status_vch_metrics",
+                "query": {
+                  "datasetName": "vch_metrics",
+                  "fields": [
+                    {
+                      "name": "month_status",
+                      "expression": "`month_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "filter_month_status_scorecard_sales_share",
                 "query": {
                   "datasetName": "scorecard_sales_share",
@@ -10694,6 +12408,19 @@
                   ],
                   "disaggregated": false
                 }
+              },
+              {
+                "name": "filter_month_status_scorecard_vouchers",
+                "query": {
+                  "datasetName": "scorecard_vouchers",
+                  "parameters": [
+                    {
+                      "name": "month_status",
+                      "keyword": "month_status"
+                    }
+                  ],
+                  "disaggregated": false
+                }
               }
             ],
             "spec": {
@@ -10737,6 +12464,11 @@
                     "queryName": "filter_month_status_cohort_metrics"
                   },
                   {
+                    "fieldName": "month_status",
+                    "displayName": "Month status",
+                    "queryName": "filter_month_status_vch_metrics"
+                  },
+                  {
                     "parameterName": "month_status",
                     "queryName": "filter_month_status_scorecard_sales_share"
                   },
@@ -10767,6 +12499,10 @@
                   {
                     "parameterName": "month_status",
                     "queryName": "filter_month_status_scorecard_nps"
+                  },
+                  {
+                    "parameterName": "month_status",
+                    "queryName": "filter_month_status_scorecard_vouchers"
                   }
                 ]
               },

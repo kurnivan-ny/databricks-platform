@@ -215,6 +215,18 @@ TABLES: tuple[Table, ...] = (
         "entry_id customer_id txn_id points entry_type business_date",
         "entry_id",
     ),
+    _t(
+        "crm.vouchers",
+        "voucher_id customer_id campaign_id issuing_channel issuing_store_id voucher_type "
+        "discount_value max_discount min_spend issue_date issued_at expiry_date status",
+        "voucher_id",
+        True,
+    ),
+    _t(
+        "crm.voucher_redemptions",
+        "voucher_id txn_id business_date redeemed_at redemption_channel store_id discount_amount",
+        "voucher_id",
+    ),
     _t("crm.campaigns", "campaign_id name channel segment sent_at cost", "campaign_id", True),
     _t(
         "crm.campaign_responses",

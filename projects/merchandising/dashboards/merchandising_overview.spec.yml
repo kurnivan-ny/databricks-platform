@@ -1709,84 +1709,19 @@ pages:
       - **Rafaksi** recent months are still being claimed and settled: leakage and recovery only count months whose claims are due (from the 10th of the next month), and *Open claims by age* ignores the month filter.
       - **Charts:** blue is this year, grey is last year.
       - **Access:** you see only your regions; markdowns, margin, GMROI, supplier funding, promo margin and cost, back margin and supplier income, open-to-buy budgets and every rafaksi amount need cost access (ABAC). Approval rate, days to settle and claim counts stay visible.
-  - type: text
-    name: about_kpis_promo
-    at: [0, 8, 6, 3]
-    markdown: |
-      ### KPI definitions: promotions
-
-      - **Promo net sales:** gross sales minus discounts of the sales sold on promotion (before returns), from the sales fact.
-      - **Promo share:** promo net sales ÷ sales before returns (gross sales − discounts).
-      - **Promo discount rate:** discount ÷ gross sales of promo lines.
-      - **Supplier funding:** the supplier's share of the promo discount.
-      - **Promo uplift:** units sold on promotion days ÷ baseline units − 1. The baseline is the product's average units per day in the store over the 28 days before the promotion (days under another promotion left out). It is a plain average; the weekly forecast replaces it in a later phase.
-  - type: text
-    name: about_kpis_pricing
-    at: [6, 8, 6, 3]
-    markdown: |
-      ### KPI definitions: pricing and range
-
-      - **Markdowns:** (list price − shelf price) × units sold while a seasonal markdown runs (list price from the price history × units sold; an approximation). **Markdown %:** markdowns ÷ gross sales at list price.
-      - **Gross margin %:** (net sales − cost of goods sold) ÷ net sales, both after returns: the same as in the sales dashboard.
-      - **GMROI:** gross margin ÷ average stock value at cost, for the selected months.
-      - **List price changes:** changes of a list price (markdown starts and ends are counted separately).
-      - **Listed SKUs per store:** products listed at month end, per physical store (average over the months). **Active SKU rate:** listed SKUs that sold in the month. **Depth:** average stock units per listed SKU.
-  - type: text
-    name: about_kpis_rafaksi
-    at: [0, 11, 12, 4]
-    markdown: |
-      ### KPI definitions: rafaksi
-
-      Rafaksi is the compensation a supplier pays for price adjustments: promotions and markdowns (not damaged goods).
-
-      - **Entitlement:** promotions: the discount given (stores and online) × the promotion's supplier funding share. Markdowns: (list price − markdown price) × units sold net of returns × the supplier's markdown support share; consignment products get none. Claims are made per promotion and per markdown product, once a month for the month before.
-      - **Claimed / approved / settled:** the amounts of the claims for the month. A claim is submitted, then approved or rejected, then settled by invoice deduction or credit note (sometimes below the approved amount).
-      - **Leakage %:** (entitlement − claimed) ÷ entitlement, for months whose claims are due. **Recovery rate:** settled ÷ entitlement, same months.
-      - **Approval rate:** decided claims that were not rejected. **Days to settle:** submission to settlement, settled claims.
-      - **Cost net of rafaksi:** promo discounts plus markdowns (list price drop × units) minus rafaksi settled. It differs a little from *Markdowns* on the Pricing page, which approximates the drop from sales and the price list.
-  - type: text
-    name: about_kpis_assortment
-    at: [0, 15, 6, 6]
-    markdown: |
-      ### KPI definitions: assortment and ABC
-
-      - **Sell-through %:** units sold ÷ (opening stock + units received), from the stock ledger. A store's opening stock counts as received on its first day, so new stores start low. Over several months it is the ratio of the sums.
-      - **ABC class:** products ranked by net sales over the month and the two before; **A** = the products making the first 80 % of net sales, **B** = up to 95 %, **C** = the rest (and products without sales). A product can change class from month to month.
-      - **Own-brand share:** own-brand net sales (and gross margin) ÷ the total.
-      - **Consignment:** the supplier owns the stock until it sells; the retailer's margin is the commission. GMROI on consignment is indicative because the retailer does not own the stock.
-      - **New-product index:** net sales per product whose first sale was in the last 90 days ÷ net sales per established product in the same selection. 1.0 = on par.
-  - type: text
-    name: about_kpis_price
-    at: [6, 15, 6, 6]
-    markdown: |
-      ### KPI definitions: price, promo ROI and open-to-buy
-
-      - **Price index:** our list price ÷ the competitor's price at the weekly check (100 % = same price). **Weighted** = by the product's net sales that week; **KVI** = only key-value items (ABC class A of the month).
-      - **Price elasticity:** median over list and markdown price changes of at least 2 %: (change in units per day, 28 days after against 28 days before) ÷ (price change). Indicative: seasonality and promotions are not removed. Empty for products without such a change.
-      - **Markdown sell-through:** units sold during a markdown ÷ chain stock the day before it started. **Margin after markdown:** gross margin of the sales made in that window.
-      - **Promo ROI:** incremental margin ÷ promo cost. Incremental margin = (units − baseline) × the day's margin per unit; promo cost = discount − supplier funding. Baseline: see Promotions.
-      - **Halo / cannibalisation:** units of non-promoted products in the category on promotion days against their usual level in the same stores (days without promotion, month and its neighbours). Below 0 = cannibalisation.
-      - **Open-to-buy:** budget at cost per category and month; committed = purchase orders placed (units × unit cost, consignment excluded); remaining = budget − committed.
-  - type: text
-    name: about_kpis_vendor
-    at: [0, 21, 12, 4]
-    markdown: |
-      ### KPI definitions: vendors and back margin
-
-      - **Fill rate:** quantity received ÷ quantity ordered on goods-received purchase-order lines. **On time:** lines received by the promised date; **on time and in full** adds received ≥ ordered.
-      - **Supplier income:** listing fees (per new SKU), display fees (per promotion) and volume rebates (quarterly purchases above a threshold), by the month the invoice period ends. It never includes rafaksi.
-      - **Back margin:** supplier income + settled rafaksi, so nothing is counted twice. **Back margin %** = back margin ÷ net sales; **margin incl. back margin** adds it to the gross margin.
-      - **Rafaksi recovery:** settled ÷ entitlement of months whose claims are due (see Rafaksi).
+  - type: kpi_definitions
+    name: about_kpis
+    at: [0, 8, 12, auto]
   - type: text
     name: about_lineage
-    at: [0, 25, 12, 3]
+    at: [0, 9, 12, 3]
     markdown: |
       ### Where the data comes from
 
       Back-office prices, promotions, range, supplier claims, competitor prices, the open-to-buy plan and supplier terms and income in Neon (schema `merch`) plus the sales product-day fact, the inventory stock fact and the supply-chain inbound fact → **bronze** (JDBC, incremental) → **silver** (cleaned, DQ gate) → **gold** (merchandising view per store, product and day; promotion days; price changes; range per month; rafaksi per item and month; claims; product per month; category per month; competitor price checks; vendor per month) → **metric views** (`merchandising_metrics`, `merchandising_promo_metrics`, `merchandising_range_metrics`, `merchandising_price_metrics`, `merchandising_rafaksi_metrics`, `merchandising_rafaksi_item_metrics`, `merchandising_claim_metrics`, `merchandising_product_metrics`, `merchandising_category_metrics`, `merchandising_competitor_metrics`, `merchandising_vendor_metrics`) → this dashboard. Every run checks gross, net, cogs and promotion sales against the sales fact, and the product, vendor, open-to-buy and back-margin facts against their sources.
   - type: owner
     name: about_owner
-    at: [0, 28, 12, 2]
+    at: [0, 12, 12, 2]
 - name: filters
   title: Filters
   type: filters

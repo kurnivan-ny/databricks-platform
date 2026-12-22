@@ -14,7 +14,7 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from simulator import giftcards, o2o, rafaksi, schedule, scm, terms
+from simulator import giftcards, o2o, rafaksi, schedule, scm, terms, vouchers
 from simulator import reference as ref
 from simulator.config import ONLINE_STORE_ID
 from simulator.demand import Promo
@@ -76,6 +76,9 @@ class World:
     income: dict[str, terms.Income] = field(default_factory=dict)
     pending_pickups: dict[date, list] = field(default_factory=dict)
     cards: dict[str, giftcards.Card] = field(default_factory=dict)
+    vouchers: dict[str, dict[str, vouchers.Voucher]] = field(
+        default_factory=dict
+    )  # customer -> active vouchers
     calendars_synced: bool = False  # holidays and fiscal calendar compared once per run
     otb_synced: bool = False  # open-to-buy plan of the month checked once for this run
     finance_synced: bool = False  # opex budget, capex and depreciation checked once
@@ -106,6 +109,7 @@ class World:
         world._load_scm(db, as_of)
         world._load_rafaksi(db, as_of)
         world._load_phase12(db, as_of)
+        world._load_vouchers(db, as_of)
         world.calendar_through = db.query("SELECT max(date) FROM mdm.calendar")[0][0]
         return world
 
@@ -260,6 +264,20 @@ class World:
             self.cards[card_id] = giftcards.Card(
                 card_id, issued, store, channel, kind, initial, expiry, balance
             )
+
+    def _load_vouchers(self, db: Postgres, as_of: date) -> None:
+        """Vouchers issued before the run that were not redeemed before it and whose expiry
+        (the day after) is not written yet."""
+        for row in db.query(
+            "SELECT v.voucher_id, v.customer_id, v.campaign_id, v.issuing_channel,"
+            " v.issuing_store_id, v.voucher_type, v.discount_value, v.max_discount, v.min_spend,"
+            " v.issue_date, v.issued_at, v.expiry_date FROM crm.vouchers AS v"
+            " WHERE v.issue_date < %s AND v.expiry_date >= %s AND NOT EXISTS"
+            " (SELECT 1 FROM crm.voucher_redemptions AS r WHERE r.voucher_id = v.voucher_id"
+            "  AND r.business_date < %s)",
+            (as_of, as_of - timedelta(days=1), as_of),
+        ):
+            vouchers.hold(self, vouchers.Voucher(*row))
 
     def add_purchase(self, supplier: str, product_id: str, day: date, units: int) -> None:
         """Purchases at cost of outright products (consignment stock is not bought)."""

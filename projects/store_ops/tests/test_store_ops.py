@@ -414,20 +414,20 @@ def test_phase_13_7_reconciliations_cover_every_new_source(project_dir):
     # till voids and receipts per hour are checked against the sales facts, never sales silver
     assert "fct_sales_void_cashier_day" in checks["cash_voids_match_sales_fact"]
     assert "fct_sales_store_hour" in checks["staffing_hour_receipts_match_sales_fact"]
-    assert "GREATEST(1.0, transactions / 1.5)" in checks["staffing_hour_receipts_match_sales_fact"]
+    assert "GREATEST(1.0, transactions / 1.2)" in checks["staffing_hour_receipts_match_sales_fact"]
     assert "safety_hours_match_shift_fact" in checks
 
 
 def test_staffing_standard_is_one_constant_in_sql_view_and_catalog(project_dir, repo_root):
     sql = (project_dir / "src/tables/gold/fct_store_ops_staffing_hour.sql").read_text("utf-8")
-    assert "GREATEST(1.0, h.transactions / 1.5) AS required_staff_hours" in sql
+    assert "GREATEST(1.0, h.transactions / 1.2) AS required_staff_hours" in sql
     assert "c.scheduled_staff_hours > 1.5 * c.required_staff_hours" in sql
     view = metric_view(project_dir, "store_ops_staffing_hour_metrics")
     targets = {m["name"]: m["expr"] for m in view["measures"]}
-    assert targets["receipts_per_staff_hour_standard"] == "MAX(1.5)"
+    assert targets["receipts_per_staff_hour_standard"] == "MAX(1.2)"
     catalog = yaml.safe_load((repo_root / "catalog" / "kpis.yml").read_text("utf-8"))
     standard = next(k for k in catalog["kpis"] if k["name"] == "receipts_per_staff_hour")
-    assert standard["target"] == 1.5
+    assert standard["target"] == 1.2
 
 
 def test_safety_rate_uses_store_incidents_over_store_hours(project_dir):
