@@ -8,7 +8,8 @@ Shared commands used here: data-quality, publish-metric-views. Project commands:
                    fct_sales_product_day, fct_inventory_loss_day and dim_product (closed weeks only)
   train            train the demand model when due and register it in Unity Catalog (MLflow);
                    --full-refresh=true forces a training run
-  score            forecast the next weeks with the champion model (seasonal naive without one)
+  score            forecast the next weeks with the champion model (seasonal naive without one);
+                   --full-refresh=true also rebuilds the backtest
   evaluate         forecast vs actual per store, channel, category, week, horizon (as-of)
   quality-checks   sanity and reconciliation checks
 
@@ -81,7 +82,9 @@ def cmd_score(args, project: Path) -> None:
     from platform_common.job_entrypoint import spark_session
 
     pipeline, config, names = _context(args, project)
-    forecast = pipeline.score_step(spark_session(), names, config, args.job_run_id or "")
+    forecast = pipeline.score_step(
+        spark_session(), names, config, args.job_run_id or "", rebuild_backtest=args.full_refresh
+    )
     method = forecast["forecast_method"].iloc[0] if len(forecast) else "none"
     print(f"{len(forecast)} forecast rows ({method})")
 

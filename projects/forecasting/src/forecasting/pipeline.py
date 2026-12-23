@@ -228,6 +228,9 @@ _TRAINING_METRICS = (
 
 # ----------------------------------------------------------------------------- score
 
+# Ending of the run_id of backtest rows.
+BACKTEST_SUFFIX = "-backtest"
+
 
 def score_step(
     spark: Any,
@@ -236,9 +239,14 @@ def score_step(
     job_run_id: str,
     run_date: date | None = None,
     mlflow: Any | None = None,
+    rebuild_backtest: bool = False,
     log: Callable[[str], None] = print,
 ) -> pd.DataFrame:
-    """Forecast the next ``horizon_weeks`` weeks of every series and append them."""
+    """Forecast the next ``horizon_weeks`` weeks of every series and append them.
+
+    The first run also writes the backtest. ``rebuild_backtest`` replaces it, for use after the
+    sales history was reloaded: the stored benchmark comes from the history of that time.
+    """
     series = read_series(spark, names)
     origin = series[features.WEEK].max()
     frame = features.build_features(series, config.horizons)
@@ -259,29 +267,50 @@ def score_step(
         run_date or datetime.now(UTC).date(),
         job_run_id or "",
     )
-    if config.backtest_weeks and not has_earlier_runs(spark, names, origin):
+    backtest_origin = None
+    if config.backtest_weeks:
+        backtest_origin = find_backtest_origin(spark, names, origin, rebuild_backtest)
+    if backtest_origin is not None:
         backtest = scoring.backtest_forecast(
             frame,
             series,
-            origin,
+            backtest_origin,
             config.backtest_weeks,
             run_date or datetime.now(UTC).date(),
-            f"{job_run_id or ''}-backtest",
+            f"{job_run_id or ''}{BACKTEST_SUFFIX}",
         )
-        log(f"first run: adding a {config.backtest_weeks}-week seasonal-naive backtest")
+        log(
+            f"writing a {config.backtest_weeks}-week seasonal-naive backtest "
+            f"before {backtest_origin.date()}"
+        )
         forecast = pd.concat([backtest, forecast], ignore_index=True)
     tables.write_table(spark, tables.FORECAST, forecast, names.catalog, names.schemas)
     return forecast
 
 
-def has_earlier_runs(spark: Any, names: Names, origin: pd.Timestamp) -> bool:
-    """True when the forecast table already holds a run as of a week before ``origin``."""
+def find_backtest_origin(
+    spark: Any, names: Names, origin: pd.Timestamp, rebuild: bool
+) -> pd.Timestamp | None:
+    """The week the backtest ends before, or None when no backtest is due.
+
+    Without an earlier run in the forecast table it is ``origin``. With ``rebuild`` it is the week
+    of the first real run, so the new backtest never replaces a forecast that was really made.
+    """
+    origin = pd.Timestamp(origin)
     target = names.table(tables.FORECAST)
     if not spark.catalog.tableExists(target.replace("`", "")):
-        return False
-    week = pd.Timestamp(origin).date().isoformat()
-    query = f"SELECT COUNT(*) FROM {target} WHERE as_of_week < DATE'{week}'"
-    return spark.sql(query).collect()[0][0] > 0
+        return origin
+    query = (
+        "SELECT MIN(as_of_week) AS first_week, "
+        f"MIN(CASE WHEN run_id NOT LIKE '%{BACKTEST_SUFFIX}' THEN as_of_week END) AS first_run "
+        f"FROM {target}"
+    )
+    first_week, first_run = spark.sql(query).collect()[0]
+    if rebuild:
+        return origin if first_run is None else min(origin, pd.Timestamp(first_run))
+    if first_week is None or pd.Timestamp(first_week) >= origin:
+        return origin
+    return None
 
 
 # ----------------------------------------------------------------------------- evaluate

@@ -172,7 +172,7 @@ own job.
 
 ```bash
 RUN_JOB=forecasting_weekly bash scripts/bundle.sh forecasting dev run
-databricks --profile dev bundle run -t dev forecasting_weekly --params full_refresh=true   # force a training run
+databricks --profile dev bundle run -t dev forecasting_weekly --params full_refresh=true   # train again, rebuild the backtest
 ```
 
 Check `silver.forecasting_training_runs` and the About page of *Demand Forecast*. Details:

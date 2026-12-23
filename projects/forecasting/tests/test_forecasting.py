@@ -5,7 +5,7 @@ from datetime import date, datetime
 import numpy as np
 import pandas as pd
 import pytest
-from forecasting import evaluation, features, model, registry, scoring, tables
+from forecasting import evaluation, features, model, pipeline, registry, scoring, tables
 
 WEEK0 = pd.Timestamp("2025-01-06")  # a Monday
 
@@ -577,6 +577,40 @@ def test_no_backtest_when_the_history_is_too_short(series, frame):
     origin = frame["origin_week"].min()
     out = scoring.backtest_forecast(frame, series, origin, 4, date(2026, 12, 14), "r")
     assert out.empty and list(out.columns) == scoring.FORECAST_COLUMNS
+
+
+class RunHistorySpark:
+    """Answers the query for the first week and the first real run in the forecast table."""
+
+    def __init__(self, first_week=None, first_run=None, exists=True):
+        self.row, self.exists, self.catalog = (first_week, first_run), exists, self
+
+    def tableExists(self, name):
+        return self.exists
+
+    def sql(self, statement):
+        return self
+
+    def collect(self):
+        return [self.row]
+
+
+@pytest.mark.parametrize(
+    ("history", "rebuild", "expected"),
+    [
+        (RunHistorySpark(exists=False), False, "2026-12-14"),
+        (RunHistorySpark(), False, "2026-12-14"),  # empty table
+        (RunHistorySpark(date(2026, 12, 14), date(2026, 12, 14)), False, "2026-12-14"),  # re-run
+        (RunHistorySpark(date(2026, 10, 12), date(2026, 12, 7)), False, None),
+        (RunHistorySpark(date(2026, 10, 12), date(2026, 12, 7)), True, "2026-12-07"),
+        (RunHistorySpark(date(2026, 10, 12), None), True, "2026-12-14"),  # backtest rows only
+    ],
+)
+def test_the_backtest_ends_before_the_first_real_run(history, rebuild, expected):
+    names = pipeline.Names("dev", "silver", "gold", "semantic")
+    origin = pd.Timestamp("2026-12-14")
+    found = pipeline.find_backtest_origin(history, names, origin, rebuild)
+    assert found == (None if expected is None else pd.Timestamp(expected))
 
 
 def _accuracy_input(errors):

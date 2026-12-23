@@ -15,7 +15,8 @@ bash scripts/bundle.sh forecasting dev verify
 .venv/Scripts/python -m pytest projects/forecasting      # no Spark or MLflow server needed
 ```
 
-Needs `core`, `sales`, `inventory` and `scm` first (gold only). `full_refresh=true` forces a training run.
+Needs `core`, `sales`, `inventory` and `scm` first (gold only). `full_refresh=true` forces a training run and
+rebuilds the backtest.
 
 ## Sources
 
@@ -66,7 +67,7 @@ Settings (horizon, retrain cadence, holdout, backtest, promotion margin): `src/c
 * Target = demand = units sold + lost units (stockouts; stores only). Training on sales alone would read a stockout as low demand. Actuals use the same definition.
 * Model: one pooled `HistGradientBoostingRegressor` predicting units / the series' 13-week average. Inputs: last 4 weeks, same week last year, trend, week of year, month, horizon, channel, `promo_intensity` (0 until merchandising supplies it). Holidays are not an input.
 * Benchmark: units of the same week last year (recent average for series younger than a year).
-* Accuracy is as-of: each closed week is compared with the forecast made `horizon` weeks before. The first run also writes a seasonal-naive backtest of the last 8 weeks. A week is forecast once per horizon, so pick one horizon when adding units.
+* Accuracy is as-of: each closed week is compared with the forecast made `horizon` weeks before. The first run also writes a seasonal-naive backtest of the last 8 weeks; after a reload of the sales history, run the job with `full_refresh=true` to write it again. A week is forecast once per horizon, so pick one horizon when adding units.
 * Targets are placeholders (error 25 %, accuracy 75 %). If MLflow or the registry is unavailable the job degrades to the benchmark and records `registry_status = unavailable` instead of failing.
 
 ## Access (PROD)
