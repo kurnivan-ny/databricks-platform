@@ -9,7 +9,7 @@
 # CI runs it in DEV like any project: scripts/bundle.sh falls back to <project>_weekly when the
 # project has no <project>_daily job. To run it by hand:
 #   bash scripts/bundle.sh forecasting <dev|prod> run
-# (full_refresh=true forces a training run).
+# (full_refresh=true forces a training run and rebuilds the backtest).
 resources:
   jobs:
     forecasting_weekly:
@@ -22,6 +22,7 @@ resources:
       max_concurrent_runs: 1
       parameters:
         # true = force a training run (otherwise every retrain_every_weeks, see src/config.yml)
+        # and rebuild the backtest; use it after the sales history was reloaded
         - name: full_refresh
           default: "false"
       schedule:
@@ -79,6 +80,7 @@ resources:
               - --catalog=${var.catalog}
               - --silver-schema=${var.silver_schema}
               - --gold-schema=${var.gold_schema}
+              - --full-refresh={{job.parameters.full_refresh}}
               - --job-run-id={{job.run_id}}
               - --files-root=${workspace.file_path}
         - task_key: evaluate

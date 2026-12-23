@@ -16,6 +16,7 @@ holdout_weeks: 8
 
 # On the first run (no earlier forecast in the table), also write seasonal-naive forecasts as of
 # each of this many past weeks, so accuracy has closed weeks to show at once (0 = off).
+# The job parameter full_refresh=true writes them again from the current sales history.
 backtest_weeks: 8
 
 # Origin weeks need this many weeks of history behind them to become training rows.

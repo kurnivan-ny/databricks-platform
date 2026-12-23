@@ -70,6 +70,11 @@ def test_the_job_is_weekly_and_runs_the_loop_in_order(project_dir):
         "quality_checks": ["data_quality", "publish_metric_views"],
     }
     assert {p["name"]: p["default"] for p in spec["parameters"]} == {"full_refresh": "false"}
+    refresh = "--full-refresh={{job.parameters.full_refresh}}"
+    tasks = {
+        t["task_key"] for t in spec["tasks"] if refresh in t["spark_python_task"]["parameters"]
+    }
+    assert tasks == {"train", "score"}
 
 
 def test_ml_tasks_get_scikit_learn_and_mlflow_and_the_rest_do_not(project_dir):
