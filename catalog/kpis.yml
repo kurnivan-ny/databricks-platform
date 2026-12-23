@@ -2690,7 +2690,7 @@ kpis:
   unit: ratio
   better: up
   compare: yoy
-  target: 80
+  target: 91
   owner_role: Head of Store Operations
   status: existing
   views: [store_ops_audit_metrics]
@@ -2788,7 +2788,7 @@ kpis:
   formula: "short counts ÷ cash counts"
   unit: pct
   better: down
-  target: 0.05
+  target: 0.032
   owner_role: Head of Store Operations
   status: existing
   views: [store_ops_cash_metrics]

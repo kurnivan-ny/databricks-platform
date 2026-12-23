@@ -8,6 +8,7 @@ table and then ``INSERT ... ON CONFLICT``: fast over the network and safe to rep
 from __future__ import annotations
 
 import socket
+import time
 from typing import Any
 
 from simulator.migrations import Migration
@@ -38,6 +39,23 @@ def upsert_sql(table: Table, staging: str) -> str:
     return f"{sql} DO UPDATE SET {sets} WHERE ({old}) IS DISTINCT FROM ({new})"
 
 
+RETRY_WAITS = (5, 15)  # seconds before the second and third connection attempt
+
+
+def connect_with_retry(connect: Any, error: type[Exception], sleep: Any = time.sleep) -> Any:
+    """Call ``connect``, again after a short wait if the server cannot be reached. A wrong
+    password fails at once. Nothing has been written yet, so a repeat is safe."""
+    for wait in RETRY_WAITS:
+        try:
+            return connect()
+        except error as exc:
+            if "authentication failed" in str(exc):
+                raise
+            print(f"database not reachable ({type(exc).__name__}), next attempt in {wait} s")
+            sleep(wait)
+    return connect()
+
+
 class Postgres:
     def __init__(self, connection: Any) -> None:
         self.conn = connection
@@ -53,12 +71,15 @@ class Postgres:
         extra = {"hostaddr": address} if address and "hostaddr" not in params else {}
         # connect_timeout: a scaled-to-zero Neon compute takes a few seconds to wake up.
         return cls(
-            psycopg.connect(
-                url,
-                autocommit=True,
-                connect_timeout=30,
-                application_name="retail-simulator",
-                **extra,
+            connect_with_retry(
+                lambda: psycopg.connect(
+                    url,
+                    autocommit=True,
+                    connect_timeout=30,
+                    application_name="retail-simulator",
+                    **extra,
+                ),
+                psycopg.OperationalError,
             )
         )
 

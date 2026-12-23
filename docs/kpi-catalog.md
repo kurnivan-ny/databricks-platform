@@ -356,7 +356,7 @@ generated from it (`python scripts/build_kpi_docs.py generate`); a test fails wh
 | **Receipts per staff hour** `receipts_per_staff_hour` | Sale receipts per scheduled staff hour; 1.2 is the proposed standard (best stores, awaiting sign-off) behind the required staff hours | receipts ÷ scheduled staff hours | – neutral | 1.2 (data_derived) |
 | **Staff present vs scheduled** `presence_pct` | Hours the staff really worked inside the trading hours over the hours they were scheduled | present staff hours ÷ scheduled staff hours | ↑ higher |  |
 | **Sales per FTE** `sales_per_fte` | Net sales per full-time-equivalent month (173.33 worked hours, 40 hours a week) | net sales ÷ (labour hours ÷ 173.33) | ↑ higher |  |
-| **Average audit score** `avg_audit_score` | Average score (0 to 100) of the store audits: standards, safety compliance and cleanliness | Σ audit scores ÷ audits | ↑ higher | 80 (placeholder) |
+| **Average audit score** `avg_audit_score` | Average score (0 to 100) of the store audits: standards, safety compliance and cleanliness | Σ audit scores ÷ audits | ↑ higher | 91 (placeholder) |
 | **Failed item rate** `failed_item_rate` | Failed checklist items over checked items in the store audits | Σ failed items ÷ Σ checklist items | ↓ lower |  |
 | **Audits below 80** `below_target_pct` | Share of audits with a score under the placeholder target of 80 | audits with score < 80 ÷ audits | ↓ lower |  |
 | **Safety incidents** `incidents_total` | Safety incidents at stores and DCs, near misses included | COUNT(incidents) | ↓ lower |  |
@@ -365,7 +365,7 @@ generated from it (`python scripts/build_kpi_docs.py generate`); a test fails wh
 | **Lost-time case rate** `lost_time_rate` | Incidents with lost time per 200,000 hours worked (stores) | lost-time cases × 200,000 ÷ hours worked | ↓ lower |  |
 | **Near-miss share** `near_miss_share` | Share of incidents that were near misses; a high share shows incidents are reported early | near misses ÷ incidents | – neutral |  |
 | **Counts that balance** `balanced_count_pct` | Share of end-of-day cash counts within 1 dollar of the expected cash | balanced counts ÷ cash counts | ↑ higher | 95 % (placeholder) |
-| **Short counts** `short_count_pct` | Share of cash counts short by 1 dollar or more (counted below expected) | short counts ÷ cash counts | ↓ lower | 5 % (placeholder) |
+| **Short counts** `short_count_pct` | Share of cash counts short by 1 dollar or more (counted below expected) | short counts ÷ cash counts | ↓ lower | 3.2 % (placeholder) |
 | **Short count days** `short_count_days` | Cash counts (cashier days) short by 1 dollar or more | COUNT(counts with difference ≤ −1) | ↓ lower |  |
 | **Cash over/short** `net_cash_difference` 🔒 | Counted cash minus expected cash; negative is short | Σ (counted − expected) | – neutral |  |
 | **Cash difference (absolute)** `abs_cash_difference` 🔒 | Sum of the absolute differences of every cash count | Σ \|counted − expected\| | ↓ lower |  |
