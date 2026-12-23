@@ -67,7 +67,7 @@ tables:
     watermark: updated_at
     comment: Purchase type per product from Neon (OUTRIGHT or CONSIGNMENT, versioned by valid_from; changed rows merged by product and valid_from).
 
-  # Phase 13.4: planning and trading terms (simulator/sql V013, V018).
+  # Planning and trading terms (simulator/sql V013, V018).
   - source: competitor_prices
     target: merchandising_competitor_prices
     load: append

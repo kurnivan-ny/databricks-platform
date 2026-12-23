@@ -1,4 +1,4 @@
-# Unity Catalog metric view: operating expense budget against actual (phase 13.8), by store,
+# Unity Catalog metric view: operating expense budget against actual, by store,
 # month and expense category. Published as <catalog>.<semantic_schema>.finance_budget_metrics.
 # Source fct_finance_opex_budget_month: one row per store-month and category; budget_cost is
 # NULL where there is no budget (the first year), so variance only compares budgeted rows.

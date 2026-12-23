@@ -1,4 +1,4 @@
--- Category penetration per store, month, channel and product category (phase 13.2): in how many sale
+-- Category penetration per store, month, channel and product category: in how many sale
 -- receipts a category appears. Every store-month-channel has a row for every category (0 when none), so
 -- receipts_total, the denominator repeated on each category row, adds up right when grouped by category.
 --   receipts_with_category : sale receipts with at least one line of the category

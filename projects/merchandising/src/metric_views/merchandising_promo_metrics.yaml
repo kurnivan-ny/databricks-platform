@@ -5,9 +5,7 @@
 # Uplift = units sold on promotion days against the baseline (the product's average units
 # per day in the store over the 28 days before the promotion; days under another promotion
 # left out). A promotion never repeats exactly, so there is no last-year value.
-# Phase 13.4: promo ROI = incremental margin / promo cost (see the fact for the definitions).
-# Phase 9: fct_merchandising_promo_product_day.forecast_baseline_units takes over as the baseline
-# through the measures below (the COALESCE in baseline_units); nothing else changes.
+# Promo ROI = incremental margin / promo cost (see the fact for the definitions).
 version: 1.1
 comment: >-
   Promotion performance per store, product and promotion day: units sold against the
@@ -62,10 +60,10 @@ measures:
     expr: SUM(units_sold)
     display_name: Units sold on promo days
   - name: baselined_units
-    expr: SUM(units_sold) FILTER (WHERE COALESCE(forecast_baseline_units, baseline_units) IS NOT NULL)
+    expr: SUM(units_sold) FILTER (WHERE baseline_units IS NOT NULL)
     display_name: Units sold (with a baseline)
   - name: baseline_units
-    expr: SUM(COALESCE(forecast_baseline_units, baseline_units))
+    expr: SUM(baseline_units)
     display_name: Baseline units
   - name: uplift_units
     expr: MEASURE(baselined_units) - MEASURE(baseline_units)

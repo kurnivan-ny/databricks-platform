@@ -26,11 +26,7 @@ def test_create_view_makes_the_ops_tables_first():
     spark = FakeSpark()
     create_view(spark, "dev", log=lambda m: None)
     assert spark.statements[0].startswith("CREATE SCHEMA IF NOT EXISTS `dev`.`ops`")
-    assert any(
-        s.startswith("CREATE OR REPLACE VIEW `dev`.`semantic`.`data_status`")
-        for s in spark.statements
-    )
-    assert spark.statements[-1] == "DROP VIEW IF EXISTS `dev`.`ops`.`data_status`"
+    assert spark.statements[-1].startswith("CREATE OR REPLACE VIEW `dev`.`semantic`.`data_status`")
     assert any("`ingestion_runs`" in s for s in spark.statements[:-1])
 
 

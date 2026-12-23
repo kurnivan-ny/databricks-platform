@@ -1,4 +1,4 @@
-# Unity Catalog metric view: recommendations (phase 10, part A). Published as
+# Unity Catalog metric view: recommendations. Published as
 # <catalog>.<semantic_schema>.retail_overview_recommendation_metrics. Fact: gold.fct_retail_overview_recommendation
 # (latest data): REPLENISH (forecast next week - stock - open orders, per store and category) and
 # markdown candidates (dead stock over 90 days, stock expiring within 7 / 30 days) with a suggested

@@ -9,7 +9,7 @@ into INBOUND (receivers, half of forklift and supervisors) and OUTBOUND, then sh
 brands in proportion to the units moved that day (steps 8 and 10, plus online orders shipped from
 the DC); a day without units spreads the hours evenly with zero output.
 
-Phase 12: monthly store audits and rare safety incidents (``simulator.ops``) are written when a
+Monthly store audits and rare safety incidents (``simulator.ops``) are written when a
 day is over; the monthly DC capacity is published with the other monthly reference rows.
 """
 

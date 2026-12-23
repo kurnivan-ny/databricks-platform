@@ -1,7 +1,6 @@
 # platform_ops project
 
-**Are jobs, loads and data rules healthy, and what do usage, cost and access look like?** Two admin
-dashboards over the shared `ops` schema and system tables, three SQL alerts and a weekly retention job.
+Two admin dashboards over the shared `ops` schema and system tables, three SQL alerts and a weekly retention job.
 Admins only: viewers have no access to `ops`. Both dashboards use the business theme and have a filter row on
 each page (no Filters page).
 
@@ -121,43 +120,43 @@ Times are UTC everywhere.
 
 ### Platform Ops
 
-* **Retired sources stay in history but leave current status.** Current status (Overview,
+* Retired sources stay in history but leave current status. Current status (Overview,
   freshness, table health, volume, timeliness and the freshness and volume alerts) counts a
   source only while its target table exists in `information_schema.tables` (the
   `current_targets` CTE). When a source is retired and its bronze table dropped, its runs
   stay in the history widgets (table loads, runs, failed loads, schema changes, daily volume)
   but it stops showing as stale. `ingestion_sources` rows of retired targets are ignored.
-* **Thresholds are fixed in the dashboard SQL**: 26 h freshness, 3× / ⅓ volume, 2× + 10 s
+* Thresholds are fixed in the dashboard SQL: 26 h freshness, 3× / ⅓ volume, 2× + 10 s
   duration. Change them in the dataset SQL of `dashboards/platform_ops.lvdash.json` and the
   About text together.
-* **Ingestion "due by" assumes the daily `retail_daily` run (from 05:45 UTC).** Dev's schedules are paused, so dev
+* Ingestion "due by" assumes the daily `retail_daily` run (from 05:45 UTC). Dev's schedules are paused, so dev
   tables go stale (and show on the Overview) unless someone runs the job, and dev jobs are
   never flagged *Late*. Job *next due* and *Late* on the Overview do read each job's cron.
-* **The Overview mixes two scopes.** Job runs and cost follow the environment filter (job
+* The Overview mixes two scopes. Job runs and cost follow the environment filter (job
   tag); tables and quality rules come from the `ops` schema of the catalog the dashboard is
   deployed to and ignore it.
-* **System tables arrive late**, from a few minutes to hours. A run that just finished may show
+* System tables arrive late, from a few minutes to hours. A run that just finished may show
   as running; a run with no result for 3 h shows as *Unknown*. The timeline holds hourly rows
   of a long run, so rows are merged per run; one-time submit runs without a job are not shown.
-* **No error message.** `system.lakeflow` has termination codes and failed tasks, not the
+* `system.lakeflow` has termination codes and failed tasks, not the
   error text: open the run from its job page.
-* **Retries**: a retried job task shows as attempt 2 in *Ingestion runs*. Tasks have no retries
-  configured today.
-* **Volume baselines need history**: the volume check says "Not enough history" until a table
+* Retries: a retried job task shows as attempt 2 in *Ingestion runs*. No task has retries
+  configured.
+* Volume baselines need history: the volume check says "Not enough history" until a table
   has 3 earlier incremental loads that brought rows.
-* **Old `dq_results` rows** (before dimensions) have no dimension; the dashboard shows the
+* Old `dq_results` rows (before dimensions) have no dimension; the dashboard shows the
   rule's current dimension instead.
 
 ### Platform Usage & Governance
 
-* **Usage counts published views only.** Opening a dashboard in edit mode or through the
+* Usage counts published views only: opening a dashboard in edit mode or through the
   API is not counted. `system.query.history` keeps a limited window, so old access changes
   disappear from the page (Delta history of the table keeps them).
-* **List price is not what you would pay.** Contracts, discounts and committed use change the
-  real price; the USD figures are a list-price equivalent. Free Edition is not billed at all.
-* **`system.billing.cost` is not provisioned** on this workspace (Delta Sharing), so the page
+* List price is not what you would pay. Contracts, discounts and committed use change the
+  real price; the USD figures are a list-price equivalent. Free Edition is not billed.
+* `system.billing.cost` is not provisioned on this workspace (Delta Sharing), so the page
   prices `system.billing.usage` itself with `system.billing.list_prices`.
-* **Usage arrives a few hours late**: today is incomplete, and the projection uses days elapsed
+* Usage arrives a few hours late: today is incomplete, and the projection uses days elapsed
   including today. History starts on 22 Nov 2026.
-* **Free Edition daily limit.** When the daily compute quota is used up, jobs and warehouses
+* Free Edition has a daily limit. When the daily compute quota is used up, jobs and warehouses
   stop until the next day. The page helps pace DEV runs; it does not show the quota itself.

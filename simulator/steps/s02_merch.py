@@ -6,7 +6,7 @@
   week, more in the peak season).
 * ``merch.assortment``: every store lists most products; now and then one product is
   delisted or listed again. A newly listed pair gets opening stock in the ledger.
-* Phase 12: every Monday three competitors' prices per product (``merch.competitor_prices``),
+* Every Monday three competitors' prices per product (``merch.competitor_prices``),
   and the month's open-to-buy budget per category (``merch.otb_plan``, once per month).
 """
 

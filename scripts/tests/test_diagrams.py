@@ -1,6 +1,7 @@
-"""Every SVG diagram uses only the shared palette (docs/diagrams/README.md, "Diagram style")."""
+"""Every SVG diagram is valid and follows the style in docs/diagrams/README.md."""
 
 import re
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,18 @@ PALETTE = NEUTRALS | ROLES | STATUS
 
 def test_diagrams_exist():
     assert DIAGRAMS
+
+
+@pytest.mark.parametrize("svg", DIAGRAMS, ids=lambda p: p.name)
+def test_is_valid_xml(svg):
+    """GitHub shows a broken image for an SVG with, for example, an unescaped "&"."""
+    ET.parse(svg)
+
+
+@pytest.mark.parametrize("svg", DIAGRAMS, ids=lambda p: p.name)
+def test_no_text_below_11_px(svg):
+    sizes = re.findall(r'font-size="([\d.]+)"', svg.read_text(encoding="utf-8"))
+    assert min(map(float, sizes)) >= 11, svg.name
 
 
 @pytest.mark.parametrize("svg", DIAGRAMS, ids=lambda p: p.name)

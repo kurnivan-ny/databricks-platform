@@ -114,7 +114,7 @@ generated from it (`python scripts/build_kpi_docs.py generate`); a test fails wh
 |---|---|---|---|---|
 | **Promo net sales** `promo_net_sales` | Net sales of lines sold on promotion (store channel and before returns) | SUM(gross - discount) of sale lines WHERE promo_id IS NOT NULL | – neutral |  |
 | **Promo share** `promo_share` | Share of sales before returns sold on promotion | promo_net_sales ÷ sales before returns | – neutral |  |
-| **Promo uplift** `promo_uplift_pct` | Extra units sold during a promotion versus the baseline (average units per day of the 28 days before; the weekly forecast replaces it in phase 9) | units sold on promo days ÷ baseline units − 1 | ↑ higher |  |
+| **Promo uplift** `promo_uplift_pct` | Extra units sold during a promotion versus the baseline (average units per day of the 28 days before the promotion) | units sold on promo days ÷ baseline units − 1 | ↑ higher |  |
 | **Markdowns** `markdown_amount` 🔒 | Value of permanent price reductions | SUM((list price − shelf price) × units sold during a markdown) | ↓ lower |  |
 | **Markdown %** `markdown_pct` 🔒 | Markdowns as a share of gross sales at list price | markdown_amount ÷ gross sales at list price | ↓ lower |  |
 | **Price changes** `price_change_count` | Number of list-price changes | COUNT(list price changes; markdown starts and ends excluded) | – neutral |  |
@@ -401,7 +401,7 @@ generated from it (`python scripts/build_kpi_docs.py generate`); a test fails wh
 | **Gross margin after losses %** `gross_margin_after_losses_pct` 🔒 | Gross margin after losses as a share of net sales | gross_margin_after_losses ÷ net_sales | ↑ higher |  |
 | **Operating profit after losses** `operating_profit_after_losses` 🔒 | Store operating profit after shrink, damage and scrap write-offs | operating_profit − total_loss_cost | ↑ higher |  |
 | **Operating margin after losses %** `operating_margin_after_losses_pct` 🔒 | Operating profit after losses as a share of net sales | operating_profit_after_losses ÷ net_sales | ↑ higher |  |
-| **Store net sales (company P&L)** `company_net_sales` 🔒 | Net sales of all stores in the company P&L (store channel; online joins in phase 10) | SUM(net_sales) of the store P&L | ↑ higher |  |
+| **Store net sales (company P&L)** `company_net_sales` 🔒 | Net sales of all stores in the company P&L (store channel; Retail Overview has the P&L with online) | SUM(net_sales) of the store P&L | ↑ higher |  |
 | **Store operating profit** `store_operating_profit` 🔒 | Operating profit of all stores after their inventory losses | net sales − COGS − store losses − opex, summed over stores | ↑ higher |  |
 | **Pre-opening losses (cost)** `preopening_loss_cost` 🔒 | Stock of a store that expired or was lost in a month before the store traded (no store P&L row) | SUM(shrink + damage + scrap cost) of store-months without sales | ↓ lower |  |
 | **Rafaksi received** `rafaksi_received` 🔒 | Supplier compensation for promotion and markdown price adjustments, by the month the supplier paid | SUM(settled_amount) by settled month | ↑ higher |  |

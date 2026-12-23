@@ -1,8 +1,7 @@
 # How it works
 
-For: a new team member. A plain tour of the platform: where the code goes, what happens in
-Databricks, and what the bundle files do. Read it in 15 minutes. Design decisions are in
-[architecture.md](architecture.md); installation is in the [setup guide](setup.md).
+For new team members: where the code goes, what runs in Databricks, and what the bundle files do. Design
+decisions are in [architecture.md](architecture.md); installation is in the [setup guide](setup.md).
 
 1. [The big picture](#1-the-big-picture)
 2. [DEV and PROD](#2-dev-and-prod)
@@ -13,54 +12,47 @@ Databricks, and what the bundle files do. Read it in 15 minutes. Design decision
 7. [The resource files](#7-the-resource-files)
 8. [What `bundle deploy` does](#8-what-bundle-deploy-does)
 9. [Commands you will use](#9-commands-you-will-use)
-10. [Safety features](#10-safety-features)
+10. [Safeguards](#10-safeguards)
 11. [Glossary](#11-glossary)
 
 ## 1. The big picture
 
-There are three places, and your code moves through them in order:
+Code moves from your laptop to GitHub, and from there to Databricks:
 
 ![How one change travels](diagrams/change-path.svg)
 
-*Code moves from your laptop to GitHub, then is deployed to Databricks.*
-
+*A pull request deploys to DEV, a merge to PROD.*
 
 ## 2. DEV and PROD
 
 Two Databricks Free Edition workspaces, one for each environment (a free metastore holds at
 most 500 objects, too few for both):
 
-| | **DEV** (practice) | **PROD** (real) |
+| | DEV | PROD |
 |---|---|---|
 | Git trigger | a pull request into `main` | a merge into `main` |
 | Workspace and secrets | DEV workspace, `DEV_DATABRICKS_*`, scope `neon-dev` | PROD workspace, `DATABRICKS_*`, scope `neon-prod` |
 | Data goes to catalog | `dev` | `prod` |
 | Bronze data | a frozen copy of PROD bronze, shared by Delta Sharing (`prod_bronze` to `prod_share`) | read from Neon every day |
 | Code lives in folder | `/Workspace/databricks-platform/dev/sales` | `/Workspace/databricks-platform/prod/sales` |
-| Deploy | automatic when CI passes on a pull request | only after **you click Approve** |
+| Deploy | automatic when CI passes on a pull request | only after you click Approve |
 | Daily schedule | paused | job `retail_daily` at 05:45 UTC runs every project job in order ([orchestration](../projects/orchestration/README.md)); `forecasting_weekly` runs Mondays 08:00 UTC |
-
-DEV is where mistakes are allowed. PROD is what people trust.
 
 ## 3. How one change travels
 
-Example: you change the formula for **net sales**.
+Example: you change the formula for net sales.
 
-1. **On your laptop**, edit the SQL or the metric-view YAML, run `pytest`, and push a
+1. On your laptop, edit the SQL or the metric-view YAML, run `pytest`, and push a
    feature branch.
-2. **Open a pull request into `main`.** GitHub runs **CI** automatically:
-   * **lint**: is the code tidy?
-   * **unit tests**: are the KPI formulas correct?
-   * **bundle validate**: will Databricks accept the configuration?
-
-   If anything is red, you cannot merge.
-3. **When CI is green, DEV is deployed from the pull request.** It uploads the code to the
+2. Open a pull request into `main`. GitHub runs CI automatically:
+   lint, unit tests and `bundle validate`. You cannot merge until all of them pass.
+3. When CI is green, DEV is deployed from the pull request. It uploads the code to the
    DEV folder, runs the job on the frozen copy of PROD bronze, and checks that every
    dashboard chart still works. Every new push to the pull request deploys again.
-4. **Merge the pull request into `main`.** **Deploy PROD** waits until you approve it in
+4. Merge the pull request into `main`. Deploy PROD waits until you approve it in
    GitHub, then does the same steps for PROD.
-5. **Each PROD deploy gets a tag**, `release/sales/<time>`. That is your save point for
-   rollback.
+5. Each PROD deploy gets a tag, `release/sales/<time>`. Use it to
+   roll back.
 
 ## 4. What happens inside Databricks
 
@@ -72,25 +64,25 @@ Every data project job (`sales_daily`, `inventory_daily`, ...) runs the same ste
 
 | Step | What it is |
 |---|---|
-| **Ingest (bronze)** | copies the Neon tables over JDBC: only new or changed rows, every load logged in `ops` |
-| **Silver** | cleaned and typed; bad rows go to the one `ops.quarantine` table (one per catalog: the free metastore allows 500 objects) |
-| **DQ gate** | DQX rules on bronze and silver; a failing enforced rule stops the job before gold |
-| **Gold** | facts and dimensions: additive measures per store, product, day or month |
-| **Metric views** | every KPI formula, written once (net sales, SSSG, ATV, YoY, ...) |
-| **Data quality (DQX)** | rules on gold; results on the Platform Ops dashboard |
-| **Quality checks** | tests on the results, e.g. metric views against the Python reference, gold against silver |
-| **Dashboard** | one per business project, same layout ([dashboard guide](dashboards.md)) |
+| Ingest (bronze) | copies the Neon tables over JDBC: only new or changed rows, every load logged in `ops` |
+| Silver | cleaned and typed; bad rows go to the one `ops.quarantine` table (one per catalog: the free metastore allows 500 objects) |
+| DQ gate | DQX rules on bronze and silver; a failing enforced rule stops the job before gold |
+| Gold | facts and dimensions: additive measures per store, product, day or month |
+| Metric views | every KPI formula, written once (net sales, SSSG, ATV, YoY, ...) |
+| Data quality (DQX) | rules on gold; results on the Platform Ops dashboard |
+| Quality checks | tests on the results, e.g. metric views against the Python reference, gold against silver |
+| Dashboard | one per business project, same layout ([dashboard guide](dashboards.md)) |
 
-* **Why metric views?** A KPI such as *conversion rate* is defined in one place only. The
-  dashboard, SQL and Genie all use that same formula, so the numbers always agree.
-* **Why SQL plus a Python wrapper?** You write only `SELECT` statements and list them in
-  `src/tables/tables.yml`. The shared Python code (`shared/python/platform_common`) does
-  the rest: create, merge, quarantine and check. Adding a table needs no new Python.
+Each KPI formula is in one metric view, which the dashboard, SQL and Genie all query.
+
+Tables are `SELECT` files listed in `src/tables/tables.yml`. The shared Python code
+(`shared/python/platform_common`) creates, merges, quarantines and checks them, so adding a table
+needs no new Python.
 
 ## 5. What a bundle is
 
-A **Databricks Asset Bundle** is a folder that describes *everything one project needs* in
-Databricks, written as files in Git:
+A Databricks Asset Bundle is a folder in Git that describes the Databricks resources of one
+project:
 
 ```text
 projects/sales/                 ← one bundle
@@ -102,18 +94,15 @@ projects/sales/                 ← one bundle
 └── dashboards/                 ← dashboard template
 ```
 
-Instead of clicking around the Databricks UI, you describe the job and dashboard in files
-(YAML, and Python for the job).
-The Databricks CLI then reads these files and makes the workspace match them. Because it
-is all in Git, every change is reviewed, versioned and can be rolled back.
+The dashboard is described in YAML and the job in Python. The Databricks CLI reads these files and
+makes the workspace match them.
 
-Each project (`sales`, `inventory`, `finance`, …) is its **own bundle**, so it deploys on
+Each project (`sales`, `inventory`, `finance`, …) is its own bundle, so it deploys on
 its own without touching the others.
 
-The bundles in this repository deploy four resource types: **jobs**, **dashboards**, **SQL alerts**
-(`platform_ops`, `retail_overview`) and one **Genie space** (`sales`). Free Edition has serverless
-compute and one SQL warehouse only, so there are no clusters or extra warehouses. The full list of
-resource types is in the
+The bundles in this repository deploy four resource types: jobs, dashboards, SQL alerts (`platform_ops`,
+`retail_overview`) and one Genie space (`sales`). Free Edition has serverless compute and one SQL
+warehouse only, so there are no clusters or extra warehouses. The full list of resource types is in the
 [Databricks docs](https://docs.databricks.com/dev-tools/bundles/resources.html).
 
 ## 6. `databricks.yml`, section by section
@@ -194,9 +183,8 @@ variables:
   name_prefix:   {default: ""}                  # dev: "[dev] "
 ```
 
-Variables are like blanks in a form. Resource files use them as `${var.catalog}`, and the
-CLI fills them in at deploy time. So the **same** job definition writes to `dev.gold...`
-in DEV and to `prod.gold...` in PROD.
+Resource files refer to a variable as `${var.catalog}`, and the CLI fills it in at deploy time.
+The same job definition writes to `dev.gold...` in DEV and to `prod.gold...` in PROD.
 
 `warehouse_id` is a *lookup*. You give the warehouse's name, and the CLI finds its ID, so
 no workspace-specific ID is stored in Git.
@@ -243,14 +231,12 @@ targets:
 | `presets` | Settings applied to every resource: pause the schedule, add tags. |
 | `variables` | The values for this environment. They override the defaults above. |
 | `mode: production` | Turns on extra safety checks before deploying, for example a warning when the deploy folder is a personal one. |
-| `run_as` | The identity the PROD job runs as. Today it is the deploying user; later it should be a service principal. |
+| `run_as` | The identity the PROD job runs as. Here it is the deploying user; on a paid account, use a service principal. |
 
-**How a value is chosen:** the target's value wins over the default. For example,
+How a value is chosen: the target's value wins over the default. For example,
 `${var.catalog}` becomes `dev` with `-t dev` and `prod` with `-t prod`.
 
 ## 7. The resource files
-
-These are the **artefacts** the bundle creates in Databricks.
 
 ### `resources/__init__.py`: the daily job
 
@@ -263,13 +249,9 @@ load_resources = daily_job_resources(
 ```
 
 The factory ([`shared/python/platform_common/bundle.py`](../shared/python/platform_common/bundle.py))
-builds the same job for every project:
+builds the same job for every project, with the tasks of [section 4](#4-what-happens-inside-databricks).
 
-The same tasks as in [section 4](#4-what-happens-inside-databricks):
-
-![Project job task flow](diagrams/project-job-flow.svg)
-
-* Every task runs **the same Python file**, `src/jobs/entrypoint.py`. The first parameter
+* Every task runs the same Python file, `src/jobs/entrypoint.py`. The first parameter
   says which step to do (`ingest`, `build-tables`, `data-quality`, `publish-metric-views`,
   `quality-checks`).
 * `depends_on` chains the tasks, so they run in order and the job stops at the first
@@ -302,7 +284,7 @@ dashboards:
 
 The dashboard design, its filters and how to change it: [dashboard guide](dashboards.md).
 
-### What the bundle does *not* create
+### What the bundle does not create
 
 | Object | Created by | Why |
 |---|---|---|
@@ -310,7 +292,7 @@ The dashboard design, its filters and how to change it: [dashboard guide](dashbo
 | Tables (bronze, silver, gold) and ops tables (incl. `ops.quarantine`) | the job, every run | They are data, built from the source and the SQL files. |
 | Secret scope `neon-prod` | you, once, with the CLI ([secrets.md](secrets.md)) | Secrets must never be in Git. |
 | Governed tags, ABAC policies, access table | tags: you, once; the rest: the `governance` job | Policies are not a bundle resource type; access rows hold user emails. |
-| Metric views | the job's `publish_metric_views` step | Metric views are not yet a bundle resource type. |
+| Metric views | the job's `publish_metric_views` step | Metric views are not a bundle resource type. |
 
 ## 8. What `bundle deploy` does
 
@@ -328,25 +310,24 @@ After a DEV deploy, the workspace looks like this:
 └── state/       the bundle's record of what it deployed
 ```
 
-The **state** is how the bundle remembers what it created. If you delete a dashboard from
+The state records what the bundle created. If you delete a dashboard from
 `dashboard.yml`, the next deploy sees it in the state and removes it from Databricks. If a
-change would delete or recreate something, the deploy **stops and asks** instead of doing
-it silently.
+change would delete or recreate something, the deploy stops and asks for confirmation.
 
 ## 9. Commands you will use
 
 `scripts/bundle.sh <project> <dev|prod> <command>` wraps the Databricks CLI. GitHub
 Actions uses the same script, so local and CI behave the same.
 
-| Command | Plain meaning |
+| Command | What it does |
 |---|---|
-| `validate` | "Is my configuration correct?" Checks without changing anything. |
-| `deploy` | "Make Databricks match my files." Uploads code and creates or updates resources. |
-| `run` | "Start the job now and wait." |
-| `verify` | "Does every dashboard chart still work?" Runs each widget's query. |
-| `summary` | "What is deployed, and where?" Lists resources with links. |
-| `capture-dashboard <key>` | "Save my UI edits." Copies a DEV dashboard edited in the UI back into the template. |
-| `destroy` | "Remove this deployment." Refused for PROD unless you set a special flag. |
+| `validate` | Checks the configuration without changing anything. |
+| `deploy` | Uploads the code and creates or updates the resources. |
+| `run` | Starts the job and waits for it. |
+| `verify` | Runs the query of every dashboard widget. |
+| `summary` | Lists the deployed resources with links. |
+| `capture-dashboard <key>` | Copies a DEV dashboard edited in the UI back into the template. |
+| `destroy` | Removes the deployment. Refused for PROD unless you set a special flag. |
 
 A typical DEV session:
 
@@ -357,34 +338,32 @@ bash scripts/bundle.sh sales dev run
 bash scripts/bundle.sh sales dev verify
 ```
 
-## 10. Safety features
+## 10. Safeguards
 
-* **No passwords in the code.** Secrets live only in GitHub Secrets and a Databricks secret
+* No passwords in the code. Secrets live only in GitHub Secrets and a Databricks secret
   scope ([secrets.md](secrets.md)).
-* **PROD needs a human approval** in GitHub.
-* **PROD data is need-to-know.** Users see only their regions, and costs only if allowed
+* PROD deploys need an approval in GitHub.
+* Users see only their regions or stores in PROD, and costs only if allowed
   (ABAC, see the [governance project](../projects/governance/README.md)).
-* **PROD cannot be deployed from a laptop** by accident; `bundle.sh` refuses unless
+* PROD cannot be deployed from a laptop by accident; `bundle.sh` refuses unless
   `ALLOW_LOCAL_PROD=1` is set.
-* **Only changed projects deploy.** A change in `sales` does not redeploy `finance`.
-* **Rollback:** run *Deploy PROD* again with an old `release/...` tag. It restores the
+* Only changed projects deploy. A change in `sales` does not redeploy `finance`.
+* Rollback: run *Deploy PROD* again with an old `release/...` tag. It restores the
   code, job, dashboard and KPI formulas. Data is not rolled back; use Delta time travel
   (`RESTORE TABLE`) for that.
-* **Portable.** All logic is in `scripts/`, so moving to GitLab only means rewriting the
-  pipeline YAML.
 
 ## 11. Glossary
 
 | Word | Meaning |
 |---|---|
-| **Bundle** | A project folder with `databricks.yml` that describes its Databricks resources. |
-| **Target** | One place a bundle can be deployed to: here `dev` or `prod`. |
-| **Resource** | Something the bundle creates in Databricks: a job or a dashboard. |
-| **Variable** | A blank such as `${var.catalog}`, filled in per target. |
-| **Catalog / schema** | Unity Catalog's folders for tables: `dev.gold.fct_sales_store_month`. |
-| **Secret scope** | A Databricks store for passwords; jobs read it, logs show `[REDACTED]`. |
-| **Watermark** | The newest change time already loaded; the next load reads only newer rows. |
-| **Metric view** | A view that stores KPI formulas, queried with `MEASURE(...)`. |
-| **State** | The bundle's record of what it deployed last time. |
-| **CI** | Automatic checks on every pull request. |
-| **Environment (GitHub)** | A GitHub setting that holds secrets and an approval rule for `dev` or `prod`. |
+| Bundle | A project folder with `databricks.yml` that describes its Databricks resources. |
+| Target | One place a bundle can be deployed to: here `dev` or `prod`. |
+| Resource | Something the bundle creates in Databricks: a job or a dashboard. |
+| Variable | A value such as `${var.catalog}`, set per target. |
+| Catalog / schema | Unity Catalog's folders for tables: `dev.gold.fct_sales_store_month`. |
+| Secret scope | A Databricks store for passwords; jobs read it, logs show `[REDACTED]`. |
+| Watermark | The newest change time already loaded; the next load reads only newer rows. |
+| Metric view | A view that stores KPI formulas, queried with `MEASURE(...)`. |
+| State | The bundle's record of what it deployed last time. |
+| CI | Automatic checks on every pull request. |
+| Environment (GitHub) | A GitHub setting that holds secrets and an approval rule for `dev` or `prod`. |

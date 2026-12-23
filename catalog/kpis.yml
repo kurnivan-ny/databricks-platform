@@ -1,6 +1,6 @@
 # KPI catalog: every business KPI of the platform, one entry each.
 #
-# Phase 1 generators read this file to build the metric-view `_py` / `_yoy` measures, the
+# Generators read this file to build the metric-view `_py` / `_yoy` measures, the
 # dashboard card subtitles and colours, the About pages and the Genie instructions.
 # Human guide: docs/kpi-catalog.md.
 #
@@ -653,8 +653,8 @@ kpis:
     promotion, formula: promo_net_sales ÷ sales before returns, unit: pct, better: neutral, compare: yoy_pts,
   owner_role: Head of Merchandising, status: existing, views: [merchandising_metrics]}
 - {name: promo_uplift_pct, domain: merchandising, label: Promo uplift, definition: Extra units sold during
-    a promotion versus the baseline (average units per day of the 28 days before; the weekly forecast replaces it
-    in phase 9), formula: units sold on promo days ÷ baseline units − 1, unit: pct, better: up, owner_role: Head
+    a promotion versus the baseline (average units per day of the 28 days
+    before the promotion), formula: units sold on promo days ÷ baseline units − 1, unit: pct, better: up, owner_role: Head
   of Merchandising, status: existing, views: [merchandising_promo_metrics]}
 - {name: markdown_amount, domain: merchandising, label: Markdowns, definition: Value of permanent price
     reductions, formula: SUM((list price − shelf price) × units sold during a markdown), unit: usd, better: down,
@@ -2359,7 +2359,7 @@ kpis:
 - name: company_net_sales
   domain: finance
   label: Store net sales (company P&L)
-  definition: Net sales of all stores in the company P&L (store channel; online joins in phase 10)
+  definition: Net sales of all stores in the company P&L (store channel; Retail Overview has the P&L with online)
   formula: SUM(net_sales) of the store P&L
   unit: usd
   better: up

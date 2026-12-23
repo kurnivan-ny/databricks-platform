@@ -1,4 +1,4 @@
-"""Phase 12 sources against a real PostgreSQL (never Neon): migrate, seed 109 days, check.
+"""Extended sources against a real PostgreSQL (never Neon): migrate, seed 109 days, check.
 
 Runs only when PG_TEST_URL points at a throw-away Postgres superuser connection (see
 test_simulator_postgres.py). Each test starts from an empty database.
@@ -56,7 +56,7 @@ def counts(db):
     return {t.name: scalar(db, f"SELECT count(*) FROM {t.name}") for t in TABLES}
 
 
-def test_a_short_seed_fills_every_phase12_table(seeded):
+def test_a_short_seed_fills_every_extended_table(seeded):
     rows = counts(seeded)
     for table in NEW_TABLES:
         if table != "hr.safety_incidents":  # rare: a few months may have none
@@ -236,7 +236,7 @@ def test_payment_voids_trucks_and_budget_are_consistent(seeded):
     )
 
 
-def test_phase12_check_constraints_reject_bad_rows(seeded):
+def test_check_constraints_reject_bad_rows(seeded):
     import psycopg
 
     def rejected(sql: str) -> bool:
@@ -272,7 +272,7 @@ def test_phase12_check_constraints_reject_bad_rows(seeded):
     assert rejected("UPDATE hr.store_audits SET score = 101")
 
 
-def test_phase12_rerun_changes_nothing(seeded):
+def test_rerun_changes_nothing(seeded):
     from simulator import engine
 
     before = counts(seeded)
@@ -473,7 +473,7 @@ def test_cash_counts_and_gift_cards_are_consistent_in_the_database(seeded):
     )
 
 
-def test_phase12_o2o_terms_and_gift_constraints_reject_bad_rows(seeded):
+def test_o2o_terms_and_gift_constraints_reject_bad_rows(seeded):
     import psycopg
 
     def rejected(sql: str) -> bool:

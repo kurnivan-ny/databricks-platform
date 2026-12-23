@@ -11,17 +11,14 @@
 --     set on the till). promo_funding = promo_discounts x the promotion's supplier funding share.
 --   * baseline_units = the product's average units per day in that store over the 28 days
 --     before the promotion started, leaving out days with promotion sales; NULL when fewer
---     than 14 such days exist (new store or product). It is a plain average: it knows
---     nothing about season, weekday or stockouts.
---   * Promo ROI (phase 13.4), for rows with a baseline and sales: incremental_margin = (units_sold -
+--     than 14 such days exist (new store or product). Season, weekday and
+--     stockouts are not corrected for.
+--   * Promo ROI, for rows with a baseline and sales: incremental_margin = (units_sold -
 --     baseline) x the day's average margin per unit ((net sales - cogs) / units sold, sales gold,
 --     after returns); baselined_promo_cost = promo discounts - supplier funding, the retailer's net
 --     cost of the promotion on those rows. ROI = SUM(incremental_margin) / SUM(baselined_promo_cost).
 --     A day below its baseline counts as negative incremental margin. cogs is the day's cogs of the
---     product (sales gold). The ROI uses COALESCE(forecast_baseline_units, baseline_units).
---   * forecast_baseline_units is reserved for the weekly forecast of phase 9 (NULL until
---     then). When it is filled, the metric view switches its baseline to
---     COALESCE(forecast_baseline_units, baseline_units); nothing else changes.
+--     product (sales gold).
 WITH latest AS (
   SELECT MAX(business_date) AS latest_date
   FROM ${catalog}.${gold_schema}.fct_merchandising_sales_day
@@ -97,7 +94,6 @@ SELECT
   CAST(COALESCE(g.promo_discounts, 0) * COALESCE(p.funding_pct, 0) / 100 AS DECIMAL(18, 2)) AS promo_funding,
   CAST(CASE WHEN b.baseline_days >= 14 THEN b.avg_units END AS DECIMAL(12, 4)) AS baseline_units,
   COALESCE(b.baseline_days, 0) AS baseline_days,
-  CAST(NULL AS DECIMAL(12, 4)) AS forecast_baseline_units,
   sd.is_current_month
 FROM picked AS p
 JOIN ${catalog}.${gold_schema}.fct_merchandising_sales_day AS sd
@@ -112,12 +108,12 @@ LEFT JOIN baseline AS b
 SELECT
   r.*,
   CAST(CASE
-    WHEN COALESCE(r.forecast_baseline_units, r.baseline_units) IS NOT NULL AND r.units_sold > 0
-    THEN (r.units_sold - COALESCE(r.forecast_baseline_units, r.baseline_units))
+    WHEN r.baseline_units IS NOT NULL AND r.units_sold > 0
+    THEN (r.units_sold - r.baseline_units)
          * (r.net_sales - r.cogs) / r.units_sold
   END AS DECIMAL(18, 2)) AS incremental_margin,
   CAST(CASE
-    WHEN COALESCE(r.forecast_baseline_units, r.baseline_units) IS NOT NULL AND r.units_sold > 0
+    WHEN r.baseline_units IS NOT NULL AND r.units_sold > 0
     THEN r.promo_discounts - r.promo_funding
     ELSE 0
   END AS DECIMAL(18, 2)) AS baselined_promo_cost

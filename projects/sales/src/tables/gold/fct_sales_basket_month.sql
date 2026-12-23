@@ -1,4 +1,4 @@
--- Basket structure per store, month and channel (phase 13.2), from SALE receipts (returns are not baskets).
+-- Basket structure per store, month and channel, from SALE receipts (returns are not baskets).
 --   receipts                : sale receipts (the same as transactions in fct_sales_store_day, checked by a job check)
 --   units, sales_amount     : units and value (gross - discounts) of the receipts' lines
 --   single_item_receipts    : receipts with exactly one unit

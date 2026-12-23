@@ -1,4 +1,4 @@
--- Safety incidents per location (store or DC), month, incident type and severity (phase 13.7): the
+-- Safety incidents per location (store or DC), month, incident type and severity: the
 -- type and severity mix. One row per combination that occurred (no zero-fill, no hours: the rate
 -- lives in fct_store_ops_safety_month). location_name is the store or DC name; DC rows have no
 -- region.

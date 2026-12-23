@@ -1,4 +1,4 @@
-# Databricks Asset Bundle for the "retail_overview" project (phase 10, part A): the cross-domain
+# Databricks Asset Bundle for the "retail_overview" project: the cross-domain
 # Retail Overview - store health score, KPI targets, business alerts, recommendations, the company
 # P&L with its online line, and the "Retail Overview" dashboard.
 # Deployed independently of other projects: scripts/bundle.sh retail_overview <dev|prod> <command>

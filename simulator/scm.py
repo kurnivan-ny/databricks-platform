@@ -18,7 +18,7 @@ Purchase order (inbound, ``scm.inbound_events``):
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from simulator import holidays, o2o
@@ -38,7 +38,6 @@ DELAY_CHANCE = {"T01": 0.12, "T02": 0.18, "T03": 0.10}  # per transporter
 TRANSPORT_BASE = Decimal("95.00")
 TRANSPORT_PER_HOUR = Decimal("22.00")
 TRANSPORT_PER_UNIT = Decimal("0.18")
-DO_STEPS = range(1, 13)
 POD_STEP = 12
 
 
@@ -258,6 +257,3 @@ class Fulfilment:
             seen(self.picked_at), seen(self.shipped_at), seen(self.delivered_at),
             self.status(cutoff),
         )  # fmt: skip
-
-    def finished(self, day: date) -> bool:
-        return self.delivered_at.date() < day

@@ -46,7 +46,7 @@ tables:
     watermark: created_at
     comment: Demand that could not be served because stock was 0, per selling store (the online store S900 for orders shipped from a DC), product and day from Neon (insert-only, appended by created_at).
 
-  # Phase 13.3: weekly near-expiry checks (stores and DCs; insert-only).
+  # Weekly near-expiry checks (stores and DCs; insert-only).
   - source: expiry_checks
     target: inventory_expiry_checks
     load: append
@@ -54,7 +54,7 @@ tables:
     watermark: created_at
     comment: Weekly near-expiry check per location (store or DC) and perishable product from Neon (units expiring within 7 and within 30 days, earliest expiry date; insert-only, appended by created_at).
 
-  # Phase 13.3: purchase type (outright or consignment) per product, from the merch schema. A
+  # Purchase type (outright or consignment) per product, from the merch schema. A
   # per-table schema override: merchandising ingests the same table, but runs after inventory.
   - source: product_terms
     schema: merch

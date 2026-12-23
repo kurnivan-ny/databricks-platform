@@ -1,4 +1,4 @@
--- Base measures per store, month and channel (phase 8; source of the sales_channel_metrics
+-- Base measures per store, month and channel (source of the sales_channel_metrics
 -- metric view): the STORE and the ONLINE channel side by side, so online share, online AOV and
 -- the click-and-collect share are ratios of sums in one view. fct_sales_store_month stays
 -- STORE only (store KPIs and SSSG keep their meaning); this fact is not a store KPI source and

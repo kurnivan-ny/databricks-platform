@@ -1,4 +1,4 @@
--- Store staffing against demand per store, business day and hour of the day (phase 13.7).
+-- Store staffing against demand per store, business day and hour of the day.
 -- One row per cell of the sales fact fct_sales_store_hour (STORE channel, every trading hour of
 -- every store-day with receipts, a quiet hour is a row with 0 transactions). Staff time outside the
 -- trading hours (stock work before opening, closing) is not in the fact.

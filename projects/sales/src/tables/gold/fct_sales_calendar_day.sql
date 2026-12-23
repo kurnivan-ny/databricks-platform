@@ -1,5 +1,5 @@
--- Net sales per physical store and business day with the holiday calendar and a Lebaran-aligned last year
--- (phase 13.2). STORE channel, physical stores only (like the store KPIs); the existing day and month facts
+-- Net sales per physical store and business day with the holiday calendar and a Lebaran-aligned last year.
+-- STORE channel, physical stores only (like the store KPIs); the existing day and month facts
 -- and their *_py / YoY measures are unchanged, this fact adds the aligned variants next to them.
 --   Lebaran moves about 11 days earlier every year, so the same date or weekday last year compares Lebaran with a
 --   normal week. Inside the Ramadan / Lebaran window (dim_date.lebaran_aligned_date_ly is set) last year is

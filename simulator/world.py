@@ -60,7 +60,7 @@ class World:
     pos: dict[str, scm.PurchaseOrder] = field(default_factory=dict)
     fulfil: dict[str, scm.Fulfilment] = field(default_factory=dict)
     calendar_through: date | None = None
-    # rafaksi (phase 12): discount and markdown value of the months still to be claimed, and the
+    # rafaksi: discount and markdown value of the months still to be claimed, and the
     # claims in flight
     promo_discount: dict[tuple[str, str, date], Decimal] = field(
         default_factory=dict
@@ -69,7 +69,7 @@ class World:
         default_factory=dict
     )  # (product, markdown start, month)
     claims: dict[str, rafaksi.Claim] = field(default_factory=dict)
-    # phase 12 trading terms and O2O: purchases at cost of outright products per (supplier,
+    # trading terms and O2O: purchases at cost of outright products per (supplier,
     # month), back-margin invoices not settled yet, click and collect sales to be reversed on
     # their pickup deadline, and gift cards with a balance
     purchases: dict[tuple[str, date], Decimal] = field(default_factory=dict)
@@ -108,7 +108,7 @@ class World:
         world._load_money(db, as_of)
         world._load_scm(db, as_of)
         world._load_rafaksi(db, as_of)
-        world._load_phase12(db, as_of)
+        world._load_terms_and_gifts(db, as_of)
         world._load_vouchers(db, as_of)
         world.calendar_through = db.query("SELECT max(date) FROM mdm.calendar")[0][0]
         return world
@@ -233,7 +233,7 @@ class World:
             if claim.plan.last_event >= as_of:
                 self.claims[claim.claim_id] = claim
 
-    def _load_phase12(self, db: Postgres, as_of: date) -> None:
+    def _load_terms_and_gifts(self, db: Postgres, as_of: date) -> None:
         """Purchases of the open rebate quarters, invoices not settled, click and collect orders
         waiting for their pickup deadline and gift cards with a balance."""
         start = datetime.combine(as_of, time())

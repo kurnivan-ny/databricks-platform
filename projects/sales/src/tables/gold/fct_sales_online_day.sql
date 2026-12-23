@@ -1,4 +1,4 @@
--- Completed and cancelled online orders per store, business day and fulfillment type (phase 13.2).
+-- Completed and cancelled online orders per store, business day and fulfillment type.
 -- Online orders book to the fulfilling store or to the virtual store S900 Online (no region).
 --   orders / sale_amount : online SALE receipts (the same receipts as the ONLINE rows of fct_sales_store_day;
 --                          sale_amount = gross - discounts, before returns)

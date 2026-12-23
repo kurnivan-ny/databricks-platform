@@ -12455,7 +12455,7 @@
                 "- **Units sold:** Units on sale receipts. Formula: SUM(quantity) of sale lines. Direction: higher is better.\n",
                 "- **Promo net sales:** Net sales of lines sold on promotion (store channel and before returns). Formula: SUM(gross - discount) of sale lines WHERE promo_id IS NOT NULL. Direction: neutral.\n",
                 "- **Promo share:** Share of sales before returns sold on promotion. Formula: promo_net_sales ÷ sales before returns. Direction: neutral.\n",
-                "- **Promo uplift:** Extra units sold during a promotion versus the baseline (average units per day of the 28 days before; the weekly forecast replaces it in phase 9). Formula: units sold on promo days ÷ baseline units − 1. Direction: higher is better.\n",
+                "- **Promo uplift:** Extra units sold during a promotion versus the baseline (average units per day of the 28 days before the promotion). Formula: units sold on promo days ÷ baseline units − 1. Direction: higher is better.\n",
                 "- **Markdowns:** Value of permanent price reductions. Formula: SUM((list price − shelf price) × units sold during a markdown). Direction: lower is better. Needs cost access.\n",
                 "- **Markdown %:** Markdowns as a share of gross sales at list price. Formula: markdown_amount ÷ gross sales at list price. Direction: lower is better. Needs cost access.\n",
                 "- **Price changes:** Number of list-price changes. Formula: COUNT(list price changes; markdown starts and ends excluded). Direction: neutral.\n",

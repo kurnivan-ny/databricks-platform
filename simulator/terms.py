@@ -1,4 +1,4 @@
-"""Trading terms (phase 12): consignment vs outright purchase and supplier back margin.
+"""Trading terms: consignment vs outright purchase and supplier back margin.
 
 * **Consignment (konsinyasi)**: about a third of the fashion and beauty lines (own brands and
   Food & Grocery are always outright). The supplier owns the stock until it is sold; the retailer

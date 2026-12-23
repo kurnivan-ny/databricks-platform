@@ -47,7 +47,7 @@ tables:
     watermark: created_at
     comment: Completed trainings per employee from Neon hr (course and completion date; insert-only, appended by created_at).
 
-  # ------------------------------------------------------------------ phase 13.7: audits, safety, cash
+  # ------------------------------------------------------------------ audits, safety, cash
   # All three are insert-only (created_at). pos.cash_counts is in the pos schema (the sales
   # project's source schema) but store_ops owns the cash-control KPIs, so it is read here with a
   # per-table `schema` override. Sales does not ingest it.

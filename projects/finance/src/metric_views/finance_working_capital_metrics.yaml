@@ -1,4 +1,4 @@
-# Unity Catalog metric view: working capital by month (phase 13.8), company level. Published as
+# Unity Catalog metric view: working capital by month, company level. Published as
 # <catalog>.<semantic_schema>.finance_working_capital_metrics. Source fct_finance_working_capital_month.
 # Stock and gift card liability are month-end snapshots: over several months the measures AVERAGE
 # the month-end values (never a sum). Flows (COGS, cost of sales, days) are summed.

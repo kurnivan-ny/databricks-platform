@@ -113,7 +113,7 @@ def same_store_sales_growth(rows: Iterable[StoreMonth]) -> float | None:
 
 
 # ---------------------------------------------------------------------------------------------
-# Phase 13.2 KPIs: hours, baskets, payments, voids, online, O2O, gift cards, aligned last year.
+# KPIs on hours, baskets, payments, voids, online, O2O, gift cards, aligned last year.
 # Every KPI is a ratio of two sums (or a growth against the sum of last year), so it is right at
 # any level. Each function takes the base measures of the metric view by name (the measure names
 # of src/metric_views/sales_*_metrics.yaml) and returns None when the denominator is 0.

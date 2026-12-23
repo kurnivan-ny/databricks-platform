@@ -1,7 +1,6 @@
 # core project
 
-**Shared master data for every domain.** core ingests the Neon `mdm` schema and publishes the dimensions
-every other project joins. Dashboard: none. Metric views: none.
+Loads master data from the Neon `mdm` schema and publishes the dimensions that every other project joins. Dashboard: none. Metric views: none.
 
 ## Quick start
 
@@ -40,13 +39,13 @@ Silver: `core_stores`, `core_products` (merge), the four small dimensions, `core
 ## How it runs
 
 Job `core_daily` is the first task of `retail_daily` ([orchestration](../orchestration/README.md)). Tasks:
-`ingest_neon`, `build_silver`, `dq_silver` (gate), `build_gold`, `data_quality`, `quality_checks`.
+`ingest_neon`, `build_silver`, `dq_silver` (a failed enforced rule stops the job), `build_gold`, `data_quality`, `quality_checks`.
 
-**Checks:** dimensions not empty, one current row per key, a full calendar, `dim_date` fiscal columns equal the source, every holiday date is in `dim_date`, one Lebaran day 1 per year.
+Checks: dimensions not empty, one current row per key, a full calendar, `dim_date` fiscal columns equal the source, every holiday date is in `dim_date`, one Lebaran day 1 per year.
 
 ## Calendar
 
-Fiscal and holiday logic lives in the source (`mdm.fiscal_calendar`, `mdm.holidays`); `gold/dim_date.sql` only joins it. Both cover 2025-2027, so those columns are **NULL for 2024** (`has_calendar_source` = false).
+Fiscal and holiday logic lives in the source (`mdm.fiscal_calendar`, `mdm.holidays`); `gold/dim_date.sql` only joins it. Both cover 2025-2027, so those columns are NULL for 2024 (`has_calendar_source` = false).
 
 | Group | Columns |
 |---|---|
@@ -57,4 +56,4 @@ Fiscal and holiday logic lives in the source (`mdm.fiscal_calendar`, `mdm.holida
 
 ## Access (PROD)
 
-`dim_store.region` carries the `region` row scope (store-level tags: [governance](../governance/README.md)); `dim_product.unit_cost` is **confidential**.
+`dim_store.region` carries the `region` row scope (store-level tags: [governance](../governance/README.md)); `dim_product.unit_cost` is confidential.

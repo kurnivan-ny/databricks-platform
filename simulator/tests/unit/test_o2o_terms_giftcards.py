@@ -1,4 +1,4 @@
-"""Phase 12 O2O, trading terms, cash counts and gift cards (no database)."""
+"""O2O, trading terms, cash counts and gift cards (no database)."""
 
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta

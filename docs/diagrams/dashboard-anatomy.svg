@@ -40,8 +40,8 @@
     <rect x="40" y="268" width="280" height="80" rx="6"/>
     <rect x="328" y="268" width="280" height="80" rx="6"/>
   </g>
-  <polyline points="56,330 96,318 136,322 176,304 216,308 256,292 300,296" fill="none" stroke="#3563c9" stroke-width="2"/>
-  <polyline points="56,336 96,330 136,332 176,320 216,324 256,312 300,316" fill="none" stroke="#94a3b8" stroke-width="2"/>
+  <polyline points="56,332 96,322 136,325 176,310 216,313 256,300 304,303" fill="none" stroke="#3563c9" stroke-width="2"/>
+  <polyline points="56,340 96,335 136,337 176,327 216,330 256,320 304,323" fill="none" stroke="#94a3b8" stroke-width="2"/>
   <text x="52" y="288" font-size="12" font-weight="700" fill="#0f172a">3 Trends</text>
   <g font-size="11" fill="#475569"><text x="140" y="288">blue = this year, grey = last year</text></g>
   <g fill="#3563c9">
@@ -66,7 +66,7 @@
   <!-- right: kpi card zoom -->
   <rect x="672" y="80" width="368" height="396" rx="12" fill="#f8fafc" stroke="#94a3b8"/>
   <text x="688" y="104" font-size="13" font-weight="700" fill="#0f172a">2 · One KPI card</text>
-  <line x1="128" y1="230" x2="696" y2="190" stroke="#475569" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <path d="M84,258 V263 H648 V208 H694" fill="none" stroke="#475569" stroke-width="1.5" stroke-dasharray="4 4"/>
 
   <rect x="696" y="124" width="320" height="168" rx="10" fill="#ffffff" stroke="#3563c9" stroke-width="2"/>
   <text x="716" y="152" font-size="13" font-weight="700" fill="#0f172a">Operating profit</text>

@@ -16,7 +16,7 @@ settings:
 
 tables:
   # Bronze is loaded from Neon over JDBC by the ingest task (src/ingestion/sources.yml),
-  # not by this registry: sales_pos_store_traffic, _transactions, _transaction_lines and (phase 13.2)
+  # not by this registry: sales_pos_store_traffic, _transactions, _transaction_lines and
   # _voids, _web_sessions_day, _online_order_cancellations, _gift_cards, _gift_card_ledger.
   # Stores and products belong to the core project: read gold.dim_store / gold.dim_product
   # (built by core_daily at 05:45 UTC, before this job).
@@ -24,7 +24,7 @@ tables:
   # ------------------------------------------------------------------ silver (clean)
   - name: sales_transaction_lines
     layer: silver
-    comment: One row per receipt line; amounts are positive for sales and returns, txn_type tells them apart. Carries channel (STORE or ONLINE; online without a store books to S900), customer_id, fulfillment_type, promo_id and (phase 13.2) payment_method, order_origin, ordering_store_id, ordering_employee_id and return_channel.
+    comment: One row per receipt line; amounts are positive for sales and returns, txn_type tells them apart. Carries channel (STORE or ONLINE; online without a store books to S900), customer_id, fulfillment_type, promo_id, payment_method, order_origin, ordering_store_id, ordering_employee_id and return_channel.
     sql: silver/sales_transaction_lines.sql
     write: merge
     keys: [txn_id, line_no]
@@ -36,7 +36,7 @@ tables:
       positive_quantity: quantity > 0
       valid_discount: discount_amount BETWEEN 0 AND gross_amount
       return_has_original: txn_type <> 'RETURN' OR original_txn_id IS NOT NULL
-      # Phase 13.2: the lists equal the bronze quality lists (sales_pos_transactions); NULL is allowed
+      # The lists equal the bronze quality lists (sales_pos_transactions); NULL is allowed
       # (receipts written before the migration, and rows the column does not apply to).
       valid_payment_method: payment_method IS NULL OR payment_method IN ('CASH', 'DEBIT', 'CREDIT', 'QRIS', 'EWALLET', 'GIFT_CARD')
       valid_order_origin: order_origin IS NULL OR order_origin IN ('WEB', 'APP', 'ENDLESS_AISLE')
@@ -132,7 +132,7 @@ tables:
     expect_or_fail:
       net_sales_reconciles: abs(net_sales - (gross_sales - discounts - returns)) < 0.005
 
-  # Phase 8: product level (merchandising and inventory read it) and the channel month fact
+  # Product level (merchandising and inventory read it) and the channel month fact
   # (online measures; fct_sales_store_month stays STORE only).
   - name: fct_sales_product_day
     layer: gold
@@ -195,7 +195,7 @@ tables:
       txn_id_present: txn_id IS NOT NULL AND customer_id IS NOT NULL
       net_sales_reconciles: abs(net_sales - (gross_sales - discounts - returns)) < 0.005
 
-  # ------------------------------------------------------------------ gold: phase 13.2
+  # ------------------------------------------------------------------ gold (extended sources)
   # Hours, baskets, payments, voids, online and omnichannel, gift cards and the holiday calendar.
   # Region is the row-scope tag everywhere a store is on the row; there is no cost here, so nothing
   # is confidential (sales amounts follow the convention of the other sales facts).

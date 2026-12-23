@@ -1,7 +1,7 @@
 # inventory project
 
-**Do we have the right stock?** Stock on hand, days of cover, stockouts, shrink, scrap, near-expiry stock and
-availability per store, product and DC, from the Neon `inventory` schema. Dashboard: **Inventory**.
+Stock on hand, days of cover, stockouts, shrink, scrap, near-expiry stock and
+availability per store, product and DC, from the Neon `inventory` schema. Dashboard: Inventory.
 
 ![Business projects](../../docs/diagrams/business-projects.svg)
 
@@ -38,7 +38,7 @@ Needs `core` and `sales` first (`dim_store`, `dim_product`, `fct_sales_product_d
 
 `inventory_metrics`, `inventory_loss_metrics` (also by `purchase_type`), `inventory_health_metrics`,
 `inventory_expiry_metrics`, `inventory_dc_expiry_metrics`, `inventory_dc_scrap_metrics`. Formulas:
-[KPI definitions](../../docs/kpi-definitions.md#loss-prevention-and-availability-kpis-inventory-project-phase-8).
+[KPI definitions](../../docs/kpi-definitions.md#loss-prevention-and-availability-kpis-inventory-project).
 Stock is a level: it is averaged over days, never summed. Thresholds (shrink 1.5 %, count accuracy 97 %, aged and overstock limits) are placeholders.
 
 ## Dashboard *Inventory*
@@ -57,18 +57,18 @@ Filters: month, region, store, category, month status. *Stock on hand* and *Stoc
 
 ## How it runs
 
-Job `inventory_daily`, run by `retail_daily` after `sales`: `ingest_neon` → `build_silver` → `dq_silver` (gate) → `build_gold` → `data_quality` + `publish_metric_views` → `quality_checks`.
+Job `inventory_daily`, run by `retail_daily` after `sales`. The tasks are the [standard ones](../../docs/how-it-works.md#4-what-happens-inside-databricks).
 
-**Checks:** gold closing stock = stock on hand in the source; shrink, damage, scrap (stores and DCs), count adjustments, counted lines and lost units = silver; units counted above or below the system = the `COUNT_ADJ` movements; stock health ties to the stock-day fact and the silver movements; expiry facts tie to the silver checks.
+Checks: gold closing stock = stock on hand in the source; shrink, damage, scrap (stores and DCs), count adjustments, counted lines and lost units = silver; units counted above or below the system = the `COUNT_ADJ` movements; stock health ties to the stock-day fact and the silver movements; expiry facts tie to the silver checks.
 
 ## Design notes
 
-* The source keys stock by `location_id` (store or DC). Silver keeps both; store facts and KPIs read **stores only**.
-* **Lost sales** of online orders shipped from a DC book to `S900` and are not store stockouts, so `fct_inventory_loss_day` leaves them out. Flow: [loss prevention and online flow](../../docs/diagrams/loss-and-online-flow.svg).
-* **Scrap** = expired goods thrown away (perishable products, `dim_product.shelf_life_days` set); it lowers closing stock.
-* **Aged stock** = no sale for over 60 / 90 / 180 days; **overstock** = days of cover above 60 (needs 28 days of history); **core SKU** = best sellers making 80 % of a category's units in 90 days. The near-expiry comparison is indicative: the ledger has no batches.
-* **Purchase type** (outright or consignment) splits stock value, shrink and scrap; consignment stock belongs to the supplier.
+* The source keys stock by `location_id` (store or DC). Silver keeps both; store facts and KPIs read stores only.
+* Lost sales of online orders shipped from a DC book to `S900` and are not store stockouts, so `fct_inventory_loss_day` leaves them out. Flow: [loss prevention and online flow](../../docs/diagrams/loss-and-online-flow.svg).
+* Scrap = expired goods thrown away (perishable products, `dim_product.shelf_life_days` set); it lowers closing stock.
+* Aged stock = no sale for over 60 / 90 / 180 days; overstock = days of cover above 60 (needs 28 days of history); core SKU = best sellers making 80 % of a category's units in 90 days. The near-expiry comparison is indicative: the ledger has no batches.
+* Purchase type (outright or consignment) splits stock value, shrink and scrap; consignment stock belongs to the supplier.
 
 ## Access (PROD)
 
-`region` limits rows to your regions (DC facts are network level). `stock_value*`, `sales_cost`, `shrink_cost`, `damage_cost`, `scrap_cost`, `count_adj_cost` and their `*_py` are **confidential**. Grants: [runbook](../../docs/runbook.md#grant-or-revoke-data-access).
+`region` limits rows to your regions (DC facts are network level). `stock_value*`, `sales_cost`, `shrink_cost`, `damage_cost`, `scrap_cost`, `count_adj_cost` and their `*_py` are confidential. Grants: [runbook](../../docs/runbook.md#grant-or-revoke-data-access).

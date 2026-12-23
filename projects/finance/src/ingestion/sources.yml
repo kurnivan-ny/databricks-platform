@@ -30,7 +30,7 @@ tables:
     watermark: updated_at
     comment: Net-sales budget per store and month from Neon (last year actual +5 %, set once).
 
-  # ------------------------------------------------------------------ phase 13.8: opex budget, capex, depreciation
+  # ------------------------------------------------------------------ opex budget, capex, depreciation
   # All three are insert-only (created_at), written by simulator/steps/s12_finance.py.
   - source: opex_budget
     target: finance_opex_budget

@@ -1,4 +1,4 @@
-# Unity Catalog metric view: online-to-offline (O2O) by store and day (phase 13.2): BORIS, uncollected click and
+# Unity Catalog metric view: online-to-offline (O2O) by store and day: BORIS, uncollected click and
 # collect, endless aisle and store-fulfilled online orders.
 # Published by publish_metric_views as <catalog>.<semantic_schema>.sales_o2o_metrics.
 # Fact: gold.fct_sales_o2o_day. A row belongs to the store that carries the event (fulfilling store for orders and

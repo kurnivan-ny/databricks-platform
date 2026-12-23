@@ -1,14 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1276 520" width="1276" height="520" role="img" aria-label="Weekly forecasting loop. Every week the job reads gold sales per store, product and day and lost units from inventory, builds closed weekly demand series (units sold plus lost units) per store, channel and category, trains a gradient-boosted model when it is due (no champion, every four weeks, or forced), registers it in the Unity Catalog model registry with MLflow and gives the alias champion only if it beats the seasonal-naive benchmark on a holdout. It then scores the next four weeks with the champion, or with the benchmark when none is available, appends the forecast to fct_forecasting_week keeping every run, and compares past forecasts with actual demand in fct_forecasting_accuracy_week. Two metric views feed the Demand Forecast dashboard. Merchandising will later read the forecast as its promotion baseline." font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1276 540" width="1276" height="540" role="img" aria-label="Weekly forecasting loop. Every week the job reads gold sales per store, product and day and lost units from inventory, builds closed weekly demand series (units sold plus lost units) per store, channel and category, trains a gradient-boosted model when it is due (no champion, every four weeks, or forced), registers it in the Unity Catalog model registry with MLflow and gives the alias champion only if it beats the seasonal-naive benchmark on a holdout. It then scores the next four weeks with the champion, or with the benchmark when none is available, appends the forecast to fct_forecasting_week keeping every run, and compares past forecasts with actual demand in fct_forecasting_accuracy_week. Two metric views feed the Demand Forecast dashboard. The Retail Overview project reads the forecast for its order and markdown recommendations." font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
   <title>Weekly forecasting loop</title>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
     </marker>
-    <marker id="arrow-later" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/>
-    </marker>
   </defs>
-  <rect width="1276" height="520" rx="16" fill="#ffffff"/>
+  <rect width="1276" height="540" rx="16" fill="#ffffff"/>
   <text x="24" y="40" font-size="18" font-weight="700" fill="#0f172a">Weekly forecasting loop</text>
   <text x="24" y="60" font-size="12" fill="#64748b">job forecasting_weekly · store × channel × category × week · demand = units sold + lost units · 4 weeks ahead · every forecast kept as-of</text>
 
@@ -17,7 +14,7 @@
   <text x="40" y="120" font-size="13" font-weight="700" fill="#0f172a">gold sales and loss</text>
   <text x="40" y="140" font-size="12" fill="#475569">fct_sales_product_day</text>
   <text x="40" y="156" font-size="12" fill="#475569">+ fct_inventory_loss_day</text>
-  <text x="40" y="172" font-size="12" fill="#64748b">(core, sales, inventory first)</text>
+  <text x="40" y="172" font-size="12" fill="#64748b">+ fct_scm_replenishment_week</text>
 
   <!-- loop steps -->
   <g stroke="#cbd5e1" fill="#ffffff">
@@ -97,13 +94,13 @@
     <path d="M780,403 H750"/>
   </g>
 
-  <!-- later consumer -->
-  <rect x="24" y="360" width="220" height="86" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-dasharray="5 4"/>
-  <text x="40" y="384" font-size="13" font-weight="700" fill="#0f172a">Later</text>
-  <text x="40" y="404" font-size="12" fill="#475569">merchandising: promotion</text>
-  <text x="40" y="420" font-size="12" fill="#475569">baseline = this forecast</text>
-  <path d="M276,403 H246" stroke="#7c3aed" stroke-width="1.6" fill="none" marker-end="url(#arrow-later)" stroke-dasharray="4 3"/>
+  <!-- other project that reads the forecast -->
+  <rect x="24" y="360" width="220" height="86" rx="10" fill="#ffffff" stroke="#c2410c" stroke-dasharray="5 4"/>
+  <text x="40" y="384" font-size="13" font-weight="700" fill="#0f172a">Retail Overview</text>
+  <text x="40" y="404" font-size="12" fill="#475569">order and markdown advice,</text>
+  <text x="40" y="420" font-size="12" fill="#475569">forecast accuracy per store</text>
+  <path d="M890,446 V470 H134 V448" stroke="#475569" stroke-width="1.6" fill="none" marker-end="url(#arrow)" stroke-dasharray="4 3"/>
 
-  <text x="24" y="488" font-size="12" fill="#64748b">Without a champion (registry unavailable, or no model beat the benchmark) the forecast is the seasonal-naive benchmark and says so in forecast_method.</text>
-  <text x="24" y="506" font-size="12" fill="#64748b">White = job tasks · cream = model registry · gold = gold tables · blue = semantic and dashboard · dashed purple = planned</text>
+  <text x="24" y="502" font-size="12" fill="#64748b">Without a champion (registry unavailable, or no model beat the benchmark) the forecast is the seasonal-naive benchmark and says so in forecast_method.</text>
+  <text x="24" y="520" font-size="12" fill="#64748b">White = job tasks · cream = model registry · gold = gold tables · blue = semantic and dashboard · dashed orange = another project</text>
 </svg>

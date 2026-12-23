@@ -22,7 +22,7 @@ A project without one of the config files simply does not use that command.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -133,6 +133,16 @@ def cmd_data_quality(args: argparse.Namespace, project: Path, engine: Any = None
         layers=_layers(args),
     )
     print(f"checked {len(results)} rule(s)")
+
+
+def run_quality_checks(checks: Sequence[Any]) -> None:
+    """Run a project's checks on Spark, print the report and fail the task if one failed."""
+    from platform_common.quality import assert_all_passed, format_report, run_checks
+
+    spark = spark_session()
+    results = run_checks(checks, lambda sql: [tuple(row) for row in spark.sql(sql).collect()])
+    print(format_report(results))
+    assert_all_passed(results)
 
 
 def cmd_build_tables(args: argparse.Namespace, project: Path) -> None:

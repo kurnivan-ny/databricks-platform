@@ -1,4 +1,4 @@
-# Unity Catalog metric view: sales by hour of the day (phase 13.2), for peak-hour analysis.
+# Unity Catalog metric view: sales by hour of the day, for peak-hour analysis.
 # Published by publish_metric_views as <catalog>.<semantic_schema>.sales_hourly_metrics.
 # Fact: gold.fct_sales_store_hour (physical store x day x hour, STORE channel). There is no hourly
 # traffic (the door counter is daily), so hourly KPIs are sales, receipts, units and peak share.

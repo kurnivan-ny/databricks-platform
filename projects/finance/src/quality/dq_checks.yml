@@ -46,7 +46,7 @@ tables:
         criticality: error
         check: {function: sql_expression, arguments: {expression: budget_net_sales > 0, msg: budget is zero or negative}}
 
-  # ------------------------------------------------------------------ phase 13.8 bronze
+  # ------------------------------------------------------------------ bronze
   - table: finance_opex_budget
     layer: bronze
     checks:
@@ -151,7 +151,7 @@ tables:
           function: foreign_key
           arguments: {columns: [store_id], ref_columns: [store_id], ref_table: "${catalog}.${gold_schema}.dim_store"}
 
-  # ------------------------------------------------------------------ phase 13.8 silver
+  # ------------------------------------------------------------------ silver
   - table: finance_opex_budget
     layer: silver
     checks:
@@ -268,7 +268,7 @@ tables:
         enforce: true
         check: {function: sql_expression, arguments: {expression: abs(company_operating_profit - (store_operating_profit - preopening_loss_cost - dc_scrap_cost + rafaksi_received)) < 0.005, msg: company profit does not reconcile}}
 
-  # ------------------------------------------------------------------ phase 13.8 gold
+  # ------------------------------------------------------------------ gold
   - table: fct_finance_opex_budget_month
     layer: gold
     checks:

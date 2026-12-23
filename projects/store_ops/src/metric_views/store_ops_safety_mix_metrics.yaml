@@ -1,4 +1,4 @@
-# Unity Catalog metric view: safety incidents by type and severity (phase 13.7). Published by
+# Unity Catalog metric view: safety incidents by type and severity. Published by
 # publish_metric_views as <catalog>.<semantic_schema>.store_ops_safety_mix_metrics.
 # Fact: gold.fct_store_ops_safety_type_month (rows that occurred only, no hours). The incident rate
 # lives in store_ops_safety_metrics. DC rows have no region.

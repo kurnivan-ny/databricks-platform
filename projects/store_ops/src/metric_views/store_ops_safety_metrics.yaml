@@ -1,5 +1,5 @@
-# Unity Catalog metric view: safety incidents and incident rate by location (store or DC) and month
-# (phase 13.7). Published by publish_metric_views as <catalog>.<semantic_schema>.store_ops_safety_metrics.
+# Unity Catalog metric view: safety incidents and incident rate by location (store or DC) and month.
+# Published by publish_metric_views as <catalog>.<semantic_schema>.store_ops_safety_metrics.
 # Fact: gold.fct_store_ops_safety_month. Incident rate = store incidents x 200,000 / hours worked by the
 # stores' staff (the OSHA basis: 100 full-time staff for a year). DC incidents are counted but have no
 # hours in this project (DC hours are in scm), so the rate covers stores only. DC rows have no region.

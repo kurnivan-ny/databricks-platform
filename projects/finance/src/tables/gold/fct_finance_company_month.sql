@@ -1,4 +1,4 @@
--- Company P&L per month (phase 12.4): the store P&L rolled up, plus the two lines that belong to
+-- Company P&L per month: the store P&L rolled up, plus the two lines that belong to
 -- no store. Company level: no store, no region (all values confidential, see tables.yml).
 --   store_operating_profit   = SUM(operating_profit_after_losses) of the store P&L
 --                            = net_sales - cogs - store inventory losses - opex
@@ -13,12 +13,13 @@
 --                              that month); the store P&L has no row for it, so it is booked here
 --   company_operating_profit = store_operating_profit - preopening_loss_cost - dc_scrap_cost
 --                              + rafaksi_received
---   dc_manpower_cost         (phase 13.8) = DC labour cost (inbound and outbound) of the month, from scm gold
+--   dc_manpower_cost         = DC labour cost (inbound and outbound) of the month, from scm gold
 --                              fct_scm_productivity_day. It is the supply-chain cost this project can see:
 --                              transport has no cost source (truck trips carry distance only) and DC rent is
 --                              not ingested. It is NOT inside company_operating_profit (no double count).
 --   company_profit_after_supply_chain = company_operating_profit - dc_manpower_cost
--- Net sales are the STORE channel (as in the store P&L); the online channel is added in phase 10.
+-- Net sales are the STORE channel (as in the store P&L); Retail Overview has the P&L with
+-- the online channel (fct_retail_overview_pnl_month).
 -- Months: every month of the store P&L, DC scrap or rafaksi received.
 -- *_py: store lines are the store P&L's last year summed; DC scrap is the inventory fact's own
 -- last year (same day one year earlier); rafaksi received is the same calendar month one year

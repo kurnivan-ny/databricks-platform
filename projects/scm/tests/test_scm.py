@@ -29,8 +29,8 @@ CORE_DIMENSIONS = {"dim_store", "dim_dc", "dim_product"}
 CROSS_PROJECT_FACTS = {"fct_sales_store_day"}
 
 
-# Phase 13.6 facts: order-level, DC-level or weekly, without a last-year row.
-PHASE_13_6_FACTS = {
+# Facts that are order-level, DC-level or weekly, without a last-year row.
+FACTS_WITHOUT_LAST_YEAR = {
     "fct_scm_order_cycle",
     "fct_scm_dc_capacity_day",
     "fct_scm_truck_trip_day",
@@ -189,10 +189,10 @@ def test_gold_facts_are_zero_filled_per_day_with_last_year(project_dir):
             "fct_scm_fulfillment_day",
             "fct_scm_productivity_day",
         }
-        | PHASE_13_6_FACTS
+        | FACTS_WITHOUT_LAST_YEAR
     )
     for name, spec in gold.items():
-        if name == "fct_scm_journey_step_day" or name in PHASE_13_6_FACTS:
+        if name == "fct_scm_journey_step_day" or name in FACTS_WITHOUT_LAST_YEAR:
             assert spec.prior_year is None
             continue
         assert spec.prior_year and spec.prior_year.columns, name
@@ -228,7 +228,7 @@ def test_quality_checks_cover_every_fact_and_use_the_given_schemas(project_dir):
         "fct_scm_journey_step_day",
         "fct_scm_fulfillment_day",
         "fct_scm_productivity_day",
-        *PHASE_13_6_FACTS,
+        *FACTS_WITHOUT_LAST_YEAR,
     ):
         assert f"{fact}_not_empty" in names
     assert all("`prod`.`gold`." in c.sql for c in checks if "not_empty" in c.name)

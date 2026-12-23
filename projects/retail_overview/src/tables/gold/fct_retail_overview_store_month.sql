@@ -1,4 +1,4 @@
--- Store health score and the cross-domain KPIs per physical store and month (phase 10, Retail Overview).
+-- Store health score and the cross-domain KPIs per physical store and month (Retail Overview).
 -- One wide fact that joins what the domains already built; nothing is re-measured:
 --   P&L, budget, LY       finance   fct_finance_store_month (net sales, gross margin after losses, operating profit)
 --   availability, losses  inventory fct_inventory_loss_day (in-stock days, shrink + damage + scrap at retail, like-for-like LY)

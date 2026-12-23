@@ -1,4 +1,4 @@
-# Unity Catalog metric view: the Retail Overview per store and month (phase 10, part A). Published by
+# Unity Catalog metric view: the Retail Overview per store and month. Published by
 # publish_metric_views as <catalog>.<semantic_schema>.retail_overview_store_metrics.
 # Fact: gold.fct_retail_overview_store_month - the cross-domain KPIs of every physical store (net sales,
 # gross margin and operating profit after losses, availability, shrink + scrap, stock days, NPS, audits,

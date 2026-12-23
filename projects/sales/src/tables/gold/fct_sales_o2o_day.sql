@@ -1,4 +1,4 @@
--- Online-to-offline (O2O) measures per store and business day (phase 13.2). A row belongs to the store
+-- Online-to-offline (O2O) measures per store and business day. A row belongs to the store
 -- that carries the event; a column says which one:
 --   fulfilling store (the receipt's store; the virtual store S900 Online = shipped from a DC):
 --     online_orders, store_fulfilled_orders, dc_fulfilled_orders, click_collect_orders, uncollected_*

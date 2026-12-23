@@ -178,7 +178,7 @@ tables:
         enforce: true
         check: {function: sql_expression, arguments: {expression: "NOT has_calendar_source OR (fiscal_week BETWEEN 1 AND 53 AND period_454 BETWEEN 1 AND 12)", msg: fiscal week or period out of range}}
 
-  # ------------------------------------------------------------------ supply-chain master data (phase 4)
+  # ------------------------------------------------------------------ supply-chain master data
   - table: core_mdm_distribution_centers
     layer: bronze
     checks:

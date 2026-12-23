@@ -1,4 +1,4 @@
--- Business alerts (phase 10): one row per store, date and rule that breached its threshold, rebuilt on
+-- Business alerts: one row per store, date and rule that breached its threshold, rebuilt on
 -- every run for the last 90 days of data. The rules, thresholds and severities are NOT here: they are the
 -- alert_rule columns of gold.retail_overview_kpi_target (src/targets/kpi_targets.yml, data-derived proposals). This
 -- query only measures the five signals and compares them with the rule:

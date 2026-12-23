@@ -1,4 +1,4 @@
--- Company P&L per month WITH the online line (phase 10). Finance's company P&L
+-- Company P&L per month WITH the online line. Finance's company P&L
 -- (fct_finance_company_month) covers the physical stores and the two lines that belong to no store (DC
 -- scrap, rafaksi received); online sales are not in it (the store P&L reads the STORE channel only). This
 -- fact starts from that company P&L, unchanged, and adds the online channel from sales gold:

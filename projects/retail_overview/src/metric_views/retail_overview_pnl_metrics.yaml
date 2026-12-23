@@ -1,4 +1,4 @@
-# Unity Catalog metric view: the company P&L per month with the online line (phase 10, part A).
+# Unity Catalog metric view: the company P&L per month with the online line.
 # Published as <catalog>.<semantic_schema>.retail_overview_pnl_metrics. Fact:
 # gold.fct_retail_overview_pnl_month = the finance company P&L (stores, DC scrap, rafaksi received) plus the
 # online channel (sales gold) and its estimated pick and pack cost (scm gold). Company level: no region or

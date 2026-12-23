@@ -10,7 +10,7 @@
   responses are written when the 7-day window has closed.
 * ``crm.service_tickets``: opened from returns, delivery problems, complaints and phone calls;
   resolved some hours or days later (a ticket is written open and updated when resolved).
-* ``crm.nps_responses`` (phase 12): about 1.5 % of sales receipts answer the 0-10 survey on
+* ``crm.nps_responses``: about 1.5 % of sales receipts answer the 0-10 survey on
   the day of the purchase; the receipt's member id is kept when there is one.
 """
 

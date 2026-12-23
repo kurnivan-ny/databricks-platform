@@ -4,14 +4,12 @@
 # sales, COGS, region, selling area), so finance revenue always equals sales revenue. Other
 # domains are read only through gold dim_* / fct_* (docs/data-contracts.md). The job runs
 # after core, sales_daily, store_ops_daily, inventory_daily and merchandising_daily (07:10 UTC).
-# Phase 12.4 adds gold reads: inventory gold.fct_inventory_loss_day (store losses) and
-# fct_inventory_dc_stock_day (DC scrap), merchandising gold.fct_merchandising_supplier_claim
-# (rafaksi received).
-# Phase 13.8 adds gold reads: inventory gold.fct_inventory_health_day (store stock by purchase type) and
-# fct_inventory_dc_stock_day (month-end stock), sales gold.fct_sales_giftcard_day (gift card liability) and
-# scm gold.fct_scm_productivity_day (DC labour cost); the job runs after scm_daily (06:40 UTC).
+# Other gold reads: inventory fct_inventory_loss_day (store losses), fct_inventory_dc_stock_day (DC
+# scrap, month-end stock) and fct_inventory_health_day (store stock by purchase type); merchandising
+# fct_merchandising_supplier_claim (rafaksi received); sales fct_sales_giftcard_day (gift card
+# liability); scm fct_scm_productivity_day (DC labour cost).
 #
-# Staff cost (phase 7): comes from gold.fct_store_ops_labour_location_day (store_ops: worked
+# Staff cost: comes from gold.fct_store_ops_labour_location_day (store_ops: worked
 # hours + 0.5 x overtime, times the hourly rate, from hr.shifts), summed per store and month.
 # The STAFF rows the simulator still writes to finance.store_expenses are kept in silver (they
 # stay a faithful copy of the source) but are excluded from the P&L so staff is not counted
@@ -133,7 +131,7 @@ tables:
       losses_reconcile: abs(inventory_loss_cost - (shrink_cost + damage_cost + scrap_cost)) < 0.005
       profit_after_losses_reconciles: abs(operating_profit_after_losses - (operating_profit - inventory_loss_cost)) < 0.01
 
-  # Company level (phase 12.4): the store P&L rolled up plus the DC scrap and the rafaksi
+  # Company level: the store P&L rolled up plus the DC scrap and the rafaksi
   # received, which belong to no store. No region column, so no row scope (like the DC stock
   # fact). Every value is confidential: a region-limited user must not read company-wide sales
   # and profit from it, and a user without cost access sees nothing.
@@ -171,7 +169,7 @@ tables:
       company_profit_reconciles: abs(company_operating_profit - (store_operating_profit - preopening_loss_cost - dc_scrap_cost + rafaksi_received)) < 0.005
       supply_chain_profit_reconciles: abs(company_profit_after_supply_chain - (company_operating_profit - dc_manpower_cost)) < 0.005
 
-  # ------------------------------------------------------------------ gold (phase 13.8)
+  # ------------------------------------------------------------------ gold
   - name: fct_finance_opex_budget_month
     layer: gold
     comment: Operating expense budget against actual per store, month and category (RENT, STAFF, UTILITIES, MARKETING); budget is NULL where the category has no budget. Keys, measures and region only.

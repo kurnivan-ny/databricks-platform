@@ -180,21 +180,18 @@ def test_gold_tags_and_prior_year(project_dir):
     }
 
 
-def test_promo_fact_keeps_the_forecast_baseline_slot(project_dir):
-    """Phase 9 fills forecast_baseline_units; the metric view already prefers it."""
+def test_promo_uplift_and_roi_use_the_same_baseline(project_dir):
     sql = (project_dir / "src/tables/gold/fct_merchandising_promo_product_day.sql").read_text(
         "utf-8"
     )
-    assert "AS forecast_baseline_units" in sql
-    # the promo ROI uses the same baseline as the uplift
-    assert "COALESCE(r.forecast_baseline_units, r.baseline_units)" in sql
+    assert "THEN (r.units_sold - r.baseline_units)" in sql
     view = (project_dir / "src/metric_views/merchandising_promo_metrics.yaml").read_text("utf-8")
-    assert "COALESCE(forecast_baseline_units, baseline_units)" in view
+    assert "SUM(baseline_units)" in view
 
 
 def test_reads_only_its_own_tables_and_declared_gold_neighbours(project_dir):
     """Other domains are read only through declared gold facts and dimensions, never through
-    another project's silver tables (sales gold has the product grain since phase 8)."""
+    another project's silver tables (sales gold has the product grain)."""
     allowed = {
         ("gold_schema", "dim_store"),
         ("gold_schema", "dim_product"),
@@ -202,7 +199,7 @@ def test_reads_only_its_own_tables_and_declared_gold_neighbours(project_dir):
         ("gold_schema", "dim_supplier"),
         ("gold_schema", "fct_inventory_stock_day"),
         ("gold_schema", "fct_sales_product_day"),
-        # phase 13.4: purchase-order lines (open-to-buy commitments, vendor delivery)
+        # Purchase-order lines (open-to-buy commitments, vendor delivery)
         ("gold_schema", "fct_scm_inbound_day"),
     }
     for sql_file in (project_dir / "src" / "tables").rglob("*.sql"):
@@ -401,7 +398,7 @@ def test_rafaksi_page_has_six_cards_and_reads_declared_datasets(project_dir):
             assert query["query"]["datasetName"] in datasets
 
 
-# ---------------------------------------------------------- phase 13.4: planning, ABC, back margin
+# ---------------------------------------------------------- planning, ABC, back margin
 
 NEW_FACTS = (
     "fct_merchandising_product_month",

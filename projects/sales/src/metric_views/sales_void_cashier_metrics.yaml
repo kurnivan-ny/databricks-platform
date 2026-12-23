@@ -1,4 +1,4 @@
-# Unity Catalog metric view: voids by employee (cashier), the loss-prevention view (phase 13.2).
+# Unity Catalog metric view: voids by employee (cashier), the loss-prevention view.
 # Published by publish_metric_views as <catalog>.<semantic_schema>.sales_void_cashier_metrics.
 # Fact: gold.fct_sales_void_cashier_day (store x day x employee x void type; void rows only). Receipts are
 # not attributed to cashiers, so a rate per cashier is not possible; compare voids per active day with the

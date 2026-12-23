@@ -10,7 +10,7 @@ Definitions (units; ``actual`` > 0 where a share of the actual is taken):
 * tracking signal: cumulative signed error / MAD, per series and horizon, over the target weeks
   seen so far (``|TS| > TS_LIMIT`` = biased); needs ``TS_MIN_WEEKS`` weeks of history
 * service level: share of series-weeks with ``actual <= forecast`` (metric view)
-* replenishment vs forecast (phase 13.6): units the DC shipped to a store for a category in the
+* replenishment vs forecast: units the DC shipped to a store for a category in the
   week (scm) against the STORE and ONLINE forecast of that store and category; filled on the
   STORE row of each store, category, week and horizon
 

@@ -1,4 +1,4 @@
--- Store audits per store, audit type and month (phase 13.7): the source holds one audit per store,
+-- Store audits per store, audit type and month: the source holds one audit per store,
 -- month and type, so a row is one audit; a month in which a store was not audited has no row.
 --   audits          1 per audit (the denominator of the average score)
 --   score_points    the audit score (0 to 100); average score = SUM(score_points) / SUM(audits)

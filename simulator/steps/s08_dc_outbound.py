@@ -8,7 +8,7 @@ with occasional shortage, damage, over-delivery or mismatch recorded in ``scm.st
 and the proof of delivery a day or two later (stage 12). ``scm.delivery_orders`` and ``do_lines``
 are updated as the quantities become known.
 
-Phase 12: when a day is over, the orders issued that day are put on trucks (``simulator.trucks``:
+When a day is over, the orders issued that day are put on trucks (``simulator.trucks``:
 ``scm.truck_trips`` and ``scm.truck_trip_stops``, one trip per DC, day and transporter or more
 if the load does not fit one vehicle).
 """

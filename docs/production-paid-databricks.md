@@ -1,7 +1,7 @@
 # Production on a paid Databricks account
 
-For: anyone asking "what changes when this leaves Free Edition?". Short answer: **the code stays the
-same; configuration, identity and a few services change.** Items marked *(plan-dependent)* depend on the
+What changes when the platform moves from Free Edition to a paid Databricks account. The code stays the
+same; configuration, identity and a few services change. Items marked *(plan-dependent)* depend on the
 cloud (AWS, Azure, GCP) or the plan tier (Premium, Enterprise); check them against your contract. No
 prices are given here.
 
@@ -9,11 +9,11 @@ prices are given here.
 
 *Target layout: one metastore, one workspace per environment, service principals instead of tokens.*
 
-## Free Edition today → paid production
+## Free Edition compared with a paid account
 
-| Area | Free Edition today | Paid production |
+| Area | Free Edition | Paid account |
 |---|---|---|
-| Workspaces and metastore | two accounts, two metastores (500-object limit each) | one Unity Catalog metastore per region, shared by dev, optional staging and prod workspaces. Bind catalog `prod` to the prod workspace only and `dev` to the dev workspace (workspace-catalog binding) |
+| Workspaces and metastore | two accounts, two metastores (500-object limit each) | one Unity Catalog metastore per region, shared by dev, optional staging and prod workspaces. Bind catalog `prod` read-write to the prod workspace and read-only to the dev workspace, and `dev` to the dev workspace (workspace-catalog binding) |
 | DEV data | Delta Sharing `prod_bronze` to `prod_share`, then a deep clone | a plain `SELECT` grant on `prod.bronze` to the dev group, or a (shallow or deep) clone job. Delta Sharing only for external partners |
 | Identity and CI/CD | personal access tokens in GitHub secrets | service principals with OAuth, one per environment; GitHub Actions authenticates by workload identity federation (OIDC), no PATs. Bundle `run_as` is the service principal. Keep the approval rule on the `prod` GitHub environment |
 | Compute | serverless only, daily fair-use quota | serverless jobs and SQL warehouses with budgets and tags, or job clusters under cluster policies *(plan-dependent)*. One SQL warehouse per audience (dashboards, analysts, CI) sized on its own |
@@ -28,7 +28,7 @@ prices are given here.
 ## What does not change
 
 Bundles and the project layout, `tables.yml`, the SQL files, metric views, the KPI catalog, dashboard specs,
-DQX rules and tests. A move is mostly configuration.
+DQX rules and tests. 
 
 ## Where this repository would change
 
@@ -42,5 +42,5 @@ DQX rules and tests. A move is mostly configuration.
 | `projects/governance` | policy functions read IdP group membership instead of `user_access` |
 | `projects/orchestration/resources/retail_daily.yml` | triggers, retries, notifications |
 
-See also [architecture](architecture.md) for the Free Edition design and [secrets](secrets.md) for today's
+See also [architecture](architecture.md) for the Free Edition design and [secrets](secrets.md) for the current
 credentials.

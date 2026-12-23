@@ -10,7 +10,7 @@
   ``stock_on_hand`` rows, and the day's lost sales. It is safe to call more than once a day; the
   engine calls it again after step 12 so movements of steps 7-10 are never lost. Nothing is
   written for a day that is not over (``ctx.complete``): those rows are day aggregates.
-* Scrap (phase 12): perishable stock that expires is thrown away, a SCRAP movement per location,
+* Scrap: perishable stock that expires is thrown away, a SCRAP movement per location,
   product and day (``simulator.perishables``: probability by days of cover and shelf life).
   Every Monday ``inventory.expiry_checks`` records the units about to expire.
 """

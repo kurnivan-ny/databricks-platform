@@ -20,7 +20,7 @@ CONFIDENTIAL = {
     "opex",
     "operating_profit",
 }
-CONFIDENTIAL |= {  # phase 12.4: inventory loss lines (at cost) and the after-losses subtotals
+CONFIDENTIAL |= {  # Inventory loss lines (at cost) and the after-losses subtotals
     "shrink_cost",
     "damage_cost",
     "scrap_cost",
@@ -28,7 +28,7 @@ CONFIDENTIAL |= {  # phase 12.4: inventory loss lines (at cost) and the after-lo
     "gross_margin_after_losses",
     "operating_profit_after_losses",
 }
-CONFIDENTIAL |= {"depreciation", "capex_spend"}  # phase 13.8 (capex_spend has no last year)
+CONFIDENTIAL |= {"depreciation", "capex_spend"}  # capex_spend has no last year
 CONFIDENTIAL |= {
     f"{c}_py" for c in CONFIDENTIAL if c != "capex_spend"
 }  # last-year values are just as confidential
@@ -209,11 +209,11 @@ def test_reads_only_its_own_tables_and_the_declared_gold_facts(project_dir):
     allowed = {
         ("gold_schema", "fct_sales_store_month"),
         ("gold_schema", "fct_store_ops_labour_location_day"),
-        # phase 12.4: inventory losses, DC scrap and rafaksi received
+        # Inventory losses, DC scrap and rafaksi received
         ("gold_schema", "fct_inventory_loss_day"),
         ("gold_schema", "fct_inventory_dc_stock_day"),
         ("gold_schema", "fct_merchandising_supplier_claim"),
-        # phase 13.8: month-end stock by purchase type, gift card liability and DC labour cost
+        # Month-end stock by purchase type, gift card liability and DC labour cost
         ("gold_schema", "fct_inventory_health_day"),
         ("gold_schema", "fct_sales_giftcard_day"),
         ("gold_schema", "fct_scm_productivity_day"),
@@ -242,7 +242,7 @@ def test_job_runs_after_inventory_and_merchandising(project_dir):
 
     finance = minutes("finance", "finance_daily")
     assert minutes("inventory", "inventory_daily") < finance
-    assert minutes("scm", "scm_daily") < finance  # phase 13.8: DC labour cost
+    assert minutes("scm", "scm_daily") < finance  # DC labour cost
     assert minutes("sales", "sales_daily") < finance  # gift card liability
     assert minutes("merchandising", "merchandising_daily") < finance
 
@@ -297,7 +297,7 @@ def test_job_runs_after_sales_and_ends_with_the_reconciliation(project_dir):
 
 
 def test_no_reference_to_the_retired_sales_tables(project_dir):
-    """Phase 2: silver.sales_* and the old gold tables are no longer read anywhere."""
+    """silver.sales_* and the old gold tables are no longer read anywhere."""
     retired = re.compile(
         r"\bsales_(stores|products)\b|\bsales_store_monthly\b|\bfinance_store_monthly\b"
     )
@@ -315,7 +315,7 @@ def test_no_reference_to_the_retired_sales_tables(project_dir):
 
 
 def test_staff_cost_comes_from_store_ops_and_booked_staff_rows_are_not_counted(project_dir):
-    """Phase 7: STAFF rows of finance.store_expenses are excluded from the P&L (no double
+    """STAFF rows of finance.store_expenses are excluded from the P&L (no double
     counting); staff cost is the store_ops labour cost, reconciled with the STAFF rows."""
     sql = (project_dir / "src/tables/gold/fct_finance_store_month.sql").read_text(encoding="utf-8")
     code = "\n".join(line for line in sql.splitlines() if not line.lstrip().startswith("--"))
@@ -351,7 +351,7 @@ def _gold(project_dir, name):
     return next(t for t in registry.tables if t.name == name)
 
 
-def test_phase_13_8_facts_are_confidential_and_row_scoped_where_they_have_a_store(project_dir):
+def test_balance_sheet_facts_are_confidential_and_row_scoped_where_they_have_a_store(project_dir):
     (r_key, r_value) = next(k for k in REQUIRED_TAGS if k[0] == "row_scope")
     for name, expected in (
         ("fct_finance_opex_budget_month", BUDGET_CONFIDENTIAL),
@@ -383,7 +383,7 @@ def test_ebitda_is_the_profit_before_depreciation(project_dir):
     assert "- COALESCE(dp.depreciation" not in " ".join(code.split())  # never deducted in the P&L
 
 
-def test_phase_13_8_reconciliations(project_dir):
+def test_balance_sheet_reconciliations(project_dir):
     checks = {c.name: c for c in entrypoint(project_dir).build_checks("prod", "silver", "gold")}
     names = {
         "depreciation_equals_booked_charges",

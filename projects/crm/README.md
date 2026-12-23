@@ -1,7 +1,7 @@
 # crm project
 
-**Who are our members, what do they buy, and how do loyalty, campaigns and customer service perform?**
-Built from the Neon `crm` schema and the sales member receipts. Dashboard: **Customer & Loyalty**.
+Members, loyalty, campaigns, customer service, NPS and vouchers, from the Neon `crm` schema and the member
+receipts in sales gold. Dashboard: Customer & Loyalty.
 
 ![CRM data flow](../../docs/diagrams/crm-data-flow.svg)
 
@@ -14,7 +14,7 @@ bash scripts/bundle.sh crm dev verify
 .venv/Scripts/python -m pytest shared/tests/test_projects.py projects/crm
 ```
 
-Needs `core` and `sales` first (it reads sales **gold**, never silver).
+Needs `core` and `sales` first (it reads sales gold, never silver).
 
 ## Sources (Neon `crm` into bronze `crm_*`)
 
@@ -63,15 +63,15 @@ Filters: month, region, store, month status, tier (member pages).
 
 ## How it runs
 
-Job `crm_daily`, run by `retail_daily` after `store_ops`: `ingest_neon` → `build_silver` → `dq_silver` (gate) → `build_gold` → `data_quality` + `publish_metric_views` → `quality_checks`.
+Job `crm_daily`, run by `retail_daily` after `store_ops`. The tasks are the [standard ones](../../docs/how-it-works.md#4-what-happens-inside-databricks).
 
 ## Design notes
 
-* **Personal data** (names, e-mails, phones, birth dates) exists only in bronze, which business users cannot read. Silver and gold carry `customer_id`, home store, tier and dates.
+* Personal data (names, e-mails, phones, birth dates) exists only in bronze, which business users cannot read. Silver and gold carry `customer_id`, home store, tier and dates.
 * 1 loyalty point = 0.01 USD for the liability. SLA = resolved within 48 hours (placeholder); CSAT target 90 % (placeholder).
 * Tier history is rebuilt from the points of the previous 12 months (SILVER from 1,250, GOLD from 2,900) because the source keeps only today's tier.
-* Return on spend and CAC are attributed, **not incremental** (no holdout group).
+* Return on spend and CAC are attributed, not incremental (no holdout group).
 
 ## Access (PROD)
 
-`region` uses the member's home store region. Points balances and campaign costs (and CLV, which uses margin) are **confidential**. Grants: [runbook](../../docs/runbook.md#grant-or-revoke-data-access).
+`region` uses the member's home store region. Points balances and campaign costs (and CLV, which uses margin) are confidential. Grants: [runbook](../../docs/runbook.md#grant-or-revoke-data-access).

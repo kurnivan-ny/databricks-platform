@@ -1,14 +1,14 @@
 """Step 12: month end. Store and DC expenses, sales budget.
 
 * ``finance.store_expenses`` per store and month: RENT 25 per m2, UTILITIES 4 per m2 (x1.2 in
-  winter, x1.1 in summer), MARKETING 2 % of net sales, and STAFF (kept until phase 7) = the
+  winter, x1.1 in summer), MARKETING 2 % of net sales, and STAFF = the
   month's worked hours x hourly rate plus overtime from ``hr.shifts``. The online store has
   MARKETING only. Written on the last day of a month and, for the month in progress, on the
   last day of every run (month to date; rent and utilities are full-month amounts).
 * ``finance.dc_expenses``: RENT and UTILITIES per DC and month.
 * ``finance.sales_budget``: last year's net sales of the month x 1.05, inserted once per store
   and month (months without last-year sales get none).
-* Phase 12: ``finance.opex_budget`` (a year at a time), ``finance.store_capex`` (on the capex
+* ``finance.opex_budget`` (a year at a time), ``finance.store_capex`` (on the capex
   date) and ``finance.depreciation`` (the month's charge on its first day) from
   ``simulator.capex``; and the monthly supplier rafaksi claims with their progress
   (``merch.supplier_claims``, ``simulator.rafaksi``), written when a day is over; and the

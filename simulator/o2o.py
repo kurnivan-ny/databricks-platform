@@ -1,4 +1,4 @@
-"""Online-to-offline (phase 12): BORIS, click and collect never collected, endless aisle.
+"""Online-to-offline: BORIS, click and collect never collected, endless aisle.
 
 * **BORIS** (buy online, return in store): about 35 % of the returns of online orders are made at
   a store. The return is a ``RETURN`` receipt of the returning store with

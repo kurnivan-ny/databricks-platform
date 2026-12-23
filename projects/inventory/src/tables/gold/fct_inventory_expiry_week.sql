@@ -1,4 +1,4 @@
--- Weekly near-expiry check per store, perishable product and check date (phase 13.3): units that
+-- Weekly near-expiry check per store, perishable product and check date: units that
 -- expire within 7 and 30 days (the 30-day count includes the 7-day one) next to the stock on the
 -- check day, valued at current unit cost (confidential: ABAC mask), and the scrap booked in the
 -- 7 days from the check day (the check day and the six days after it) to compare "at risk" with

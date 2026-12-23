@@ -1,4 +1,4 @@
-# Unity Catalog metric view: basket structure by store and month (phase 13.2): items and categories per
+# Unity Catalog metric view: basket structure by store and month: items and categories per
 # basket, multi-category and single-item receipts.
 # Published by publish_metric_views as <catalog>.<semantic_schema>.sales_basket_metrics.
 # Fact: gold.fct_sales_basket_month (store x month x channel, sale receipts). Basket value here is

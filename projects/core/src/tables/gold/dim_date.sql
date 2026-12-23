@@ -2,8 +2,8 @@
 --   ly_date     : the same calendar day one year earlier (like-for-like last year)
 --   month_ly    : first day of the same month one year earlier
 --   day_of_week : 1 = Sunday ... 7 = Saturday (Spark dayofweek)
--- Phase 13.1 adds the fiscal calendar and the Indonesian holiday calendar. Both come from the
--- source tables (silver core_fiscal_calendar / core_holidays, 2025-2027), nothing is hard-coded.
+-- The fiscal and the Indonesian holiday calendar come from the source tables (silver
+-- core_fiscal_calendar / core_holidays, 2025-2027).
 -- The source starts on 2025-01-01, so every 2024 row has NULL in all columns marked (source).
 --   fiscal_*, period_454*, quarter_454, week_of_period_454, comparable_date_ly (source): Monday-Sunday
 --     fiscal weeks, 4-5-4 periods and the same fiscal week and weekday last year. Group weeks by

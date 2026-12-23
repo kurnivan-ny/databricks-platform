@@ -1,4 +1,4 @@
--- Additive sales measures per store, business day and hour of the day (phase 13.2), for peak-hour
+-- Additive sales measures per store, business day and hour of the day, for peak-hour
 -- analysis. STORE channel only (physical stores): online has no opening hours, and the door
 -- counters only count whole days, so there is no hourly traffic.
 --   hour       : hour of the receipt timestamp (the simulator's clock is naive UTC like every timestamp)

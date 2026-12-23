@@ -1,4 +1,4 @@
-# Unity Catalog metric view: company P&L by month (phase 12.4). Published as
+# Unity Catalog metric view: company P&L by month. Published as
 # <catalog>.<semantic_schema>.finance_company_metrics.
 # Source fct_finance_company_month: the store P&L rolled up plus two lines that belong to no
 # store - DC scrap and rafaksi received (supplier compensation, by the month it was settled).
@@ -59,7 +59,7 @@ measures:
     compare: yoy_pts
     display_name: Rafaksi received % of sales
 
-  # Phase 13.8: supply-chain cost = DC labour cost (scm gold); transport has no cost source.
+  # Supply-chain cost = DC labour cost (scm gold); transport has no cost source.
   - name: dc_manpower_cost
     expr: SUM(dc_manpower_cost)
     compare: yoy

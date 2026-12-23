@@ -1,4 +1,4 @@
--- Web funnel per business day, device and traffic source (phase 13.2). Not store-level: no region.
+-- Web funnel per business day, device and traffic source. Not store-level: no region.
 --   orders           : orders placed (completed + cancelled)
 --   cancelled_orders : placed and then cancelled (listed with their reason in fct_sales_online_day)
 --   completed_orders : orders - cancelled_orders = the web and app sale receipts of the day (endless-aisle

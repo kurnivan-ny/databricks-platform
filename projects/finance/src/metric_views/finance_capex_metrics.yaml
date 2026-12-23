@@ -1,4 +1,4 @@
-# Unity Catalog metric view: capex payback per store (phase 13.8). Published as
+# Unity Catalog metric view: capex payback per store. Published as
 # <catalog>.<semantic_schema>.finance_capex_metrics. One row per store with capex, as of the
 # latest closed month (fct_finance_store_payback). Payback = capex to date / EBITDA of the last
 # 12 months; stores with under 12 months of history (or no positive EBITDA) have no payback and

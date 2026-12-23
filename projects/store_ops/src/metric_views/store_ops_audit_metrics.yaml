@@ -1,4 +1,4 @@
-# Unity Catalog metric view: store audits by store, audit type and month (phase 13.7).
+# Unity Catalog metric view: store audits by store, audit type and month.
 # Published by publish_metric_views as <catalog>.<semantic_schema>.store_ops_audit_metrics.
 # Fact: gold.fct_store_ops_audit_month (one row per audit). Average score = sum of scores / audits
 # (every audit weighs the same); failed item rate = failed items / checklist items. Placeholder

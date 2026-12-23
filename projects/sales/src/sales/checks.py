@@ -115,7 +115,7 @@ def _as_date(value: object) -> date:
 
 @dataclass(frozen=True)
 class RatioSpec:
-    """Recompute a metric view's ratio KPIs in Python from the gold base sums (phase 13.2).
+    """Recompute a metric view's ratio KPIs in Python from the gold base sums.
 
     ``bases`` maps the base-measure names of the view (the keys of ``kpis.EXT_KPIS``) to the SQL
     aggregate over the fact; the SQL returns the group columns, the bases, then the view's
@@ -375,7 +375,7 @@ VIEW_TOTALS = (
 WEB_TOLERANCE = 0.005  # the web funnel is written when the day is over: allow a late day or two
 
 
-def phase_13_2_checks(
+def hour_basket_channel_checks(
     catalog: str, silver_schema: str, gold_schema: str, semantic_schema: str
 ) -> list[Check]:
     silver = lambda t: qualified_name(catalog, silver_schema, t)  # noqa: E731
@@ -642,7 +642,7 @@ def build_checks(
             f"FROM {store_mv} GROUP BY ALL",
             evaluate_atv_identity,
         ),
-        # Phase 8: the product-day and channel-month facts add up to the day fact, online
+        # The product-day and channel-month facts add up to the day fact, online
         # stays out of the store month fact, and the online metric view matches gold.
         Check(
             "product_day_matches_store_day",
@@ -678,5 +678,5 @@ def build_checks(
             expect_at_most(0.01),
             "online net sales in the metric view = ONLINE rows of the channel month fact",
         ),
-        *phase_13_2_checks(catalog, silver_schema, gold_schema, semantic_schema),
+        *hour_basket_channel_checks(catalog, silver_schema, gold_schema, semantic_schema),
     ]

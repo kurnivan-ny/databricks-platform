@@ -1,4 +1,4 @@
--- Till exceptions per store and business day (phase 13.2), next to the receipts they are measured
+-- Till exceptions per store and business day, next to the receipts they are measured
 -- against. STORE channel (physical stores): voids exist at the till only.
 --   voids         : all exceptions of the day (line voids, receipt cancels, no-sales, refunds without receipt)
 --   void_amount   : value of those exceptions (0 for a no-sale, the drawer opened without a sale)

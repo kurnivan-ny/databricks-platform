@@ -1,7 +1,7 @@
 # Setup guide
 
-For: someone installing the platform from zero. It takes about one hour, in web UIs plus a few
-commands. Every secret goes into one of the boxes below and **never into Git**. Day-to-day work is in the [runbook](runbook.md).
+Installing the platform takes about one hour, in web UIs plus a few commands. Secrets go into the
+places shown below and never into Git. Day-to-day work is in the [runbook](runbook.md).
 
 ![Setup map](diagrams/setup-map.svg)
 
@@ -14,7 +14,7 @@ commands. Every secret goes into one of the boxes below and **never into Git**. 
 | [5. GitHub](#5-github) | repository settings | secrets, environments, branch rules |
 | [6. First run](#6-first-run) | GitHub Actions | source data, DEV and PROD deployed |
 
-Accounts you need (all free): GitHub, **two** [Databricks Free Edition](https://www.databricks.com/learn/free-edition)
+Accounts you need (all free): GitHub, two [Databricks Free Edition](https://www.databricks.com/learn/free-edition)
 accounts (one workspace for PROD, one for DEV: a free metastore holds only 500 objects) and
 [Neon](https://neon.tech).
 
@@ -37,12 +37,16 @@ Run commands from the repository root in Git Bash (Windows) or any POSIX shell.
 
 ## 2. Databricks
 
-**2a. Schemas (PROD workspace).** Open the **SQL editor** and run `scripts/bootstrap_uc.sql`. It creates
+### 2a. Schemas (PROD workspace)
+
+Open the **SQL editor** and run `scripts/bootstrap_uc.sql`. It creates
 `bronze`, `silver`, `gold`, `semantic` (metric views only), `ops` and `governance` in the catalog `prod`.
 DEV has its own workspace, catalog `dev` and bronze copy (Delta Sharing `prod_bronze` to
 `prod_share`): set it up after PROD with [runbook: DEV workspace](runbook.md#dev-workspace).
 
-**2b. Tokens.** **Settings → Developer → Access tokens → Generate new token**. In the **PROD** workspace:
+### 2b. Tokens
+
+**Settings → Developer → Access tokens → Generate new token**. In the PROD workspace:
 
 | Comment | Lifetime | Goes to |
 |---|---|---|
@@ -52,10 +56,10 @@ DEV has its own workspace, catalog `dev` and bronze copy (Delta Sharing `prod_br
 The DEV workspace gets its own `github-ci-dev` (GitHub secret `DEV_DATABRICKS_TOKEN`) and
 `local-cli` tokens in the runbook's DEV steps.
 
-A token is shown **once**: paste it straight into the GitHub form or the CLI prompt, never
+A token is shown once: paste it straight into the GitHub form or the CLI prompt, never
 into a file or chat.
 
-**2c. CLI login.**
+### 2c. CLI login
 
 ```bash
 databricks configure --profile free-edition    # asks for the workspace URL and the local-cli token
@@ -63,23 +67,21 @@ export DATABRICKS_CONFIG_PROFILE=free-edition  # PowerShell: $env:DATABRICKS_CON
 databricks current-user me                     # prints your user: it works
 ```
 
-**2d. Governed tags** (for ABAC, once per account):
+### 2d. Governed tags
+
+Needed for ABAC, once per account:
 
 ```bash
 databricks api post /api/2.1/tag-policies --json '{"tag_key": "sensitivity", "values": [{"name": "public"}, {"name": "internal"}, {"name": "confidential"}]}'
 databricks api post /api/2.1/tag-policies --json '{"tag_key": "row_scope", "values": [{"name": "region"}, {"name": "store_region"}, {"name": "store"}]}'
 ```
 
-An account that already has `row_scope` with only `region` (created before store scope) needs the
-two new values: edit the tag in **Catalog -> Governed tags** (or `databricks api patch
-/api/2.1/tag-policies/row_scope` with the full `values` list) before deploying the projects.
-
 ## 3. Neon
 
-1. **Create a project** (region AWS us-east-2), keep branch `main`.
-2. **Create the writer.** **Roles → New role** `app_writer`, then **Databases → New
+1. Create a project (region AWS us-east-2), keep branch `main`.
+2. Create the writer: **Roles → New role** `app_writer`, then **Databases → New
    database** `sales` owned by `app_writer`.
-3. **Create the read-only login with SQL** (never in the console: console roles become
+3. Create the read-only login with SQL (never in the console: console roles become
    `neon_superuser`). **SQL Editor**, branch `main`, database `sales`:
 
    ```sql
@@ -89,7 +91,7 @@ two new values: edit the tag in **Catalog -> Governed tags** (or `databricks api
    Make a password with `python -c "import secrets; print(secrets.token_urlsafe(24))"` and
    keep it for step 4. The migrations later give `lakehouse_ro` `SELECT` on the simulator
    schemas, nothing else.
-4. **Copy the writer connection string.** **Connect** → branch `main`, database `sales`,
+4. Copy the writer connection string. **Connect** → branch `main`, database `sales`,
    role `app_writer`, **connection pooling off**. It looks like
    `postgresql://app_writer:<password>@ep-<id>.us-east-2.aws.neon.tech/sales?sslmode=require`.
    Keep it for step 5 (`NEON_DATABASE_URL`).
@@ -140,20 +142,20 @@ pull request, require the status check **Lint and unit tests**, block force push
 
 ## 6. First run
 
-1. **Source data.** **Actions → OLTP simulator → Run workflow**: first `migrate`, then
+1. Source data: **Actions → OLTP simulator → Run workflow**: first `migrate`, then
    `seed` (history from `2025-01-01`). After that it runs `tick` every 2 hours
    by itself.
-2. **PROD.** **Actions → Deploy PROD → Run workflow** once per project, in this order:
+2. PROD: **Actions → Deploy PROD → Run workflow** once per project, in this order:
    `core`, `sales`, `store_ops`, `inventory`, `scm`, `merchandising`, `finance`, `crm`, `forecasting`, `retail_overview`, `governance`, `platform_ops`, then `orchestration` last (ref `main`). Approve each
    run. Later, every merge deploys only the projects it changes. From then on the PROD batch
    is the single job `retail_daily` (05:45 UTC), not the project schedules.
-3. **DEV.** Follow the [DEV workspace steps](runbook.md#dev-workspace) once, then **Actions →
+3. DEV: Follow the [DEV workspace steps](runbook.md#dev-workspace) once, then **Actions →
    Deploy DEV → Run workflow** with `all`. Later, every pull request deploys its projects
    to DEV when CI is green.
-4. **Access.** In the SQL editor, add the people who may read PROD (deny by default):
+4. Access: In the SQL editor, add the people who may read PROD (deny by default):
 
    ```sql
-   INSERT INTO prod.governance.user_access
+   INSERT INTO prod.governance.user_access (user_email, region, can_see_cost, note, granted_at)
    VALUES ('someone@example.com', '*', true, 'Analyst, all regions with costs', current_timestamp());
    ```
 

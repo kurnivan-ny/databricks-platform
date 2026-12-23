@@ -9,7 +9,7 @@
 #                                           net sales, cogs and the promoted part (promo_*)
 #   gold.fct_inventory_stock_day            closing stock and stock value per store, product, day
 #   gold.dim_brand                          brand -> supplier (rafaksi is settled per supplier)
-#   gold.fct_scm_inbound_day                supplier purchase-order lines per PO day (phase 13.4: OTB commitments,
+#   gold.fct_scm_inbound_day                supplier purchase-order lines per PO day (OTB commitments,
 #                                           vendor fill rate and on-time delivery)
 # The job runs after core, sales_daily (06:00) and inventory_daily (06:30), at 06:50 UTC.
 
@@ -190,7 +190,7 @@ tables:
 
   - name: fct_merchandising_promo_product_day
     layer: gold
-    comment: Promotion performance per store, product and promotion day - units and promo sales from gold.fct_sales_product_day attributed to the promotion calendar, units sold against a baseline (the average units per day of the product in the store over the 28 days before the promotion). forecast_baseline_units is reserved for the weekly forecast of phase 9. incremental_margin and baselined_promo_cost give the promo ROI (units above the baseline times the daily margin per unit, against the discount net of supplier funding).
+    comment: Promotion performance per store, product and promotion day - units and promo sales from gold.fct_sales_product_day attributed to the promotion calendar, units sold against a baseline (the average units per day of the product in the store over the 28 days before the promotion). incremental_margin and baselined_promo_cost give the promo ROI (units above the baseline times the daily margin per unit, against the discount net of supplier funding).
     sql: gold/fct_merchandising_promo_product_day.sql
     write: replace
     column_tags:
@@ -313,7 +313,7 @@ tables:
     expect_or_fail:
       claim_present: claim_id IS NOT NULL
 
-  # ------------------------------------------------------------------ phase 13.4 (chain-level facts)
+  # ------------------------------------------------------------------ chain-level facts
   - name: fct_merchandising_product_month
     layer: gold
     comment: Merchandising view per product and month (chain-wide, store channel) - sales and margin from fct_merchandising_sales_day, the stock ledger for sell-through (opening and received units against units sold), ABC class (Pareto 80/15/5 of net sales over three months), new-product flag (first sale within 90 days), own brand, supplier and purchase type - with last year (_py, same product and month). Chain level, so no store and no region. Margin, markdown and stock value are confidential.

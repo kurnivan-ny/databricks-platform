@@ -1,83 +1,113 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1064 400" width="1064" height="400" role="img" aria-label="CRM data flow: the Neon crm schema is copied into bronze; silver keeps only pseudonymous columns; gold builds the member, store, campaign and service facts with member receipts from the sales project; five metric views feed the Customer and Loyalty dashboard." font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1132 504" width="1132" height="504" role="img" aria-label="CRM data flow: the Neon crm schema is copied into bronze, silver keeps only pseudonymous columns, gold builds member, store, campaign, service, NPS and voucher facts with receipts from the sales project, and eight metric views feed the Customer and Loyalty dashboard." font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
   <title>CRM data flow</title>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
     </marker>
   </defs>
-  <rect width="1064" height="400" rx="16" fill="#ffffff"/>
+  <rect width="1132" height="504" rx="16" fill="#ffffff"/>
   <text x="24" y="40" font-size="18" font-weight="700" fill="#0f172a">CRM data flow</text>
-  <text x="24" y="60" font-size="12" fill="#64748b">job crm_daily runs after core_daily and sales_daily · same code for catalogs dev and prod</text>
+  <text x="24" y="60" font-size="12" fill="#64748b">job crm_daily · runs after store_ops in the daily batch · same code for catalogs dev and prod</text>
 
-  <g font-size="12" fill="#475569" text-anchor="middle">
-    <!-- source -->
-    <rect x="24" y="110" width="130" height="120" rx="10" fill="#f8fafc" stroke="#94a3b8"/>
-    <text x="89" y="142" font-size="13" font-weight="700" fill="#0f172a">Neon Postgres</text>
-    <text x="89" y="164">crm schema</text>
-    <text x="89" y="182">members, ledger,</text>
-    <text x="89" y="198">campaigns, tickets</text>
+  <!-- column labels -->
+  <text x="24" y="98" font-size="13" font-weight="700" fill="#0f172a">Source</text>
+  <text x="212" y="98" font-size="13" font-weight="700" fill="#0f172a">Bronze and silver</text>
+  <text x="416" y="98" font-size="13" font-weight="700" fill="#0f172a">Gold</text>
+  <text x="674" y="98" font-size="13" font-weight="700" fill="#0f172a">Metric views</text>
+  <text x="938" y="98" font-size="13" font-weight="700" fill="#0f172a">Dashboard</text>
 
-    <!-- bronze -->
-    <rect x="204" y="110" width="140" height="120" rx="10" fill="#f6e7d8" stroke="#a0693a"/>
-    <text x="274" y="142" font-size="13" font-weight="700" fill="#0f172a">Bronze</text>
-    <text x="274" y="164">raw copy over JDBC</text>
-    <text x="274" y="182">update by updated_at</text>
-    <text x="274" y="198">append by created_at</text>
-    <text x="274" y="216" fill="#a0693a">personal data stays here</text>
-
-    <!-- silver -->
-    <rect x="394" y="110" width="150" height="120" rx="10" fill="#eceff4" stroke="#7b8494"/>
-    <text x="469" y="142" font-size="13" font-weight="700" fill="#0f172a">Silver</text>
-    <text x="469" y="164">typed, deduplicated</text>
-    <text x="469" y="182">pseudonymous (no PII)</text>
-    <text x="469" y="198">bad rows to quarantine</text>
-    <text x="469" y="216">member history (SCD2)</text>
-
-    <!-- gold -->
-    <rect x="594" y="84" width="200" height="232" rx="10" fill="#fbf0c9" stroke="#b8901a"/>
-    <text x="694" y="114" font-size="13" font-weight="700" fill="#0f172a">Gold</text>
-    <text x="694" y="140">dim_customer</text>
-    <text x="694" y="162">fct_crm_customer_month</text>
-    <text x="694" y="184">fct_crm_store_month</text>
-    <text x="694" y="206">fct_crm_campaign</text>
-    <text x="694" y="228">fct_crm_campaign_month</text>
-    <text x="694" y="250">fct_crm_service_month</text>
-    <text x="694" y="280" fill="#64748b">region row filter, costs</text>
-    <text x="694" y="298" fill="#64748b">and points masked (ABAC)</text>
-
-    <!-- metric views -->
-    <rect x="844" y="104" width="196" height="146" rx="10" fill="#e6eefc" stroke="#3563c9"/>
-    <text x="942" y="132" font-size="13" font-weight="700" fill="#0f172a">Metric views</text>
-    <text x="942" y="154">crm_member_metrics</text>
-    <text x="942" y="170">crm_store_metrics</text>
-    <text x="942" y="186">crm_campaign_metrics</text>
-    <text x="942" y="202">crm_campaign_detail_metrics</text>
-    <text x="942" y="218">crm_service_metrics</text>
+  <!-- layers -->
+  <rect x="24" y="112" width="160" height="232" rx="10" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="40" y="138" font-size="13" font-weight="700" fill="#0f172a">schema crm</text>
+  <g font-size="12" fill="#475569">
+    <text x="40" y="160">customers</text>
+    <text x="40" y="178">loyalty_ledger</text>
+    <text x="40" y="196">campaigns</text>
+    <text x="40" y="214">campaign_responses</text>
+    <text x="40" y="232">service_tickets</text>
+    <text x="40" y="250">nps_responses</text>
+    <text x="40" y="268">vouchers</text>
+    <text x="40" y="286">voucher_redemptions</text>
+  </g>
+  <rect x="212" y="112" width="176" height="96" rx="10" fill="#f6e7d8" stroke="#a0693a"/>
+  <text x="228" y="138" font-size="13" font-weight="700" fill="#0f172a">Bronze</text>
+  <g font-size="12" fill="#475569">
+    <text x="228" y="160">raw copy over JDBC</text>
+    <text x="228" y="178">new or changed rows</text>
+    <text x="228" y="196">personal data stays here</text>
+  </g>
+  <rect x="212" y="236" width="176" height="108" rx="10" fill="#eceff4" stroke="#7b8494"/>
+  <text x="228" y="262" font-size="13" font-weight="700" fill="#0f172a">Silver</text>
+  <g font-size="12" fill="#475569">
+    <text x="228" y="284">typed, deduplicated</text>
+    <text x="228" y="302">no names or contacts</text>
+    <text x="228" y="320">member history (SCD2)</text>
+  </g>
+  <rect x="416" y="112" width="230" height="232" rx="10" fill="#fbf0c9" stroke="#b8901a"/>
+  <text x="432" y="138" font-size="13" font-weight="700" fill="#0f172a">dim_customer, fct_crm_*</text>
+  <g font-size="12" fill="#475569">
+    <text x="432" y="160">customer_month</text>
+    <text x="432" y="178">member_rfm_month</text>
+    <text x="432" y="196">store_month</text>
+    <text x="432" y="214">campaign</text>
+    <text x="432" y="232">campaign_month</text>
+    <text x="432" y="250">service_month</text>
+    <text x="432" y="268">nps_month</text>
+    <text x="432" y="286">voucher_month</text>
+  </g>
+  <rect x="674" y="112" width="236" height="232" rx="10" fill="#e6eefc" stroke="#3563c9"/>
+  <text x="690" y="138" font-size="13" font-weight="700" fill="#0f172a">crm_*</text>
+  <g font-size="12" fill="#475569">
+    <text x="690" y="160">member_metrics</text>
+    <text x="690" y="178">rfm_metrics</text>
+    <text x="690" y="196">store_metrics</text>
+    <text x="690" y="214">campaign_metrics</text>
+    <text x="690" y="232">campaign_detail_metrics</text>
+    <text x="690" y="250">service_metrics</text>
+    <text x="690" y="268">nps_metrics</text>
+    <text x="690" y="286">voucher_metrics</text>
+  </g>
+  <rect x="938" y="112" width="170" height="232" rx="10" fill="#e7f6ee" stroke="#2a8c55"/>
+  <text x="954" y="138" font-size="13" font-weight="700" fill="#0f172a">Customer &amp; Loyalty</text>
+  <g font-size="12" fill="#475569">
+    <text x="954" y="160">Overview</text>
+    <text x="954" y="178">Members &amp; loyalty</text>
+    <text x="954" y="196">Campaigns</text>
+    <text x="954" y="214">Customer service</text>
+    <text x="954" y="232">RFM &amp; retention</text>
+    <text x="954" y="250">Loyalty &amp; NPS</text>
+    <text x="954" y="268">O2O vouchers</text>
+    <text x="954" y="286">About</text>
   </g>
 
-  <!-- upstream inputs -->
-  <g font-size="12" fill="#475569" text-anchor="middle">
-    <rect x="594" y="340" width="200" height="40" rx="10" fill="#ffffff" stroke="#c2410c" stroke-dasharray="4 3"/>
-    <text x="694" y="357">from sales: fct_sales_member_txn,</text>
-    <text x="694" y="372">fct_sales_store_day; core: dim_store</text>
+  <!-- flows -->
+  <g stroke="#475569" stroke-width="1.6" fill="none" marker-end="url(#arrow)">
+    <line x1="184" y1="160" x2="210" y2="160"/>
+    <line x1="300" y1="208" x2="300" y2="234"/>
+    <line x1="388" y1="290" x2="414" y2="290"/>
+    <line x1="646" y1="228" x2="672" y2="228"/>
+    <line x1="910" y1="228" x2="936" y2="228"/>
+    <line x1="531" y1="378" x2="531" y2="346" stroke-dasharray="4 3"/>
   </g>
 
-  <!-- dashboard -->
-  <g font-size="12" fill="#475569" text-anchor="middle">
-    <rect x="844" y="290" width="196" height="90" rx="10" fill="#e7f6ee" stroke="#2a8c55"/>
-    <text x="942" y="318" font-size="13" font-weight="700" fill="#0f172a">Customer &amp; Loyalty</text>
-    <text x="942" y="338">Overview · Members &amp; loyalty</text>
-    <text x="942" y="354">Campaigns · Customer service</text>
-    <text x="942" y="370">About · Filters</text>
+  <!-- rules, inputs and consumers -->
+  <rect x="24" y="378" width="364" height="102" rx="10" fill="#fff7f3" stroke="#e0a084"/>
+  <text x="40" y="404" font-size="13" font-weight="700" fill="#0f172a">Rules</text>
+  <g font-size="12" fill="#475569">
+    <text x="40" y="426">Rejected rows go to ops.quarantine.</text>
+    <text x="40" y="444">Region of a member = the home store&#x27;s region.</text>
+    <text x="40" y="462">Points balances and campaign costs are masked.</text>
   </g>
-
-  <!-- arrows -->
-  <g stroke="#475569" stroke-width="1.5" fill="none" marker-end="url(#arrow)">
-    <path d="M154 170 H202"/>
-    <path d="M344 170 H392"/>
-    <path d="M544 170 H592"/>
-    <path d="M794 170 H842"/>
-    <path d="M942 230 V288"/>
-    <path d="M694 340 V318" stroke-dasharray="4 3"/>
+  <rect x="416" y="378" width="230" height="102" rx="10" fill="#ffffff" stroke="#c2410c" stroke-dasharray="5 4"/>
+  <text x="432" y="404" font-size="13" font-weight="700" fill="#0f172a">Gold of other projects</text>
+  <g font-size="12" fill="#475569">
+    <text x="432" y="426">fct_sales_member_txn</text>
+    <text x="432" y="444">fct_sales_store_day</text>
+    <text x="432" y="462">dim_store</text>
+  </g>
+  <rect x="674" y="378" width="434" height="102" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="690" y="404" font-size="13" font-weight="700" fill="#0f172a">Read by other projects</text>
+  <g font-size="12" fill="#475569">
+    <text x="690" y="426">Retail Overview: NPS in the store health score</text>
   </g>
 </svg>

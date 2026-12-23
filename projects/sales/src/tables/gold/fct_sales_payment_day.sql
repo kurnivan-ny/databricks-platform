@@ -1,4 +1,4 @@
--- Payment mix per store, business day, channel and payment method (phase 13.2).
+-- Payment mix per store, business day, channel and payment method.
 --   payment_method : CASH, DEBIT, CREDIT, QRIS, EWALLET or GIFT_CARD (a redemption of a gift card or
 --                    store credit is a tender, never a sale of its own). A return is paid back the way the
 --                    sale was paid; UNKNOWN when the receipt has no method.

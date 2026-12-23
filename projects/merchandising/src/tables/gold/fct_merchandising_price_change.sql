@@ -8,7 +8,7 @@
 --     still in force).
 --   * The list price inside a markdown is the list price before it: a list change during a
 --     markdown shows up when the markdown ends.
---   * Price elasticity (phase 13.4, simple and indicative): units sold per day over the 28 days
+--   * Price elasticity (simple and indicative): units sold per day over the 28 days
 --     after the change (up to the next price change) against the 28 days before it, chain-wide
 --     (all stores, store channel, days the product has a stock or sales row), needing at least
 --     14 days on each side. elasticity = (units per day after / units per day before - 1) /

@@ -1,4 +1,4 @@
-# Databricks Asset Bundle for the "forecasting" project (phase 9): weekly demand forecast per
+# Databricks Asset Bundle for the "forecasting" project: weekly demand forecast per
 # store, channel and category with MLflow and a Unity Catalog model, plus its accuracy dashboard.
 # Deployed independently of other projects: scripts/bundle.sh forecasting <dev|prod> <command>
 #

@@ -181,7 +181,7 @@ measures:
   - name: benchmark_covered_demand_pct
     expr: SUM(LEAST(actual_units, benchmark_units)) / NULLIF(MEASURE(actual_units), 0)
     display_name: Demand covered by benchmark
-  # ---- replenishment vs forecast (phase 13.6): units the DC shipped to the store against its forecast
+  # ---- replenishment vs forecast: units the DC shipped to the store against its forecast
   - name: replenished_units
     expr: SUM(replenished_units)
     display_name: Replenishment units shipped
