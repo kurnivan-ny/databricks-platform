@@ -115,11 +115,15 @@ databricks secrets list-secrets neon-prod                    # shows the 4 keys,
 
 Repository → **Settings**.
 
-**5a. General.** Visibility **public** (on GitHub Free, environment secrets and required
+### 5a. General
+
+Visibility public (on GitHub Free, environment secrets and required
 reviewers only work in public repositories; the repository holds no secrets). Default branch
 `main`.
 
-**5b. Repository secrets.** **Secrets and variables → Actions → New repository secret**:
+### 5b. Repository secrets
+
+**Secrets and variables → Actions → New repository secret**:
 
 | Name | Value |
 |---|---|
@@ -127,7 +131,9 @@ reviewers only work in public repositories; the repository holds no secrets). De
 | `DEV_DATABRICKS_HOST` | DEV workspace URL |
 | `DEV_DATABRICKS_TOKEN` | the DEV workspace `github-ci-dev` token |
 
-**5c. Environments.** **Environments → New environment**:
+### 5c. Environments
+
+**Environments → New environment**:
 
 | Environment | Deployment branches | Protection | Secret |
 |---|---|---|---|
@@ -137,7 +143,9 @@ reviewers only work in public repositories; the repository holds no secrets). De
 
 `DATABRICKS_TOKEN` exists only in the `prod` environment, so DEV jobs can never reach PROD.
 
-**5d. Branch rules.** **Rules → Rulesets → New branch ruleset**, target `main`: require a
+### 5d. Branch rules
+
+**Rules → Rulesets → New branch ruleset**, target `main`: require a
 pull request, require the status check **Lint and unit tests**, block force pushes.
 
 ## 6. First run

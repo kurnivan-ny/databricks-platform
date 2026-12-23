@@ -45,7 +45,7 @@ Silver: the same six, with no names, e-mail or phone. DC staff are in the same t
 `store_ops_staffing_hour_metrics`, `store_ops_audit_metrics`, `store_ops_safety_metrics`,
 `store_ops_safety_mix_metrics`, `store_ops_cash_metrics`. Formulas:
 [KPI definitions](../../docs/kpi-definitions.md#store-operations-and-hr-kpis-store_ops-project). Targets are
-placeholders from the catalog (schedule adherence 95 %, absenteeism 3 %, audit score 80, counts that balance
+placeholders from the catalog (schedule adherence 95 %, absenteeism 3 %, audit score 91, counts that balance
 95 %, understaffed hours 10 %, 1.2 receipts per staff hour).
 
 ## Dashboard *Store Operations*

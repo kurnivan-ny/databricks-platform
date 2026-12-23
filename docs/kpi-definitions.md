@@ -328,7 +328,7 @@ labour is in the supply chain KPIs. Labour cost is confidential.
 | | Staffing gap (`gap_staff_hours`, `staffing_gap_pct`) | scheduled − required staff hours; ÷ required |
 | | Understaffed / overstaffed hours (`understaffed_pct`, `overstaffed_pct`) | store-hours with scheduled < required / scheduled > 1.5 × required, over all store-hours (placeholder targets 10 % and 20 %) |
 | | Staffing coverage, receipts per staff hour | scheduled ÷ required; receipts ÷ scheduled staff hours |
-| Audits | Average audit score (`avg_audit_score`) | Σ scores ÷ audits (every audit counts once; target 80 is a placeholder), by store, audit type (`STORE_STANDARDS`, `SAFETY_COMPLIANCE`, `CLEANLINESS`) and month |
+| Audits | Average audit score (`avg_audit_score`) | Σ scores ÷ audits (every audit counts once; target 91 is a proposal), by store, audit type (`STORE_STANDARDS`, `SAFETY_COMPLIANCE`, `CLEANLINESS`) and month |
 | | Failed item rate, audits below 80 | Σ failed ÷ Σ checklist items; audits with score < 80 ÷ audits |
 | Safety | Incident rate (`incident_rate`) | store incidents × 200,000 ÷ hours worked by store staff (the OSHA basis). DC incidents are counted but have no hours in this project, so the rate covers stores only |
 | | Lost-time hours / cases, near-miss share | Σ lost-time hours; incidents with lost time × 200,000 ÷ hours; near misses ÷ incidents. Severity mix and type mix in `store_ops_safety_mix_metrics` |
