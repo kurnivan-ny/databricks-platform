@@ -1,8 +1,7 @@
 # sales project
 
-**How much do we sell, in stores and online, and which stores convert visitors?** Sales and store
-performance from the Neon `pos` schema (receipts, lines, traffic, web sessions, gift cards). Dashboard:
-**Sales & Store Performance**; Genie space: **Sales Assistant**.
+Store and online sales, traffic and conversion from the Neon `pos` schema (receipts, lines, traffic, web
+sessions, gift cards). Dashboard: Sales & Store Performance. Genie space: Sales Assistant.
 
 ## Quick start
 
@@ -23,7 +22,7 @@ Needs `core` first (`gold.dim_store`, `gold.dim_product`, `gold.dim_date`).
 | `store_traffic`, `gift_cards` | update by `updated_at`, merged on keys |
 | `voids`, `web_sessions_day`, `online_order_cancellations`, `gift_card_ledger` | append by `created_at` |
 
-Silver: `sales_transaction_lines`, `sales_store_traffic` and the five newer sources (merge on keys; rejects go to `ops.quarantine`).
+Silver: `sales_transaction_lines`, `sales_store_traffic` and one table for each of the other sources (merge on keys; rejects go to `ops.quarantine`).
 
 ## Gold tables
 
@@ -66,23 +65,22 @@ Silver: `sales_transaction_lines`, `sales_store_traffic` and the five newer sour
 Filters: month (last 3 complete months), region, store, store type. Design rules: [dashboard guide](../../docs/dashboards.md).
 Diagram: [loss prevention and online flow](../../docs/diagrams/loss-and-online-flow.svg).
 
-**Genie space `Sales Assistant`** (`genie/sales_assistant.geniespace.json`): ask the sales metric views
+Genie space `Sales Assistant` (`genie/sales_assistant.geniespace.json`): ask the sales metric views
 questions in plain language. Queries run as the person asking, so ABAC applies. Everyone has `CAN_RUN`.
 
 ## How it runs
 
-Job `sales_daily`, run by `retail_daily` after `core` ([orchestration](../orchestration/README.md)):
-`ingest_neon` → `build_silver` → `dq_silver` (gate) → `build_gold` → `data_quality` + `publish_metric_views` → `quality_checks`. DEV bronze is a frozen copy of PROD bronze.
+Job `sales_daily`, run by `retail_daily` after `core` ([orchestration](../orchestration/README.md)). The tasks are the [standard ones](../../docs/how-it-works.md#4-what-happens-inside-databricks). DEV bronze is a frozen copy of PROD bronze.
 
-**Checks:** metric views equal the Python reference (`src/sales/kpis.py`); hourly = store-day totals; payment mix = net sales; gift card ledger = balance; cancelled orders never in sales; online-to-offline counts = silver (`src/sales/checks.py`). DQX rules: `src/quality/dq_checks.yml`; enforced silver rules stop the job before gold ([runbook](../../docs/runbook.md#data-quality-dqx)).
+Checks: metric views equal the Python reference (`src/sales/kpis.py`); hourly = store-day totals; payment mix = net sales; gift card ledger = balance; cancelled orders never in sales; online-to-offline counts = silver (`src/sales/checks.py`). DQX rules: `src/quality/dq_checks.yml`; enforced silver rules stop the job before gold ([runbook](../../docs/runbook.md#data-quality-dqx)).
 
 ## Design notes
 
-* **Channels.** Receipts carry `channel`; an online order without a fulfilling store books to the virtual store `S900 Online` (no region, so a region-restricted user does not see it). Store KPIs (sales per m2, conversion, ATV, SSSG) read the `STORE` channel only.
-* **Gift cards** sold are a liability, never net sales; `GIFT_CARD` is a payment method (a redemption).
-* **Voids** are not tied to a cashier's receipts, so employees are ranked by their voids against the store average.
-* **Master data history** (SCD2) lives in [core](../core/README.md); facts use the current version.
+* Receipts carry `channel`; an online order without a fulfilling store books to the virtual store `S900 Online` (no region, so a region-restricted user does not see it). Store KPIs (sales per m2, conversion, ATV, SSSG) read the `STORE` channel only.
+* Gift cards sold are a liability, never net sales; `GIFT_CARD` is a payment method (a redemption).
+* Voids are not tied to a cashier's receipts, so employees are ranked by their voids against the store average.
+* Master data history (SCD2) lives in [core](../core/README.md); facts use the current version.
 
 ## Access (PROD)
 
-`region` carries the row scope; `cogs` and everything derived from it (gross margin) is **confidential**. Grants: [runbook](../../docs/runbook.md#grant-or-revoke-data-access).
+`region` carries the row scope; `cogs` and everything derived from it (gross margin) is confidential. Grants: [runbook](../../docs/runbook.md#grant-or-revoke-data-access).

@@ -5,7 +5,7 @@ before it opens, a product 7 days before its launch, list prices change on their
 discontinued products are soft-deleted (and relaunched). Only rows that differ from the
 database are written.
 
-Phase 12: brands carry ``is_own_brand``, products ``shelf_life_days`` (NULL = does not expire),
+Brands carry ``is_own_brand``, products ``shelf_life_days`` (NULL = does not expire),
 and the yearly MARKDOWN support terms per supplier (``merch.rafaksi_terms``) are published.
 """
 

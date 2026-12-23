@@ -1,4 +1,4 @@
--- Working capital per month, company level (phase 13.8). Every money value is confidential.
+-- Working capital per month, company level. Every money value is confidential.
 -- Month-end snapshots (the running month: the latest data day), never summed over days:
 --   stock_value_outright / _consignment   store stock at current unit cost by purchase type
 --                                         (inventory gold fct_inventory_health_day; consignment stock is

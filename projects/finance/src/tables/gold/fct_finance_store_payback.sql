@@ -1,4 +1,4 @@
--- Payback of the store capex, one row per store with capex, as of the latest CLOSED month (phase 13.8).
+-- Payback of the store capex, one row per store with capex, as of the latest CLOSED month.
 --   capex_total   = every capex item up to the end of that month (opening fit-out and refurbishments)
 --   ebitda_ttm    = sum of the store's EBITDA (operating_profit_after_losses, before depreciation)
 --                   over the 12 months up to and including that month; months_in_ttm counts the

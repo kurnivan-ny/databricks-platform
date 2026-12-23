@@ -1,4 +1,4 @@
--- Cash control per store, cashier and month (phase 13.7): the end-of-day cash counts of
+-- Cash control per store, cashier and month: the end-of-day cash counts of
 -- pos.cash_counts next to the same cashier's till exceptions (voids) from the sales project's
 -- fct_sales_void_cashier_day. A cashier is a pseudonymous employee id (no name).
 --   counts_done      cash counts (one per cashier and day on duty)

@@ -4,7 +4,7 @@
 #
 # Cross-project reads (declared, tested): core's shared dimensions in ${gold_schema}:
 # dim_store (current version, for region), dim_dc, dim_product (category) and, for the estimated
-# online fulfilment cost (phase 13.6), sales' fct_sales_store_day (units and receipts of the virtual
+# online fulfilment cost, sales' fct_sales_store_day (units and receipts of the virtual
 # online store; sales deploys first). Other domains are read only through gold
 # dim_* / fct_* (docs/data-contracts.md). The job runs after core and inventory (06:40 UTC):
 # the SCM metric view scm_dc_stock_metrics reads inventory's fct_inventory_dc_stock_day.
@@ -272,7 +272,7 @@ tables:
     expect_or_fail:
       hours_present: hours IS NOT NULL
 
-  # Phase 13.6: order cycle time, DC capacity, truck fill, replenishment and online cost. DC-level or
+  # Order cycle time, DC capacity, truck fill, replenishment and online cost. DC-level or
   # order-level facts without last year (no prior_year).
   - name: fct_scm_order_cycle
     layer: gold

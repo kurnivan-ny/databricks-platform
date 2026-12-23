@@ -1,4 +1,4 @@
-# Unity Catalog metric view: online / omnichannel sales by store and month (phase 8).
+# Unity Catalog metric view: online / omnichannel sales by store and month.
 # Published by publish_metric_views as <catalog>.<semantic_schema>.sales_channel_metrics.
 # Fact: gold.fct_sales_channel_month (store x month x channel; STORE and ONLINE side by side).
 # The store KPIs (sales per m2, conversion, ATV, SSSG) stay in sales_store_metrics and read the

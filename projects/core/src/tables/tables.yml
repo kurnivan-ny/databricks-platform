@@ -15,7 +15,7 @@ settings:
 tables:
   # Bronze is loaded from Neon over JDBC by the ingest task (src/ingestion/sources.yml):
   # core_mdm_stores, core_mdm_products (Neon schema mdm), plus the calendar tables
-  # core_mdm_holidays and core_mdm_fiscal_calendar (full snapshots, phase 13.1).
+  # core_mdm_holidays and core_mdm_fiscal_calendar (full snapshots).
 
   # ------------------------------------------------------------------ silver (clean)
   - name: core_stores
@@ -63,7 +63,7 @@ tables:
     expect_or_fail:
       product_id_present: product_id IS NOT NULL
 
-  # Supply-chain master data (phase 4): current state, no history.
+  # Supply-chain master data: current state, no history.
   - name: core_dcs
     layer: silver
     comment: Distribution centres, one row per DC, with the regions it serves and its daily capacity in units.
@@ -102,7 +102,7 @@ tables:
     expect_or_fail:
       transporter_id_present: transporter_id IS NOT NULL
 
-  # Calendar (phase 13.1): full snapshots from the source, so write: replace (a row removed in
+  # Calendar: full snapshots from the source, so write: replace (a row removed in
   # the source disappears). The drop lists equal the bronze DQ value lists (checked by a test).
   - name: core_holidays
     layer: silver

@@ -121,7 +121,6 @@ def depreciation_rows(month: date) -> list[tuple]:
 AVG_BASKET = 74.0  # average net receipt (measured on the seed)
 MARKETING_SHARE = 0.02
 BUDGET_ERROR = (0.95, 1.06)
-ONLINE_STORE_SHARE = 0.64  # of online orders booked on the virtual store (rest: a store)
 
 
 @cache

@@ -1,4 +1,4 @@
--- Gift card and store credit ledger facts per issuing store and day (phase 13.2). A gift card or store
+-- Gift card and store credit ledger facts per issuing store and day. A gift card or store
 -- credit SALE is not merchandise sales: it is never a pos.transactions row, so it is never in net sales
 -- (a liability until redeemed). A redemption is the payment method GIFT_CARD of a store receipt (see
 -- fct_sales_payment_day). Breakage = value of cards that expired unredeemed.

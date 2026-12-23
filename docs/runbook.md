@@ -1,6 +1,6 @@
 # Runbook
 
-For: whoever runs the platform day to day. Find the task, run the commands. Commands run from the
+Commands for running the platform day to day. Run them from the
 repository root in Git Bash (Windows) or any POSIX shell. First install: [setup guide](setup.md).
 
 ## What runs when
@@ -17,21 +17,22 @@ repository root in Git Bash (Windows) or any POSIX shell. First install: [setup 
 
 The per-project cron schedules are paused. DEV runs nothing by itself.
 
-**Contents:**
-[Local setup](#local-setup) ·
-[Deploy, run and verify](#deploy-run-and-verify-a-project) ·
-[Release to PROD](#release-to-prod) ·
-[Roll back](#roll-back-a-project) ·
-[Change tables, KPIs or a dashboard](#change-tables-kpis-or-the-dashboard) ·
-[Add a project](#add-a-project) ·
-[Daily PROD batch](#daily-prod-batch-orchestration) ·
-[Weekly forecast](#weekly-forecast-forecasting) ·
-[Neon OLTP source](#neon-oltp-source) ·
-[JDBC ingestion](#jdbc-ingestion) ·
-[Data quality](#data-quality-dqx) ·
-[Grant or revoke access](#grant-or-revoke-data-access) ·
-[Troubleshooting](#troubleshooting) ·
-[DEV workspace](#dev-workspace)
+Contents:
+
+* [Local setup](#local-setup)
+* [Deploy, run and verify](#deploy-run-and-verify-a-project)
+* [Release to PROD](#release-to-prod)
+* [Roll back](#roll-back-a-project)
+* [Change tables, KPIs or a dashboard](#change-tables-kpis-or-the-dashboard)
+* [Add a project](#add-a-project)
+* [Daily PROD batch](#daily-prod-batch-orchestration)
+* [Weekly forecast](#weekly-forecast-forecasting)
+* [Neon OLTP source](#neon-oltp-source)
+* [JDBC ingestion](#jdbc-ingestion)
+* [Data quality](#data-quality-dqx)
+* [Grant or revoke access](#grant-or-revoke-data-access)
+* [Troubleshooting](#troubleshooting)
+* [DEV workspace](#dev-workspace)
 
 ## Local setup
 
@@ -68,7 +69,9 @@ deploys its changed projects there when CI passes, so the latest deploy wins. **
 branch to DEV by hand while a pull request's CI is running.** To put DEV back to `main`, run **Actions →
 Deploy DEV** with `all`.
 
-**DEV data.** Its bronze is a frozen `DEEP CLONE` of PROD bronze, read through the Delta Sharing catalog
+### DEV data
+
+DEV bronze is a frozen `DEEP CLONE` of PROD bronze, read through the Delta Sharing catalog
 `prod_share` (the share covers the whole schema `prod.bronze`). A run keeps the bronze tables DEV already
 has; tables it lacks are cloned from `prod_share`; sources PROD does not have yet are ingested from Neon
 (scope `neon-dev`). Silver, gold and metric views are rebuilt on every run, so DEV numbers only change when
@@ -105,18 +108,20 @@ metric views, that every table reads only tables built before it, and the platfo
 
 | Change | Steps |
 |---|---|
-| **Source table** | Add an entry to `src/ingestion/sources.yml` (source, target, `load`, `keys`, `watermark`; `schema:` for a source outside the project's default Neon schema), then a silver `SELECT` that reads it. |
-| **Table** | Add or edit a `SELECT` file under `src/tables/<layer>/` and its entry in `src/tables/tables.yml`. Tables build top to bottom. List last-year columns under `prior_year:` (the builder adds `*_py`). Silver `expect_or_drop` lists must equal the bronze DQX value lists (a test checks it). |
-| **KPI** | 1. Add or edit it in `catalog/kpis.yml` (one name, one label) and run `python scripts/build_kpi_docs.py generate`. 2. Write the measure **once** in `src/metric_views/*.yaml` with `compare: py \| yoy \| yoy_pts`; `<kpi>_py` and `<kpi>_yoy` are generated (`py_expr` if last year cannot be derived from `expr`). 3. Review the pinned measures: `UPDATE_SNAPSHOTS=1 .venv/Scripts/python -m pytest shared/tests/test_metric_view_snapshot.py`. 4. Sales only: the matching function in `src/sales/kpis.py`. 5. Add the formula to [KPI definitions](kpi-definitions.md) if it needs more than the catalog line. |
-| **Metric views** | `publish-metric-views` creates `<catalog>.semantic` and publishes every `src/metric_views/*.yaml` there. Business users and dashboards query this schema; `${semantic_schema}` works inside the files. |
-| **Rename or remove a table or view** | Renaming does not drop the old object. List it under `retire:` in `tables.yml` (`{schema: gold, name: old_name, type: table}`) or in `src/metric_views/retire.yml`. The job drops it `IF EXISTS` after the build. Add it only once the replacement is live; remove the entry after PROD has run it. |
-| **Compare old and new metric views** | `python scripts/reconcile_metric_views.py --pair dev.gold.<view>=dev.semantic.<view>`. It compares every shared measure by month, region and store (tolerance 1e-6) and exits 1 on a mismatch. |
-| **Data status on a dashboard** | Add `- {data_status: <project>}` to the spec `datasets:`. It reads `<catalog>.semantic.data_status`, which the governance job (re)creates. Project-specific rows live in a view `src/metric_views/<project>_data_coverage.sql`. |
-| **Protected column** | A gold column named `region` or `cogs...`, or any cost column, needs `column_tags` in `tables.yml` ([governance](../projects/governance/README.md#adding-a-protected-column)). Confidential money columns are listed in `REQUIRED_TAGS` in `shared/python/platform_common/governance.py`. |
-| **Dashboard** | Edit `dashboards/<name>.spec.yml`, run `python scripts/build_dashboards.py generate`, deploy and verify in DEV, commit the spec and the JSON ([dashboard guide](dashboards.md#2-change-a-dashboard)). |
-| **Deploy order** | CI deploys `core`, then `sales`, then the rest alphabetically, then `governance`, `platform_ops` and `orchestration` (`DEPLOY_FIRST` / `DEPLOY_LAST` in `scripts/changed_projects.py`). |
+| Source table | Add an entry to `src/ingestion/sources.yml` (source, target, `load`, `keys`, `watermark`; `schema:` for a source outside the project's default Neon schema), then a silver `SELECT` that reads it. |
+| Table | Add or edit a `SELECT` file under `src/tables/<layer>/` and its entry in `src/tables/tables.yml`. Tables build top to bottom. List last-year columns under `prior_year:` (the builder adds `*_py`). Silver `expect_or_drop` lists must equal the bronze DQX value lists (a test checks it). |
+| KPI | 1. Add or edit it in `catalog/kpis.yml` (one name, one label) and run `python scripts/build_kpi_docs.py generate`. 2. Write the measure **once** in `src/metric_views/*.yaml` with `compare: py \| yoy \| yoy_pts`; `<kpi>_py` and `<kpi>_yoy` are generated (`py_expr` if last year cannot be derived from `expr`). 3. Review the pinned measures: `UPDATE_SNAPSHOTS=1 .venv/Scripts/python -m pytest shared/tests/test_metric_view_snapshot.py`. 4. Sales only: the matching function in `src/sales/kpis.py`. 5. Add the formula to [KPI definitions](kpi-definitions.md) if it needs more than the catalog line. |
+| Metric views | `publish-metric-views` creates `<catalog>.semantic` and publishes every `src/metric_views/*.yaml` there. Business users and dashboards query this schema; `${semantic_schema}` works inside the files. |
+| Rename or remove a table or view | Renaming does not drop the old object. List it under `retire:` in `tables.yml` (`{schema: gold, name: old_name, type: table}`) or in `src/metric_views/retire.yml`. The job drops it `IF EXISTS` after the build. Add it only once the replacement is live; remove the entry after PROD has run it. |
+| Compare old and new metric views | `python scripts/reconcile_metric_views.py --pair dev.gold.<view>=dev.semantic.<view>`. It compares every shared measure by month, region and store (tolerance 1e-6) and exits 1 on a mismatch. |
+| Data status on a dashboard | Add `- {data_status: <project>}` to the spec `datasets:`. It reads `<catalog>.semantic.data_status`, which the governance job (re)creates. Project-specific rows live in a view `src/metric_views/<project>_data_coverage.sql`. |
+| Protected column | A gold column named `region` or `cogs...`, or any cost column, needs `column_tags` in `tables.yml` ([governance](../projects/governance/README.md#adding-a-protected-column)). Confidential money columns are listed in `REQUIRED_TAGS` in `shared/python/platform_common/governance.py`. |
+| Dashboard | Edit `dashboards/<name>.spec.yml`, run `python scripts/build_dashboards.py generate`, deploy and verify in DEV, commit the spec and the JSON ([dashboard guide](dashboards.md#2-change-a-dashboard)). |
+| Deploy order | CI deploys `core`, then `sales`, then the rest alphabetically, then `governance`, `platform_ops` and `orchestration` (`DEPLOY_FIRST` / `DEPLOY_LAST` in `scripts/changed_projects.py`). |
 
-**Object budget.** One Free Edition metastore holds at most 500 objects (tables, views, metric views). Prefer
+### Object budget
+
+One Free Edition metastore holds at most 500 objects (tables, views, metric views). Prefer
 extending an existing fact or metric view to adding a new one; the *Storage & optimization* page of
 Platform Usage & Governance shows the count.
 
@@ -134,13 +139,13 @@ Platform Usage & Governance shows the count.
 
 ## Daily PROD batch (orchestration)
 
-PROD runs **one** scheduled job, `retail_daily`. It starts each project job in dependency order (task
+PROD runs one scheduled job, `retail_daily`. It starts each project job in dependency order (task
 order and reasons: [orchestration README](../projects/orchestration/README.md)); the per-project
-schedules stay **paused** (unpausing one runs that project twice).
+schedules stay paused (unpausing one runs that project twice).
 
 ![Orchestrator job flow](diagrams/orchestration-flow.svg)
 
-**Run it by hand** (manual runs cost daily quota):
+Run it by hand (manual runs cost daily quota):
 
 ```bash
 cd projects/orchestration
@@ -151,13 +156,13 @@ databricks --profile free-edition bundle run -t prod retail_daily --params full_
 In DEV use `--profile dev -t dev`; it runs every `[dev] <project>_daily` job. To test one project, run its
 own job.
 
-* **Rerun from a failed step.** Open the failed run in **Workflows → Runs** and choose **Repair run**: select
+* Rerun from a failed step. Open the failed run in **Workflows → Runs** and choose **Repair run**: select
   the failed task and run. Succeeded tasks are not repeated; downstream tasks stay skipped until it passes.
   The repaired task reruns the whole project job (ingestion is incremental, so this is safe).
-* **Backfill.** The jobs have no date parameter: silver and gold are rebuilt from bronze on every run. To
+* Backfill. The jobs have no date parameter: silver and gold are rebuilt from bronze on every run. To
   reload bronze from the source (after a Neon reseed or a data fix) use `full_refresh=true`. For one project,
   run its job with `--params full_refresh=true`, then repair the orchestrator run from the next task.
-* **When a job changes.** The orchestrator finds each job id by name at deploy time. If a project job is
+* When a job changes. The orchestrator finds each job id by name at deploy time. If a project job is
   deleted and recreated, redeploy `orchestration` (**Deploy PROD**, project `orchestration`).
 
 ## Weekly forecast (forecasting)
@@ -175,7 +180,7 @@ Check `silver.forecasting_training_runs` and the About page of *Demand Forecast*
 
 ## Neon OLTP source
 
-The source is a simulated retail business in **Neon** (PostgreSQL, AWS us-east-2) with one branch, `main`.
+The source is a simulated retail business in Neon (PostgreSQL, AWS us-east-2) with one branch, `main`.
 Code and commands: [simulator README](../simulator/README.md); workflow: `oltp-simulator.yml`.
 
 | Login | Used by | Stored in |
@@ -183,8 +188,8 @@ Code and commands: [simulator README](../simulator/README.md); workflow: `oltp-s
 | `app_writer` (owns database `sales`) | the simulator | GitHub environment `neon-prod` → `NEON_DATABASE_URL` |
 | `lakehouse_ro` (read-only on every simulator schema) | Databricks | secret scopes `neon-prod` (PROD) and `neon-dev` (DEV): `host`, `database`, `user`, `password` |
 
-Why one branch: Neon free-plan child branches can expire, which broke their logins. DEV reading the same
-source is safe because `lakehouse_ro` cannot write. Always use the **direct** endpoint (no `-pooler`).
+There is one branch because child branches on the Neon free plan can expire, and their logins with them.
+DEV can read the same source because `lakehouse_ro` cannot write. Always use the direct endpoint (no `-pooler`).
 
 > **Create the read-only role with SQL, never in the Neon console.** The console makes every role a member
 > of `neon_superuser`, which can write everything. A role from `CREATE ROLE` has only what the migrations
@@ -203,14 +208,14 @@ migration; add a new file.**
 | `size` | database and table sizes; `--max-full-mb 300` fails if the extrapolated full history is too big |
 | `reseed` | drop all simulator schemas and the migration log; needs `--database <name> --yes-i-mean-it` |
 
-**First run:** Actions → *OLTP simulator* → Run workflow: `migrate`, then `seed` (a few minutes, about
+First run: Actions → *OLTP simulator* → Run workflow: `migrate`, then `seed` (a few minutes, about
 260 MB). After that `tick` runs by schedule (GitHub skips some slots; each tick catches up).
 
-**Start over:** run the workflow with `reseed` and type the database name in `confirm_database`. Disable the
+Start over: run the workflow with `reseed` and type the database name in `confirm_database`. Disable the
 workflow schedule first. Afterwards reload bronze: run the PROD batch with `full_refresh=true`, then refresh
 DEV bronze (see DEV data above).
 
-**Locally** (use a throw-away Postgres, never Neon): set `NEON_DATABASE_URL` to it and run
+Locally (use a throw-away Postgres, never Neon): set `NEON_DATABASE_URL` to it and run
 `python -m simulator migrate`, `seed`, `tick --now 2026-12-03T15:00`. Tests: `pytest simulator` (Postgres
 tests need `PG_TEST_URL`); CI also runs a size gate: a full seed must stay under 300 MB.
 
@@ -231,18 +236,18 @@ SELECT source_table, status, rows_read, rows_inserted, rows_updated, watermark_t
 FROM prod.ops.ingestion_runs ORDER BY started_at DESC LIMIT 20;
 ```
 
-The **Platform Ops** dashboard shows the same data (status, freshness, volume, failures).
+The Platform Ops dashboard shows the same data (status, freshness, volume, failures).
 
-* **Rows appear after about 10 minutes.** Incremental reads skip rows younger than
+* Rows appear after about 10 minutes. Incremental reads skip rows younger than
   `watermark_lag_minutes`, so a transaction still committing is not missed.
-* **A failed run is safe to re-run.** The watermark moves only after the bronze write succeeds; appends skip
+* A failed run is safe to re-run. The watermark moves only after the bronze write succeeds; appends skip
   loaded keys; updates are merges.
-* **One failing table does not stop the others.** The task fails at the end and names them.
-* **Reload everything** (after a Neon reseed): run the job with `full_refresh=true`, e.g.
+* One failing table does not stop the others. The task fails at the end and names them.
+* Reload everything (after a Neon reseed): run the job with `full_refresh=true`, e.g.
   `databricks bundle run -t prod sales_daily --params full_refresh=true`. Every bronze table of that job is
   replaced without watermarks. To reload only some tables, run the entrypoint's `ingest` with
   `--full-refresh --tables=a,b`.
-* **Schema changes:** a new source column is added to bronze (`on_schema_change: fail` stops instead); a
+* Schema changes: a new source column is added to bronze (`on_schema_change: fail` stops instead); a
   removed column stays and is NULL; a changed type fails that table. Fix it by dropping the bronze table and
   its watermark row, then a full refresh.
 * Job logs show `[REDACTED]` wherever a secret value appears. The database is named `sales`, so
@@ -259,17 +264,17 @@ FROM prod.ops.dq_results ORDER BY checked_at DESC LIMIT 50;
 SELECT table_name, rule, message, row_json FROM prod.ops.dq_failures ORDER BY checked_at DESC LIMIT 20;
 ```
 
-* **Enforced rules stop the job.** A rule with `enforce: true` (error rules in silver or gold only) that
+* Enforced rules stop the job. A rule with `enforce: true` (error rules in silver or gold only) that
   fails fails its task after all results are logged. In `dq_silver` the job stops before gold is rebuilt, so
   dashboards keep the last good numbers. Fix the data or the code, then re-run.
-* **Everything else is report-only.** Bronze is never enforced. The task also fails when checks cannot run
+* Everything else is report-only. Bronze is never enforced. The task also fails when checks cannot run
   (status `ERROR`); the other tables are still checked.
-* **Add a rule:** add a check under the table with a unique `name`, a plain `description`, a `dimension`
+* Add a rule: add a check under the table with a unique `name`, a plain `description`, a `dimension`
   (`completeness`, `uniqueness`, `validity`, `accuracy`, `consistency`, `integrity`, `timeliness`),
   `criticality` (`error` or `warn`) and a DQX `check` (`function` + `arguments`, see the
   [DQX reference](https://databrickslabs.github.io/dqx/docs/reference/quality_checks/)). `is_in_list` reads
   bare strings as column names, so quote literals: `"'SALE'"`.
-* **Expected:** `sales_pos_transactions.store_id_present` FAILs on a few hundred receipts. The simulator
+* Expected: `sales_pos_transactions.store_id_present` FAILs on a few hundred receipts. The simulator
   writes them on purpose; silver drops them, so silver and gold pass.
 
 ## Grant or revoke data access
@@ -284,13 +289,13 @@ Git.
 | What | Where | Done by |
 |---|---|---|
 | User in the workspace | **Settings → Identity and access → Users → Add user** | you, per user |
-| **Consumer access** entitlement only | group `users` → **Entitlements** (below) | you, once |
+| Consumer access entitlement only | group `users` → **Entitlements** (below) | you, once |
 | `Can use` on the SQL warehouse | Warehouse → **Permissions**: *All workspace users* | already set |
 | `CAN_VIEW` on PROD dashboards | `permissions:` of the `prod` target | bundle deploy |
 | `SELECT` on `prod.semantic` | grant to `account users` | governance job |
 | A row in `prod.governance.user_access` | SQL below | you, per user |
 
-**Consumer only.** The `users` group has *Workspace access* and *Databricks SQL access* by default and every
+The `users` group has *Workspace access* and *Databricks SQL access* by default and every
 member inherits them. Once: **Settings → Identity and access → Groups → `users` → Entitlements**, turn off
 those two and turn on *Consumer access*. Admins keep full access; put authors in a separate group. A consumer
 sees dashboards and Genie only. Do not add *Databricks SQL access*: it makes the user an author.
@@ -394,7 +399,7 @@ objects. One-time setup, in order:
    checks the catalog, creates the schemas and the secret scope `neon-dev`, and prints the next commands.
 5. Store the same read-only Neon login as PROD in `neon-dev` (`host`, `database`, `user`, `password`; the
    script prints the commands). Create the governed tags in this account too ([setup step 2d](setup.md#2-databricks)).
-6. **Delta Sharing from PROD** (once, in the UI; no ids or hosts go into the repository):
+6. Delta Sharing from PROD (once, in the UI; no ids or hosts go into the repository):
    * PROD: enable external sharing on the metastore (**Catalog → Settings**); create the share `prod_bronze`
      containing the schema `prod.bronze`.
    * DEV: copy the metastore sharing identifier (**Catalog → Delta Sharing → Share my data**). PROD: create
@@ -404,7 +409,7 @@ objects. One-time setup, in order:
    * Check in the DEV SQL editor: `SELECT count(*) FROM prod_share.bronze.<a bronze table>`.
 7. GitHub repository secrets `DEV_DATABRICKS_HOST` and `DEV_DATABRICKS_TOKEN` (the `github-ci-dev` token).
    `DATABRICKS_HOST` and `DATABRICKS_TOKEN` stay PROD.
-8. **First DEV build**, one project at a time (each needs the previous silver and gold tables; finance reads
+8. First DEV build, one project at a time (each needs the previous silver and gold tables; finance reads
    the rafaksi claims of merchandising):
    `core → sales → store_ops → inventory → scm → merchandising → finance → crm → forecasting → retail_overview → governance → platform_ops → orchestration`
    with `bash scripts/bundle.sh <project> dev deploy && bash scripts/bundle.sh <project> dev run` (or

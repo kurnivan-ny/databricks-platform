@@ -1,4 +1,4 @@
--- Category pairs bought together, per region and month (phase 13.2), over all sale receipts of all channels
+-- Category pairs bought together, per region and month, over all sale receipts of all channels
 -- (online orders of the virtual store S900 have no region: their pairs are the NULL-region rows).
 -- One row per unordered pair of product categories (category_a < category_b alphabetically) for every region
 -- and month, also when no receipt has both (0): with six categories that is 15 pairs per region and

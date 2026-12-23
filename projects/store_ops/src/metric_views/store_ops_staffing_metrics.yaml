@@ -88,7 +88,7 @@ measures:
     expr: MEASURE(transactions) / NULLIF(MEASURE(traffic), 0)
     compare: yoy_pts
     display_name: Conversion rate
-  # ---- full-time equivalents (phase 13.7): 173.33 hours = 40 hours a week x 52 / 12 (placeholder)
+  # ---- full-time equivalents: 173.33 hours = 40 hours a week x 52 / 12 (placeholder)
   - name: fte_months
     expr: MEASURE(labour_hours) / 173.33
     compare: yoy

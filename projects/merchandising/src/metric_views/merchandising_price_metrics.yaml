@@ -3,7 +3,7 @@
 # Prices are set for the whole chain, so this view has no store or region (the sales-side
 # markdown value and markdown % are in merchandising_metrics). A change event has no
 # last-year twin, so there are no *_py measures.
-# Phase 13.4: price elasticity (median over the changes of at least 2 %, units per day 28 days
+# Price elasticity (median over the changes of at least 2 %, units per day 28 days
 # after against 28 days before, chain-wide, indicative) and markdown effectiveness (for markdown
 # starts: units sold in the markdown window against the stock at its start, and the margin of
 # those sales). Cogs of the markdown window is confidential.

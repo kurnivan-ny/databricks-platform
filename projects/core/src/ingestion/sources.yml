@@ -4,7 +4,7 @@
 # * Credentials come from the Databricks secret scope passed as --secret-scope (neon-dev | neon-prod:
 #   the read-only lakehouse_ro login on Neon branch main). Nothing secret lives here.
 # * core owns stores and products for every domain; other domains read gold.dim_* only.
-# * Phase 3: master data comes from mdm (pos.stores / pos.products are only the till's copy).
+# * Master data comes from mdm (pos.stores / pos.products are only the till's copy).
 
 source:
   system: neon_pos
@@ -35,7 +35,7 @@ tables:
     watermark: updated_at
     comment: Product master data from Neon mdm (changed rows merged by product_id; soft deletes via is_deleted).
 
-  # Phase 4 (scm): supply-chain master data. Each table has 2-3 rows.
+  # Supply-chain master data (scm). Each table has 2-3 rows.
   - source: distribution_centers
     target: core_mdm_distribution_centers
     load: update
@@ -64,7 +64,7 @@ tables:
     watermark: updated_at
     comment: Transport companies from Neon mdm (changed rows merged by transporter_id), with the cities they serve.
 
-  # Phase 13.1: the calendar. Small fixed tables (215 and 1,095 rows), read whole on every run.
+  # The calendar. Small fixed tables (215 and 1,095 rows), read whole on every run.
   - source: holidays
     target: core_mdm_holidays
     load: overwrite

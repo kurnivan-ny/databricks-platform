@@ -1,5 +1,5 @@
 -- Safety incidents per location (store or DC) and month, zero-filled from the first shift month to
--- the latest (phase 13.7), with the hours worked for the incident rate.
+-- the latest, with the hours worked for the incident rate.
 --   incidents          all incidents (near misses included)
 --   near_misses / minor_incidents / moderate_incidents / severe_incidents   by severity
 --   lost_time_cases    incidents with lost_time_hours > 0

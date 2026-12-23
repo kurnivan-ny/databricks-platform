@@ -86,7 +86,7 @@ REQUIRED_TAGS = {
         "rejected_amount%",
         "settled_amount%",
         "rafaksi_received%",
-        # finance (phase 13.8): depreciation, capex, EBITDA and the gift card liability
+        # finance: depreciation, capex, EBITDA and the gift card liability
         "depreciation%",
         "capex%",
         "ebitda%",

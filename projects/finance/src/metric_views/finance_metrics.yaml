@@ -107,7 +107,7 @@ measures:
   - name: rent_per_m2
     expr: MEASURE(rent) / NULLIF(MEASURE(selling_area_m2_months), 0)
     display_name: Rent per m2 per month
-  # Inventory losses (phase 12.4): write-offs of stock at cost; not part of sales COGS.
+  # Inventory losses: write-offs of stock at cost; not part of sales COGS.
   # operating_profit above is BEFORE losses; the *_after_losses measures subtract them.
   - name: shrink_cost
     expr: SUM(shrink_cost)
@@ -146,7 +146,7 @@ measures:
     compare: yoy_pts
     display_name: Operating margin after losses %
 
-  # Phase 13.8: four-wall profit, EBITDA, occupancy and breakeven. The P&L above has no depreciation
+  # Four-wall profit, EBITDA, occupancy and breakeven. The P&L above has no depreciation
   # and no head-office allocation, so the profit after losses is the store's four-wall profit and its
   # EBITDA; depreciation (straight line, from the capex items) gives EBIT = EBITDA - depreciation.
   # Occupancy = rent + utilities. Breakeven sales = operating expenses (rent, staff, utilities,

@@ -14,7 +14,7 @@ Returns: a share of sales is returned the same day (one full line, refunded at t
 paid) and the units go back on the shelf. A few receipts are deliberately dirty duplicates
 without a store (silver-layer expectations).
 
-Phase 12 additions: every receipt gets a payment method (``simulator.sales_ext``); each store
+Every receipt gets a payment method (``simulator.sales_ext``); each store
 has till voids (line voids, receipt cancellations, no-sale, refunds without receipt, a few
 employees far above the rest); about 3 % of online orders are cancelled before they are picked
 (``pos.online_order_cancellations``: no receipt, no stock taken, no fulfilment), and an online
@@ -141,7 +141,7 @@ def _timestamps(rng, day, n: int) -> list[datetime]:
     return [opened + timedelta(seconds=s) for s in seconds]
 
 
-def _basket(ctx: DayContext, rng, day: _Day, txn: Txn, products, cum, taste_store: str) -> None:
+def _basket(ctx: DayContext, rng, day: _Day, txn: Txn, products, cum) -> None:
     """Fill ``txn.lines`` from the stock ledger."""
     n_lines = rng.choices(_COUNTS, cum_weights=_COUNT_CUM)[0]
     wanted: dict[str, int] = {}
@@ -322,14 +322,14 @@ def _store(ctx: DayContext, day: _Day, store: ref.StoreRef) -> None:
             customer,
             stock_location=store.store_id,
         )
-        _basket(ctx, rng, day, txn, products, cum, store.store_id)
+        _basket(ctx, rng, day, txn, products, cum)
         vouchers.redeem(ctx, txn)
         sales.append(txn)
-    _voids(ctx, day, store, len(sales), products, cum)
+    _voids(ctx, store, len(sales), products, cum)
     _record(ctx, _finish_day(ctx, rng, sales, f"{store.store_id}-{ctx.day:%Y%m%d}"))
 
 
-def _voids(ctx: DayContext, day: _Day, store, receipts: int, products, cum) -> None:
+def _voids(ctx: DayContext, store, receipts: int, products, cum) -> None:
     world = ctx.world
 
     def price_of(product_id: str) -> Decimal:
@@ -392,7 +392,7 @@ def _online(ctx: DayContext, day: _Day) -> None:
         if reason:  # cancelled before picking: no stock is taken, no receipt exists
             _cancel(ctx, crng, txn, reason, products, cum)
             continue
-        _basket(ctx, rng, day, txn, products, cum, ONLINE_STORE_ID)
+        _basket(ctx, rng, day, txn, products, cum)
         if not txn.lines:  # nothing the stock could serve
             _cancel(ctx, crng, txn, "OUT_OF_STOCK", [], [])
             continue

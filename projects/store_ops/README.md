@@ -1,8 +1,8 @@
 # store_ops project
 
-**Are stores staffed right, and do people show up?** Store labour, attendance, headcount, staffing by hour,
-audits, safety incidents and cash control from the Neon `hr` schema, set against sales and traffic. It also
-owns the **staff cost** that finance books in the P&L. Dashboard: **Store Operations**.
+Store labour, attendance, headcount, staffing by hour, audits, safety incidents and cash control from the
+Neon `hr` schema, set against sales and traffic. It also owns the staff cost that finance books in the
+P&L. Dashboard: Store Operations.
 
 ![Store operations data flow](../../docs/diagrams/store-ops-data-flow.svg)
 
@@ -25,7 +25,7 @@ Needs `core` and `sales` first (`dim_store`, `dim_dc`, `fct_sales_store_day`, `f
 | `hr.trainings`, `hr.store_audits`, `hr.safety_incidents` | append by `created_at` |
 | `pos.cash_counts` (per-table `schema: pos` override; sales does not ingest it) | append by `created_at` |
 
-Silver: the same six, with **no names, e-mail or phone**. DC staff are in the same tables and are joined out here (DC labour is in scm).
+Silver: the same six, with no names, e-mail or phone. DC staff are in the same tables and are joined out here (DC labour is in scm).
 
 ## Gold tables
 
@@ -64,9 +64,9 @@ Filters: month, region, store, month status.
 
 ## How it runs
 
-Job `store_ops_daily`, run by `retail_daily` after `sales` and before `finance`: `ingest_neon` → `build_silver` → `dq_silver` (gate) → `build_gold` → `data_quality` + `publish_metric_views` → `quality_checks`.
+Job `store_ops_daily`, run by `retail_daily` after `sales` and before `finance`. The tasks are the [standard ones](../../docs/how-it-works.md#4-what-happens-inside-databricks).
 
-**Checks that stop the job:** every fact is not empty; shifts, hours and labour cost add up to silver; the store-day fact carries every hour and dollar of the role fact and the sales fact's net sales; joiners and leavers, audits, incidents, lost-time hours and cash counts add up to silver; incident hours equal the shift fact; the cashier fact carries every void of the sales fact; receipts per hour equal the sales hour fact; scheduled staff hours never exceed planned shift hours.
+Checks that stop the job: every fact is not empty; shifts, hours and labour cost add up to silver; the store-day fact carries every hour and dollar of the role fact and the sales fact's net sales; joiners and leavers, audits, incidents, lost-time hours and cash counts add up to silver; incident hours equal the shift fact; the cashier fact carries every void of the sales fact; receipts per hour equal the sales hour fact; scheduled staff hours never exceed planned shift hours.
 
 ## Staff cost and finance
 
@@ -77,11 +77,11 @@ Job `store_ops_daily`, run by `retail_daily` after `sales` and before `finance`:
 * Schedule adherence counts the part of a worked shift inside its planned window (late start lowers it, overtime does not raise it; absent and sick count 0). Absenteeism = absent + sick shifts.
 * Headcount is the average over the days of each month; turnover is annualised (leavers x 12 / the sum of monthly average headcounts). The source has no training hours (KPI: trainings per employee) and no rate history.
 * Net sales, receipts and traffic use the `STORE` channel only.
-* **Staffing by hour:** required staff hours = the larger of 1 and receipts / 1.2 (proposed standards, awaiting business sign-off); only trading hours of the sales hour fact are compared. Understaffed = scheduled below required; overstaffed = above 1.5 x required.
-* **Sales per FTE** = net sales / (labour hours / 173.33), the sales of one full-time month.
-* **Incident rate** = store incidents x 200,000 / hours worked by store staff; DC incidents are counted but have no hours here.
-* **Cash control:** a count balances within $1; repeated shorts = 3 or more short counts by one cashier in a month (placeholder). The shorts-voids correlation is an indication, not proof.
+* Staffing by hour: required staff hours = the larger of 1 and receipts / 1.2 (proposed standards, awaiting business sign-off); only trading hours of the sales hour fact are compared. Understaffed = scheduled below required; overstaffed = above 1.5 x required.
+* Sales per FTE = net sales / (labour hours / 173.33), the sales of one full-time month.
+* Incident rate = store incidents x 200,000 / hours worked by store staff; DC incidents are counted but have no hours here.
+* Cash control: a count balances within $1; repeated shorts = 3 or more short counts by one cashier in a month (placeholder). The shorts-voids correlation is an indication, not proof.
 
 ## Access (PROD)
 
-`region` limits rows (safety rows of a DC have none). `labour_cost`, `hourly_rate` and the cash amounts (`cash_expected`, `cash_counted`, `cash_difference`, ...) and their `*_py` are **confidential**; hours, shifts, counts and headcounts stay visible. Cashiers appear as pseudonymous ids. Personal data exists only in bronze, which business users cannot read. Grants: [runbook](../../docs/runbook.md#grant-or-revoke-data-access).
+`region` limits rows (safety rows of a DC have none). `labour_cost`, `hourly_rate` and the cash amounts (`cash_expected`, `cash_counted`, `cash_difference`, ...) and their `*_py` are confidential; hours, shifts, counts and headcounts stay visible. Cashiers appear as pseudonymous ids. Personal data exists only in bronze, which business users cannot read. Grants: [runbook](../../docs/runbook.md#grant-or-revoke-data-access).

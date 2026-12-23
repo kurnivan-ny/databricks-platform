@@ -1,5 +1,5 @@
 # Unity Catalog metric view: DC scrap (expired goods thrown away at distribution centres) by month,
-# DC, category and product (phase 13.3). Published by publish_metric_views as <catalog>.
+# DC, category and product. Published by publish_metric_views as <catalog>.
 # <semantic_schema>.inventory_dc_scrap_metrics. Fact: gold.fct_inventory_dc_stock_day (the same fact
 # the SCM view scm_dc_stock_metrics reads); this view lets the inventory dashboard show DC scrap
 # next to the store scrap without reading another project's view. Network-level (no region).

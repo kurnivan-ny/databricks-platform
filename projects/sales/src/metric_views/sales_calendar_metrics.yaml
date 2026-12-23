@@ -1,4 +1,4 @@
-# Unity Catalog metric view: net sales with the holiday calendar (phase 13.2): season breakdown,
+# Unity Catalog metric view: net sales with the holiday calendar: season breakdown,
 # Lebaran-aligned last year and new vs comparable stores.
 # Published by publish_metric_views as <catalog>.<semantic_schema>.sales_calendar_metrics.
 # Fact: gold.fct_sales_calendar_day (physical store x day, STORE channel). Lebaran moves about 11 days

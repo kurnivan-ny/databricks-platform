@@ -104,8 +104,7 @@ def test_sssg_uses_comparable_stores_with_prior_year_only():
     assert same_store_sales_growth([StoreMonth(False, 1.0, 1.0)]) is None
 
 
-# ------------------------------------------------------------------ phase 13.2
-def test_phase_13_2_ratios_are_none_without_a_base():
+def test_extended_ratios_are_none_without_a_base():
     from sales.kpis import EXT_KPIS
 
     m = {"net_sales": 100.0, "active_hours": 0.0, "peak_hour_net_sales": 20.0}

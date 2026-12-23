@@ -19,7 +19,6 @@ The ledger is rebuilt for each run from ``inventory.stock_movements`` before the
 
 from __future__ import annotations
 
-import math
 from collections import defaultdict, deque
 from dataclasses import dataclass
 from datetime import date
@@ -182,7 +181,3 @@ class StockLedger:
         window.clear()
         window.extend(daily_units[-(WINDOW_DAYS - 1) :])
         window.append(0)
-
-
-def cover_units(daily_units: float, days: float, minimum: int = 0) -> int:
-    return max(minimum, math.ceil(daily_units * days))

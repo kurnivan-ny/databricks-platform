@@ -1,4 +1,4 @@
--- Stock health per store, product and day (phase 13.3): aged and dead stock, overstock, core-SKU
+-- Stock health per store, product and day: aged and dead stock, overstock, core-SKU
 -- availability, negative stock and the sales needed for the stock-to-sales ratio. Same calendar
 -- as fct_inventory_stock_day (stores only, every day from the pair's first movement), so every
 -- day has a last-year row. Keys, measures and region only; attributes in gold.dim_store / dim_product.

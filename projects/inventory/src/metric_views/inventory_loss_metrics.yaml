@@ -1,11 +1,11 @@
 # Unity Catalog metric view: loss prevention and availability by store, product, category and
-# day/month (phase 8). Published by publish_metric_views as <catalog>.<semantic_schema>.
+# day/month. Published by publish_metric_views as <catalog>.<semantic_schema>.
 # inventory_loss_metrics. Fact: gold.fct_inventory_loss_day (store x product x day, zero-filled).
 # Shrink % of sales = (SHRINK + DAMAGE at retail) / net sales of the STORE channel; count
-# adjustments are shown separately. Scrap (phase 12) = expired goods thrown away at stores: scrap %
+# adjustments are shown separately. Scrap = expired goods thrown away at stores: scrap %
 # of sales = scrap at retail / net sales; scrap rate = scrap units / units received of perishable
 # products; total loss = shrink + damage + scrap. DC scrap is in scm_dc_stock_metrics. Cost values are confidential (masked by ABAC unless the user
-# may see costs); retail values and rates are not. purchase_type (phase 13.3) splits every measure
+# may see costs); retail values and rates are not. purchase_type splits every measure
 # between OUTRIGHT (own stock) and CONSIGNMENT products (the supplier's stock; losses are charged back).
 # Last year: `compare:` generates *_py (same store, product and weekday, 364 days earlier),
 # *_yoy = relative change and *_yoy_pts = change of a rate in points

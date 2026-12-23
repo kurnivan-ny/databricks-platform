@@ -1,4 +1,4 @@
-# Unity Catalog metric view: cash over/short and till voids per cashier, store and month (phase 13.7).
+# Unity Catalog metric view: cash over/short and till voids per cashier, store and month.
 # Published by publish_metric_views as <catalog>.<semantic_schema>.store_ops_cash_metrics.
 # Fact: gold.fct_store_ops_cash_cashier_month (store x cashier x month). A count balances when
 # |difference| < 1; short = difference <= -1 (counted below expected). A cashier with 3 or more short

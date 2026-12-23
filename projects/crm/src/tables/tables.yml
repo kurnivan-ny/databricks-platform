@@ -214,7 +214,7 @@ tables:
       key_present: store_id IS NOT NULL AND month IS NOT NULL
       resolved_within_tickets: resolved_tickets <= tickets
 
-  # ------------------------------------------------------------------ gold: phase 13.5
+  # ------------------------------------------------------------------ gold (extended sources)
   - name: fct_crm_nps_month
     layer: gold
     comment: NPS answers per selling store, month and channel - responses, promoters (9-10), passives (7-8), detractors (0-6) and answers from members, with like-for-like last year. Source of NPS = promoters minus detractors over responses.

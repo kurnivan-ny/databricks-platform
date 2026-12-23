@@ -128,10 +128,10 @@ def test_reads_only_its_own_tables_and_core_dimensions(project_dir):
         ("gold_schema", "dim_store"),
         ("gold_schema", "dim_product"),
         ("gold_schema", "dim_dc"),
-        # phase 8: the loss fact sits on the stock-day calendar and reads sales' product day
+        # The loss fact sits on the stock-day calendar and reads sales' product day
         ("gold_schema", "fct_inventory_stock_day"),
         ("gold_schema", "fct_sales_product_day"),
-        # phase 13.3: the expiry facts compare the checks with the scrap booked after them
+        # The expiry facts compare the checks with the scrap booked after them
         ("gold_schema", "fct_inventory_loss_day"),
         ("gold_schema", "fct_inventory_dc_stock_day"),
     }
@@ -147,7 +147,7 @@ def test_reads_only_its_own_tables_and_core_dimensions(project_dir):
 
 
 def test_no_reference_to_the_retired_sales_tables(project_dir):
-    """Phase 2: silver.sales_* and the old gold tables are no longer read anywhere."""
+    """silver.sales_* and the old gold tables are no longer read anywhere."""
     retired = re.compile(
         r"\bsales_(stores|products)\b|\bsales_store_monthly\b|\binventory_store_product_daily\b"
     )
@@ -177,7 +177,7 @@ def test_job_runs_after_sales_and_ends_with_the_reconciliation(project_dir):
     assert module.PROJECT == "inventory" and "quality-checks" in module.EXTRA
 
 
-# ------------------------------------------------------------------ phase 8: loss prevention
+# ------------------------------------------------------------------ loss prevention
 
 
 def test_loss_fact_has_abac_tags_and_last_year_columns(project_dir):
@@ -273,7 +273,7 @@ def test_silver_keeps_every_movement_type_the_quality_rules_accept(project_dir):
     assert accepted and kept == accepted
 
 
-# ---------------------------------------------------------- phase 13.3: stock health, expiry
+# ---------------------------------------------------------- stock health, expiry
 
 
 def _load_entrypoint(project_dir, name="inventory_entrypoint_health"):

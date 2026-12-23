@@ -1,4 +1,4 @@
-# Unity Catalog metric view: stock health by store, product, category and day/month (phase 13.3).
+# Unity Catalog metric view: stock health by store, product, category and day/month.
 # Published by publish_metric_views as <catalog>.<semantic_schema>.inventory_health_metrics.
 # Fact: gold.fct_inventory_health_day (store x product x day, the stock-day calendar).
 # Stock is a level: the *_now measures read the latest day (never summed over days); ratios over a

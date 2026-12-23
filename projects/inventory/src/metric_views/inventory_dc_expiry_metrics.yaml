@@ -1,5 +1,5 @@
 # Unity Catalog metric view: near-expiry stock at distribution centres by week, DC, category and
-# product (phase 13.3). Published by publish_metric_views as <catalog>.<semantic_schema>.
+# product. Published by publish_metric_views as <catalog>.<semantic_schema>.
 # inventory_dc_expiry_metrics. Fact: gold.fct_inventory_dc_expiry_week (DC x perishable product x
 # weekly check). Network-level (no region), like the DC stock fact. Same logic as the store view
 # inventory_expiry_metrics: a weekly check is a snapshot, so plain measures are per week when

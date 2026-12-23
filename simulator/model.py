@@ -44,7 +44,7 @@ class Txn:
     stock_location: str | None = None  # where the stock came from / went back to
     invalid: bool = False  # deliberately dirty duplicate (no store): not a real sale
     lines: list[Line] = field(default_factory=list)
-    # online-to-offline (phase 12)
+    # online-to-offline
     order_origin: str | None = None  # online SALE: WEB | APP | ENDLESS_AISLE
     ordering_store_id: str | None = None  # ENDLESS_AISLE: the store that placed the order
     ordering_employee_id: str | None = None

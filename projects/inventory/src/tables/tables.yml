@@ -5,14 +5,14 @@
 # read only through gold dim_* / fct_* (docs/data-contracts.md). The job runs after core
 # and sales_daily (06:30 UTC).
 #
-# Phase 3: the source keys stock by location_id (store or DC). Store KPIs read stores only
+# The source keys stock by location_id (store or DC). Store KPIs read stores only
 # (silver location_type = 'STORE').
-# Phase 4: fct_inventory_dc_stock_day holds the DC rows (silver location_type = 'DC'); it also
+# fct_inventory_dc_stock_day holds the DC rows (silver location_type = 'DC'); it also
 # reads core's gold.dim_dc.
-# Phase 8: stock_counts and lost_sales are ingested; fct_inventory_loss_day (shrink, damage,
+# stock_counts and lost_sales are ingested; fct_inventory_loss_day (shrink, damage,
 # counts, lost sales, availability) also reads sales' gold.fct_sales_product_day for the
 # demand and sales denominators, so the job runs after sales_daily.
-# Phase 13.3: stock health (fct_inventory_health_day: aged and dead stock, overstock, core-SKU
+# Stock health (fct_inventory_health_day: aged and dead stock, overstock, core-SKU
 # availability, negative stock, stock-to-sales) and the weekly near-expiry checks of stores and
 # DCs (expiry_checks). The purchase type (outright or consignment) comes from merch.product_terms,
 # which inventory ingests itself (inventory_product_terms): merchandising runs after inventory,
@@ -109,7 +109,7 @@ tables:
     expect_or_fail:
       closing_stock_present: closing_stock IS NOT NULL
 
-  # Phase 4: DC stock, read by the SCM metric view scm_dc_stock_metrics (stores stay in
+  # DC stock, read by the SCM metric view scm_dc_stock_metrics (stores stay in
   # fct_inventory_stock_day). Network-level: no region, so no row scope.
   - name: fct_inventory_dc_stock_day
     layer: gold
@@ -129,7 +129,7 @@ tables:
     expect_or_fail:
       closing_stock_present: closing_stock IS NOT NULL
 
-  # Phase 8: loss prevention and availability on the stock-day calendar (stores only).
+  # Loss prevention and availability on the stock-day calendar (stores only).
   - name: fct_inventory_loss_day
     layer: gold
     comment: Shrink, damage, scrap (expired goods thrown away) and count adjustments (units, cost, retail), units received, cycle counts, lost sales from stockouts (units, value) and the in-stock flag per store, product and day (every day of the stock fact, zero-filled), with the sales denominators and last year (*_py, same weekday). Keys, measures and region only; attributes in gold.dim_store / dim_product.
@@ -154,7 +154,7 @@ tables:
     expect_or_fail:
       in_stock_flag_present: is_in_stock IS NOT NULL
 
-  # Phase 13.3: stock health on the stock-day calendar (stores only): aged and dead stock,
+  # Stock health on the stock-day calendar (stores only): aged and dead stock,
   # overstock, core-SKU availability, negative stock and the sales cost of the stock-to-sales ratio.
   - name: fct_inventory_health_day
     layer: gold
@@ -184,7 +184,7 @@ tables:
     expect_or_fail:
       in_stock_flag_present: is_in_stock IS NOT NULL
 
-  # Phase 13.3: weekly near-expiry check of stores (region: ABAC row scope) and of DCs (network
+  # Weekly near-expiry check of stores (region: ABAC row scope) and of DCs (network
   # level, no region), with the scrap booked in the 7 days from the check day.
   - name: fct_inventory_expiry_week
     layer: gold

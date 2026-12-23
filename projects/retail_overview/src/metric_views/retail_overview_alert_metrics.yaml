@@ -1,4 +1,4 @@
-# Unity Catalog metric view: business alerts (phase 10, part A). Published as
+# Unity Catalog metric view: business alerts. Published as
 # <catalog>.<semantic_schema>.retail_overview_alert_metrics. Fact: gold.fct_retail_overview_alert (store x date x
 # rule, the last 90 days of data). Rules and thresholds are placeholders in src/targets/kpi_targets.yml.
 version: 1.1

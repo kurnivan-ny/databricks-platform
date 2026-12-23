@@ -1,5 +1,5 @@
--- Weekly near-expiry check per distribution centre, perishable product and check date (phase
--- 13.3): units that expire within 7 and 30 days (the 30-day count includes the 7-day one), the DC
+-- Weekly near-expiry check per distribution centre, perishable product and check date:
+-- units that expire within 7 and 30 days (the 30-day count includes the 7-day one), the DC
 -- stock on the check day, values at current unit cost (confidential: ABAC mask) and the DC scrap in
 -- the 7 days from the check day (the check day and the six days after it). Network-level data
 -- like fct_inventory_dc_stock_day: no region, so no ABAC row scope. Stores: fct_inventory_expiry_week.

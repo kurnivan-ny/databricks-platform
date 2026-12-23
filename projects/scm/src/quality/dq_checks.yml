@@ -77,7 +77,7 @@ tables:
         criticality: error
         check: {function: is_unique, arguments: {columns: [dc_id, work_date, area, brand_id]}}
 
-  # phase 13.6: capacity and transport (the vehicle types are the same list as the silver expect_or_drop)
+  # Capacity and transport (the vehicle types are the same list as the silver expect_or_drop)
   - table: scm_dc_capacity
     layer: bronze
     checks:

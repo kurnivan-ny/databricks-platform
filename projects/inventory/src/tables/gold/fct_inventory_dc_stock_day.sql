@@ -1,4 +1,4 @@
--- Closing stock per distribution centre, product and day (phase 4): the running sum of the
+-- Closing stock per distribution centre, product and day: the running sum of the
 -- DC's movements, on every day from the pair's first movement to the latest movement day
 -- (days without movements keep the previous closing stock). Read by the SCM metric view
 -- scm_dc_stock_metrics; the store fact fct_inventory_stock_day stays stores only.

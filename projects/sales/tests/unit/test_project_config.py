@@ -37,8 +37,8 @@ REQUESTED_KPIS = {
 
 
 SEM = "__CATALOG__.__SEMANTIC_SCHEMA__."
-# phase 13.2: each view has a month-filtered dataset, most also an all-months twin for the trends
-PHASE_13_2_ASSETS = {
+# Each view has a month-filtered dataset, most also an all-months twin for the trends
+EXTENDED_ASSETS = {
     "hourly_metrics": SEM + "sales_hourly_metrics",
     "hourly_trend": SEM + "sales_hourly_metrics",
     "basket_metrics": SEM + "sales_basket_metrics",
@@ -121,11 +121,11 @@ def test_dashboard_datasets_are_tokenised_metric_views(dashboard):
             # same metric view, not bound to the month filter: trend charts keep every month
             "store_trend": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_store_metrics",
             "category_metrics": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_category_metrics",
-            # phase 8: online / omnichannel (store x month x channel), with an all-months twin
+            # Online / omnichannel (store x month x channel), with an all-months twin
             "online_metrics": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_channel_metrics",
             "online_trend": "__CATALOG__.__SEMANTIC_SCHEMA__.sales_channel_metrics",
         }
-        | PHASE_13_2_ASSETS
+        | EXTENDED_ASSETS
     )
 
 
@@ -229,7 +229,7 @@ def test_dashboard_has_one_global_filter_page_covering_both_datasets(dashboard):
         "scorecard_online",
         "movers_store",
         "movers_category",
-        # phase 13.2: the metric-view datasets (not the all-months twins) and the scorecards
+        # The metric-view datasets (not the all-months twins) and the scorecards
         "hourly_metrics",
         "basket_metrics",
         "category_basket_metrics",
@@ -382,10 +382,9 @@ def test_gold_facts_are_named_fct_and_read_the_dimensions(project_dir):
         "fct_sales_store_day",
         "fct_sales_store_month",
         "fct_sales_category_month",
-        "fct_sales_product_day",  # phase 8
-        "fct_sales_channel_month",  # phase 8
+        "fct_sales_product_day",
+        "fct_sales_channel_month",
         "fct_sales_member_txn",
-        # phase 13.2
         "fct_sales_calendar_day",
         "fct_sales_store_hour",
         "fct_sales_basket_month",
@@ -405,7 +404,7 @@ def test_gold_facts_are_named_fct_and_read_the_dimensions(project_dir):
     assert "store_name" not in sql["fct_sales_store_month"].split("SELECT")[-1]
 
 
-# Region-level facts without a store: the web funnel and the category pairs (phase 13.2).
+# Region-level facts without a store: the web funnel and the category pairs.
 NO_STORE_VIEWS = {"sales_web_metrics", "sales_basket_pair_metrics"}
 
 
@@ -421,7 +420,7 @@ def test_metric_views_join_the_current_store_version(metric_views):
         assert dims["region"] == "store.region" and dims["store_name"] == "store.store_name"
 
 
-# ------------------------------------------------------------------ phase 8: online / omnichannel
+# ------------------------------------------------------------------ online / omnichannel
 
 
 def test_online_dashboard_uses_only_online_measures_and_keeps_trends_unfiltered(dashboard):
@@ -485,15 +484,14 @@ def test_product_day_fact_is_tagged_and_keyed_by_channel(project_dir):
     assert "gold_schema}.dim_store" in sql
 
 
-# ------------------------------------------------------------------ phase 13.2
-def test_phase_13_2_sources_and_load_types(project_dir):
+def test_extended_sources_and_load_types(project_dir):
     sources = yaml.safe_load((project_dir / "src" / "ingestion" / "sources.yml").read_text("utf-8"))
     entries = sources["tables"]
     by_table = {e["source"]: e for e in entries}
     for name in ("voids", "web_sessions_day", "online_order_cancellations", "gift_card_ledger"):
         assert by_table[name]["load"] == "append", name
     assert by_table["gift_cards"]["load"] == "update"
-    assert "cash_counts" not in by_table  # store_ops (13.7)
+    assert "cash_counts" not in by_table  # store_ops
 
 
 def test_silver_transaction_lists_equal_the_bronze_quality_lists(project_dir):
@@ -514,7 +512,7 @@ def test_silver_transaction_lists_equal_the_bronze_quality_lists(project_dir):
         assert all(v in text for v in values), column
 
 
-def test_phase_13_2_facts_carry_the_region_row_scope(project_dir):
+def test_extended_facts_carry_the_region_row_scope(project_dir):
     registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
     new = {
         t.name: t for t in registry.tables if t.layer == "gold" and t.name.startswith("fct_sales_")

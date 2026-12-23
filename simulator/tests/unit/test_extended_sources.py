@@ -1,4 +1,4 @@
-"""Phase 12 sources (no database): determinism, invariants and constraints of every generator."""
+"""Extended sources (no database): determinism, invariants and constraints of every generator."""
 
 import random
 import re
@@ -76,7 +76,7 @@ def test_every_new_table_is_registered_with_matching_columns(month):
             assert len(row) == len(TABLE_BY_NAME[name].columns), name
 
 
-def test_january_writes_the_daily_phase12_tables(month):
+def test_january_writes_the_daily_extended_tables(month):
     _, out = month
     for name in (
         "inventory.expiry_checks", "merch.rafaksi_terms", "merch.competitor_prices",

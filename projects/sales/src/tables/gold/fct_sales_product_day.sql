@@ -1,4 +1,4 @@
--- Additive sales measures per store, product, business day and channel (phase 8). One row per
+-- Additive sales measures per store, product, business day and channel. One row per
 -- combination with sales or returns (not zero-filled); keys, measures and region only: store and
 -- product attributes come from gold.dim_store / dim_product.
 --   channel   : STORE or ONLINE; an online order without a fulfilling store books to the

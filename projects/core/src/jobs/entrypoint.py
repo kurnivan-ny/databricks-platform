@@ -85,7 +85,7 @@ def build_checks(catalog: str, gold_schema: str, silver_schema: str = "silver") 
 
 
 def calendar_checks(dim_date: str, fiscal: str, holidays: str) -> list:
-    """Phase 13.1: dim_date carries the source calendars (2025-2027) and nothing invented."""
+    """dim_date carries the source calendars (2025-2027) and nothing invented."""
     from platform_common.quality import Check, expect_zero
 
     return [
@@ -140,16 +140,9 @@ def calendar_checks(dim_date: str, fiscal: str, holidays: str) -> list:
 
 
 def cmd_quality_checks(args, project: Path) -> None:
-    from platform_common.job_entrypoint import spark_session
-    from platform_common.quality import assert_all_passed, format_report, run_checks
+    from platform_common.job_entrypoint import run_quality_checks
 
-    spark = spark_session()
-    results = run_checks(
-        build_checks(args.catalog, args.gold_schema, args.silver_schema),
-        lambda sql: [tuple(row) for row in spark.sql(sql).collect()],
-    )
-    print(format_report(results))
-    assert_all_passed(results)
+    run_quality_checks(build_checks(args.catalog, args.gold_schema, args.silver_schema))
 
 
 # Project-specific commands: {"name": function(args, project_dir)}. The shared ones

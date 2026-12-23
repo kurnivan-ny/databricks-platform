@@ -1,5 +1,5 @@
--- Loss prevention and availability per store, product and day (phase 8): shrink, damage, scrap
--- (phase 12) and count adjustments, cycle counts, lost sales from stockouts and on-shelf availability.
+-- Loss prevention and availability per store, product and day: shrink, damage, scrap
+-- and count adjustments, cycle counts, lost sales from stockouts and on-shelf availability.
 -- One row for EVERY store-product-day of fct_inventory_stock_day (same calendar, zero-filled),
 -- so each day has a last-year row. Keys, measures and region only; attributes in
 -- gold.dim_store / dim_product.
@@ -19,7 +19,7 @@
 -- is_perishable: the product has a shelf life (dim_product, current version); the scrap rate and the
 -- scrap check use it.
 -- is_in_stock: closing stock > 0 (on-shelf availability = share of store-product-days in stock).
--- purchase_type (phase 13.3): OUTRIGHT or CONSIGNMENT from the product's current terms (OUTRIGHT when
+-- purchase_type: OUTRIGHT or CONSIGNMENT from the product's current terms (OUTRIGHT when
 -- unknown); splits shrink and scrap between own stock and the supplier's consignment stock.
 -- *_py (prior_year in tables.yml): same store, product and WEEKDAY one year earlier (364 days),
 -- so weekly counts line up with last year's count day; NULL when there is no row then.

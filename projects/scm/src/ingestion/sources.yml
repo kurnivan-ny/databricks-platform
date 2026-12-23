@@ -111,7 +111,7 @@ tables:
     watermark: created_at
     comment: DC labour per day, area (INBOUND or OUTBOUND) and brand from Neon scm (hours, units processed, cost; insert-only, appended by created_at).
 
-  # ------------------------------------------------------------------ phase 13.6: capacity and transport
+  # ------------------------------------------------------------------ capacity and transport
   - source: dc_capacity
     target: scm_dc_capacity
     load: update

@@ -1,4 +1,4 @@
-# Unity Catalog metric view: product categories bought together (phase 13.2): attach rate, support and lift
+# Unity Catalog metric view: product categories bought together: attach rate, support and lift
 # per category pair, region and month.
 # Published by publish_metric_views as <catalog>.<semantic_schema>.sales_basket_pair_metrics.
 # Fact: gold.fct_sales_basket_pair_month (region x month x pair; all pairs kept, six categories give at

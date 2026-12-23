@@ -33,8 +33,8 @@
     <text x="40" y="156">stock movements (shrink,</text>
     <text x="40" y="172">damage, count adjustments),</text>
     <text x="40" y="188">stock counts, lost sales</text>
-    <text x="40" y="294">receipts with channel, fulfilment</text>
-    <text x="40" y="310">type, customer and promo</text>
+    <text x="40" y="294">receipts with channel,</text>
+    <text x="40" y="310">fulfilment type and promo</text>
   </g>
 
   <!-- silver -->

@@ -50,8 +50,8 @@ tables:
     watermark: created_at
     comment: POS receipt lines from Neon (insert-only, appended by created_at).
 
-  # Phase 13.2: till exceptions, web funnel, cancelled online orders and gift cards.
-  # pos.cash_counts belongs to store_ops (phase 13.7) and is not ingested here.
+  # Till exceptions, web funnel, cancelled online orders and gift cards.
+  # pos.cash_counts belongs to store_ops and is not ingested here.
   - source: voids
     target: sales_pos_voids
     load: append

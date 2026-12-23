@@ -1,4 +1,4 @@
--- Recommendations (phase 10): what to order and what to mark down, from the latest data. One row per
+-- Recommendations: what to order and what to mark down, from the latest data. One row per
 -- recommendation, rebuilt on every run. Three types:
 --   REPLENISH            store x product category: the forecast demand for next week (forecasting,
 --                        latest run, 1 week ahead, STORE channel) minus the stock on hand (inventory,

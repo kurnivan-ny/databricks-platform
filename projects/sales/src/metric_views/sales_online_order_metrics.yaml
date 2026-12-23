@@ -1,4 +1,4 @@
-# Unity Catalog metric view: completed and cancelled online orders by store and day (phase 13.2).
+# Unity Catalog metric view: completed and cancelled online orders by store and day.
 # Published by publish_metric_views as <catalog>.<semantic_schema>.sales_online_order_metrics.
 # Fact: gold.fct_sales_online_day (store x day x fulfillment type). A cancelled order is never a receipt, so it
 # is never in net sales. Cancel rate = cancelled / placed (completed + cancelled). Orders shipped from a DC

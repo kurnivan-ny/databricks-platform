@@ -140,11 +140,11 @@ def build_checks(catalog: str, silver: str, gold: str) -> list:
             "gold joiners and leavers = silver employees hired or gone in the covered months",
         ),
     ]
-    checks += _phase_13_7_checks(s, g)
+    checks += _audit_and_cash_checks(s, g)
     return checks
 
 
-def _phase_13_7_checks(s, g) -> list:
+def _audit_and_cash_checks(s, g) -> list:
     """Staffing by hour, audits, safety and cash control against silver and the sales facts."""
     from platform_common.quality import Check, expect_at_most
 
@@ -259,16 +259,9 @@ def _phase_13_7_checks(s, g) -> list:
 
 
 def cmd_quality_checks(args, project: Path) -> None:
-    from platform_common.job_entrypoint import spark_session
-    from platform_common.quality import assert_all_passed, format_report, run_checks
+    from platform_common.job_entrypoint import run_quality_checks
 
-    spark = spark_session()
-    results = run_checks(
-        build_checks(args.catalog, args.silver_schema, args.gold_schema),
-        lambda sql: [tuple(row) for row in spark.sql(sql).collect()],
-    )
-    print(format_report(results))
-    assert_all_passed(results)
+    run_quality_checks(build_checks(args.catalog, args.silver_schema, args.gold_schema))
 
 
 # Project-specific commands: {"name": function(args, project_dir)}. The shared ones

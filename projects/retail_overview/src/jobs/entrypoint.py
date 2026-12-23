@@ -61,17 +61,10 @@ def cmd_load_targets(args, project: Path) -> None:
 
 
 def cmd_quality_checks(args, project: Path) -> None:
-    from platform_common.job_entrypoint import spark_session
-    from platform_common.quality import assert_all_passed, format_report, run_checks
+    from platform_common.job_entrypoint import run_quality_checks
     from retail_overview import checks
 
-    spark = spark_session()
-    results = run_checks(
-        checks.build_checks(args.catalog, args.gold_schema),
-        lambda sql: [tuple(row) for row in spark.sql(sql).collect()],
-    )
-    print(format_report(results))
-    assert_all_passed(results)
+    run_quality_checks(checks.build_checks(args.catalog, args.gold_schema))
 
 
 # Project-specific commands: {"name": function(args, project_dir)}. The shared ones

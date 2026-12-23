@@ -1,4 +1,4 @@
-"""Phase 12 sales sources: payment method, till voids, cancelled online orders, web funnel, NPS.
+"""Payment method, till voids, cancelled online orders, web funnel and NPS.
 
 Everything here is a pure function of ids and days (or draws from a stream named by day and
 step), so a re-run writes the same rows. Streams are separate from the ones of ``s04_sales`` so

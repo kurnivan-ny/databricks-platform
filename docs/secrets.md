@@ -1,7 +1,7 @@
 # Secrets
 
-For: whoever owns the platform credentials. Every credential, how to check it, how to rotate it and
-what to do if one leaks. To **create** them the first time, use the [setup guide](setup.md).
+Every credential of the platform: where it is stored, how to check and rotate it, and what to do if
+one leaks. To create them the first time, use the [setup guide](setup.md).
 
 ![Setup map](diagrams/setup-map.svg)
 
@@ -17,8 +17,8 @@ what to do if one leaks. To **create** them the first time, use the [setup guide
 | `host`, `database`, `user`, `password` | Databricks secret scope `neon-prod` (PROD workspace) and `neon-dev` (DEV workspace) | job task `ingest_neon` | **read only** every simulator schema (`lakehouse_ro`) |
 | profiles `free-edition` (PROD) and `dev` (DEV) | `~/.databrickscfg` on your laptop | `scripts/bundle.sh`, `databricks` CLI | act in that workspace as you |
 
-Why two Databricks tokens? DEV and PROD are different workspaces. Free Edition has no
-service principals, so CI uses personal access tokens.
+DEV and PROD are different workspaces, so each has its own token. Free Edition has no service
+principals, so CI uses personal access tokens.
 
 ## Check without showing the value
 
@@ -54,8 +54,8 @@ Do steps 1 and 2 of a password change together: in between, jobs fail with
 
 ## If a secret leaks
 
-1. **Revoke it first** (delete the token, or change the password as above). This is what
-   makes it harmless; deleting a commit is not enough, forks and caches keep it.
+1. Revoke it first (delete the token, or change the password as above). Deleting the
+   commit is not enough: forks and caches keep it.
 2. Store the new value and re-run the affected workflow or job.
 3. Look for misuse: Databricks **Access tokens** (last used), Neon **Monitoring**, GitHub
    **Actions** history.
@@ -67,8 +67,8 @@ Do steps 1 and 2 of a password change together: in between, jobs fail with
   token pattern is committed.
 * Never `echo` or print a secret; check that it exists with `list-secrets`.
 * One login per consumer: the simulator writes, Databricks only reads.
-* Use the **direct** Neon endpoint (no `-pooler`).
+* Use the direct Neon endpoint (no `-pooler`).
 * Pull requests from forks get no secrets; CI validates and deploys only same-repository
   pull requests.
-* On GitHub Free keep the repository **public**: a private one loses environment secrets
+* On GitHub Free keep the repository public: a private one loses environment secrets
   and the PROD approval.

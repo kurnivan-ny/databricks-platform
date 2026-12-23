@@ -21,7 +21,7 @@
 #   alert_warning  value at which a WARNING alert starts (beyond it, in the bad direction)
 #   alert_critical value at which the alert becomes CRITICAL
 #
-# Every number below is a DATA-DERIVED PROPOSAL (status: proposed), computed on 2026-12-22 from the
+# Every number below is a proposal derived from the data (status: proposed), computed on 2026-12-22 from the
 # gold facts of this lakehouse (DEV, a copy of PROD; 6 stores in 2025, 8 in 2026). They wait for the KPI
 # owners' sign-off; when one agrees, change that row to status: agreed. The rules:
 #   target       the last full year (2025) actual of the KPI over all stores, improved a little: rates by
@@ -33,7 +33,7 @@
 #   alert_*      the 5th (95th) percentile of the daily values of the last 365 days for the warning, the
 #                1st (99th) for critical, so a rule fires on roughly 5 % / 1 % of the days. Audit scores
 #                and cash counts are coarse (few distinct values), so their thresholds are rounded.
-#   health_weight  unchanged judgement, no data can rank importance: sales and margin 35 %, supply
+#   health_weight  a judgement, the data cannot rank importance: sales and margin 35 %, supply
 #                (availability, shrink + scrap) 30 %, customer (NPS) 10 %, store operations (audit,
 #                staffing, cash counts) 25 %. They add up to 1.
 #   store_health_score target  the 25th percentile of the 2026 scores re-computed with these numbers (70):

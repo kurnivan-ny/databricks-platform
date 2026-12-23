@@ -15,7 +15,6 @@ VIEWS = {
     "store_ops_shift_metrics": "fct_store_ops_shift_day",
     "store_ops_staffing_metrics": "fct_store_ops_labour_location_day",
     "store_ops_headcount_metrics": "fct_store_ops_headcount_month",
-    # phase 13.7
     "store_ops_staffing_hour_metrics": "fct_store_ops_staffing_hour",
     "store_ops_audit_metrics": "fct_store_ops_audit_month",
     "store_ops_safety_metrics": "fct_store_ops_safety_month",
@@ -24,7 +23,7 @@ VIEWS = {
 }
 # The safety views carry the store or DC name themselves (location_name), so they join nothing.
 NO_JOIN_VIEWS = {"store_ops_safety_metrics", "store_ops_safety_mix_metrics"}
-PHASE_13_7_FACTS = {fact for view, fact in list(VIEWS.items())[3:]}
+EXTENDED_FACTS = {fact for view, fact in list(VIEWS.items())[3:]}
 # Gold tables of other projects the store_ops SQL may read: core's dimensions and the sales facts
 # (store day, store hour, void per cashier; never sales silver).
 OTHER_GOLD = {
@@ -136,7 +135,7 @@ def test_six_content_pages_with_six_cards_each_and_a_global_filters_page(project
         labels = {i["widget"]["spec"]["encodings"]["target"]["displayName"] for i in cards}
         if page["name"] in {"labour", "attendance", "people"}:
             assert labels == {"LY"}, page["name"]
-        else:  # phase 13.7 pages: last year, or a placeholder target or standard
+        else:  # last year, or a placeholder target or standard
             assert labels <= {"LY", "Target", "Standard", "Required", "Reference"}, page["name"]
 
 
@@ -225,7 +224,7 @@ def test_gold_facts_are_zero_filled_with_last_year(project_dir):
     registry = load_registry(project_dir / "src" / "tables" / "tables.yml")
     gold = {t.name: t for t in registry.tables if t.layer == "gold"}
     assert set(gold) == set(VIEWS.values())
-    # phase 13.7: hour, cashier and type facts have no last year; audits are one row per audit
+    # Hour, cashier and type facts have no last year; audits are one row per audit
     # (a missing month has no row); safety is zero-filled per location and month
     no_last_year = {
         "fct_store_ops_staffing_hour",
@@ -399,7 +398,7 @@ def test_new_silver_rules_cover_score_range_lost_time_and_cash_identities(projec
     assert silver["store_ops_cash_counts"]["keys"] == ["store_id", "business_date", "cashier_id"]
 
 
-def test_phase_13_7_reconciliations_cover_every_new_source(project_dir):
+def test_extended_reconciliations_cover_every_new_source(project_dir):
     checks = {c.name: c.sql for c in entrypoint(project_dir).build_checks("prod", "silver", "gold")}
     for name in (
         "audits_match_silver",

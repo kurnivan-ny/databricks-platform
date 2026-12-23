@@ -3,8 +3,8 @@
 -- channel: STORE (till) or ONLINE. An online order without a fulfilling store books to the
 -- virtual store S900 Online; a store receipt without store_id stays NULL (a source defect,
 -- quarantined by the store_id_present check). customer_id is NULL for anonymous receipts.
--- Phase 13.2 carries the receipt's payment_method (CASH, DEBIT, CREDIT, QRIS, EWALLET or
--- GIFT_CARD; a return is paid back the way the sale was paid) and the omnichannel columns:
+-- payment_method is the receipt's tender: CASH, DEBIT, CREDIT, QRIS, EWALLET or GIFT_CARD (a
+-- return is paid back the way the sale was paid). The omnichannel columns are
 -- order_origin (online sales: WEB, APP or ENDLESS_AISLE), ordering_store_id /
 -- ordering_employee_id (endless aisle: the store and the employee that placed the order) and
 -- return_channel (returns: IN_STORE, BORIS, COURIER or NOT_COLLECTED). NULL when not applicable.

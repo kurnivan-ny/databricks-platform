@@ -284,16 +284,11 @@ def build_checks(
 
 
 def cmd_quality_checks(args, project: Path) -> None:
-    from platform_common.job_entrypoint import spark_session
-    from platform_common.quality import assert_all_passed, format_report, run_checks
+    from platform_common.job_entrypoint import run_quality_checks
 
-    spark = spark_session()
-    results = run_checks(
-        build_checks(args.catalog, args.silver_schema, args.gold_schema, args.semantic_schema),
-        lambda sql: [tuple(row) for row in spark.sql(sql).collect()],
+    run_quality_checks(
+        build_checks(args.catalog, args.silver_schema, args.gold_schema, args.semantic_schema)
     )
-    print(format_report(results))
-    assert_all_passed(results)
 
 
 # Project-specific commands: {"name": function(args, project_dir)}. The shared ones

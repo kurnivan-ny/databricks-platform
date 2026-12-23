@@ -77,8 +77,7 @@ def test_build_checks_targets_catalog_and_metric_views():
     assert "dev" not in sql
 
 
-# ------------------------------------------------------------------ phase 13.2
-def test_phase_13_2_checks_are_registered_once_and_read_the_new_views():
+def test_hour_basket_channel_checks_are_registered_once_and_read_the_new_views():
     checks = build_checks("prod", "silver", "gold")
     names = [c.name for c in checks]
     assert len(set(names)) == len(names)

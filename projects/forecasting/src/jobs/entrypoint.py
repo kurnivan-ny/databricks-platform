@@ -95,16 +95,10 @@ def cmd_evaluate(args, project: Path) -> None:
 
 
 def cmd_quality_checks(args, project: Path) -> None:
-    from platform_common.job_entrypoint import spark_session
-    from platform_common.quality import assert_all_passed, format_report, run_checks
+    from platform_common.job_entrypoint import run_quality_checks
 
     pipeline, _, names = _context(args, project)
-    spark = spark_session()
-    results = run_checks(
-        pipeline.build_checks(names), lambda sql: [tuple(row) for row in spark.sql(sql).collect()]
-    )
-    print(format_report(results))
-    assert_all_passed(results)
+    run_quality_checks(pipeline.build_checks(names))
 
 
 # Project-specific commands: {"name": function(args, project_dir)}. The shared ones

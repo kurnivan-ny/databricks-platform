@@ -1,7 +1,7 @@
 # Unity Catalog metric view: sales + store-performance KPIs by store and month.
 # Published by the job task `publish_metric_views` as
 #   CREATE OR REPLACE VIEW <catalog>.<semantic_schema>.sales_store_metrics WITH METRICS ...
-# This is the single source of truth for KPI formulas (docs/kpi-definitions.md);
+# The KPI formulas are defined here (docs/kpi-definitions.md);
 # src/sales/kpis.py restates them so quality checks can verify the results.
 #
 # Last year: `compare: py | yoy | yoy_pts` generates *_py (same store, same days one year

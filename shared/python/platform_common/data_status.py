@@ -137,14 +137,12 @@ def create_view(
     view_schema: str = "semantic",
     log: Callable[[str], None] = print,
 ) -> str:
-    """Create the ops tables it reads if missing, then the view; returns its SQL.
-    Drops the phase 2.1 copy in the ops schema (admin-only, so viewers could not read it)."""
+    """Create the ops tables it reads if missing, then the view; returns its SQL."""
     from platform_common.ops_log import OpsLog
 
     OpsLog(spark, catalog, ops_schema).ensure_tables()
     spark.sql(f"CREATE SCHEMA IF NOT EXISTS {qualified_name(catalog, view_schema)}")
     statement = view_sql(catalog, ops_schema, gold_schema, view_schema)
     spark.sql(statement)
-    spark.sql(f"DROP VIEW IF EXISTS {qualified_name(catalog, ops_schema, VIEW)}")
     log(f"created view {qualified_name(catalog, view_schema, VIEW)}")
     return statement

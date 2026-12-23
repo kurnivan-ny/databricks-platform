@@ -96,7 +96,7 @@ tables:
         dimension: accuracy
         criticality: warn
         check: {function: is_not_in_future, arguments: {column: business_date, offset: 86400}}
-      # Phase 13.2 columns. The value lists equal the silver expectations in tables.yml (a test checks it).
+      # The value lists equal the silver expectations in tables.yml (a test checks it).
       - name: valid_payment_method
         description: Payment method is CASH, DEBIT, CREDIT, QRIS, EWALLET or GIFT_CARD (empty on receipts written before the column existed)
         dimension: validity
@@ -168,7 +168,7 @@ tables:
         criticality: warn
         check: {function: sql_expression, arguments: {expression: quantity * unit_price - discount_amount >= quantity * unit_cost, msg: line sold below cost}}
 
-  # ------------------------------------------------------------------ bronze: phase 13.2 sources
+  # ------------------------------------------------------------------ bronze (extended sources)
   - table: sales_pos_voids
     layer: bronze
     checks:
@@ -505,7 +505,7 @@ tables:
         criticality: error
         check: {function: sql_expression, arguments: {expression: abs(net_sales - (gross_sales - discounts - returns)) < 0.005, msg: net_sales does not reconcile}}
 
-  # Phase 13.2 facts: the grain is unique (a join fan-out would double count).
+  # The grain is unique (a join fan-out would double count).
   - table: fct_sales_calendar_day
     layer: gold
     checks:

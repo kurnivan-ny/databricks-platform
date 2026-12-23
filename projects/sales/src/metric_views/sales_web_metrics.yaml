@@ -1,4 +1,4 @@
-# Unity Catalog metric view: the web funnel by day, device and traffic source (phase 13.2).
+# Unity Catalog metric view: the web funnel by day, device and traffic source.
 # Published by publish_metric_views as <catalog>.<semantic_schema>.sales_web_metrics.
 # Fact: gold.fct_sales_web_day. Not store-level (no store, no region), so no row-scope tag and no store join.
 # Orders are the web and app orders (endless-aisle orders are placed by store staff, not in the funnel):

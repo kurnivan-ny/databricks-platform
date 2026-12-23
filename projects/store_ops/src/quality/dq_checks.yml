@@ -61,7 +61,6 @@ tables:
         criticality: error
         check: {function: is_unique, arguments: {columns: [training_id]}}
 
-  # phase 13.7
   - table: store_ops_store_audits
     layer: bronze
     checks:

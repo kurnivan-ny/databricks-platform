@@ -1,8 +1,8 @@
 # merchandising project
 
-**Do our promotions, prices and range earn their keep?** Promotion sales and uplift, markdowns, price
-changes, range, GMROI, competitor prices, promo ROI, vendor terms, open-to-buy and the **rafaksi** (supplier
-compensation for price adjustments) suppliers owe us. Dashboard: **Merchandising & Pricing**.
+Promotion sales and uplift, markdowns, price changes, range, GMROI, competitor prices, promo ROI, vendor
+terms, open-to-buy and the rafaksi (supplier compensation for price adjustments) suppliers owe us.
+Dashboard: Merchandising & Pricing.
 
 ![Merchandising data flow](../../docs/diagrams/merchandising-data-flow.svg)
 
@@ -45,8 +45,8 @@ Silver: the same eleven (merge on keys; rejects to `ops.quarantine`). Tables are
 
 `merchandising_metrics`, `_promo_metrics`, `_range_metrics`, `_price_metrics`, `_rafaksi_metrics`,
 `_rafaksi_item_metrics`, `_claim_metrics`, `_product_metrics`, `_category_metrics`, `_competitor_metrics`,
-`_vendor_metrics` (prefix `merchandising`). Formulas:
-[KPI definitions](../../docs/kpi-definitions.md#merchandising-kpis-metric-views-merchandising_).
+`_vendor_metrics` (prefix `merchandising`). Formulas: [KPI
+definitions](../../docs/kpi-definitions.md#merchandising-kpis-metric-views-merchandising_).
 
 ## Dashboard *Merchandising & Pricing*
 
@@ -67,17 +67,17 @@ facts (product, category, competitor, vendor) are chain-wide: region and store d
 
 ## How it runs
 
-Job `merchandising_daily`, run by `retail_daily` after `scm`: `ingest_neon` → `build_silver` → `dq_silver` (gate) → `build_gold` → `data_quality` + `publish_metric_views` → `quality_checks`.
+Job `merchandising_daily`, run by `retail_daily` after `scm`. The tasks are the [standard ones](../../docs/how-it-works.md#4-what-happens-inside-databricks).
 
-**Checks that stop the job:** every fact has rows; gross sales, net sales and COGS = the STORE rows of `fct_sales_product_day`; promo net sales = the promoted part; one price-change row per price history row; rafaksi amounts and claim counts = the silver claims; the promotion entitlement = `promo_funding` of the promotion fact; product-month = sales-day fact; vendor sales and delivery = their sources; back margin = silver supplier income + settled rafaksi; open-to-buy budget = the silver plan; one competitor row per price check.
+Checks that stop the job: every fact has rows; gross sales, net sales and COGS = the STORE rows of `fct_sales_product_day`; promo net sales = the promoted part; one price-change row per price history row; rafaksi amounts and claim counts = the silver claims; the promotion entitlement = `promo_funding` of the promotion fact; product-month = sales-day fact; vendor sales and delivery = their sources; back margin = silver supplier income + settled rafaksi; open-to-buy budget = the silver plan; one competitor row per price check.
 
 ## Design notes
 
-* **Sales definitions** are the sales project's (after returns). Promo share divides by sales before returns.
-* **Rafaksi.** Entitlement: PROMO = the promotion's supplier funding; MARKDOWN = (list price - markdown price) x units sold net of returns x the supplier's `support_pct`, 0 for consignment products. Claims are made monthly for the month before and move SUBMITTED, APPROVED or REJECTED, SETTLED. Leakage = entitlement - claimed, counted from the 10th of the next month. Finance reads rafaksi received from `fct_merchandising_supplier_claim`.
-* **Baseline** of promo uplift: average units per day in the store over the 28 days before the promotion (days under another promotion left out). `forecast_baseline_units` is a reserved slot; the weekly forecast is per category, too coarse for a product baseline.
-* **Limits.** The source keeps only the current range row per store and product. Markdown amounts use the list price in force times units sold (a day-level approximation). Promotions are attributed from the calendar (deepest discount when they overlap). Elasticity is indicative. Competitor prices are fictional checks at three competitors.
+* Sales definitions are the sales project's (after returns). Promo share divides by sales before returns.
+* Rafaksi entitlement: PROMO = the promotion's supplier funding; MARKDOWN = (list price - markdown price) x units sold net of returns x the supplier's `support_pct`, 0 for consignment products. Claims are made monthly for the month before and move SUBMITTED, APPROVED or REJECTED, SETTLED. Leakage = entitlement - claimed, counted from the 10th of the next month. Finance reads rafaksi received from `fct_merchandising_supplier_claim`.
+* Baseline of promo uplift: average units per day in the store over the 28 days before the promotion (days under another promotion left out). The weekly forecast is per category, too coarse for a product baseline.
+* The source keeps only the current range row per store and product. Markdown amounts use the list price in force times units sold (a day-level approximation). Promotions are attributed from the calendar (deepest discount when they overlap). Elasticity is indicative. Competitor prices are fictional checks at three competitors.
 
 ## Access (PROD)
 
-`region` limits rows. Markdown amount and %, supplier funding, COGS, margin, GMROI, stock value, promo incremental margin and cost, supplier income, back margin, open-to-buy amounts and **every rafaksi amount** (and `*_py`) are **confidential**. Promo sales, share, uplift, claim counts, approval rate and days to settle stay visible. Grants: [runbook](../../docs/runbook.md#grant-or-revoke-data-access).
+`region` limits rows. Markdown amount and %, supplier funding, COGS, margin, GMROI, stock value, promo incremental margin and cost, supplier income, back margin, open-to-buy amounts and every rafaksi amount (and `*_py`) are confidential. Promo sales, share, uplift, claim counts, approval rate and days to settle stay visible. Grants: [runbook](../../docs/runbook.md#grant-or-revoke-data-access).

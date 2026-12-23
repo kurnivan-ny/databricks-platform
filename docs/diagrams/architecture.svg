@@ -79,8 +79,8 @@
   <!-- edges -->
   <g stroke="#475569" stroke-width="1.6" fill="none">
     <path d="M272 148 H342" marker-end="url(#arrow)"/>
-    <path d="M664 228 H700 V178 H750" marker-end="url(#arrow)"/>
-    <path d="M700 228 V358 H750" marker-end="url(#arrow)"/>
+    <path d="M664 228 H712 V178 H750" marker-end="url(#arrow)"/>
+    <path d="M712 228 V358 H750" marker-end="url(#arrow)"/>
     <path d="M448 176 V198" marker-end="url(#arrow)"/>
     <path d="M560 280 V258" marker-end="url(#arrow)"/>
     <path d="M888 300 V238" marker-end="url(#arrow)"/>
@@ -88,7 +88,8 @@
   </g>
   <g font-size="11" fill="#475569">
     <text x="307" y="140" text-anchor="middle">git push</text>
-    <text x="706" y="270">deploy, run</text>
+    <text x="706" y="250" text-anchor="end">deploy</text>
+    <text x="706" y="264" text-anchor="end">+ run</text>
     <text x="456" y="192">triggers</text>
     <text x="568" y="272">gates</text>
     <text x="896" y="264">Delta Sharing</text>

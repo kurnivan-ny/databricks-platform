@@ -1,4 +1,4 @@
-# Unity Catalog metric view: store staffing against receipts by hour of the day (phase 13.7).
+# Unity Catalog metric view: store staffing against receipts by hour of the day.
 # Published by publish_metric_views as <catalog>.<semantic_schema>.store_ops_staffing_hour_metrics.
 # Fact: gold.fct_store_ops_staffing_hour (store x day x trading hour). Required staff hours =
 # GREATEST(1, receipts / 1.5): PLACEHOLDER standards (1.5 receipts per staff hour, at least one staff

@@ -51,7 +51,7 @@ def _bootstrap(files_root: str | None) -> Path:
 
 
 def loss_checks(catalog: str, silver_schema: str, gold_schema: str) -> list:
-    """Phase 8/12: gold shrink, scrap, counts and lost sales add up to silver."""
+    """Gold shrink, scrap, counts and lost sales add up to silver."""
     from platform_common.identifiers import qualified_name
     from platform_common.quality import Check, expect_positive, expect_zero
 
@@ -128,7 +128,7 @@ def loss_checks(catalog: str, silver_schema: str, gold_schema: str) -> list:
 
 
 def health_checks(catalog: str, silver_schema: str, gold_schema: str) -> list:
-    """Phase 13.3: stock health (aged, overstock, core SKUs, negative stock) ties back to the stock
+    """Stock health (aged, overstock, core SKUs, negative stock) ties back to the stock
     day fact and to the silver movements, and the weekly expiry checks to silver."""
     from platform_common.identifiers import qualified_name
     from platform_common.quality import Check, expect_positive, expect_zero
@@ -257,14 +257,11 @@ def health_checks(catalog: str, silver_schema: str, gold_schema: str) -> list:
 
 def cmd_quality_checks(args, project: Path) -> None:
     from platform_common.identifiers import qualified_name
-    from platform_common.job_entrypoint import spark_session
+    from platform_common.job_entrypoint import run_quality_checks
     from platform_common.quality import (
         Check,
-        assert_all_passed,
         expect_positive,
         expect_zero,
-        format_report,
-        run_checks,
     )
 
     gold = qualified_name(args.catalog, args.gold_schema, "fct_inventory_stock_day")
@@ -300,10 +297,7 @@ def cmd_quality_checks(args, project: Path) -> None:
         *loss_checks(args.catalog, args.silver_schema, args.gold_schema),
         *health_checks(args.catalog, args.silver_schema, args.gold_schema),
     ]
-    spark = spark_session()
-    results = run_checks(checks, lambda sql: [tuple(row) for row in spark.sql(sql).collect()])
-    print(format_report(results))
-    assert_all_passed(results)
+    run_quality_checks(checks)
 
 
 # Project-specific commands: {"name": function(args, project_dir)}. The shared ones

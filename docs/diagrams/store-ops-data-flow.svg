@@ -1,129 +1,112 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1064 536" width="1064" height="536" role="img" aria-label="Store operations data flow: the Neon hr schema (employees, shifts, trainings) is loaded by the store_ops job into bronze and silver; personal data stays in bronze. Three gold facts hold shifts per store, role and day, labour against sales and traffic per store and day, and headcount per store and month. The sales project publishes the sales fact and core publishes the store dimension. Three metric views feed the Store Operations dashboard. Finance reads the labour cost fact for the P&amp;L staff cost and reconciles it with the booked STAFF expense." font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1132 522" width="1132" height="522" role="img" aria-label="Store operations data flow: the Neon hr schema is copied into bronze, silver drops names and contacts, gold builds shift, labour, staffing, headcount, audit, safety and cash facts with gold of sales, and eight metric views feed the Store Operations dashboard. Finance reads the labour cost." font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
   <title>Store operations data flow</title>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
     </marker>
-    <marker id="arrow-dep" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0,0 L10,5 L0,10 z" fill="#c2410c"/>
-    </marker>
   </defs>
-  <rect width="1064" height="536" rx="16" fill="#ffffff"/>
+  <rect width="1132" height="522" rx="16" fill="#ffffff"/>
   <text x="24" y="40" font-size="18" font-weight="700" fill="#0f172a">Store operations data flow</text>
-  <text x="24" y="60" font-size="12" fill="#64748b">one Neon source · store_ops job → gold facts · sales and core inputs · metric views · one dashboard · finance reads the labour cost</text>
+  <text x="24" y="60" font-size="12" fill="#64748b">job store_ops_daily · runs after sales in the daily batch · same code for catalogs dev and prod</text>
 
-  <!-- zone labels -->
-  <g font-size="13" font-weight="700" fill="#0f172a">
-    <text x="24" y="96">Neon back office</text>
-    <text x="250" y="96">store_ops job: bronze → silver</text>
-    <text x="476" y="96">gold</text>
-    <text x="700" y="96">Metric views</text>
-    <text x="890" y="96">Dashboard</text>
-  </g>
+  <!-- column labels -->
+  <text x="24" y="98" font-size="13" font-weight="700" fill="#0f172a">Source</text>
+  <text x="212" y="98" font-size="13" font-weight="700" fill="#0f172a">Bronze and silver</text>
+  <text x="416" y="98" font-size="13" font-weight="700" fill="#0f172a">Gold</text>
+  <text x="674" y="98" font-size="13" font-weight="700" fill="#0f172a">Metric views</text>
+  <text x="938" y="98" font-size="13" font-weight="700" fill="#0f172a">Dashboard</text>
 
-  <!-- Neon -->
-  <g fill="#f8fafc" stroke="#94a3b8">
-    <rect x="24" y="112" width="190" height="84" rx="10"/>
-    <rect x="24" y="214" width="190" height="64" rx="10"/>
-    <rect x="24" y="296" width="190" height="64" rx="10"/>
-  </g>
-  <g font-size="13" font-weight="700" fill="#0f172a">
-    <text x="40" y="136">schema hr</text>
-    <text x="40" y="238">schema pos, mdm</text>
-    <text x="40" y="320">schema finance</text>
-  </g>
+  <!-- layers -->
+  <rect x="24" y="112" width="160" height="232" rx="10" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="40" y="138" font-size="13" font-weight="700" fill="#0f172a">schema hr</text>
   <g font-size="12" fill="#475569">
-    <text x="40" y="156">employees (with PII), shifts,</text>
-    <text x="40" y="172">trainings</text>
-    <text x="40" y="258">receipts, door counters, stores</text>
-    <text x="40" y="340">store_expenses (incl. STAFF)</text>
+    <text x="40" y="160">employees</text>
+    <text x="40" y="178">shifts</text>
+    <text x="40" y="196">trainings</text>
+    <text x="40" y="214">store_audits</text>
+    <text x="40" y="232">safety_incidents</text>
+    <text x="40" y="250">cash_counts</text>
   </g>
-
-  <!-- store_ops job -->
-  <rect x="250" y="112" width="190" height="84" rx="10" fill="#eceff4" stroke="#7b8494"/>
-  <text x="266" y="136" font-size="13" font-weight="700" fill="#0f172a">store_ops_* tables</text>
+  <rect x="212" y="112" width="176" height="96" rx="10" fill="#f6e7d8" stroke="#a0693a"/>
+  <text x="228" y="138" font-size="13" font-weight="700" fill="#0f172a">Bronze</text>
   <g font-size="12" fill="#475569">
-    <text x="266" y="156">merge on keys, typed, bad rows</text>
-    <text x="266" y="172">to quarantine; names, e-mail,</text>
-    <text x="266" y="188">phone stay in bronze</text>
+    <text x="228" y="160">raw copy over JDBC</text>
+    <text x="228" y="178">new or changed rows</text>
+    <text x="228" y="196">personal data stays here</text>
   </g>
-
-  <!-- sales and core -->
-  <rect x="250" y="214" width="190" height="64" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
-  <text x="266" y="238" font-size="13" font-weight="700" fill="#0f172a">sales and core jobs</text>
-  <text x="266" y="258" font-size="12" fill="#475569">fct_sales_store_day, dim_store</text>
-  <rect x="250" y="296" width="190" height="64" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
-  <text x="266" y="320" font-size="13" font-weight="700" fill="#0f172a">finance job (runs after)</text>
-  <text x="266" y="340" font-size="12" fill="#475569">ingests the STAFF rows</text>
-
-  <!-- gold -->
-  <g fill="#fbf0c9" stroke="#b8901a">
-    <rect x="476" y="112" width="190" height="84" rx="10"/>
-    <rect x="476" y="214" width="190" height="64" rx="10"/>
-    <rect x="476" y="296" width="190" height="64" rx="10"/>
-  </g>
-  <text x="492" y="136" font-size="13" font-weight="700" fill="#0f172a">fct_store_ops_* facts</text>
+  <rect x="212" y="236" width="176" height="108" rx="10" fill="#eceff4" stroke="#7b8494"/>
+  <text x="228" y="262" font-size="13" font-weight="700" fill="#0f172a">Silver</text>
   <g font-size="12" fill="#475569">
-    <text x="492" y="156">shift_day (store, role, day),</text>
-    <text x="492" y="172">headcount_month · zero-filled,</text>
-    <text x="492" y="188">last year *_py</text>
+    <text x="228" y="284">typed, merged on keys</text>
+    <text x="228" y="302">no names or contacts</text>
+    <text x="228" y="320">rejects to quarantine</text>
   </g>
-  <text x="492" y="238" font-size="13" font-weight="700" fill="#0f172a">labour_location_day</text>
+  <rect x="416" y="112" width="230" height="232" rx="10" fill="#fbf0c9" stroke="#b8901a"/>
+  <text x="432" y="138" font-size="13" font-weight="700" fill="#0f172a">fct_store_ops_*</text>
   <g font-size="12" fill="#475569">
-    <text x="492" y="256">labour hours and cost next</text>
-    <text x="492" y="272">to sales and visitors per day</text>
+    <text x="432" y="160">shift_day</text>
+    <text x="432" y="178">labour_location_day</text>
+    <text x="432" y="196">staffing_hour</text>
+    <text x="432" y="214">headcount_month</text>
+    <text x="432" y="232">audit_month</text>
+    <text x="432" y="250">safety_month</text>
+    <text x="432" y="268">safety_type_month</text>
+    <text x="432" y="286">cash_cashier_month</text>
   </g>
-  <text x="492" y="320" font-size="13" font-weight="700" fill="#0f172a">fct_finance_store_month</text>
-  <text x="492" y="340" font-size="12" fill="#475569">staff_cost = labour cost</text>
-
-  <!-- metric views -->
-  <rect x="700" y="112" width="160" height="248" rx="10" fill="#e6eefc" stroke="#3563c9"/>
-  <text x="716" y="136" font-size="13" font-weight="700" fill="#0f172a">semantic.store_ops_*</text>
+  <rect x="674" y="112" width="236" height="232" rx="10" fill="#e6eefc" stroke="#3563c9"/>
+  <text x="690" y="138" font-size="13" font-weight="700" fill="#0f172a">store_ops_*</text>
   <g font-size="12" fill="#475569">
-    <text x="716" y="160">shift_metrics</text>
-    <text x="716" y="180">staffing_metrics</text>
-    <text x="716" y="200">headcount_metrics</text>
-    <text x="716" y="236">sales per labour hour,</text>
-    <text x="716" y="252">labour cost %, adherence,</text>
-    <text x="716" y="268">absenteeism, turnover</text>
-    <text x="716" y="304">region and labour cost</text>
-    <text x="716" y="320">= ABAC</text>
+    <text x="690" y="160">shift_metrics</text>
+    <text x="690" y="178">staffing_metrics</text>
+    <text x="690" y="196">staffing_hour_metrics</text>
+    <text x="690" y="214">headcount_metrics</text>
+    <text x="690" y="232">audit_metrics</text>
+    <text x="690" y="250">safety_metrics</text>
+    <text x="690" y="268">safety_mix_metrics</text>
+    <text x="690" y="286">cash_metrics</text>
   </g>
-
-  <!-- dashboard -->
-  <rect x="890" y="112" width="150" height="248" rx="10" fill="#e7f6ee" stroke="#2a8c55"/>
-  <text x="906" y="136" font-size="13" font-weight="700" fill="#0f172a">Store Operations</text>
+  <rect x="938" y="112" width="170" height="232" rx="10" fill="#e7f6ee" stroke="#2a8c55"/>
+  <text x="954" y="138" font-size="13" font-weight="700" fill="#0f172a">Store Operations</text>
   <g font-size="12" fill="#475569">
-    <text x="906" y="160">Labour &amp; staffing</text>
-    <text x="906" y="180">Attendance &amp; schedule</text>
-    <text x="906" y="200">People</text>
-    <text x="906" y="220">About</text>
-    <text x="906" y="252">filters: month, region,</text>
-    <text x="906" y="268">store, month status</text>
+    <text x="954" y="160">Labour &amp; staffing</text>
+    <text x="954" y="178">Attendance &amp; schedule</text>
+    <text x="954" y="196">People</text>
+    <text x="954" y="214">Staffing by hour</text>
+    <text x="954" y="232">Audits &amp; safety</text>
+    <text x="954" y="250">Cash control</text>
+    <text x="954" y="268">About</text>
   </g>
 
-  <!-- arrows -->
+  <!-- flows -->
   <g stroke="#475569" stroke-width="1.6" fill="none" marker-end="url(#arrow)">
-    <path d="M214,154 H248"/>
-    <path d="M440,154 H474"/>
-    <path d="M214,246 H248"/>
-    <path d="M440,246 H474"/>
-    <path d="M214,328 H248"/>
-    <path d="M666,154 H698"/>
-    <path d="M666,246 H698"/>
-    <path d="M860,236 H888"/>
-  </g>
-  <!-- store_ops -> finance (dependency) and reconciliation -->
-  <g stroke="#c2410c" stroke-width="1.6" fill="none" marker-end="url(#arrow-dep)">
-    <path d="M571,278 V294"/>
-    <path d="M440,328 H474" stroke-dasharray="5 4"/>
+    <line x1="184" y1="160" x2="210" y2="160"/>
+    <line x1="300" y1="208" x2="300" y2="234"/>
+    <line x1="388" y1="290" x2="414" y2="290"/>
+    <line x1="646" y1="228" x2="672" y2="228"/>
+    <line x1="910" y1="228" x2="936" y2="228"/>
+    <line x1="531" y1="378" x2="531" y2="346" stroke-dasharray="4 3"/>
   </g>
 
-  <rect x="24" y="388" width="1016" height="120" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
-  <text x="40" y="410" font-size="12" font-weight="700" fill="#0f172a">Run order each day</text>
-  <text x="40" y="428" font-size="12" fill="#475569">core and sales run first, then store_ops, and finance last. store_ops reads the store dimension and the sales fact, never sales silver.</text>
-  <text x="40" y="450" font-size="12" font-weight="700" fill="#c2410c">Staff cost</text>
-  <text x="40" y="468" font-size="12" fill="#475569">Finance takes staff cost from labour_location_day (hours worked + overtime, times the hourly rate)</text>
-  <text x="40" y="484" font-size="12" fill="#475569">and leaves the booked STAFF rows out of the P&amp;L, so staff is not counted twice. A finance check compares the two.</text>
-  <text x="40" y="500" font-size="12" fill="#475569">Hourly rate and labour cost are confidential; no personal data reaches silver or gold.</text>
+  <!-- rules, inputs and consumers -->
+  <rect x="24" y="378" width="364" height="120" rx="10" fill="#fff7f3" stroke="#e0a084"/>
+  <text x="40" y="404" font-size="13" font-weight="700" fill="#0f172a">Rules</text>
+  <g font-size="12" fill="#475569">
+    <text x="40" y="426">Staff cost = hours worked + overtime x hourly rate.</text>
+    <text x="40" y="444">Finance leaves its booked STAFF rows out of the P&amp;L.</text>
+    <text x="40" y="462">Labour cost, hourly rate and cash amounts are masked.</text>
+  </g>
+  <rect x="416" y="378" width="230" height="120" rx="10" fill="#ffffff" stroke="#c2410c" stroke-dasharray="5 4"/>
+  <text x="432" y="404" font-size="13" font-weight="700" fill="#0f172a">Gold of other projects</text>
+  <g font-size="12" fill="#475569">
+    <text x="432" y="426">fct_sales_store_day</text>
+    <text x="432" y="444">fct_sales_store_hour</text>
+    <text x="432" y="462">fct_sales_void_cashier_day</text>
+    <text x="432" y="480">dim_store, dim_dc</text>
+  </g>
+  <rect x="674" y="378" width="434" height="120" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="690" y="404" font-size="13" font-weight="700" fill="#0f172a">Read by other projects</text>
+  <g font-size="12" fill="#475569">
+    <text x="690" y="426">Finance: staff cost in the P&amp;L</text>
+    <text x="690" y="444">Retail Overview: audits, staffing and cash in the health score</text>
+  </g>
 </svg>

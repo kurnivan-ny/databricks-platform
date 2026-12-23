@@ -220,7 +220,7 @@ PRODUCTS: tuple[ProductRef, ...] = (
         None,
         date(2026, 2, 1),
     ),
-    # Phase 12: Food & Grocery with its own shelf lives (fresh 3-10 days, chilled 14-45 days,
+    # Food & Grocery with its own shelf lives (fresh 3-10 days, chilled 14-45 days,
     # packaged 180-540 days): low price and margin, high purchase frequency.
     _p("P041", "Fresh Bread Loaf", GROCERY, "Bakery", "B04", 2.90, 2.00, 8.0, 12, shelf=4),
     _p("P042", "Garden Salad Pack", GROCERY, "Produce", "B04", 3.50, 2.40, 6.0, 12, shelf=5),
@@ -244,7 +244,6 @@ PRODUCTS = tuple(
 )
 PERISHABLE_IDS = frozenset(p.product_id for p in PRODUCTS if p.shelf_life_days)
 PRODUCT_BY_ID = {p.product_id: p for p in PRODUCTS}
-TOTAL_POPULARITY = sum(p.popularity for p in PRODUCTS)
 
 # Products taken off the master list for a while (soft delete in mdm / pos): from, relaunch.
 DISCONTINUED: dict[str, tuple[date, date | None]] = {

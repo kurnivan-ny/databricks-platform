@@ -1,4 +1,4 @@
--- Rolling sales forecast against budget per store and month (phase 13.8).
+-- Rolling sales forecast against budget per store and month.
 -- Method (documented placeholder): the 3-month run rate. The forecast for a month is the average
 -- net sales of the 3 closed months before it; months after the next one (L+2, L+3, with L = the
 -- latest closed month) reuse the last 3 closed months, so the forecast is flat. A store needs 3

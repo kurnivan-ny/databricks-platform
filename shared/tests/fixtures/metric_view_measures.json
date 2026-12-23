@@ -1057,8 +1057,8 @@
     "sell_through_pct_yoy_pts": "MEASURE(sell_through_pct) - MEASURE(sell_through_pct_py)"
   },
   "merchandising_promo_metrics": {
-    "baseline_units": "SUM(COALESCE(forecast_baseline_units, baseline_units))",
-    "baselined_units": "SUM(units_sold) FILTER (WHERE COALESCE(forecast_baseline_units, baseline_units) IS NOT NULL)",
+    "baseline_units": "SUM(baseline_units)",
+    "baselined_units": "SUM(units_sold) FILTER (WHERE baseline_units IS NOT NULL)",
     "promo_cost": "SUM(baselined_promo_cost)",
     "promo_day_discounts": "SUM(promo_discounts)",
     "promo_day_net_sales": "SUM(promo_net_sales)",

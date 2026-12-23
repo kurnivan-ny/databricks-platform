@@ -34,7 +34,7 @@
   <text x="676.0" y="157" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">merchandising</text>
   <rect x="760" y="190" width="124" height="44" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
   <text x="822.0" y="209" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">finance</text>
-  <text x="822.0" y="225" font-size="11" fill="#64748b" text-anchor="middle">company P&L</text>
+  <text x="822.0" y="225" font-size="11" fill="#64748b" text-anchor="middle">company P&amp;L</text>
   <rect x="906" y="190" width="124" height="44" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
   <text x="968.0" y="209" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">retail_overview</text>
   <text x="968.0" y="225" font-size="11" fill="#64748b" text-anchor="middle">reads every domain</text>

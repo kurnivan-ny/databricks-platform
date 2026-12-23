@@ -1,19 +1,19 @@
 # governance project
 
-**Who sees which rows and costs.** Attribute-based access control (ABAC) on the `prod` catalog: governed
+Attribute-based access control (ABAC) on the `prod` catalog: governed
 tags, catalog-level policies and an access table. In `dev` the same job removes the policies, so development
 data stays unrestricted. Dashboard: none (the Platform Usage & Governance dashboard is in [platform_ops](../platform_ops/README.md)).
 
-## Rules at a glance
+## Rules
 
 | Rule | Effect |
 |---|---|
-| **Deny by default** | a user without a row in `prod.governance.user_access` sees no rows |
-| **Region scope** | tables with `region` and no `store_id`: users see their regions |
-| **Store scope** | tables with `store_id`: a region user sees their regions, a store manager only their store(s). Tag values `store_region` (on `region`) and `store` (on `store_id`) |
-| **Costs masked** | `confidential` columns and everything derived (gross margin, operating profit, stock value, rafaksi, cash differences) are empty unless `can_see_cost` |
-| **Only `semantic` is granted** | viewers read metric views and status views; `gold` is revoked; bronze, silver, `ops` and `governance` stay owner-only |
-| **Deployer exempt** | the deploying identity sees everything, so jobs and `verify` work |
+| Deny by default | a user without a row in `prod.governance.user_access` sees no rows |
+| Region scope | tables with `region` and no `store_id`: users see their regions |
+| Store scope | tables with `store_id`: a region user sees their regions, a store manager only their store(s). Tag values `store_region` (on `region`) and `store` (on `store_id`) |
+| Costs masked | `confidential` columns and everything derived (gross margin, operating profit, stock value, rafaksi, cash differences) are empty unless `can_see_cost` |
+| Only `semantic` is granted | viewers read metric views and status views; `gold` is revoked; bronze, silver, `ops` and `governance` stay owner-only |
+| Deployer exempt | the deploying identity sees everything, so jobs and `verify` work |
 
 Metric views and dashboards follow automatically: they read the tagged gold tables and run with each
 viewer's own credentials (`embed_credentials: false`). Grant access with the [runbook](../../docs/runbook.md#grant-or-revoke-data-access).
@@ -35,7 +35,7 @@ A table can have one row filter, so the region and store policies never match th
 
 Job `governance_daily` is the last task of `retail_daily` (`run_if: ALL_DONE`; its own 05:30 schedule is paused) and CI runs it after every deploy. In order:
 
-1. **Tag audit:** every gold column named `region` or `cogs...` and every required confidential column must carry its tag, otherwise the job fails and grants nothing.
+1. Tag audit: every gold column named `region` or `cogs...` and every required confidential column must carry its tag, otherwise the job fails and grants nothing.
 2. Access table (created if missing, never overwritten), functions, policies.
 3. Grants.
 
@@ -47,7 +47,7 @@ Add a `column_tags` entry for the column in `tables.yml`. A new gold column name
 
 ## One-time setup
 
-1. Create the governed tags in each account (DEV and PROD): [setup step 2d](../../docs/setup.md#2-databricks). `row_scope` needs `region`, `store_region` and `store` **before** projects that tag store tables are deployed.
+1. Create the governed tags in each account (DEV and PROD): [setup step 2d](../../docs/setup.md#2-databricks). `row_scope` needs `region`, `store_region` and `store` before projects that tag store tables are deployed.
 2. Schema `governance` in `prod` (`scripts/bootstrap_uc.sql`) and in `dev` (`scripts/setup_dev_workspace.sh`).
 3. The policies need serverless compute or Runtime 16.4+ for every reader; Free Edition is serverless only.
 

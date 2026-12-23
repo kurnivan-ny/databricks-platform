@@ -5,8 +5,8 @@
 -- store's trading months; the current month is month-to-date (expenses accrue too).
 --   gross_margin     = net_sales - cogs
 --   opex             = rent + staff_cost + utilities + marketing
---   operating_profit = gross_margin - opex          (before inventory losses: unchanged since phase 1)
--- Inventory losses (phase 12.4) come from the inventory project's gold.fct_inventory_loss_day,
+--   operating_profit = gross_margin - opex          (before inventory losses)
+-- Inventory losses come from the inventory project's gold.fct_inventory_loss_day,
 -- summed per store and month, at cost (confidential): shrink (theft, loss), damage and scrap
 -- (expired goods thrown away). They are write-offs of stock that was bought but never sold, so
 -- they are NOT in sales COGS (cost of the units sold). They reduce profit, shown as extra lines:
@@ -17,12 +17,12 @@
 -- (fct_finance_company_month) starts from operating_profit_after_losses.
 -- Loss *_py: the inventory fact's own last year (same weekday, 364 days earlier), summed over
 -- the month's days, so it compares like with like; NULL when there is no last year.
--- Staff cost (phase 7) comes from the store_ops project: the monthly sum of labour_cost in
+-- Staff cost comes from the store_ops project: the monthly sum of labour_cost in
 -- gold.fct_store_ops_labour_location_day (worked hours + 0.5 x overtime, times the hourly
 -- rate, from hr.shifts). The STAFF rows of finance.store_expenses are NOT used here (that
 -- would count staff twice); they are only reconciled against store_ops in quality_checks.
 -- RENT, UTILITIES and MARKETING stay the booked back-office expenses.
--- Phase 13.8: depreciation (straight line, from the capex items of the back office) and capex spend of
+-- Depreciation (straight line, from the capex items of the back office) and capex spend of
 -- the month. The P&L above carries no depreciation, so operating_profit_after_losses already is the
 -- profit BEFORE depreciation: EBITDA = operating_profit_after_losses, and EBIT = EBITDA - depreciation
 -- (so EBITDA = EBIT + depreciation holds). Four-wall profit = the same figure: every store cost line

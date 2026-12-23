@@ -1,9 +1,8 @@
 # retail_overview project
 
-**How is the whole business doing against target, which stores need attention, and what should we order or
-mark down?** KPIs of every division against targets, a store health score, business alerts, recommendations
-and the company P&L with an online line. It reads other domains' **gold only**: no bronze, silver or
-ingestion. Dashboard: **Retail Overview**.
+KPIs of every division against targets, a store health score, business alerts, recommendations
+and the company P&L with an online line. It reads other domains' gold only: no bronze, silver or
+ingestion. Dashboard: Retail Overview.
 
 ## Quick start
 
@@ -44,12 +43,12 @@ Filters: month, region, store, month status.
 ## How it runs
 
 Job `retail_overview_daily` has no schedule of its own: `retail_daily` starts it after `finance` and `crm`
-([orchestration](../orchestration/README.md)). Tasks: `load_targets` → `build_gold` → `data_quality` +
-`publish_metric_views` → `quality_checks`.
+([orchestration](../orchestration/README.md)). Tasks: `load_targets`, `build_gold`, `data_quality` and
+`publish_metric_views`, `quality_checks`.
 
 ## Targets and health-score weights
 
-One file: `src/targets/kpi_targets.yml`: one row per KPI, scope and period (`default`, a year or a month; the latest period starting on or before the month wins). Columns: target value, direction, `status` (`proposed`, `placeholder` or `agreed`), `health_weight` and `health_floor` (0 points at the floor, 100 at the target; weights per scope and period add up to 1) and an optional alert rule with warning and critical thresholds. **Every target is a data-derived proposal** (`status: proposed`, basis in the file header and in [KPI definitions](../../docs/kpi-definitions.md#proposed-business-numbers)) until the KPI owner agrees it: change the value, set `status: agreed`, merge. The job validates the file and replaces the table on every run. Targets that live in other projects (finance budget, scm and store_ops thresholds) are documented there.
+One file: `src/targets/kpi_targets.yml`: one row per KPI, scope and period (`default`, a year or a month; the latest period starting on or before the month wins). Columns: target value, direction, `status` (`proposed`, `placeholder` or `agreed`), `health_weight` and `health_floor` (0 points at the floor, 100 at the target; weights per scope and period add up to 1) and an optional alert rule with warning and critical thresholds. Every target is a data-derived proposal (`status: proposed`, basis in the file header and in [KPI definitions](../../docs/kpi-definitions.md#proposed-business-numbers)) until the KPI owner agrees it: change the value, set `status: agreed`, merge. The job validates the file and replaces the table on every run. Targets that live in other projects (finance budget, scm and store_ops thresholds) are documented there.
 
 ## Alerts
 
@@ -62,7 +61,7 @@ Rules are rows of the target file (`alert_rule`): SALES_DROP_VS_LY, AVAILABILITY
 
 ## Daily flash report
 
-The bundle `dashboards` resource has no schedule or subscription field, so the flash report is a **manual dashboard subscription**: open the deployed dashboard, Overview page, **Schedule → Add schedule**: daily, subscriber = the dashboard owner, Save. Set the time after `retail_daily` is expected to have finished (it starts at 05:45 UTC; the PROD alerts run at 08:00 to 08:30 UTC).
+The bundle `dashboards` resource has no schedule or subscription field, so the flash report is a manual dashboard subscription: open the deployed dashboard, Overview page, **Schedule → Add schedule**: daily, subscriber = the dashboard owner, Save. Set the time after `retail_daily` is expected to have finished (it starts at 05:45 UTC; the PROD alerts run from 08:30 to 08:40 UTC).
 
 ## Access (PROD)
 

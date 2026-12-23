@@ -1,4 +1,4 @@
--- Operating expense budget against actual per store, month and expense category (phase 13.8).
+-- Operating expense budget against actual per store, month and expense category.
 -- One row per store-month of the store P&L and category (RENT, STAFF, UTILITIES, MARKETING): the
 -- actual comes from fct_finance_store_month (staff = the store_ops labour cost), the budget from
 -- finance.opex_budget. budget_cost is NULL when the category has no budget for the month (the

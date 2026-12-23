@@ -379,7 +379,7 @@ tables:
         enforce: true
         check: {function: sql_expression, arguments: {expression: "(ageing_bucket IS NOT NULL) = is_open", msg: ageing bucket and open status disagree}}
 
-  # ------------------------------------------------------------------ phase 13.4: bronze
+  # ------------------------------------------------------------------ bronze
   - table: merchandising_competitor_prices
     layer: bronze
     checks:
@@ -466,7 +466,7 @@ tables:
         criticality: error
         check: {function: sql_expression, arguments: {expression: "status <> 'SETTLED' OR (settlement_method IS NOT NULL AND settled_date IS NOT NULL)", msg: "settled invoice without method or date"}}
 
-  # ------------------------------------------------------------------ phase 13.4: silver
+  # ------------------------------------------------------------------ silver
   - table: merchandising_competitor_prices
     layer: silver
     checks:
@@ -515,7 +515,7 @@ tables:
           function: foreign_key
           arguments: {columns: [supplier_id], ref_columns: [supplier_id], ref_table: "${catalog}.${gold_schema}.dim_supplier"}
 
-  # ------------------------------------------------------------------ phase 13.4: gold
+  # ------------------------------------------------------------------ gold
   - table: fct_merchandising_product_month
     layer: gold
     checks:

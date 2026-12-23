@@ -107,12 +107,12 @@ def build_checks(catalog: str, silver_schema: str, gold_schema: str) -> list:
         ),
     ]
     checks += _loss_and_company_checks(catalog, gold_schema, gold)
-    checks += _phase138_checks(catalog, silver_schema, gold_schema, gold)
+    checks += _balance_sheet_checks(catalog, silver_schema, gold_schema, gold)
     return checks
 
 
 def _loss_and_company_checks(catalog: str, gold_schema: str, store_pnl: str) -> list:
-    """Phase 12.4: inventory losses, DC scrap and rafaksi received against their source facts,
+    """Inventory losses, DC scrap and rafaksi received against their source facts,
     and the company P&L against the store P&L."""
     from platform_common.identifiers import qualified_name
     from platform_common.quality import Check, expect_at_most, expect_positive
@@ -178,8 +178,10 @@ def _loss_and_company_checks(catalog: str, gold_schema: str, store_pnl: str) -> 
     ]
 
 
-def _phase138_checks(catalog: str, silver_schema: str, gold_schema: str, store_pnl: str) -> list:
-    """Phase 13.8: depreciation, budget, forecast, payback, working capital and DC labour cost
+def _balance_sheet_checks(
+    catalog: str, silver_schema: str, gold_schema: str, store_pnl: str
+) -> list:
+    """Depreciation, budget, forecast, payback, working capital and DC labour cost
     against the facts and tables they come from."""
     from platform_common.identifiers import qualified_name
     from platform_common.quality import Check, expect_at_most, expect_positive
@@ -267,14 +269,10 @@ def _phase138_checks(catalog: str, silver_schema: str, gold_schema: str, store_p
 
 
 def cmd_quality_checks(args, project: Path) -> None:
-    from platform_common.job_entrypoint import spark_session
-    from platform_common.quality import assert_all_passed, format_report, run_checks
+    from platform_common.job_entrypoint import run_quality_checks
 
-    spark = spark_session()
     checks = build_checks(args.catalog, args.silver_schema, args.gold_schema)
-    results = run_checks(checks, lambda sql: [tuple(row) for row in spark.sql(sql).collect()])
-    print(format_report(results))
-    assert_all_passed(results)
+    run_quality_checks(checks)
 
 
 # Project-specific commands: {"name": function(args, project_dir)}. The shared ones
