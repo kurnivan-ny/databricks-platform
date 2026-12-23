@@ -32,6 +32,10 @@ Each folder in `projects/` is one bundle that deploys on its own.
 | [governance](projects/governance/README.md) | Row and cost access (ABAC on `prod`) | none |
 | [platform_ops](projects/platform_ops/README.md) | Job runs, loads, data quality, cost, usage, audit, SQL alerts | Platform Ops, Platform Usage & Governance |
 
+![Retail Overview dashboard](docs/images/dashboards/retail-overview.png)
+
+*Retail Overview in PROD. One picture of every dashboard: [dashboard gallery](docs/dashboard-gallery.md).*
+
 Business users can also ask the sales metric views questions in plain language (Genie space in `sales`).
 
 ## Get started
@@ -65,6 +69,7 @@ PROD is deployed by GitHub Actions only.
 | Credentials: where they are, how to rotate them | [Secrets](docs/secrets.md) |
 | Design decisions and Free Edition limits | [Architecture](docs/architecture.md) |
 | Reading and changing a dashboard | [Dashboard guide](docs/dashboards.md) |
+| Pictures of the dashboards | [Dashboard gallery](docs/dashboard-gallery.md) |
 | Source tables, naming rules, the daily simulation | [Data contracts](docs/data-contracts.md) |
 | KPIs | [KPI catalog](docs/kpi-catalog.md) (list, generated) and [KPI definitions](docs/kpi-definitions.md) (formulas) |
 | Running it on a paid Databricks account | [Production on a paid account](docs/production-paid-databricks.md) |

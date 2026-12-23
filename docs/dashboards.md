@@ -1,6 +1,7 @@
 # Dashboard guide
 
-Part 1 is for people who read the dashboards, part 2 for developers who change them. Each project README lists the pages of its own dashboard.
+Part 1 is for people who read the dashboards, part 2 for developers who change them. Each project README lists the pages of its own dashboard, and the [gallery](dashboard-gallery.md)
+has a picture of each one.
 
 ![Business projects](diagrams/business-projects.svg)
 
