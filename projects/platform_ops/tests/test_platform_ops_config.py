@@ -699,3 +699,11 @@ def test_ingestion_alerts_only_count_sources_whose_table_exists():
         assert "${var.catalog}.information_schema.tables" in sql, name
         assert RETIRED_RULE in sql, name
     assert "current_targets" not in alerts["data_quality_failing"]["query_text"]
+
+
+def test_volume_alert_checks_missing_rows_only_on_tables_that_load_daily():
+    """Small tables such as store feedback have days without rows."""
+    alerts = yaml.safe_load((PROJECT / "resources" / "alerts.yml").read_text(encoding="utf-8"))
+    sql = alerts["resources"]["alerts"]["unusual_volume"]["query_text"]
+    assert "HAVING COUNT(DISTINCT CAST(started_at AS DATE)) >= 5" in sql
+    assert "r.rows_26h = 0 AND b.avg_prior >= 10 AND d.source_table IS NOT NULL" in sql

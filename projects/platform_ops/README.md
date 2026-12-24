@@ -59,7 +59,7 @@ when it is back to OK.
 |---|---|
 | Ingestion: tables failed or stale | a table's latest load failed, or its last success is older than 26 h |
 | Data quality: rules failing | a rule FAILs in silver or gold, or any check could not run (ERROR); bronze failures are expected and not alerted |
-| Ingestion: unusual volume | an append table's latest load is a spike (> 3× its last 7 loads with rows, and > 30 rows), or a table that normally gets rows every day got none in 26 h |
+| Ingestion: unusual volume | an append table's latest load is a spike (> 3× its last 7 loads with rows, and > 30 rows), or a table that normally gets rows every day, 10 or more per load, got none in 26 h |
 
 A single small or empty load is not alerted: extra runs between simulator ticks load few rows.
 
