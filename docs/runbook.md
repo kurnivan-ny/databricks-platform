@@ -211,6 +211,9 @@ migration; add a new file.**
 First run: Actions → *OLTP simulator* → Run workflow: `migrate`, then `seed` (a few minutes, about
 260 MB). After that `tick` runs by schedule (GitHub skips some slots; each tick catches up).
 
+A failed run shows the kind of error and the table on its summary page; the full message is in the log of the
+*Run simulator* step. The next tick catches up, so act only when several runs in a row fail.
+
 Start over: run the workflow with `reseed` and type the database name in `confirm_database`. Disable the
 workflow schedule first. Afterwards reload bronze: run the PROD batch with `full_refresh=true`, then refresh
 DEV bronze (see DEV data above).

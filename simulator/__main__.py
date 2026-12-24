@@ -82,6 +82,15 @@ def reseed(db: Postgres, args: argparse.Namespace) -> int:
     return 0
 
 
+def error_summary(error: Exception) -> str:
+    """Kind of error and the table it hit. Leaves out the message: it can hold the host name,
+    and annotations of a public repository are visible to everyone."""
+    diag = getattr(error, "diag", None)
+    table = ".".join(filter(None, (getattr(diag, k, None) for k in ("schema_name", "table_name"))))
+    details = [getattr(error, "sqlstate", None), table, getattr(diag, "constraint_name", None)]
+    return " ".join([type(error).__name__, *filter(None, details)])
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     url = os.environ.get("NEON_DATABASE_URL")
@@ -123,4 +132,9 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        code = main()
+    except Exception as error:
+        print(f"::error title=Simulator failed::{error_summary(error)}", flush=True)
+        raise
+    raise SystemExit(code)

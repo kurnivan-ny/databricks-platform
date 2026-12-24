@@ -95,8 +95,9 @@ resources:
         An append table (transactions, lines) either got a spike (latest incremental load
         more than 3× the average of its last 7 loads with rows, and more than 30 rows) or no
         new rows at all in 26 hours (the source stopped writing). The second rule covers
-        only tables that got rows on at least 5 of the 7 days before: price changes,
-        trainings and weekly counts have days without rows. A single small or empty load is not alerted:
+        only tables that got rows on at least 5 of the 7 days before and usually load at
+        least 10 rows: price changes, weekly counts and store feedback have days without
+        rows. A single small or empty load is not alerted:
         extra runs between simulator ticks load few or no rows. Open Platform Ops →
         Ingestion → Volume.
       query_text: |
@@ -147,7 +148,7 @@ resources:
         LEFT JOIN daily AS d USING (source_system, source_table)
         WHERE i.rn = 1 AND b.prior_loads >= 3
           AND (i.rows_loaded > 3 * GREATEST(b.avg_prior, 10)
-               OR (r.rows_26h = 0 AND d.source_table IS NOT NULL))
+               OR (r.rows_26h = 0 AND b.avg_prior >= 10 AND d.source_table IS NOT NULL))
       evaluation:
         source:
           name: unusual_loads

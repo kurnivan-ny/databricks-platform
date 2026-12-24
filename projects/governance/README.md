@@ -56,4 +56,6 @@ Add a `column_tags` entry for the column in `tables.yml`. A new gold column name
 1. No row in `user_access`: dashboards are empty.
 2. Add `('<email>', 'North', false, ...)`: only North stores; gross margin and COGS empty.
 3. `UPDATE ... SET can_see_cost = true`: margins appear.
-4. `DELETE` the row: empty again (next query).
+4. Replace the row by one with `region = 'North'`, `store_id = 'S001'` and `can_see_cost = false` (store manager): only
+   Central Plaza, no costs, and region-only tables such as the customer pages are empty.
+5. `DELETE` the row: empty again (next query).
